@@ -1,0 +1,85 @@
+import pytest
+
+from app.services.model_gateway import ModelGateway, ProviderError, is_placeholder_key
+
+
+class FakeResponse:
+    def __init__(self, status_code: int = 200, body: dict | None = None) -> None:
+        self.status_code = status_code
+        self._body = body or {}
+
+    def json(self):
+        return self._body
+
+
+def test_placeholder_keys_are_detected() -> None:
+    assert is_placeholder_key("")
+    assert is_placeholder_key("  ")
+    assert is_placeholder_key("replace-me")
+    assert is_placeholder_key("SK-PLACEHOLDER")
+    assert not is_placeholder_key("gsk_live_example_key")
+
+
+def test_gateway_sends_an_openai_compatible_request(monkeypatch) -> None:
+    captured: dict = {}
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        captured.update(url=url, headers=headers, json=json, timeout=timeout)
+        return FakeResponse(body={"choices": [{"message": {"content": "  Hello there.  "}}]})
+
+    monkeypatch.setattr("app.services.model_gateway.httpx.post", fake_post)
+
+    gateway = ModelGateway(
+        base_url="https://api.example.test/v1/",
+        api_key="real-key",
+        model="test-model",
+        timeout_seconds=12,
+    )
+    reply = gateway.reply([{"role": "user", "content": "Hi"}])
+
+    assert reply.source == "model"
+    assert reply.text == "Hello there."
+    assert captured["url"] == "https://api.example.test/v1/chat/completions"
+    assert captured["headers"]["Authorization"] == "Bearer real-key"
+    assert captured["json"]["model"] == "test-model"
+    assert captured["json"]["messages"][0]["role"] == "system"
+    assert captured["json"]["messages"][-1] == {"role": "user", "content": "Hi"}
+    assert captured["timeout"] == 12
+
+
+def test_gateway_raises_a_clear_error_on_auth_failure(monkeypatch) -> None:
+    monkeypatch.setattr(
+        "app.services.model_gateway.httpx.post",
+        lambda *args, **kwargs: FakeResponse(
+            status_code=401, body={"error": {"message": "Invalid API key"}}
+        ),
+    )
+
+    gateway = ModelGateway(
+        base_url="https://api.example.test/v1",
+        api_key="real-key",
+        model="test-model",
+    )
+
+    with pytest.raises(ProviderError) as excinfo:
+        gateway.reply([{"role": "user", "content": "Hi"}])
+
+    assert "401" in str(excinfo.value)
+    assert "Invalid API key" in str(excinfo.value)
+
+
+def test_gateway_without_a_key_stays_in_mock_mode(monkeypatch) -> None:
+    def explode(*args, **kwargs):
+        raise AssertionError("mock mode must not call the network")
+
+    monkeypatch.setattr("app.services.model_gateway.httpx.post", explode)
+
+    gateway = ModelGateway(
+        base_url="https://api.example.test/v1",
+        api_key="replace-me",
+        model="test-model",
+    )
+    reply = gateway.reply([{"role": "user", "content": "Hello"}])
+
+    assert reply.source == "mock"
+    assert "placeholder reply" in reply.text.lower()

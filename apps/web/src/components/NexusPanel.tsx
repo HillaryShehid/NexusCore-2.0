@@ -1,0 +1,231 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import {
+  ApiError,
+  getConversation,
+  sendChat,
+  type ChatMessage,
+  type ChatSource,
+} from '../lib/api'
+import { readStored, writeStored } from '../lib/storage'
+
+export const CONVERSATION_STORAGE_KEY = 'nexuscore.conversation_id'
+
+function asSource(value: string | null): ChatSource | null {
+  return value === 'mock' || value === 'model' ? value : null
+}
+
+function MessageBubble({ message }: { message: ChatMessage }) {
+  const isUser = message.role === 'user'
+  return (
+    <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
+      <p
+        className={`max-w-[86%] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+          isUser
+            ? 'border border-teal/20 bg-teal/10 text-slate-100'
+            : 'border border-line bg-ink/70 text-slate-300'
+        }`}
+      >
+        {message.content}
+      </p>
+    </div>
+  )
+}
+
+function NexusPanel() {
+  const [open, setOpen] = useState(false)
+  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [input, setInput] = useState('')
+  const [sending, setSending] = useState(false)
+  const [restoring, setRestoring] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [mode, setMode] = useState<ChatSource | null>(null)
+  const conversationId = useRef<string | null>(readStored(CONVERSATION_STORAGE_KEY))
+  const scroller = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    const stored = conversationId.current
+    if (!stored) {
+      return
+    }
+
+    let cancelled = false
+    setRestoring(true)
+    getConversation(stored)
+      .then((conversation) => {
+        if (cancelled) return
+        setMessages(conversation.messages)
+        const lastAssistant = [...conversation.messages]
+          .reverse()
+          .find((message) => message.role === 'assistant')
+        setMode(asSource(lastAssistant?.source ?? null))
+      })
+      .catch(() => {
+        if (cancelled) return
+        conversationId.current = null
+        writeStored(CONVERSATION_STORAGE_KEY, null)
+      })
+      .finally(() => {
+        if (!cancelled) setRestoring(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    const node = scroller.current
+    if (node) {
+      node.scrollTop = node.scrollHeight
+    }
+  }, [messages, sending, open])
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const text = input.trim()
+    if (!text || sending) {
+      return
+    }
+
+    setError(null)
+    setInput('')
+    setSending(true)
+    setMessages((current) => [
+      ...current,
+      { id: Date.now(), role: 'user', content: text, source: null, created_at: new Date().toISOString() },
+    ])
+
+    try {
+      const reply = await sendChat(text, conversationId.current)
+      conversationId.current = reply.conversation_id
+      writeStored(CONVERSATION_STORAGE_KEY, reply.conversation_id)
+      setMessages((current) => [
+        ...current,
+        {
+          id: Date.now() + 1,
+          role: 'assistant',
+          content: reply.reply,
+          source: reply.source,
+          created_at: reply.created_at,
+        },
+      ])
+      setMode(reply.source)
+    } catch (caught) {
+      setError(
+        caught instanceof ApiError
+          ? caught.message
+          : 'Something went wrong sending that message.',
+      )
+    } finally {
+      setSending(false)
+    }
+  }
+
+  function startNewConversation() {
+    conversationId.current = null
+    writeStored(CONVERSATION_STORAGE_KEY, null)
+    setMessages([])
+    setMode(null)
+    setError(null)
+    setInput('')
+  }
+
+  const statusLabel = mode === 'model' ? 'Model connected' : mode === 'mock' ? 'Mock mode' : 'Ready'
+
+  return (
+    <>
+      <button
+        aria-controls="nexus-panel"
+        aria-expanded={open}
+        aria-label="Nexus assistant"
+        className="fixed bottom-6 right-5 z-40 flex h-14 w-14 items-center justify-center rounded-full border border-teal/30 bg-[radial-gradient(circle_at_35%_30%,#a9ffea_0%,#37c6ae_38%,#12545a_100%)] text-lg text-ink shadow-[0_0_30px_rgba(76,224,193,0.35)] transition hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+        onClick={() => setOpen((current) => !current)}
+        type="button"
+      >
+        <span aria-hidden="true">◈</span>
+      </button>
+
+      {open && (
+        <section
+          aria-label="Nexus conversation"
+          className="fixed bottom-24 right-4 z-40 flex h-[min(70vh,540px)] w-[min(94vw,420px)] flex-col overflow-hidden rounded-2xl border border-line bg-panel/95 shadow-2xl backdrop-blur sm:right-6"
+          id="nexus-panel"
+        >
+          <header className="flex items-center justify-between gap-3 border-b border-line/80 px-4 py-3">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-teal/80">
+                Nexus
+              </p>
+              <p className="mt-0.5 text-[10px] text-slate-500">{statusLabel}</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                className="rounded-lg border border-line px-2.5 py-1.5 text-[10px] text-slate-400 transition hover:border-teal/30 hover:text-slate-200"
+                onClick={startNewConversation}
+                type="button"
+              >
+                New
+              </button>
+              <button
+                aria-label="Close Nexus panel"
+                className="rounded-lg border border-line px-2.5 py-1.5 text-[10px] text-slate-400 transition hover:border-teal/30 hover:text-slate-200"
+                onClick={() => setOpen(false)}
+                type="button"
+              >
+                Close
+              </button>
+            </div>
+          </header>
+
+          <div
+            aria-live="polite"
+            className="flex-1 space-y-3 overflow-y-auto px-4 py-4"
+            ref={scroller}
+          >
+            {messages.length === 0 && !restoring && (
+              <p className="text-xs leading-relaxed text-slate-500">
+                Ask Nexus anything. Replies are placeholders until a model provider is
+                connected, and this conversation is saved so it survives a restart.
+              </p>
+            )}
+            {restoring && (
+              <p className="text-xs text-slate-500">Restoring your last conversation…</p>
+            )}
+            {messages.map((message) => (
+              <MessageBubble key={message.id} message={message} />
+            ))}
+            {sending && <p className="text-xs text-slate-500">Nexus is thinking…</p>}
+          </div>
+
+          {error && (
+            <p
+              className="border-t border-rose-500/20 bg-rose-500/10 px-4 py-2.5 text-[11px] leading-relaxed text-rose-200"
+              role="alert"
+            >
+              {error}
+            </p>
+          )}
+
+          <form className="flex items-end gap-2 border-t border-line px-3 py-3" onSubmit={handleSubmit}>
+            <input
+              aria-label="Message Nexus"
+              className="min-w-0 flex-1 rounded-xl border border-line bg-ink/70 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-600 focus:border-teal/40 focus:outline-none"
+              onChange={(event) => setInput(event.target.value)}
+              placeholder="Message Nexus…"
+              value={input}
+            />
+            <button
+              className="rounded-xl border border-teal/30 bg-teal/10 px-3.5 py-2 text-xs font-medium text-teal transition hover:bg-teal/20 disabled:cursor-not-allowed disabled:opacity-40"
+              disabled={sending || input.trim().length === 0}
+              type="submit"
+            >
+              Send
+            </button>
+          </form>
+        </section>
+      )}
+    </>
+  )
+}
+
+export default NexusPanel

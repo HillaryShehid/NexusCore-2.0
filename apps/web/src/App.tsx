@@ -1,4 +1,5 @@
 import { NavLink, Outlet, useLocation, useRoutes, type RouteObject } from 'react-router-dom'
+import NexusPanel from './components/NexusPanel'
 import NotFoundPage from './pages/NotFoundPage'
 import OverviewPage from './pages/OverviewPage'
 import SectionPage, { sections } from './pages/SectionPage'
@@ -131,6 +132,8 @@ function AppLayout() {
           </div>
         </main>
       </div>
+
+      <NexusPanel />
     </div>
   )
 }

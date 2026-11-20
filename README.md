@@ -1,6 +1,6 @@
 # NexusCore 2.0
 
-NexusCore 2.0 is a clean rebuild of an intelligent business operating system. This repository currently contains the initial frontend and backend foundation; the chat system and model integrations are not implemented yet.
+NexusCore 2.0 is a clean rebuild of an intelligent business operating system. This repository currently contains the frontend and backend foundation plus a working chat loop; real model integrations are not connected yet, so Nexus replies in a clearly labelled mock mode.
 
 ## Product direction
 
@@ -54,4 +54,4 @@ Copy the example environment files to `.env` or `.env.local` as appropriate. The
 
 ## Current scope
 
-The responsive dark command-center UI includes client-side routes for Overview (`/`), Business (`/business`), Builder (`/builder`), Research (`/research`), and Personal (`/personal`). Sidebar navigation, the Overview capability cards, the NexusCore logo, and browser history navigate between these pages. The section pages and navigation are implemented; their business, builder, research, and personal workflows remain planned. The backend provides a health check. Chat, persistence, and model providers remain future work as described in [docs/BLUEPRINT.md](docs/BLUEPRINT.md).
+The responsive dark command-center UI includes client-side routes for Overview (`/`), Business (`/business`), Builder (`/builder`), Research (`/research`), and Personal (`/personal`). Sidebar navigation, the Overview capability cards, the NexusCore logo, and browser history navigate between these pages. The section pages and navigation are implemented; their business, builder, research, and personal workflows remain planned. The backend provides a health check, conversation persistence in SQLite, and chat endpoints (`POST /api/chat`, `GET /api/conversations`). The floating Nexus panel sends a message, displays the reply, and reloads its conversation after a restart. Until `NEXUSCORE_LLM_API_KEY` is set to a real provider key, replies are stored and labelled as placeholders rather than model output. Streaming, tools, and provider routing remain future work as described in [docs/BLUEPRINT.md](docs/BLUEPRINT.md).
