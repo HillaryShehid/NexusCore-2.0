@@ -68,6 +68,27 @@ def test_gateway_raises_a_clear_error_on_auth_failure(monkeypatch) -> None:
     assert "Invalid API key" in str(excinfo.value)
 
 
+def test_omniroute_configuration_counts_as_configured(monkeypatch) -> None:
+    called: dict = {}
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        called["url"] = url
+        return FakeResponse(body={"choices": [{"message": {"content": "Routed via OmniRoute."}}]})
+
+    monkeypatch.setattr("app.services.model_gateway.httpx.post", fake_post)
+
+    gateway = ModelGateway(
+        base_url="http://127.0.0.1:20128/v1",
+        api_key="sk_omniroute",
+        model="auto",
+    )
+    reply = gateway.reply([{"role": "user", "content": "Hi"}])
+
+    assert gateway.configured
+    assert reply.source == "model"
+    assert called["url"] == "http://127.0.0.1:20128/v1/chat/completions"
+
+
 def test_gateway_without_a_key_stays_in_mock_mode(monkeypatch) -> None:
     def explode(*args, **kwargs):
         raise AssertionError("mock mode must not call the network")

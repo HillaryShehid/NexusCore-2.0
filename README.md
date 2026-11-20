@@ -48,6 +48,10 @@ cd backend
 python -m pytest
 ```
 
+## Model gateway
+
+OmniRoute is the default model gateway. Nexus calls it through an OpenAI-compatible endpoint (`NEXUSCORE_LLM_BASE_URL=http://127.0.0.1:20128/v1`, model `auto`), so OmniRoute handles provider choice and fallback while Nexus keeps identity, memory and conversation state. Start OmniRoute separately and connect your provider accounts in its dashboard, then copy `backend/.env.example` to `backend/.env`. Until a real key is configured, Nexus replies in a clearly labelled mock mode rather than pretending a model answered.
+
 ## Configuration and secrets
 
 Copy the example environment files to `.env` or `.env.local` as appropriate. These local files are ignored by Git. Vite variables prefixed with `VITE_` are included in browser code and must never contain secrets. The backend example contains only non-secret application settings. Do not commit credentials or API keys.

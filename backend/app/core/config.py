@@ -11,11 +11,12 @@ class Settings(BaseSettings):
     # SQLite database used for conversation persistence.
     database_path: str = str(BACKEND_ROOT / "data" / "nexuscore.db")
 
-    # Provider-agnostic, OpenAI-compatible model access. Any provider that
-    # speaks the OpenAI chat-completions API works by changing these values.
-    llm_base_url: str = "https://api.openai.com/v1"
+    # OmniRoute is the model gateway. It exposes an OpenAI-compatible endpoint,
+    # so any other OpenAI-compatible provider works by changing these values.
+    # An empty or placeholder key keeps Nexus in its labelled mock mode.
+    llm_base_url: str = "http://127.0.0.1:20128/v1"
     llm_api_key: str = ""
-    llm_model: str = "gpt-4o-mini"
+    llm_model: str = "auto"
     llm_timeout_seconds: float = 30.0
 
     model_config = SettingsConfigDict(

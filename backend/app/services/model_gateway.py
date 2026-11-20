@@ -108,8 +108,9 @@ class ModelGateway:
             ) from exc
         except httpx.HTTPError as exc:
             raise ProviderError(
-                f"Could not reach the model provider at {self.base_url}. "
-                "Check NEXUSCORE_LLM_BASE_URL and your network connection."
+                f"Could not reach the model gateway at {self.base_url}. "
+                "If you are using OmniRoute, check that it is running and that "
+                "NEXUSCORE_LLM_BASE_URL matches its address."
             ) from exc
 
         if response.status_code >= 400:
