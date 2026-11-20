@@ -1,1 +1,57 @@
-# NexusCore-2.0
+# NexusCore 2.0
+
+NexusCore 2.0 is a clean rebuild of an intelligent business operating system. This repository currently contains the initial frontend and backend foundation; the chat system and model integrations are not implemented yet.
+
+## Product direction
+
+[docs/ORIGINAL_NEXUS_POV.md](docs/ORIGINAL_NEXUS_POV.md) preserves the historical product vision and original philosophy. [docs/BLUEPRINT.md](docs/BLUEPRINT.md) remains the current implementation blueprint and source of truth for what to build now. Read the historical vision for context and intent, then use the blueprint to guide current implementation decisions; the historical vision does not imply that planned capabilities are already implemented.
+
+## Requirements
+
+- Node.js 20.19+ and npm
+- Python 3.11+
+
+## Frontend
+
+```bash
+cd apps/web
+npm install
+npm run dev
+```
+
+Vite listens on `0.0.0.0:5173`, which makes the development server reachable through a forwarded Codespaces port. The frontend is independent of the backend. Its `/api` development proxy targets `http://127.0.0.1:8000` by default; override this with `VITE_API_PROXY_TARGET` in `apps/web/.env.local` if needed.
+
+Frontend checks:
+
+```bash
+npm test
+npm run build
+```
+
+## Backend
+
+```bash
+cd backend
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -e ".[dev]"
+cp .env.example .env
+python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+The health endpoint is available at `http://127.0.0.1:8000/api/health` and the interactive API documentation at `http://127.0.0.1:8000/docs`. In Codespaces, forward port `8000` to access the backend from outside the container. The frontend and backend can be started independently in separate terminals.
+
+Backend tests:
+
+```bash
+cd backend
+python -m pytest
+```
+
+## Configuration and secrets
+
+Copy the example environment files to `.env` or `.env.local` as appropriate. These local files are ignored by Git. Vite variables prefixed with `VITE_` are included in browser code and must never contain secrets. The backend example contains only non-secret application settings. Do not commit credentials or API keys.
+
+## Current scope
+
+The responsive dark command-center UI includes client-side routes for Overview (`/`), Business (`/business`), Builder (`/builder`), Research (`/research`), and Personal (`/personal`). Sidebar navigation, the Overview capability cards, the NexusCore logo, and browser history navigate between these pages. The section pages and navigation are implemented; their business, builder, research, and personal workflows remain planned. The backend provides a health check. Chat, persistence, and model providers remain future work as described in [docs/BLUEPRINT.md](docs/BLUEPRINT.md).
