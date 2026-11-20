@@ -1,23 +1,17 @@
 from pathlib import Path
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_GATEWAY_URL = "http://127.0.0.1:20128/v1"
 
 
 class Settings(BaseSettings):
     api_title: str = "NexusCore API"
 
-    # SQLite database used for conversation persistence.
+    # SQLite database for conversation and memory persistence.
     database_path: str = str(BACKEND_ROOT / "data" / "nexuscore.db")
-
-    # OmniRoute is the model gateway. It exposes an OpenAI-compatible endpoint,
-    # so any other OpenAI-compatible provider works by changing these values.
-    # An empty or placeholder key keeps Nexus in its labelled mock mode.
-    llm_base_url: str = "http://127.0.0.1:20128/v1"
-    llm_api_key: str = ""
-    llm_model: str = "auto"
-    llm_timeout_seconds: float = 30.0
 
     model_config = SettingsConfigDict(
         env_prefix="NEXUSCORE_",
@@ -27,4 +21,46 @@ class Settings(BaseSettings):
     )
 
 
+class GatewaySettings(BaseSettings):
+    """OmniRoute gateway configuration.
+
+    OmniRoute's own variable names are canonical so a single .env can serve both
+    NexusCore and the OmniRoute project. The earlier NEXUSCORE_LLM_* names keep
+    working as a fallback so existing local configs do not break.
+    """
+
+    base_url: str = Field(
+        default=DEFAULT_GATEWAY_URL,
+        validation_alias=AliasChoices("OMNIROUTE_BASE_URL", "NEXUSCORE_LLM_BASE_URL"),
+    )
+    api_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("OMNIROUTE_API_KEY", "NEXUSCORE_LLM_API_KEY"),
+    )
+    model: str = Field(
+        default="auto",
+        validation_alias=AliasChoices("NEXUS_OMNIROUTE_MODEL", "NEXUSCORE_LLM_MODEL"),
+    )
+    timeout_seconds: float = Field(
+        default=30.0,
+        validation_alias=AliasChoices(
+            "NEXUS_MODEL_TIMEOUT_SECONDS", "NEXUSCORE_LLM_TIMEOUT_SECONDS"
+        ),
+    )
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+
 settings = Settings()
+
+
+def load_gateway_settings(env_file: str | None = ".env") -> GatewaySettings:
+    """Read gateway configuration fresh so a changed .env takes effect on restart.
+
+    Tests pass env_file=None so a developer's local .env cannot change results.
+    """
+    return GatewaySettings(_env_file=env_file)

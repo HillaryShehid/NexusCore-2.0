@@ -1,7 +1,7 @@
 """SQLite storage foundation.
 
-Conversation state must survive a restart, so everything is written to a real
-database file rather than kept in memory.
+Conversation and memory state must survive a restart, so everything is written
+to a real database file rather than kept in memory.
 """
 
 from __future__ import annotations
@@ -29,6 +29,14 @@ CREATE TABLE IF NOT EXISTS messages (
 
 CREATE INDEX IF NOT EXISTS idx_messages_conversation
     ON messages (conversation_id, id);
+
+CREATE TABLE IF NOT EXISTS memories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    fact TEXT NOT NULL,
+    normalized TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 """
 
 

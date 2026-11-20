@@ -1,9 +1,10 @@
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from app.api.chat import get_gateway, get_store
+from app.api.chat import get_gateway, get_memory_store, get_store
 from app.main import app
 from app.services.chat_store import ChatStore
+from app.services.memory_store import MemoryStore
 from app.services.model_gateway import ModelGateway, ModelReply, ProviderError
 
 
@@ -14,9 +15,11 @@ class StubGateway:
         self.reply_value = reply or ModelReply(text="Stub reply.", source="model")
         self.error = error
         self.seen_history: list[dict[str, str]] = []
+        self.seen_context: str | None = None
 
-    def reply(self, history):
+    def reply(self, history, *, context=None):
         self.seen_history = list(history)
+        self.seen_context = context
         if self.error is not None:
             raise self.error
         return self.reply_value
@@ -29,6 +32,9 @@ def make_client() -> AsyncClient:
 def use_store(tmp_path) -> ChatStore:
     store = ChatStore(tmp_path / "nexuscore-test.db")
     app.dependency_overrides[get_store] = lambda: store
+    app.dependency_overrides[get_memory_store] = lambda: MemoryStore(
+        tmp_path / "nexuscore-memory-test.db"
+    )
     return store
 
 

@@ -50,7 +50,20 @@ python -m pytest
 
 ## Model gateway
 
-OmniRoute is the default model gateway. Nexus calls it through an OpenAI-compatible endpoint (`NEXUSCORE_LLM_BASE_URL=http://127.0.0.1:20128/v1`, model `auto`), so OmniRoute handles provider choice and fallback while Nexus keeps identity, memory and conversation state. Start OmniRoute separately and connect your provider accounts in its dashboard, then copy `backend/.env.example` to `backend/.env`. Until a real key is configured, Nexus replies in a clearly labelled mock mode rather than pretending a model answered.
+OmniRoute is the default model gateway. Nexus calls it through an OpenAI-compatible endpoint, so OmniRoute handles provider choice and fallback while Nexus keeps identity, memory and conversation state. The backend uses **OmniRoute's own variable names**, so a single `.env` serves both projects:
+
+```bash
+OMNIROUTE_BASE_URL=http://127.0.0.1:20128/v1
+OMNIROUTE_API_KEY=sk_omniroute
+NEXUS_OMNIROUTE_MODEL=auto
+NEXUS_MODEL_TIMEOUT_SECONDS=30
+```
+
+The earlier `NEXUSCORE_LLM_*` names still work as a fallback.
+
+## Memory
+
+Durable facts persist in SQLite and are recalled into later conversations, so Nexus remembers across conversations rather than only within one. Memory is written only when the model explicitly marks a fact it was told (a `[[remember: ...]]` marker that is stripped from the visible reply), so guesses are never stored. `GET /api/memories` lists what Nexus remembers and `DELETE /api/memories/{id}` removes an entry. Start OmniRoute separately and connect your provider accounts in its dashboard, then copy `backend/.env.example` to `backend/.env`. Until a real key is configured, Nexus replies in a clearly labelled mock mode rather than pretending a model answered.
 
 ## Configuration and secrets
 

@@ -17,7 +17,11 @@ SYSTEM_PROMPT = (
     "You are Nexus, the coordinating intelligence of NexusCore. "
     "Be concise, direct and useful. Separate what you know from what you assume, "
     "and never claim an action was taken unless the system reports it. "
-    "If you do not know something, say so plainly."
+    "If you do not know something, say so plainly.\n\n"
+    "When the user states a durable fact about themselves, their business or their "
+    "preferences that will still matter later, append a memory marker at the very "
+    "end of your reply in exactly this form: [[remember: short factual statement]]. "
+    "Use at most two markers, never store a guess, and never mention the marker itself."
 )
 
 ChatSource = Literal["mock", "model"]
@@ -74,7 +78,12 @@ class ModelGateway:
     def configured(self) -> bool:
         return bool(self.base_url and self.model) and not is_placeholder_key(self.api_key)
 
-    def reply(self, history: Sequence[Mapping[str, str]]) -> ModelReply:
+    def reply(
+        self,
+        history: Sequence[Mapping[str, str]],
+        *,
+        context: str | None = None,
+    ) -> ModelReply:
         conversation = [
             {"role": item["role"], "content": item["content"]}
             for item in history
@@ -86,9 +95,14 @@ class ModelGateway:
         if not self.configured:
             return ModelReply(text=self._mock_text(conversation), source=MOCK_SOURCE)
 
+        messages = [{"role": "system", "content": self.system_prompt}]
+        if context:
+            messages.append({"role": "system", "content": context})
+        messages.extend(conversation)
+
         payload = {
             "model": self.model,
-            "messages": [{"role": "system", "content": self.system_prompt}, *conversation],
+            "messages": messages,
             "temperature": 0.4,
         }
         try:

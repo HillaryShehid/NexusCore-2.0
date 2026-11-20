@@ -1,7 +1,8 @@
 """Chat API.
 
 The conversation is written to SQLite before the model is called, so a provider
-failure never loses what the user said.
+failure never loses what the user said. Durable facts the model marks are stored
+in memory, recalled into later conversations, and never shown as markers.
 """
 
 from __future__ import annotations
@@ -12,11 +13,16 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from app.core.config import settings
+from app.core.config import load_gateway_settings, settings
 from app.services.chat_store import ChatStore, title_for
+from app.services.memory_store import MemoryStore, extract_facts
 from app.services.model_gateway import ModelGateway, ProviderError
 
 router = APIRouter()
+
+MAX_FACTS_PER_REPLY = 3
+MAX_MEMORIES_IN_CONTEXT = 5
+NO_TEXT_REPLY = "Noted."
 
 
 @lru_cache(maxsize=8)
@@ -24,16 +30,37 @@ def _store_for(path: str) -> ChatStore:
     return ChatStore(path)
 
 
+@lru_cache(maxsize=8)
+def _memory_for(path: str) -> MemoryStore:
+    return MemoryStore(path)
+
+
 def get_store() -> ChatStore:
     return _store_for(settings.database_path)
 
 
+def get_memory_store() -> MemoryStore:
+    return _memory_for(settings.database_path)
+
+
 def get_gateway() -> ModelGateway:
+    config = load_gateway_settings()
     return ModelGateway(
-        base_url=settings.llm_base_url,
-        api_key=settings.llm_api_key,
-        model=settings.llm_model,
-        timeout_seconds=settings.llm_timeout_seconds,
+        base_url=config.base_url,
+        api_key=config.api_key,
+        model=config.model,
+        timeout_seconds=config.timeout_seconds,
+    )
+
+
+def build_memory_context(memories: list[dict]) -> str | None:
+    if not memories:
+        return None
+    facts = "\n".join(f"- {memory['fact']}" for memory in memories)
+    return (
+        "Durable facts remembered from earlier conversations with this user:\n"
+        f"{facts}\n"
+        "Use them only when they are relevant. Do not invent facts that are not listed."
     )
 
 
@@ -73,10 +100,18 @@ class ConversationSummary(BaseModel):
     message_count: int
 
 
+class MemoryOut(BaseModel):
+    id: int
+    fact: str
+    created_at: str
+    updated_at: str
+
+
 @router.post("/chat", response_model=ChatResponse, tags=["chat"])
 def send_message(
     payload: ChatRequest,
     store: ChatStore = Depends(get_store),
+    memory_store: MemoryStore = Depends(get_memory_store),
     gateway: ModelGateway = Depends(get_gateway),
 ) -> ChatResponse:
     message = payload.message.strip()
@@ -92,13 +127,21 @@ def send_message(
 
     store.add_message(conversation_id, "user", message)
 
+    memories = memory_store.search(message, limit=MAX_MEMORIES_IN_CONTEXT)
     try:
-        reply = gateway.reply(store.history(conversation_id))
+        reply = gateway.reply(
+            store.history(conversation_id),
+            context=build_memory_context(memories),
+        )
     except ProviderError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
+    text, facts = extract_facts(reply.text, limit=MAX_FACTS_PER_REPLY)
+    for fact in facts:
+        memory_store.remember(fact)
+
     stored = store.add_message(
-        conversation_id, "assistant", reply.text, source=reply.source
+        conversation_id, "assistant", text or NO_TEXT_REPLY, source=reply.source
     )
 
     return ChatResponse(
@@ -127,3 +170,19 @@ def get_conversation(
     if conversation is None:
         raise HTTPException(status_code=404, detail="Conversation not found.")
     return ConversationOut(**conversation)
+
+
+@router.get("/memories", response_model=list[MemoryOut], tags=["memory"])
+def list_memories(
+    memory_store: MemoryStore = Depends(get_memory_store),
+) -> list[MemoryOut]:
+    return [MemoryOut(**memory) for memory in memory_store.all()]
+
+
+@router.delete("/memories/{memory_id}", status_code=204, tags=["memory"])
+def forget_memory(
+    memory_id: int,
+    memory_store: MemoryStore = Depends(get_memory_store),
+) -> None:
+    if not memory_store.forget(memory_id):
+        raise HTTPException(status_code=404, detail="Memory not found.")

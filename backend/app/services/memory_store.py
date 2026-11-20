@@ -1,0 +1,125 @@
+"""Durable memory.
+
+Ported from the previous Nexus brain: a small memory facade with a replaceable
+store, facts that persist, and explicit deletion. The old implementation's
+search() was only a key lookup and said so; here retrieval is real keyword
+overlap scoring so relevant facts can be recalled from any conversation.
+
+Nothing is remembered unless the model explicitly marks a durable fact, so
+speculation is never written to memory.
+"""
+
+from __future__ import annotations
+
+import re
+from contextlib import closing
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from app.db import connect, initialize
+
+FACT_LIMIT = 240
+MARKER = re.compile(r"\[\[\s*remember\s*:\s*([^\[\]]{3,%d})\s*\]\]" % FACT_LIMIT, re.IGNORECASE)
+MIN_TOKEN_LENGTH = 3
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def normalize(fact: str) -> str:
+    return " ".join(fact.split()).casefold()
+
+
+def tokens(text: str) -> set[str]:
+    words = re.findall(r"[a-z0-9']+", text.casefold())
+    return {word for word in words if len(word) >= MIN_TOKEN_LENGTH}
+
+
+def extract_facts(reply: str, limit: int = 3) -> tuple[str, list[str]]:
+    """Split memory markers out of a reply.
+
+    Returns the reply with markers removed plus the facts to store, so a marker
+    is never shown to the user or written into the conversation history.
+    """
+    facts: list[str] = []
+    for match in MARKER.finditer(reply):
+        fact = " ".join(match.group(1).split())
+        if fact and fact not in facts:
+            facts.append(fact)
+
+    cleaned = MARKER.sub("", reply)
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned).strip()
+    return cleaned, facts[:limit]
+
+
+class MemoryStore:
+    def __init__(self, path: str | Path) -> None:
+        self.path = Path(path)
+        initialize(self.path)
+
+    def remember(self, fact: str) -> dict[str, Any] | None:
+        text = " ".join(fact.split())[:FACT_LIMIT]
+        key = normalize(text)
+        if not key:
+            return None
+
+        timestamp = _now()
+        with closing(connect(self.path)) as connection:
+            connection.execute(
+                "INSERT INTO memories (fact, normalized, created_at, updated_at)"
+                " VALUES (?, ?, ?, ?)"
+                " ON CONFLICT(normalized) DO UPDATE SET"
+                " fact = excluded.fact, updated_at = excluded.updated_at",
+                (text, key, timestamp, timestamp),
+            )
+            connection.commit()
+            row = connection.execute(
+                "SELECT id, fact, created_at, updated_at FROM memories WHERE normalized = ?",
+                (key,),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def all(self, limit: int = 100) -> list[dict[str, Any]]:
+        with closing(connect(self.path)) as connection:
+            rows = connection.execute(
+                "SELECT id, fact, created_at, updated_at FROM memories"
+                " ORDER BY updated_at DESC, id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def count(self) -> int:
+        with closing(connect(self.path)) as connection:
+            row = connection.execute("SELECT COUNT(*) AS total FROM memories").fetchone()
+        return int(row["total"])
+
+    def search(self, query: str, limit: int = 5) -> list[dict[str, Any]]:
+        """Facts ranked by keyword overlap, with recent facts filling spare slots."""
+        wanted = tokens(query)
+        candidates = self.all(limit=200)
+        if not candidates:
+            return []
+
+        scored = []
+        for position, memory in enumerate(candidates):
+            overlap = len(wanted & tokens(memory["fact"]))
+            scored.append((overlap, -position, memory))
+
+        relevant = [item for item in scored if item[0] > 0][:limit]
+        if len(relevant) < 2:
+            relevant_ids = {item[2]["id"] for item in relevant}
+            for item in scored:
+                if len(relevant) >= 2:
+                    break
+                if item[2]["id"] not in relevant_ids:
+                    relevant.append(item)
+
+        return [item[2] for item in relevant]
+
+    def forget(self, memory_id: int) -> bool:
+        with closing(connect(self.path)) as connection:
+            cursor = connection.execute("DELETE FROM memories WHERE id = ?", (memory_id,))
+            connection.commit()
+        return cursor.rowcount > 0
