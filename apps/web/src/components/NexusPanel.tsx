@@ -117,6 +117,13 @@ function NexusPanel() {
     }
   }, [messages, sending, open, view])
 
+  // The rail's Nexus item is a real control: it opens this same panel.
+  useEffect(() => {
+    const toggle = () => setOpen((current) => !current)
+    window.addEventListener('nexus:toggle', toggle)
+    return () => window.removeEventListener('nexus:toggle', toggle)
+  }, [])
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const text = input.trim()
@@ -198,6 +205,8 @@ function NexusPanel() {
         type="button"
       >
         <span aria-hidden="true" className="nexus-orb-rings">
+          <span />
+          <span />
           <span />
           <span />
           <span />

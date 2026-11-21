@@ -1,9 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import CoreOrb from './CoreOrb'
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 
 type CoreStatus = 'pending' | 'live' | 'fallback'
 
@@ -66,9 +63,9 @@ const coreFragmentShader = /* glsl */ `
     float fresnel = pow(1.0 - clamp(dot(normalize(vNormal), normalize(vView)), 0.0, 1.0), 2.1);
     float scan = smoothstep(0.34, 0.5, abs(sin(vNoise * 9.0 - uTime * 1.1)));
     vec3 color = mix(uColorEdge, uColorCore, clamp(vNoise + fresnel * 0.5, 0.0, 1.0));
-    float alpha = 0.012 + fresnel * 0.2 + scan * 0.03 + uPulse * 0.015;
+    float alpha = 0.016 + fresnel * 0.24 + scan * 0.035 + uPulse * 0.02;
 
-    gl_FragColor = vec4(color * (0.18 + fresnel * 0.7 + scan * 0.1), alpha);
+    gl_FragColor = vec4(color * (0.24 + fresnel * 0.85 + scan * 0.12), alpha);
   }
 `
 
@@ -106,7 +103,7 @@ function createArcRing(
   const step = (Math.PI * 2) / arcCount
 
   for (let index = 0; index < arcCount; index += 1) {
-    const geometry = new THREE.TorusGeometry(radius, tube, 6, 72, arcSpan)
+    const geometry = new THREE.TorusGeometry(radius, tube, 6, 44, arcSpan)
     const material = new THREE.MeshBasicMaterial({
       color,
       transparent: true,
@@ -156,7 +153,7 @@ function HoloCore({ className = '' }: { className?: string }) {
     camera.position.set(0, 0.55, 8.4)
     camera.lookAt(0, -0.05, 0)
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
     renderer.setClearColor(0x000000, 0)
     renderer.toneMapping = THREE.ACESFilmicToneMapping
     renderer.toneMappingExposure = 0.95
@@ -164,11 +161,6 @@ function HoloCore({ className = '' }: { className?: string }) {
     renderer.domElement.style.width = '100%'
     renderer.domElement.style.height = '100%'
     mount.appendChild(renderer.domElement)
-
-    const composer = new EffectComposer(renderer)
-    composer.addPass(new RenderPass(scene, camera))
-    const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.38, 0.5, 0.28)
-    composer.addPass(bloom)
 
     const world = new THREE.Group()
     scene.add(world)
@@ -178,12 +170,12 @@ function HoloCore({ className = '' }: { className?: string }) {
       map: glowTexture,
       color: 0x7dffe4,
       transparent: true,
-      opacity: 0.3,
+      opacity: 0.5,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     })
     const glow = new THREE.Sprite(glowMaterial)
-    glow.scale.setScalar(2.7)
+    glow.scale.setScalar(3.4)
     world.add(glow)
 
     const coreGroup = new THREE.Group()
@@ -203,7 +195,7 @@ function HoloCore({ className = '' }: { className?: string }) {
       depthWrite: false,
       side: THREE.FrontSide,
     })
-    const coreGeometry = new THREE.IcosahedronGeometry(1.45, 4)
+    const coreGeometry = new THREE.IcosahedronGeometry(1.45, 3)
     const core = new THREE.Mesh(coreGeometry, coreMaterial)
     coreGroup.add(core)
 
@@ -214,14 +206,14 @@ function HoloCore({ className = '' }: { className?: string }) {
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     })
-    const nucleus = new THREE.Mesh(new THREE.IcosahedronGeometry(0.34, 3), nucleusMaterial)
+    const nucleus = new THREE.Mesh(new THREE.IcosahedronGeometry(0.46, 3), nucleusMaterial)
     coreGroup.add(nucleus)
 
     const latticeGeometry = new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(1.74, 1))
     const latticeMaterial = new THREE.LineBasicMaterial({
       color: 0x5df2d6,
       transparent: true,
-      opacity: 0.5,
+      opacity: 0.4,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     })
@@ -232,7 +224,7 @@ function HoloCore({ className = '' }: { className?: string }) {
     const shellMaterial = new THREE.LineBasicMaterial({
       color: 0x66c9f2,
       transparent: true,
-      opacity: 0.12,
+      opacity: 0.07,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     })
@@ -240,13 +232,39 @@ function HoloCore({ className = '' }: { className?: string }) {
     shell.rotation.set(0.5, 0.8, 0.2)
     coreGroup.add(shell)
 
-    const ringA = createArcRing(2.65, 0.006, 3, 1.35, 0x4ce0c1, 0.55)
-    ringA.rotation.set(1.22, 0.2, 0)
-    const ringB = createArcRing(2.2, 0.009, 2, 2.1, 0x66c9f2, 0.6)
-    ringB.rotation.set(1.0, 0.1, 0.55)
-    const ringC = createArcRing(1.95, 0.004, 4, 0.78, 0xa8fff0, 0.45)
-    ringC.rotation.set(0.35, 1.05, 0)
-    world.add(ringA, ringB, ringC)
+    // Sixteen orbital rings, in the spirit of the original neural orb.
+    const orbRings: { group: THREE.Group; speed: number }[] = []
+    for (let index = 0; index < 16; index += 1) {
+      const radius = 1.82 + (index % 4) * 0.25
+      const arcCount = 1 + (index % 3)
+      const arcSpan = Math.PI * (0.3 + (index % 5) * 0.1)
+      const color = index % 2 === 0 ? 0x5ff0d3 : 0x7ad4f4
+      const ring = createArcRing(
+        radius,
+        0.0028 + (index % 3) * 0.001,
+        arcCount,
+        arcSpan,
+        color,
+        0.24 + (index % 3) * 0.09,
+      )
+      ring.rotation.set((index * 0.41) % Math.PI, (index * 0.67) % Math.PI, (index * 0.29) % Math.PI)
+      world.add(ring)
+      orbRings.push({
+        group: ring,
+        speed: (index % 2 === 0 ? 1 : -1) * (0.12 + (index % 5) * 0.07),
+      })
+    }
+
+    // Two brighter arcs give the orb its gyroscopic silhouette.
+    for (const [radius, span] of [
+      [2.55, 2.2],
+      [2.05, 1.4],
+    ] as const) {
+      const accent = createArcRing(radius, 0.008, 1, span, 0xbafff1, 0.7)
+      accent.rotation.set(radius * 0.5, 0.8, 0.4)
+      world.add(accent)
+      orbRings.push({ group: accent, speed: 0.24 })
+    }
 
     const tickMaterial = new THREE.MeshBasicMaterial({
       color: 0x9bffe8,
@@ -258,8 +276,8 @@ function HoloCore({ className = '' }: { className?: string }) {
     })
     const tickGeometry = new THREE.PlaneGeometry(0.012, 0.075)
     const ticks = new THREE.Group()
-    for (let index = 0; index < 48; index += 1) {
-      const angle = (index / 48) * Math.PI * 2
+    for (let index = 0; index < 32; index += 1) {
+      const angle = (index / 32) * Math.PI * 2
       const tick = new THREE.Mesh(tickGeometry, tickMaterial)
       tick.position.set(Math.cos(angle) * 2.88, Math.sin(angle) * 2.88, 0)
       tick.rotation.z = angle
@@ -268,7 +286,7 @@ function HoloCore({ className = '' }: { className?: string }) {
     ticks.rotation.x = 0.32
     world.add(ticks)
 
-    const particleCount = 700
+    const particleCount = 320
     const positions = new Float32Array(particleCount * 3)
     for (let index = 0; index < particleCount; index += 1) {
       const radius = 1.55 + Math.random() * 1.9
@@ -285,7 +303,7 @@ function HoloCore({ className = '' }: { className?: string }) {
       size: 0.035,
       sizeAttenuation: true,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.8,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     })
@@ -299,13 +317,13 @@ function HoloCore({ className = '' }: { className?: string }) {
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     })
-    const scan = new THREE.Mesh(new THREE.TorusGeometry(1, 0.0045, 6, 160), scanMaterial)
+    const scan = new THREE.Mesh(new THREE.TorusGeometry(1, 0.0045, 6, 96), scanMaterial)
     scan.rotation.x = 1.38
     world.add(scan)
 
     const base = new THREE.Group()
     base.position.y = -2.18
-    const baseRingGeometry = new THREE.TorusGeometry(2.1, 0.004, 6, 180)
+    const baseRingGeometry = new THREE.TorusGeometry(2.1, 0.004, 6, 100)
     const baseRingMaterial = new THREE.MeshBasicMaterial({
       color: 0x4ce0c1,
       transparent: true,
@@ -354,10 +372,8 @@ function HoloCore({ className = '' }: { className?: string }) {
       const height = mount.clientHeight
       if (width === 0 || height === 0) return
       renderer.setSize(width, height, false)
-      composer.setSize(width, height)
       camera.aspect = width / height
       camera.updateProjectionMatrix()
-      bloom.setSize(width, height)
     }
     resize()
 
@@ -369,14 +385,30 @@ function HoloCore({ className = '' }: { className?: string }) {
       window.addEventListener('resize', resize)
     }
 
+    // Stop drawing entirely while the card is scrolled out of view.
+    let inView = true
+    let visibilityObserver: IntersectionObserver | null = null
+    if (typeof IntersectionObserver !== 'undefined') {
+      visibilityObserver = new IntersectionObserver((entries) => {
+        inView = entries.some((entry) => entry.isIntersecting)
+      })
+      visibilityObserver.observe(mount)
+    }
+
     const clock = new THREE.Clock()
-    const animate = () => {
+    let elapsed = 0
+    let lastFrame = 0
+    const animate = (now = 0) => {
       frame = requestAnimationFrame(animate)
       const delta = Math.min(clock.getDelta(), 0.05)
+      if (document.hidden || !inView) return
+      // Skip work a slow GPU cannot finish instead of queueing it.
+      if (now - lastFrame < 15) return
+      lastFrame = now
+      elapsed += delta
       boost = Math.max(0, boost - delta * 0.9)
-      if (document.hidden) return
 
-      const time = clock.elapsedTime * motionSpeed
+      const time = elapsed * motionSpeed
       pointer.x += (pointerTarget.x - pointer.x) * 0.06
       pointer.y += (pointerTarget.y - pointer.y) * 0.06
 
@@ -394,9 +426,9 @@ function HoloCore({ className = '' }: { className?: string }) {
       shell.rotation.y = 0.8 + time * 0.08
       shell.rotation.x = 0.5 + Math.sin(time * 0.26) * 0.1
 
-      ringA.rotation.z = time * 0.55
-      ringB.rotation.z = -time * 0.38
-      ringC.rotation.z = time * 0.7
+      for (const { group, speed } of orbRings) {
+        group.rotation.z += speed * delta * motionSpeed
+      }
 
       particleField.rotation.y = time * 0.07
       particleField.rotation.x = Math.sin(time * 0.2) * 0.1
@@ -410,9 +442,7 @@ function HoloCore({ className = '' }: { className?: string }) {
       world.rotation.x = pointer.y * -0.16 + Math.sin(time * 0.2) * 0.03
       world.position.y = Math.sin(time * 0.9) * 0.035 - boost * 0.02
 
-      bloom.strength = 0.36 + pulse * 0.1 + boost * 0.24
-
-      composer.render()
+      renderer.render(scene, camera)
     }
     animate()
 
@@ -438,8 +468,8 @@ function HoloCore({ className = '' }: { className?: string }) {
       mount.removeEventListener('pointerleave', handlePointerLeave)
       mount.removeEventListener('pointerdown', handlePointerDown)
       observer?.disconnect()
+      visibilityObserver?.disconnect()
       window.removeEventListener('resize', resize)
-      composer.dispose()
       disposeScene()
       renderer.dispose()
       if (renderer.domElement.parentNode === mount) {

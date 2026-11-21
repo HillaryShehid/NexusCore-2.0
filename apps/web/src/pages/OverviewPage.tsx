@@ -3,140 +3,166 @@ import { Link } from 'react-router-dom'
 import CoreOrb from '../components/CoreOrb'
 import { sections } from './SectionPage'
 
-// Three.js is ~230 kB gzipped, so the core is split out and loaded after the
-// page paints. The CSS orb covers the gap.
+// Three.js stays in its own chunk; the CSS orb covers first paint.
 const HoloCore = lazy(() => import('../components/HoloCore'))
 
-const capabilities = sections.filter((section) => section.cardTitle)
-
-const reality = [
-  {
-    label: 'Working now',
-    tone: 'live',
-    items: [
-      'Workspace routes and navigation',
-      'Conversation storage in SQLite',
-      'Durable memory with a review list',
-      'Lead research API over OpenStreetMap',
-    ],
-  },
-  {
-    label: 'Not connected',
-    tone: 'idle',
-    items: [
-      'OmniRoute or any model provider',
-      'Voice and wake phrase',
-      'Business and builder workflows',
-      'Team accounts and permissions',
-    ],
-  },
-  {
-    label: 'Built on',
-    tone: 'neutral',
-    items: ['React 19 + TypeScript + Vite', 'FastAPI + SQLite', 'Tailwind CSS', 'Vitest + Pytest'],
-  },
+const statCards = [
+  { label: 'Businesses', foot: 'No data source' },
+  { label: 'Called', foot: 'No data source' },
+  { label: 'Interested', foot: 'No data source' },
+  { label: 'Sold', foot: 'No data source' },
 ]
+
+const pipelineRows = [
+  ['Found', 'Assigned', 'Called', 'Follow-up'],
+  ['Interested', 'Sold', 'Payment', 'Deployed'],
+]
+
+function currentGreeting(): string {
+  const hour = new Date().getHours()
+  if (hour < 12) return 'Good morning'
+  if (hour < 18) return 'Good afternoon'
+  return 'Good evening'
+}
+
+function openNexus() {
+  window.dispatchEvent(new Event('nexus:toggle'))
+}
 
 function OverviewPage() {
   return (
-    <>
-      <section className="core-hero">
-        <div aria-hidden="true" className="core-hero-grid" />
-        <div className="core-hero-main">
-          <div className="hero-copy">
-            <p className="eyebrow">
-              <span className="eyebrow-dot" />
-              Nexus core · concept visual
-            </p>
-            <h1 className="hero-title">
-              One intelligence.
-              <br />
-              <span className="text-gradient">Many possibilities.</span>
-            </h1>
-            <p className="hero-lede">
-              NexusCore is being built as a private command environment: one coordinating
-              intelligence, specialized roles, and a dependable foundation before any workflow is
-              switched on.
-            </p>
-            <div className="hero-actions">
-              <a className="button button-primary" href="#capabilities">
-                Explore the workspace
-                <span aria-hidden="true">↓</span>
-              </a>
-              <span className="button button-quiet">
-                <span className="dot dot-planned" />
-                Phase 1 · Foundation
-              </span>
-            </div>
-            <p className="hero-note">No model provider connected</p>
-          </div>
-
-          <div className="hero-visual">
-            <div className="core-stage">
-              <div aria-hidden="true" className="core-stage-grid" />
-              <div aria-hidden="true" className="core-stage-reticle" />
-              <Suspense fallback={<CoreOrb />}>
-                <HoloCore />
-              </Suspense>
-              <div aria-hidden="true" className="core-hud">
-                <span className="hud-corner hud-corner-tl" />
-                <span className="hud-corner hud-corner-tr" />
-                <span className="hud-corner hud-corner-bl" />
-                <span className="hud-corner hud-corner-br" />
-                <span className="hud hud-tl">Nexus core</span>
-                <span className="hud hud-tr">Concept visual</span>
-                <span className="hud hud-bl">Not live data</span>
-                <span className="hud hud-br">Illustration</span>
-              </div>
-            </div>
-          </div>
+    <div className="dashboard">
+      <header className="dashboard-head">
+        <div className="dashboard-intro">
+          <p className="eyebrow">Home</p>
+          <h1 className="dashboard-title">{currentGreeting()}, Hilal.</h1>
+          <p className="dashboard-sub">Here's what's happening across your business.</p>
+          <p className="dashboard-note">
+            No business data source is connected, so every figure below is blank rather than
+            invented.
+          </p>
         </div>
 
-        <div className="hero-strip">
-          <div>
-            <span className="strip-label">Environment</span>
-            <span className="strip-value">Local foundation</span>
+        <div className="core-card">
+          <div className="core-card-head">
+            <span className="core-card-label">
+              <span className="dot dot-live" />
+              Nexus core
+            </span>
+            <span>Concept visual</span>
           </div>
-          <div>
-            <span className="strip-label">Model gateway</span>
-            <span className="strip-value">Not configured</span>
+          <div className="core-card-stage">
+            <Suspense fallback={<CoreOrb />}>
+              <HoloCore />
+            </Suspense>
           </div>
-          <div>
-            <span className="strip-label">Data</span>
-            <span className="strip-value">SQLite · local</span>
+          <div className="core-card-foot">
+            <span>Foundation mode</span>
+            <span>Not telemetry</span>
           </div>
-          <div>
-            <span className="strip-label">Core visual</span>
-            <span className="strip-value">Illustration, not telemetry</span>
-          </div>
+        </div>
+      </header>
+
+      <section aria-label="Business overview" className="stat-row">
+        {statCards.map((card) => (
+          <article className="stat-card" key={card.label}>
+            <p className="stat-label">{card.label}</p>
+            <p className="stat-value">—</p>
+            <p className="stat-foot">{card.foot}</p>
+          </article>
+        ))}
+      </section>
+
+      <section className="panel">
+        <div className="panel-head">
+          <h2 className="panel-title">Business pipeline</h2>
+          <span className="panel-tag">Not implemented</span>
+        </div>
+        <div className="pipeline-rows">
+          {pipelineRows.map((row) => (
+            <div className="pipeline-track" key={row[0]}>
+              {row.map((stage) => (
+                <div className="pipeline-stage" key={stage}>
+                  <span>{stage}</span>
+                  <strong>—</strong>
+                </div>
+              ))}
+            </div>
+          ))}
         </div>
       </section>
 
-      <section aria-labelledby="reality-heading" className="reality">
-        <div className="section-head">
-          <div>
-            <p className="eyebrow">Current implementation reality</p>
-            <h2 className="section-title" id="reality-heading">
-              What is real, what is next
-            </h2>
+      <div className="dash-grid">
+        <section className="panel">
+          <div className="panel-head">
+            <h2 className="panel-title">Revenue overview</h2>
+            <span className="panel-tag">Not connected</span>
           </div>
-          <p className="section-note">Reported from the repository, not simulated activity.</p>
-        </div>
-        <div className="reality-grid">
-          {reality.map((group) => (
-            <article className={`reality-card reality-${group.tone}`} key={group.label}>
-              <div className="reality-head">
-                <span className={`dot dot-${group.tone}`} />
-                <h3>{group.label}</h3>
-              </div>
-              <ul>
-                {group.items.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-            </article>
+          <div className="revenue-row">
+            <span>Revenue</span>
+            <span>CAD $—</span>
+          </div>
+          <div className="revenue-row">
+            <span>Pending</span>
+            <span>CAD $—</span>
+          </div>
+          <div className="revenue-row">
+            <span>Maintenance</span>
+            <span>$—</span>
+          </div>
+          <div className="chart-placeholder">No revenue data</div>
+        </section>
+
+        <section className="panel">
+          <div className="panel-head">
+            <h2 className="panel-title">Team leaderboard</h2>
+            <span className="panel-tag">Not implemented</span>
+          </div>
+          <div className="leader-head">
+            <span>#</span>
+            <span>Member</span>
+            <span>Sales</span>
+          </div>
+          {[1, 2, 3].map((rank) => (
+            <div className="leader-row" key={rank}>
+              <span>{rank}</span>
+              <span>—</span>
+              <span>—</span>
+            </div>
           ))}
-        </div>
+          <p className="panel-note">Team accounts and recorded performance are not implemented.</p>
+        </section>
+      </div>
+
+      <div className="dash-grid">
+        <section className="panel">
+          <div className="panel-head">
+            <h2 className="panel-title">Recent activity</h2>
+          </div>
+          <p className="empty-state">
+            No business activity has been recorded. Conversation storage and durable memory are
+            working; business records are not connected.
+          </p>
+        </section>
+
+        <section className="panel">
+          <div className="panel-head">
+            <h2 className="panel-title">Active website projects</h2>
+          </div>
+          <p className="empty-state">No website projects. Builder is not implemented.</p>
+        </section>
+      </div>
+
+      <section aria-label="Nexus status" className="nexus-strip">
+        <span aria-hidden="true" className="nexus-strip-orb" />
+        <p>
+          <span className="nexus-strip-label">Nexus</span>
+          <span>No model provider connected</span> — replies are placeholders in this foundation
+          build.
+        </p>
+        <button className="button button-primary nexus-strip-action" onClick={openNexus} type="button">
+          Open assistant
+        </button>
       </section>
 
       <section aria-labelledby="capabilities-heading" className="roles" id="capabilities">
@@ -153,15 +179,15 @@ function OverviewPage() {
         </div>
 
         <div className="role-list">
-          {capabilities.map((capability, index) => (
-            <Link className="role-row" key={capability.path} to={capability.path}>
+          {sections.map((section, index) => (
+            <Link className="role-row" key={section.path} to={section.path}>
               <span className="role-index">0{index + 1}</span>
               <span aria-hidden="true" className="role-icon">
-                {capability.icon}
+                {section.icon}
               </span>
               <span className="role-body">
-                <span className="role-title">{capability.cardTitle}</span>
-                <span className="role-desc">{capability.cardDescription}</span>
+                <span className="role-title">{section.cardTitle}</span>
+                <span className="role-desc">{section.cardDescription}</span>
               </span>
               <span className="role-state">Planned</span>
               <span aria-hidden="true" className="role-arrow">
@@ -171,7 +197,7 @@ function OverviewPage() {
           ))}
         </div>
       </section>
-    </>
+    </div>
   )
 }
 

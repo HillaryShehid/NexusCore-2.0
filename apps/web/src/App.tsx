@@ -14,6 +14,35 @@ const navigation = [
   })),
 ]
 
+const plannedGroups = [
+  {
+    label: 'Operations',
+    items: [
+      { icon: '☎', label: 'Calls' },
+      { icon: '◎', label: 'Finder Queue' },
+      { icon: '♧', label: 'Partners' },
+      { icon: '▣', label: 'Websites' },
+      { icon: '$', label: 'Payments' },
+      { icon: '♙', label: 'Team' },
+      { icon: '★', label: 'Leaderboard' },
+    ],
+  },
+  {
+    label: 'Communication',
+    items: [
+      { icon: '✉', label: 'Messages' },
+      { icon: '▤', label: 'Team Chat' },
+    ],
+  },
+  {
+    label: 'System',
+    items: [
+      { icon: '⚙', label: 'Settings' },
+      { icon: '?', label: 'Help' },
+    ],
+  },
+]
+
 function Logo({ compact = false }: { compact?: boolean }) {
   return (
     <NavLink
@@ -67,6 +96,61 @@ function WorkspaceNavigation({ mobile = false }: { mobile?: boolean }) {
   )
 }
 
+function NexusButton() {
+  return (
+    <button
+      className="nav-item nav-item-button"
+      onClick={() => window.dispatchEvent(new Event('nexus:toggle'))}
+      type="button"
+    >
+      <span aria-hidden="true" className="nav-icon">
+        ◉
+      </span>
+      <span className="nav-label">Nexus</span>
+      <span className="nav-plan">Assistant</span>
+    </button>
+  )
+}
+
+function PlannedRail() {
+  return (
+    <>
+      {plannedGroups.slice(0, 2).map((group) => (
+        <div className="rail-group" key={group.label}>
+          <p className="rail-label rail-label-gap">{group.label}</p>
+          {group.items.map((item) => (
+            <span aria-disabled="true" className="nav-item nav-item-planned" key={item.label}>
+              <span aria-hidden="true" className="nav-icon">
+                {item.icon}
+              </span>
+              <span className="nav-label">{item.label}</span>
+              <span className="nav-plan">PLANNED</span>
+            </span>
+          ))}
+        </div>
+      ))}
+
+      <div className="rail-group">
+        <p className="rail-label rail-label-gap">Intelligence</p>
+        <NexusButton />
+      </div>
+
+      <div className="rail-group">
+        <p className="rail-label rail-label-gap">System</p>
+        {plannedGroups[2].items.map((item) => (
+          <span aria-disabled="true" className="nav-item nav-item-planned" key={item.label}>
+            <span aria-hidden="true" className="nav-icon">
+              {item.icon}
+            </span>
+            <span className="nav-label">{item.label}</span>
+            <span className="nav-plan">PLANNED</span>
+          </span>
+        ))}
+      </div>
+    </>
+  )
+}
+
 function AppLayout() {
   const { pathname } = useLocation()
   const currentPage = navigation.find((item) => item.path === pathname)?.label ?? 'Not found'
@@ -82,19 +166,7 @@ function AppLayout() {
           <div className="rail-body">
             <p className="rail-label">Workspace</p>
             <WorkspaceNavigation />
-          </div>
-
-          <div className="rail-presence">
-            <div aria-hidden="true" className="presence-orb">
-              <span />
-              <span />
-              <span />
-              <span />
-            </div>
-            <div className="presence-copy">
-              <p className="presence-title">Nexus</p>
-              <p className="presence-state">Presence · foundation</p>
-            </div>
+            <PlannedRail />
           </div>
 
           <div className="rail-foot">

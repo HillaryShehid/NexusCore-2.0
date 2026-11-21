@@ -10,12 +10,13 @@ function renderWithRouter(initialEntry = '/') {
 }
 
 describe('NexusCore navigation', () => {
-  it('shows the overview and labels planned capabilities honestly', () => {
+  it('shows the command dashboard and labels planned capabilities honestly', () => {
     renderWithRouter()
 
-    expect(screen.getByRole('heading', { name: /one intelligence/i })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /hilal/i })).toBeInTheDocument()
     expect(screen.getByText('No model provider connected')).toBeInTheDocument()
     expect(screen.getByText('Capabilities shown are planned, not yet available')).toBeInTheDocument()
+    expect(screen.getByText(/every figure below is blank rather than invented/i)).toBeInTheDocument()
     const capabilities = screen.getByRole('region', { name: 'A dependable core, first' })
     expect(within(capabilities).getAllByText('Planned')).toHaveLength(4)
     expect(
@@ -24,7 +25,7 @@ describe('NexusCore navigation', () => {
   })
 
   it.each([
-    ['Overview', /one intelligence/i],
+    ['Overview', /hilal/i],
     ['Business', 'Business workspace'],
     ['Builder', 'Builder'],
     ['Research', 'Research desk'],
@@ -51,7 +52,7 @@ describe('NexusCore navigation', () => {
     expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument()
 
     fireEvent.click(screen.getAllByRole('link', { name: 'NexusCore overview' })[0])
-    expect(screen.getByRole('heading', { name: /one intelligence/i })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /hilal/i })).toBeInTheDocument()
   })
 
   it('renders each direct section route with a clear planned-feature status', () => {
@@ -100,6 +101,6 @@ describe('NexusCore navigation', () => {
 
     expect(screen.getByRole('heading', { name: 'This page isn’t here' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('link', { name: 'Return to Overview' }))
-    expect(screen.getByRole('heading', { name: /one intelligence/i })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /hilal/i })).toBeInTheDocument()
   })
 })
