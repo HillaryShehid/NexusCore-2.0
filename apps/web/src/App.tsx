@@ -92,6 +92,22 @@ function WorkspaceNavigation({ mobile = false }: { mobile?: boolean }) {
           )}
         </NavLink>
       ))}
+      {/* The rail holds the Nexus control on desktop; below 1024px the rail is
+          gone, so the same control sits in this bar instead of floating over
+          the dashboard cards. */}
+      {mobile && (
+        <button
+          aria-label="Open Nexus assistant"
+          className="nav-item mobile-nav-item mobile-nav-nexus"
+          onClick={() => window.dispatchEvent(new Event('nexus:toggle'))}
+          type="button"
+        >
+          <span aria-hidden="true" className="nav-icon">
+            ◉
+          </span>
+          <span className="nav-label">Nexus</span>
+        </button>
+      )}
     </nav>
   )
 }

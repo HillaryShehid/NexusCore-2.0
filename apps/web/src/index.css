@@ -1051,6 +1051,26 @@ button:focus-visible {
   .mobile-nav-item .nav-tag {
     display: none;
   }
+
+  .mobile-nav-nexus {
+    border-color: rgb(95 240 211 / 24%);
+    background: rgb(95 240 211 / 6%);
+    color: var(--teal);
+    cursor: pointer;
+    font: inherit;
+    font-size: 12px;
+  }
+
+  /* No floating orb over the page on small screens; thanks to the mobile nav
+     row it has a home. */
+  .nexus-orb-button {
+    display: none;
+  }
+
+  .nexus-panel {
+    right: 12px;
+    bottom: 12px;
+  }
 }
 
 @media (max-width: 767px) {
@@ -1081,7 +1101,7 @@ button:focus-visible {
 
   .nexus-panel {
     right: 12px;
-    bottom: 92px;
+    bottom: 12px;
     width: calc(100vw - 24px);
   }
 

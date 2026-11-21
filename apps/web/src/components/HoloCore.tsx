@@ -4,6 +4,59 @@ import CoreOrb from './CoreOrb'
 
 type CoreStatus = 'pending' | 'live' | 'fallback'
 
+type Quality = 'high' | 'balanced' | 'low'
+
+// Detail is traded for frame time per tier. Pixels are the most expensive thing
+// to shade, so the pixel ratio drops along with the geometry.
+const qualityProfiles: Record<
+  Quality,
+  { dpr: number; rings: number; particles: boolean; ticks: boolean; fps: number }
+> = {
+  high: { dpr: 1.5, rings: 18, particles: true, ticks: true, fps: 60 },
+  balanced: { dpr: 1.15, rings: 11, particles: true, ticks: true, fps: 50 },
+  low: { dpr: 0.85, rings: 6, particles: false, ticks: false, fps: 40 },
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  )
+}
+
+/**
+ * Start from what the device reports, then let real frame timing correct the
+ * guess. Software rasterisers (SwiftShader, llvmpipe, Basic Render) never keep
+ * up with the full scene, so they begin at the cheapest tier.
+ */
+function detectQuality(gl: WebGLRenderingContext | WebGL2RenderingContext): Quality {
+  let rendererName = ''
+  try {
+    const debugInfo = gl.getExtension('WEBGL_debug_renderer_info')
+    if (debugInfo) {
+      rendererName = String(gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL))
+    }
+  } catch {
+    rendererName = ''
+  }
+
+  if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(rendererName)) {
+    return 'low'
+  }
+
+  if (prefersReducedMotion()) {
+    return 'low'
+  }
+
+  const cores = navigator.hardwareConcurrency ?? 4
+  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8
+  if (cores <= 4 || memory <= 4) {
+    return 'balanced'
+  }
+
+  return 'high'
+}
+
 const coreVertexShader = /* glsl */ `
   uniform float uTime;
   uniform float uPulse;
@@ -148,12 +201,14 @@ function HoloCore({ className = '' }: { className?: string }) {
       return
     }
 
+    let quality: Quality = detectQuality(renderer.getContext())
+
     const scene = new THREE.Scene()
     const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100)
     camera.position.set(0, 0.55, 8.4)
     camera.lookAt(0, -0.05, 0)
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, qualityProfiles[quality].dpr))
     renderer.setClearColor(0x000000, 0)
     renderer.toneMapping = THREE.ACESFilmicToneMapping
     renderer.toneMappingExposure = 0.95
@@ -339,10 +394,7 @@ function HoloCore({ className = '' }: { className?: string }) {
     base.add(baseRing, innerBaseRing)
     world.add(base)
 
-    const reduceMotion =
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const motionSpeed = reduceMotion ? 0.22 : 1
+    const motionSpeed = prefersReducedMotion() ? 0.22 : 1
 
     const pointerTarget = { x: 0, y: 0 }
     const pointer = { x: 0, y: 0 }
@@ -385,6 +437,21 @@ function HoloCore({ className = '' }: { className?: string }) {
       window.addEventListener('resize', resize)
     }
 
+    const applyQuality = (next: Quality) => {
+      quality = next
+      const profile = qualityProfiles[next]
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, profile.dpr))
+      resize()
+      orbRings.forEach((ring, index) => {
+        ring.group.visible = index < profile.rings
+      })
+      particleField.visible = profile.particles
+      ticks.visible = profile.ticks
+      // Readable in devtools so the tier a device earned is checkable.
+      mount.dataset.coreQuality = next
+    }
+    applyQuality(quality)
+
     // Stop drawing entirely while the card is scrolled out of view.
     let inView = true
     let visibilityObserver: IntersectionObserver | null = null
@@ -398,10 +465,59 @@ function HoloCore({ className = '' }: { className?: string }) {
     const clock = new THREE.Clock()
     let elapsed = 0
     let lastFrame = 0
+    // Frame timing also drives quality: two slow windows in a row step the scene
+    // down instead of letting it stutter.
+    let previousTick = 0
+    let windowTime = 0
+    let windowFrames = 0
+    let windowHitches = 0
+    let slowWindows = 0
+    let qualitySteps = 0
+
+    const sampleFrame = (timestamp: number) => {
+      if (timestamp <= 0) return
+      if (previousTick === 0) {
+        previousTick = timestamp
+        return
+      }
+
+      const interval = timestamp - previousTick
+      previousTick = timestamp
+      // Long gaps mean a hidden tab or a blocked main thread, not a slow GPU.
+      if (interval <= 0 || interval > 200) {
+        windowTime = 0
+        windowFrames = 0
+        return
+      }
+
+      const target = 1000 / qualityProfiles[quality].fps
+      windowTime += interval
+      windowFrames += 1
+      if (interval > target * 1.5) windowHitches += 1
+      if (windowTime < 1200) return
+
+      const average = windowTime / windowFrames
+      const hitchRatio = windowHitches / windowFrames
+      windowTime = 0
+      windowFrames = 0
+      windowHitches = 0
+      // A missed frame now and then is normal; a steady stream of them is a
+      // device that cannot keep up with this tier.
+      slowWindows =
+        average > target * 1.2 || hitchRatio > 0.1 ? slowWindows + 1 : 0
+
+      if (slowWindows >= 2 && quality !== 'low' && qualitySteps < 2) {
+        slowWindows = 0
+        qualitySteps += 1
+        applyQuality(quality === 'high' ? 'balanced' : 'low')
+      }
+    }
+
     const animate = (now = 0) => {
       frame = requestAnimationFrame(animate)
       const delta = Math.min(clock.getDelta(), 0.05)
       if (document.hidden || !inView) return
+      sampleFrame(now)
       // Skip work a slow GPU cannot finish instead of queueing it.
       if (now - lastFrame < 15) return
       lastFrame = now
