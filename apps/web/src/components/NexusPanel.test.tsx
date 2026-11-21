@@ -1,7 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readStored, writeStored } from '../lib/storage'
 import NexusPanel, { CONVERSATION_STORAGE_KEY } from './NexusPanel'
+
+type Call = { path: string; init?: RequestInit }
 
 function jsonResponse(body: unknown, status = 200): Response {
   return {
@@ -10,6 +12,41 @@ function jsonResponse(body: unknown, status = 200): Response {
     statusText: status === 200 ? 'OK' : 'Error',
     json: async () => body,
   } as Response
+}
+
+function noContent(): Response {
+  return {
+    ok: true,
+    status: 204,
+    statusText: 'No Content',
+    json: async () => {
+      throw new Error('204 responses have no body')
+    },
+  } as unknown as Response
+}
+
+type Routes = {
+  chat?: unknown
+  conversation?: unknown
+  memories?: unknown
+}
+
+// The panel talks to several endpoints, so stub by path instead of by call order.
+function stubApi(routes: Routes): Call[] {
+  const calls: Call[] = []
+  const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const path = String(input)
+    calls.push({ path, init })
+    if (path === '/api/chat') return Promise.resolve(jsonResponse(routes.chat))
+    if (path === '/api/memories') return Promise.resolve(jsonResponse(routes.memories ?? []))
+    if (path.startsWith('/api/memories/')) return Promise.resolve(noContent())
+    if (path.startsWith('/api/conversations/')) {
+      return Promise.resolve(jsonResponse(routes.conversation))
+    }
+    return Promise.resolve(jsonResponse({ detail: 'Not found' }, 404))
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return calls
 }
 
 beforeEach(() => {
@@ -23,15 +60,14 @@ afterEach(() => {
 
 describe('Nexus panel', () => {
   it('sends a message and shows the reply with its mode', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      jsonResponse({
+    const calls = stubApi({
+      chat: {
         conversation_id: 'conversation-1',
         reply: 'Placeholder reply from Nexus.',
         source: 'mock',
         created_at: '2026-11-20T12:00:00Z',
-      }),
-    )
-    vi.stubGlobal('fetch', fetchMock)
+      },
+    })
 
     render(<NexusPanel />)
 
@@ -47,9 +83,9 @@ describe('Nexus panel', () => {
     expect(screen.getByText('Mock mode')).toBeInTheDocument()
     expect(readStored(CONVERSATION_STORAGE_KEY)).toBe('conversation-1')
 
-    const [path, init] = fetchMock.mock.calls[0] as [string, RequestInit]
-    expect(path).toBe('/api/chat')
-    expect(JSON.parse(String(init.body))).toEqual({
+    const chatCall = calls.find((call) => call.path === '/api/chat')
+    expect(chatCall).toBeDefined()
+    expect(JSON.parse(String(chatCall?.init?.body))).toEqual({
       message: 'Hello Nexus',
       conversation_id: null,
     })
@@ -73,38 +109,71 @@ describe('Nexus panel', () => {
 
   it('restores a stored conversation on mount', async () => {
     writeStored(CONVERSATION_STORAGE_KEY, 'stored-conversation')
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(
-        jsonResponse({
-          id: 'stored-conversation',
-          title: 'Earlier chat',
-          created_at: '2026-11-20T10:00:00Z',
-          updated_at: '2026-11-20T10:05:00Z',
-          messages: [
-            {
-              id: 1,
-              role: 'user',
-              content: 'Earlier question',
-              source: null,
-              created_at: '2026-11-20T10:00:00Z',
-            },
-            {
-              id: 2,
-              role: 'assistant',
-              content: 'Earlier answer',
-              source: 'model',
-              created_at: '2026-11-20T10:00:05Z',
-            },
-          ],
-        }),
-      ),
-    )
+    stubApi({
+      conversation: {
+        id: 'stored-conversation',
+        title: 'Earlier chat',
+        created_at: '2026-11-20T10:00:00Z',
+        updated_at: '2026-11-20T10:05:00Z',
+        messages: [
+          {
+            id: 1,
+            role: 'user',
+            content: 'Earlier question',
+            source: null,
+            created_at: '2026-11-20T10:00:00Z',
+          },
+          {
+            id: 2,
+            role: 'assistant',
+            content: 'Earlier answer',
+            source: 'model',
+            created_at: '2026-11-20T10:00:05Z',
+          },
+        ],
+      },
+    })
 
     render(<NexusPanel />)
     fireEvent.click(screen.getByRole('button', { name: 'Nexus assistant' }))
 
     expect(await screen.findByText('Earlier answer')).toBeInTheDocument()
     expect(screen.getByText('Model connected')).toBeInTheDocument()
+  })
+
+  it('lists what Nexus remembers and lets a fact be forgotten', async () => {
+    const calls = stubApi({
+      memories: [
+        { id: 7, fact: 'Hilal runs True North Web.', created_at: '2026-11-20T10:00:00Z', updated_at: '2026-11-20T10:00:00Z' },
+        { id: 8, fact: 'Prefers replies shorter than four lines.', created_at: '2026-11-20T10:01:00Z', updated_at: '2026-11-20T10:01:00Z' },
+      ],
+    })
+
+    render(<NexusPanel />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nexus assistant' }))
+
+    // The count proves the list was loaded on open; the facts live in the memory view.
+    const memoryTab = await screen.findByRole('button', { name: 'Remembers (2)' })
+    fireEvent.click(memoryTab)
+
+    expect(await screen.findByText('Hilal runs True North Web.')).toBeInTheDocument()
+    expect(screen.getByText('Prefers replies shorter than four lines.')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Forget Hilal runs True North Web.' }))
+
+    await waitFor(() =>
+      expect(screen.queryByText('Hilal runs True North Web.')).not.toBeInTheDocument(),
+    )
+    expect(calls.some((call) => call.path === '/api/memories/7' && call.init?.method === 'DELETE')).toBe(true)
+  })
+
+  it('explains an empty memory list instead of showing a blank panel', async () => {
+    stubApi({ memories: [] })
+
+    render(<NexusPanel />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nexus assistant' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remembers (0)' }))
+
+    expect(await screen.findByText(/Nothing remembered yet/)).toBeInTheDocument()
   })
 })

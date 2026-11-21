@@ -19,7 +19,7 @@ def test_remember_persists_and_dedupes(store) -> None:
     assert store.all()[0]["fact"] == "hilal RUNS True North Web."
 
 
-def test_search_ranks_relevant_facts_first(store) -> None:
+def test_search_returns_only_the_matching_fact(store) -> None:
     store.remember("Owns True North Web, a website business.")
     store.remember("Prefers concise answers.")
 
@@ -29,13 +29,27 @@ def test_search_ranks_relevant_facts_first(store) -> None:
     assert "True North Web" in results[0]["fact"]
 
 
-def test_search_falls_back_to_recent_facts(store) -> None:
+def test_search_returns_nothing_without_shared_words(store) -> None:
     store.remember("Prefers concise answers.")
     store.remember("Works from Toronto.")
 
-    results = store.search("a question with no shared words? zzz")
+    assert store.search("a question with no shared words? zzz") == []
 
-    assert len(results) == 2
+
+def test_search_never_pads_with_unrelated_facts(store) -> None:
+    store.remember("Hilal runs True North Web, a website business for local companies.")
+    store.remember("Nexus should prefer free and open-source tools.")
+
+    assert store.search("what is the capital of France") == []
+
+
+def test_search_ranks_higher_overlap_first(store) -> None:
+    store.remember("Prefers website work to phone calls.")
+    store.remember("Runs a website business called True North Web.")
+
+    results = store.search("website business True North")
+
+    assert "True North Web" in results[0]["fact"]
 
 
 def test_forget_removes_a_fact(store) -> None:

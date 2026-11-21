@@ -61,7 +61,7 @@ async def test_remembered_fact_reaches_a_later_conversation(tmp_path) -> None:
     later = RecordingGateway("It is True North Web.")
     app.dependency_overrides[get_gateway] = lambda: later
     async with make_client() as client:
-        await client.post("/api/chat", json={"message": "What is my business called?"})
+        await client.post("/api/chat", json={"message": "What does Hilal run?"})
 
     context = later.contexts[-1]
     assert context is not None

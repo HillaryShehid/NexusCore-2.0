@@ -4,6 +4,9 @@ Ported from the previous Nexus brain: a small memory facade with a replaceable
 store, facts that persist, and explicit deletion. The old implementation's
 search() was only a key lookup and said so; here retrieval is real keyword
 overlap scoring so relevant facts can be recalled from any conversation.
+Retrieval is deliberately literal: a fact is recalled only when it shares a
+word with the question, because recalling an irrelevant fact is worse than
+recalling nothing at all.
 
 Nothing is remembered unless the model explicitly marks a durable fact, so
 speculation is never written to memory.
@@ -96,27 +99,23 @@ class MemoryStore:
         return int(row["total"])
 
     def search(self, query: str, limit: int = 5) -> list[dict[str, Any]]:
-        """Facts ranked by keyword overlap, with recent facts filling spare slots."""
+        """Facts ranked by keyword overlap. No overlap means no recall.
+
+        Spare slots are left empty on purpose: padding them with unrelated
+        recent facts pushed irrelevant context into every conversation.
+        """
         wanted = tokens(query)
-        candidates = self.all(limit=200)
-        if not candidates:
+        if not wanted:
             return []
 
         scored = []
-        for position, memory in enumerate(candidates):
+        for position, memory in enumerate(self.all(limit=200)):
             overlap = len(wanted & tokens(memory["fact"]))
-            scored.append((overlap, -position, memory))
+            if overlap:
+                scored.append((overlap, -position, memory))
 
-        relevant = [item for item in scored if item[0] > 0][:limit]
-        if len(relevant) < 2:
-            relevant_ids = {item[2]["id"] for item in relevant}
-            for item in scored:
-                if len(relevant) >= 2:
-                    break
-                if item[2]["id"] not in relevant_ids:
-                    relevant.append(item)
-
-        return [item[2] for item in relevant]
+        scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        return [item[2] for item in scored[:limit]]
 
     def forget(self, memory_id: int) -> bool:
         with closing(connect(self.path)) as connection:

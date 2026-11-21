@@ -54,16 +54,31 @@ OmniRoute is the default model gateway. Nexus calls it through an OpenAI-compati
 
 ```bash
 OMNIROUTE_BASE_URL=http://127.0.0.1:20128/v1
-OMNIROUTE_API_KEY=sk_omniroute
+OMNIROUTE_API_KEY=
 NEXUS_OMNIROUTE_MODEL=auto
 NEXUS_MODEL_TIMEOUT_SECONDS=30
 ```
 
+The OmniRoute key comes from OmniRoute's own dashboard at `http://127.0.0.1:20128/dashboard` — copy the key it shows and paste it in. It is **not** literally `sk_omniroute`; that string is only a placeholder, and it happens to work because OmniRoute does not require a client key by default. Left empty, Nexus stays in mock mode rather than failing quietly.
+
 The earlier `NEXUSCORE_LLM_*` names still work as a fallback.
 
+OmniRoute is not the only option: any OpenAI-compatible endpoint works by changing three values. Vercel AI Gateway is the hosted alternative — set `OMNIROUTE_BASE_URL=https://ai-gateway.vercel.sh/v1`, put its key in `OMNIROUTE_API_KEY`, and use a `provider/model` name such as `openai/gpt-5-mini` in `NEXUS_OMNIROUTE_MODEL`. Its free monthly credit covers only a subset of models; paid models need purchased credits, so OmniRoute plus your own provider keys stays the $0 path.
 ## Memory
 
-Durable facts persist in SQLite and are recalled into later conversations, so Nexus remembers across conversations rather than only within one. Memory is written only when the model explicitly marks a fact it was told (a `[[remember: ...]]` marker that is stripped from the visible reply), so guesses are never stored. `GET /api/memories` lists what Nexus remembers and `DELETE /api/memories/{id}` removes an entry. Start OmniRoute separately and connect your provider accounts in its dashboard, then copy `backend/.env.example` to `backend/.env`. Until a real key is configured, Nexus replies in a clearly labelled mock mode rather than pretending a model answered.
+Durable facts persist in SQLite and are recalled into later conversations, so Nexus remembers across conversations rather than only within one. Memory is written only when the model explicitly marks a fact it was told (a `[[remember: ...]]` marker that is stripped from the visible reply), so guesses are never stored. Only facts that share words with the current question are recalled, so an unrelated question brings no old facts into the prompt. `GET /api/memories` lists what Nexus remembers and `DELETE /api/memories/{id}` removes an entry. The Nexus panel shows the same list: open the orb, choose **Remembers (n)** to read the stored facts, and **Forget** to delete one. Start OmniRoute separately and connect your provider accounts in its dashboard, then copy `backend/.env.example` to `backend/.env`. Until a real key is configured, Nexus replies in a clearly labelled mock mode rather than pretending a model answered.
+
+## Researcher (leads)
+
+`POST /api/research` turns a city and a niche into ranked, callable leads. No model is asked what businesses exist: names, phones and websites come from OpenStreetMap (free, keyless — Nominatim for the city's bounding box, then one Overpass query inside it), and each website is checked directly. A lead scores 90 with no website listed, 85 if the site does not load, plus 60 for no HTTPS, 50 for no mobile viewport and 30 for a stale copyright year.
+
+```bash
+curl -s http://127.0.0.1:8000/api/research \
+  -H 'Content-Type: application/json' \
+  -d '{"city": "Calgary", "niche": "roofing", "limit": 10}'
+```
+
+A live run for Calgary roofing returned 8 real businesses, three with no website at all and one whose site does not load. Public Overpass mirrors rate-limit hard, so several are tried in order; if every one fails the endpoint answers 502 instead of an empty list that would look like "no leads exist". The city-name lookup is deliberately done through geocoding: querying Overpass by area name is slow enough to time out, while a bounding-box query answers in seconds. There is no panel view for leads yet.
 
 ## Configuration and secrets
 
@@ -71,4 +86,4 @@ Copy the example environment files to `.env` or `.env.local` as appropriate. The
 
 ## Current scope
 
-The responsive dark command-center UI includes client-side routes for Overview (`/`), Business (`/business`), Builder (`/builder`), Research (`/research`), and Personal (`/personal`). Sidebar navigation, the Overview capability cards, the NexusCore logo, and browser history navigate between these pages. The section pages and navigation are implemented; their business, builder, research, and personal workflows remain planned. The backend provides a health check, conversation persistence in SQLite, and chat endpoints (`POST /api/chat`, `GET /api/conversations`). The floating Nexus panel sends a message, displays the reply, and reloads its conversation after a restart. Until `NEXUSCORE_LLM_API_KEY` is set to a real provider key, replies are stored and labelled as placeholders rather than model output. Streaming, tools, and provider routing remain future work as described in [docs/BLUEPRINT.md](docs/BLUEPRINT.md).
+The responsive dark command-center UI includes client-side routes for Overview (`/`), Business (`/business`), Builder (`/builder`), Research (`/research`), and Personal (`/personal`). Sidebar navigation, the Overview capability cards, the NexusCore logo, and browser history navigate between these pages. The section pages and navigation are implemented; their business, builder, research, and personal workflows remain planned. The backend provides a health check, conversation persistence in SQLite, durable memory, chat endpoints (`POST /api/chat`, `GET /api/conversations`) and lead research (`POST /api/research`). The floating Nexus panel sends a message, displays the reply, reloads its conversation after a restart, and has a **Remembers** view listing every stored fact with a Forget button. Until `OMNIROUTE_API_KEY` is set to a real key, replies are stored and labelled as placeholders rather than model output, and nothing is written to memory. Leads are API-only so far: there is no UI for them. Streaming, tools, and provider routing remain future work as described in [docs/BLUEPRINT.md](docs/BLUEPRINT.md).

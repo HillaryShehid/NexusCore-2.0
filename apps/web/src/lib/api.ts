@@ -24,6 +24,13 @@ export type ChatReply = {
   created_at: string
 }
 
+export type Memory = {
+  id: number
+  fact: string
+  created_at: string
+  updated_at: string
+}
+
 // Same-origin by design: the Vite dev server proxies /api to the FastAPI backend.
 
 export class ApiError extends Error {}
@@ -57,6 +64,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiError(await readDetail(response))
   }
 
+  // 204 No Content (for example deleting a memory) has no body to parse.
+  if (response.status === 204) {
+    return undefined as T
+  }
+
   return (await response.json()) as T
 }
 
@@ -70,4 +82,12 @@ export function sendChat(message: string, conversationId?: string | null): Promi
 
 export function getConversation(conversationId: string): Promise<Conversation> {
   return request<Conversation>(`/api/conversations/${encodeURIComponent(conversationId)}`)
+}
+
+export function listMemories(): Promise<Memory[]> {
+  return request<Memory[]>('/api/memories')
+}
+
+export function deleteMemory(memoryId: number): Promise<void> {
+  return request<void>(`/api/memories/${memoryId}`, { method: 'DELETE' })
 }

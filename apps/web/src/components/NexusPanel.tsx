@@ -1,17 +1,28 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   ApiError,
+  deleteMemory,
   getConversation,
+  listMemories,
   sendChat,
   type ChatMessage,
   type ChatSource,
+  type Memory,
 } from '../lib/api'
 import { readStored, writeStored } from '../lib/storage'
 
 export const CONVERSATION_STORAGE_KEY = 'nexuscore.conversation_id'
 
+type View = 'chat' | 'memory'
+
 function asSource(value: string | null): ChatSource | null {
   return value === 'mock' || value === 'model' ? value : null
+}
+
+function tabClass(active: boolean): string {
+  return `rounded-lg px-2.5 py-1 text-[10px] font-medium transition ${
+    active ? 'bg-teal/10 text-teal' : 'text-slate-500 hover:text-slate-300'
+  }`
 }
 
 function MessageBubble({ message }: { message: ChatMessage }) {
@@ -33,14 +44,34 @@ function MessageBubble({ message }: { message: ChatMessage }) {
 
 function NexusPanel() {
   const [open, setOpen] = useState(false)
+  const [view, setView] = useState<View>('chat')
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
   const [restoring, setRestoring] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [mode, setMode] = useState<ChatSource | null>(null)
+  const [memories, setMemories] = useState<Memory[]>([])
+  const [loadingMemories, setLoadingMemories] = useState(false)
+  const [memoryError, setMemoryError] = useState<string | null>(null)
+  const [forgettingId, setForgettingId] = useState<number | null>(null)
   const conversationId = useRef<string | null>(readStored(CONVERSATION_STORAGE_KEY))
   const scroller = useRef<HTMLDivElement | null>(null)
+
+  const refreshMemories = useCallback(async () => {
+    setLoadingMemories(true)
+    setMemoryError(null)
+    try {
+      const stored = await listMemories()
+      setMemories(Array.isArray(stored) ? stored : [])
+    } catch (caught) {
+      setMemoryError(
+        caught instanceof ApiError ? caught.message : 'Could not load what Nexus remembers.',
+      )
+    } finally {
+      setLoadingMemories(false)
+    }
+  }, [])
 
   useEffect(() => {
     const stored = conversationId.current
@@ -74,11 +105,17 @@ function NexusPanel() {
   }, [])
 
   useEffect(() => {
+    if (open) {
+      void refreshMemories()
+    }
+  }, [open, refreshMemories])
+
+  useEffect(() => {
     const node = scroller.current
     if (node) {
       node.scrollTop = node.scrollHeight
     }
-  }, [messages, sending, open])
+  }, [messages, sending, open, view])
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -110,6 +147,8 @@ function NexusPanel() {
         },
       ])
       setMode(reply.source)
+      // A reply may have marked a durable fact, so the list can have changed.
+      void refreshMemories()
     } catch (caught) {
       setError(
         caught instanceof ApiError
@@ -121,6 +160,21 @@ function NexusPanel() {
     }
   }
 
+  async function forgetMemory(id: number) {
+    setMemoryError(null)
+    setForgettingId(id)
+    try {
+      await deleteMemory(id)
+      setMemories((current) => current.filter((memory) => memory.id !== id))
+    } catch (caught) {
+      setMemoryError(
+        caught instanceof ApiError ? caught.message : 'Could not forget that fact.',
+      )
+    } finally {
+      setForgettingId(null)
+    }
+  }
+
   function startNewConversation() {
     conversationId.current = null
     writeStored(CONVERSATION_STORAGE_KEY, null)
@@ -128,6 +182,7 @@ function NexusPanel() {
     setMode(null)
     setError(null)
     setInput('')
+    setView('chat')
   }
 
   const statusLabel = mode === 'model' ? 'Model connected' : mode === 'mock' ? 'Mock mode' : 'Ready'
@@ -178,50 +233,129 @@ function NexusPanel() {
           </header>
 
           <div
-            aria-live="polite"
-            className="flex-1 space-y-3 overflow-y-auto px-4 py-4"
-            ref={scroller}
+            className="flex items-center gap-1 border-b border-line/70 px-3 py-2"
+            role="group"
+            aria-label="Nexus views"
           >
-            {messages.length === 0 && !restoring && (
-              <p className="text-xs leading-relaxed text-slate-500">
-                Ask Nexus anything. Replies are placeholders until a model provider is
-                connected, and this conversation is saved so it survives a restart.
-              </p>
-            )}
-            {restoring && (
-              <p className="text-xs text-slate-500">Restoring your last conversation…</p>
-            )}
-            {messages.map((message) => (
-              <MessageBubble key={message.id} message={message} />
-            ))}
-            {sending && <p className="text-xs text-slate-500">Nexus is thinking…</p>}
+            <button
+              aria-pressed={view === 'chat'}
+              className={tabClass(view === 'chat')}
+              onClick={() => setView('chat')}
+              type="button"
+            >
+              Chat
+            </button>
+            <button
+              aria-pressed={view === 'memory'}
+              className={tabClass(view === 'memory')}
+              onClick={() => {
+                setView('memory')
+                void refreshMemories()
+              }}
+              type="button"
+            >
+              Remembers ({memories.length})
+            </button>
           </div>
 
-          {error && (
-            <p
-              className="border-t border-rose-500/20 bg-rose-500/10 px-4 py-2.5 text-[11px] leading-relaxed text-rose-200"
-              role="alert"
-            >
-              {error}
-            </p>
-          )}
+          {view === 'chat' ? (
+            <>
+              <div
+                aria-live="polite"
+                className="flex-1 space-y-3 overflow-y-auto px-4 py-4"
+                ref={scroller}
+              >
+                {messages.length === 0 && !restoring && (
+                  <p className="text-xs leading-relaxed text-slate-500">
+                    Ask Nexus anything. Replies are placeholders until a model provider is
+                    connected, and this conversation is saved so it survives a restart.
+                  </p>
+                )}
+                {restoring && (
+                  <p className="text-xs text-slate-500">Restoring your last conversation…</p>
+                )}
+                {messages.map((message) => (
+                  <MessageBubble key={message.id} message={message} />
+                ))}
+                {sending && <p className="text-xs text-slate-500">Nexus is thinking…</p>}
+              </div>
 
-          <form className="flex items-end gap-2 border-t border-line px-3 py-3" onSubmit={handleSubmit}>
-            <input
-              aria-label="Message Nexus"
-              className="min-w-0 flex-1 rounded-xl border border-line bg-ink/70 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-600 focus:border-teal/40 focus:outline-none"
-              onChange={(event) => setInput(event.target.value)}
-              placeholder="Message Nexus…"
-              value={input}
-            />
-            <button
-              className="rounded-xl border border-teal/30 bg-teal/10 px-3.5 py-2 text-xs font-medium text-teal transition hover:bg-teal/20 disabled:cursor-not-allowed disabled:opacity-40"
-              disabled={sending || input.trim().length === 0}
-              type="submit"
-            >
-              Send
-            </button>
-          </form>
+              {error && (
+                <p
+                  className="border-t border-rose-500/20 bg-rose-500/10 px-4 py-2.5 text-[11px] leading-relaxed text-rose-200"
+                  role="alert"
+                >
+                  {error}
+                </p>
+              )}
+
+              <form className="flex items-end gap-2 border-t border-line px-3 py-3" onSubmit={handleSubmit}>
+                <input
+                  aria-label="Message Nexus"
+                  className="min-w-0 flex-1 rounded-xl border border-line bg-ink/70 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-600 focus:border-teal/40 focus:outline-none"
+                  onChange={(event) => setInput(event.target.value)}
+                  placeholder="Message Nexus…"
+                  value={input}
+                />
+                <button
+                  className="rounded-xl border border-teal/30 bg-teal/10 px-3.5 py-2 text-xs font-medium text-teal transition hover:bg-teal/20 disabled:cursor-not-allowed disabled:opacity-40"
+                  disabled={sending || input.trim().length === 0}
+                  type="submit"
+                >
+                  Send
+                </button>
+              </form>
+            </>
+          ) : (
+            <div className="flex-1 overflow-y-auto px-3 py-3">
+              <p className="px-1 pb-2 text-[10px] leading-relaxed text-slate-500">
+                Facts Nexus keeps between conversations. It saves one only when the model
+                explicitly marks it, so mock replies never write memory.
+              </p>
+
+              {loadingMemories && (
+                <p className="px-1 text-[11px] text-slate-500">Loading memories…</p>
+              )}
+
+              {!loadingMemories && memories.length === 0 && (
+                <p className="px-1 text-[11px] leading-relaxed text-slate-500">
+                  Nothing remembered yet. Mock replies never mark facts, so connect OmniRoute
+                  and tell Nexus something durable — it should appear here.
+                </p>
+              )}
+
+              <ul className="space-y-2">
+                {memories.map((memory) => (
+                  <li
+                    className="flex items-start gap-2 rounded-xl border border-line bg-ink/50 px-3 py-2"
+                    key={memory.id}
+                  >
+                    <p className="flex-1 text-[11px] leading-relaxed text-slate-300">
+                      {memory.fact}
+                    </p>
+                    <button
+                      aria-label={`Forget ${memory.fact}`}
+                      className="rounded-lg border border-line px-1.5 py-0.5 text-[10px] text-slate-500 transition hover:border-rose-400/40 hover:text-rose-200 disabled:opacity-40"
+                      disabled={forgettingId === memory.id}
+                      onClick={() => void forgetMemory(memory.id)}
+                      type="button"
+                    >
+                      Forget
+                    </button>
+                  </li>
+                ))}
+              </ul>
+
+              {memoryError && (
+                <p
+                  className="mt-2 rounded-lg border border-rose-500/20 bg-rose-500/10 px-3 py-2 text-[11px] leading-relaxed text-rose-200"
+                  role="alert"
+                >
+                  {memoryError}
+                </p>
+              )}
+            </div>
+          )}
         </section>
       )}
     </>
