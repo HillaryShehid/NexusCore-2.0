@@ -5,31 +5,30 @@ import OverviewPage from './pages/OverviewPage'
 import SectionPage, { sections } from './pages/SectionPage'
 
 const navigation = [
-  { label: 'Overview', path: '/', icon: '◈' },
-  ...sections.map(({ label, path, icon }) => ({ label, path, icon })),
+  { label: 'Overview', path: '/', icon: '◈', index: '01' },
+  ...sections.map(({ label, path, icon }, position) => ({
+    label,
+    path,
+    icon,
+    index: `0${position + 2}`,
+  })),
 ]
 
 function Logo({ compact = false }: { compact?: boolean }) {
   return (
     <NavLink
       aria-label="NexusCore overview"
-      className={`flex items-center gap-3 ${compact ? 'gap-2.5' : ''}`}
+      className={`brand ${compact ? 'brand-compact' : ''}`}
       end
       to="/"
     >
-      <div aria-hidden="true" className={`brand-mark ${compact ? 'brand-mark-small' : ''}`}>
+      <span aria-hidden="true" className="brand-mark">
         <span />
-      </div>
-      <div>
-        <p className={`${compact ? 'text-xs' : 'text-[15px]'} font-semibold tracking-[0.16em] text-white`}>
-          NEXUSCORE
-        </p>
-        {!compact && (
-          <p className="mt-1 text-[10px] font-medium tracking-[0.22em] text-slate-500">
-            OPERATING SYSTEM
-          </p>
-        )}
-      </div>
+      </span>
+      <span className="brand-text">
+        <span className="brand-name">NEXUSCORE</span>
+        {!compact && <span className="brand-sub">OPERATING ENVIRONMENT</span>}
+      </span>
     </NavLink>
   )
 }
@@ -38,7 +37,7 @@ function WorkspaceNavigation({ mobile = false }: { mobile?: boolean }) {
   return (
     <nav
       aria-label={mobile ? 'Mobile navigation' : 'Primary navigation'}
-      className={mobile ? 'mobile-navigation lg:hidden' : 'space-y-1'}
+      className={mobile ? 'mobile-navigation' : 'rail-navigation'}
     >
       {navigation.map((item) => (
         <NavLink
@@ -50,16 +49,16 @@ function WorkspaceNavigation({ mobile = false }: { mobile?: boolean }) {
           key={item.path}
           to={item.path}
         >
-          <span aria-hidden="true" className="w-5 text-center text-base">
+          <span aria-hidden="true" className="nav-index">
+            {item.index}
+          </span>
+          <span aria-hidden="true" className="nav-icon">
             {item.icon}
           </span>
-          <span>{item.label}</span>
+          <span className="nav-label">{item.label}</span>
           {item.path !== '/' && (
-            <span
-              aria-hidden="true"
-              className="mobile-planned-label ml-auto text-[9px] uppercase tracking-wider text-slate-600"
-            >
-              Planned
+            <span aria-hidden="true" className="nav-tag">
+              PLANNED
             </span>
           )}
         </NavLink>
@@ -73,47 +72,56 @@ function AppLayout() {
   const currentPage = navigation.find((item) => item.path === pathname)?.label ?? 'Not found'
 
   return (
-    <div className="min-h-screen bg-ink text-slate-100">
-      <div className="mx-auto flex min-h-screen max-w-[1600px]">
-        <aside className="hidden w-[244px] shrink-0 border-r border-line/80 px-5 py-7 lg:flex lg:flex-col">
-          <Logo />
+    <div className="app-shell">
+      <div className="app-frame">
+        <aside className="system-rail">
+          <div className="rail-head">
+            <Logo />
+          </div>
 
-          <div className="mt-12">
-            <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-600">
-              Workspace
-            </p>
+          <div className="rail-body">
+            <p className="rail-label">Workspace</p>
             <WorkspaceNavigation />
           </div>
 
-          <div className="mt-auto rounded-2xl border border-line bg-panel/70 p-4">
-            <div className="flex items-center gap-2">
-              <span className="h-1.5 w-1.5 rounded-full bg-teal shadow-[0_0_10px_#4ce0c1]" />
-              <p className="text-xs font-medium text-slate-300">Foundation phase</p>
+          <div className="rail-presence">
+            <div aria-hidden="true" className="presence-orb">
+              <span />
+              <span />
+              <span />
+              <span />
             </div>
-            <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-              Building the reliable core before adding intelligence and workflows.
-            </p>
+            <div className="presence-copy">
+              <p className="presence-title">Nexus</p>
+              <p className="presence-state">Presence · foundation</p>
+            </div>
+          </div>
+
+          <div className="rail-foot">
+            <p>BUILD 0.1 · LOCAL</p>
+            <p>GATEWAY NOT CONNECTED</p>
           </div>
         </aside>
 
-        <main className="min-w-0 flex-1">
-          <header className="flex h-[76px] items-center justify-between border-b border-line/80 px-5 sm:px-8 lg:px-10">
-            <div className="lg:hidden">
+        <main className="app-main">
+          <header className="command-bar">
+            <div className="command-brand">
               <Logo compact />
             </div>
-            <div className="hidden items-center gap-2 text-xs text-slate-500 lg:flex">
-              <span>Workspace</span>
-              <span className="text-slate-700">/</span>
-              <span className="text-slate-300">{currentPage}</span>
-            </div>
-            <div className="flex items-center gap-3">
-              <span className="hidden rounded-full border border-line bg-panel px-3 py-1.5 text-[10px] font-medium tracking-wide text-slate-400 sm:inline-flex">
-                FOUNDATION IN PROGRESS
+            <div className="breadcrumb">
+              <span className="breadcrumb-root">NEXUSCORE</span>
+              <span aria-hidden="true" className="breadcrumb-divider">
+                /
               </span>
-              <div
-                aria-label="NexusCore workspace"
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-teal/20 bg-teal/10 text-xs font-semibold text-teal"
-              >
+              <span className="breadcrumb-current">{currentPage}</span>
+            </div>
+            <div className="command-actions">
+              <span className="status-chip">
+                <span className="dot dot-idle" />
+                Gateway not connected
+              </span>
+              <span className="status-chip status-chip-quiet">Foundation 01</span>
+              <div aria-label="NexusCore workspace" className="avatar">
                 N
               </div>
             </div>
@@ -121,12 +129,11 @@ function AppLayout() {
 
           <WorkspaceNavigation mobile />
 
-          <div className="mx-auto max-w-[1240px] px-5 pb-12 pt-9 sm:px-8 sm:pt-12 lg:px-10 lg:pt-14">
+          <div className="page-frame">
             <Outlet />
-            <footer className="mt-10 flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-5 text-[10px] tracking-wide text-slate-600">
-              <span>
-                NEXUSCORE 2.0 <span className="mx-1.5 text-slate-700">·</span> Reliability before complexity
-              </span>
+            <footer className="site-footer">
+              <span>NEXUSCORE 2.0</span>
+              <span>One intelligence. Many specialized roles.</span>
               <span>Local development foundation</span>
             </footer>
           </div>

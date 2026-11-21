@@ -63,6 +63,8 @@ export const sections: SectionContent[] = [
     title: 'Personal workspace',
     purpose: 'A future private space for individual conversations, files, and personal assistance.',
     statusDetail: 'Accounts, private storage, conversations, and personal memory are not implemented.',
+    cardTitle: 'Personal workspace',
+    cardDescription: 'Private conversations and memory',
     plannedCapabilities: [
       'Private conversations and personal assistance',
       'Individual tasks and file organization',
@@ -73,66 +75,61 @@ export const sections: SectionContent[] = [
 
 function SectionPage({ section }: { section: SectionContent }) {
   return (
-    <section aria-labelledby="section-title">
-      <div className="page-panel rounded-[28px] border border-line px-6 py-8 sm:px-10 sm:py-10">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-teal/80">
-          {section.label} workspace
-        </p>
-        <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
-          <h1
-            className="max-w-2xl text-3xl font-medium tracking-[-0.035em] text-white sm:text-4xl"
-            id="section-title"
-          >
+    <section aria-labelledby="section-title" className="section-page">
+      <header className="section-hero">
+        <span aria-hidden="true" className="section-watermark">
+          {section.icon}
+        </span>
+        <p className="eyebrow">{section.label} workspace</p>
+        <div className="section-title-row">
+          <h1 className="section-heading" id="section-title">
             {section.title}
           </h1>
-          <span className="page-status rounded-full border border-cyan/20 bg-cyan/[0.06] px-3 py-1.5 text-[9px] font-semibold uppercase tracking-[0.14em] text-cyan">
-            UI implemented · workflows planned
-          </span>
+          <span className="status-pill">UI implemented · workflows planned</span>
         </div>
-        <p className="mt-4 max-w-2xl text-sm leading-7 text-slate-400">{section.purpose}</p>
-        <div className="mt-7 flex items-start gap-3 rounded-xl border border-line bg-ink/50 px-4 py-3.5">
-          <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-slate-500" />
-          <div className="space-y-1 text-xs leading-relaxed text-slate-400">
-            <p>
-              <span className="font-medium text-slate-300">Implemented:</span> Responsive route,
-              navigation, and workspace page.
-            </p>
-            <p>
-              <span className="font-medium text-slate-300">Planned:</span> {section.statusDetail}
-            </p>
-          </div>
-        </div>
+        <p className="section-lede">{section.purpose}</p>
+      </header>
+
+      <div className="state-grid">
+        <article className="state-card">
+          <p className="state-top">
+            <span className="dot dot-live" />
+            Core
+          </p>
+          <p className="state-text">
+            <span className="state-label">Implemented:</span> Responsive route, navigation, and
+            workspace page.
+          </p>
+        </article>
+        <article className="state-card">
+          <p className="state-top">
+            <span className="dot dot-planned" />
+            Role
+          </p>
+          <p className="state-text">
+            <span className="state-label">Planned:</span> {section.statusDetail}
+          </p>
+        </article>
       </div>
 
-      <section aria-labelledby="planned-heading" className="mt-9">
-        <div className="flex flex-wrap items-end justify-between gap-3">
+      <section aria-labelledby="planned-heading" className="roadmap">
+        <div className="section-head">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-teal/80">
-              Roadmap
-            </p>
-            <h2 className="mt-2 text-xl font-medium tracking-tight text-white" id="planned-heading">
+            <p className="eyebrow">Roadmap</p>
+            <h2 className="section-title" id="planned-heading">
               Planned capabilities
             </h2>
           </div>
-          <span className="rounded-full border border-line px-2.5 py-1 text-[9px] font-medium uppercase tracking-[0.14em] text-slate-500">
-            Not implemented
-          </span>
+          <span className="status-pill status-pill-quiet">Not implemented</span>
         </div>
-        <div className="mt-5 grid gap-3 md:grid-cols-2">
+        <ol className="roadmap-list">
           {section.plannedCapabilities.map((capability, index) => (
-            <article
-              className="rounded-2xl border border-line bg-panel/55 p-5"
-              key={capability}
-            >
-              <div className="flex items-center gap-3">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-ink/70 text-xs text-cyan">
-                  0{index + 1}
-                </span>
-                <p className="text-sm leading-relaxed text-slate-300">{capability}</p>
-              </div>
-            </article>
+            <li key={capability}>
+              <span className="roadmap-index">0{index + 1}</span>
+              <p>{capability}</p>
+            </li>
           ))}
-        </div>
+        </ol>
       </section>
     </section>
   )

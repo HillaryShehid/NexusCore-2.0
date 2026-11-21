@@ -4,11 +4,11 @@ export default {
   theme: {
     extend: {
       colors: {
-        ink: '#090e12',
-        panel: '#10171c',
-        line: '#202c32',
-        teal: '#4ce0c1',
-        cyan: '#66c9f2',
+        ink: '#06090b',
+        panel: '#0c1418',
+        line: '#1b2a30',
+        teal: '#5ff0d3',
+        cyan: '#7ad4f4',
       },
       fontFamily: {
         sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],

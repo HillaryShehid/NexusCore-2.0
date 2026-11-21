@@ -1,85 +1,172 @@
+import { lazy, Suspense } from 'react'
 import { Link } from 'react-router-dom'
+import CoreOrb from '../components/CoreOrb'
 import { sections } from './SectionPage'
 
+// Three.js is ~230 kB gzipped, so the core is split out and loaded after the
+// page paints. The CSS orb covers the gap.
+const HoloCore = lazy(() => import('../components/HoloCore'))
+
 const capabilities = sections.filter((section) => section.cardTitle)
+
+const reality = [
+  {
+    label: 'Working now',
+    tone: 'live',
+    items: [
+      'Workspace routes and navigation',
+      'Conversation storage in SQLite',
+      'Durable memory with a review list',
+      'Lead research API over OpenStreetMap',
+    ],
+  },
+  {
+    label: 'Not connected',
+    tone: 'idle',
+    items: [
+      'OmniRoute or any model provider',
+      'Voice and wake phrase',
+      'Business and builder workflows',
+      'Team accounts and permissions',
+    ],
+  },
+  {
+    label: 'Built on',
+    tone: 'neutral',
+    items: ['React 19 + TypeScript + Vite', 'FastAPI + SQLite', 'Tailwind CSS', 'Vitest + Pytest'],
+  },
+]
 
 function OverviewPage() {
   return (
     <>
-      <section className="hero-panel relative overflow-hidden rounded-[28px] border border-line px-6 py-8 sm:px-10 sm:py-11 lg:px-12 lg:py-12">
-        <div aria-hidden="true" className="hero-glow" />
-        <div className="relative z-10 max-w-2xl">
-          <div className="inline-flex items-center gap-2 rounded-full border border-teal/20 bg-teal/[0.06] px-3 py-1.5">
-            <span className="h-1.5 w-1.5 rounded-full bg-teal" />
-            <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-teal">
-              The foundation is underway
-            </span>
+      <section className="core-hero">
+        <div aria-hidden="true" className="core-hero-grid" />
+        <div className="core-hero-main">
+          <div className="hero-copy">
+            <p className="eyebrow">
+              <span className="eyebrow-dot" />
+              Nexus core · concept visual
+            </p>
+            <h1 className="hero-title">
+              One intelligence.
+              <br />
+              <span className="text-gradient">Many possibilities.</span>
+            </h1>
+            <p className="hero-lede">
+              NexusCore is being built as a private command environment: one coordinating
+              intelligence, specialized roles, and a dependable foundation before any workflow is
+              switched on.
+            </p>
+            <div className="hero-actions">
+              <a className="button button-primary" href="#capabilities">
+                Explore the workspace
+                <span aria-hidden="true">↓</span>
+              </a>
+              <span className="button button-quiet">
+                <span className="dot dot-planned" />
+                Phase 1 · Foundation
+              </span>
+            </div>
+            <p className="hero-note">No model provider connected</p>
           </div>
-          <h1 className="mt-6 max-w-xl text-[2.4rem] font-medium leading-[1.08] tracking-[-0.045em] text-white sm:text-5xl">
-            One intelligence.
-            <br />
-            <span className="text-gradient">Many possibilities.</span>
-          </h1>
-          <p className="mt-5 max-w-lg text-sm leading-7 text-slate-400 sm:text-[15px]">
-            A considered command center for the work ahead. NexusCore is starting with a dependable
-            foundation before introducing AI and business workflows.
-          </p>
-          <div className="mt-8 flex flex-wrap items-center gap-3">
-            <span className="inline-flex items-center gap-2 rounded-xl border border-line bg-ink/60 px-4 py-2.5 text-xs font-medium text-slate-300">
-              <span className="h-1.5 w-1.5 rounded-full bg-cyan" />
-              Phase 1 · Foundation
-            </span>
-            <span className="text-xs text-slate-500">No model provider connected</span>
+
+          <div className="hero-visual">
+            <div className="core-stage">
+              <div aria-hidden="true" className="core-stage-grid" />
+              <div aria-hidden="true" className="core-stage-reticle" />
+              <Suspense fallback={<CoreOrb />}>
+                <HoloCore />
+              </Suspense>
+              <div aria-hidden="true" className="core-hud">
+                <span className="hud-corner hud-corner-tl" />
+                <span className="hud-corner hud-corner-tr" />
+                <span className="hud-corner hud-corner-bl" />
+                <span className="hud-corner hud-corner-br" />
+                <span className="hud hud-tl">Nexus core</span>
+                <span className="hud hud-tr">Concept visual</span>
+                <span className="hud hud-bl">Not live data</span>
+                <span className="hud hud-br">Illustration</span>
+              </div>
+            </div>
           </div>
         </div>
 
-        <div aria-hidden="true" className="neural-orb-wrap">
-          <div className="neural-orb">
-            <div className="orb-ring orb-ring-one" />
-            <div className="orb-ring orb-ring-two" />
-            <div className="orb-ring orb-ring-three" />
-            <div className="orb-core" />
-            <span className="orb-particle particle-one" />
-            <span className="orb-particle particle-two" />
-            <span className="orb-particle particle-three" />
-            <span className="orb-particle particle-four" />
+        <div className="hero-strip">
+          <div>
+            <span className="strip-label">Environment</span>
+            <span className="strip-value">Local foundation</span>
+          </div>
+          <div>
+            <span className="strip-label">Model gateway</span>
+            <span className="strip-value">Not configured</span>
+          </div>
+          <div>
+            <span className="strip-label">Data</span>
+            <span className="strip-value">SQLite · local</span>
+          </div>
+          <div>
+            <span className="strip-label">Core visual</span>
+            <span className="strip-value">Illustration, not telemetry</span>
           </div>
         </div>
       </section>
 
-      <section aria-labelledby="capabilities-heading" className="mt-10 sm:mt-12">
-        <div className="flex flex-wrap items-end justify-between gap-3">
+      <section aria-labelledby="reality-heading" className="reality">
+        <div className="section-head">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-teal/80">
-              Built with intention
-            </p>
-            <h2 className="mt-2 text-xl font-medium tracking-tight text-white" id="capabilities-heading">
-              A dependable core, first
+            <p className="eyebrow">Current implementation reality</p>
+            <h2 className="section-title" id="reality-heading">
+              What is real, what is next
             </h2>
           </div>
-          <p className="text-xs text-slate-500">Capabilities shown are planned, not yet available</p>
+          <p className="section-note">Reported from the repository, not simulated activity.</p>
         </div>
-        <div className="mt-5 grid gap-3 md:grid-cols-3">
+        <div className="reality-grid">
+          {reality.map((group) => (
+            <article className={`reality-card reality-${group.tone}`} key={group.label}>
+              <div className="reality-head">
+                <span className={`dot dot-${group.tone}`} />
+                <h3>{group.label}</h3>
+              </div>
+              <ul>
+                {group.items.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section aria-labelledby="capabilities-heading" className="roles" id="capabilities">
+        <div className="roles-intro">
+          <p className="eyebrow">Built with intention</p>
+          <h2 className="section-title" id="capabilities-heading">
+            A dependable core, first
+          </h2>
+          <p className="roles-lede">
+            Nexus coordinates four specialized roles. Their interfaces exist so the shape of the
+            system is visible; their workflows are not switched on yet.
+          </p>
+          <p className="roles-note">Capabilities shown are planned, not yet available</p>
+        </div>
+
+        <div className="role-list">
           {capabilities.map((capability, index) => (
-            <Link
-              className="capability-card group block rounded-2xl border border-line bg-panel/55 p-5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
-              key={capability.path}
-              to={capability.path}
-            >
-              <article>
-                <div className="flex items-center justify-between">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-ink/70 text-sm text-cyan">
-                    0{index + 1}
-                  </span>
-                  <span className="rounded-full border border-line px-2.5 py-1 text-[9px] font-medium uppercase tracking-[0.14em] text-slate-500">
-                    Planned
-                  </span>
-                </div>
-                <h3 className="mt-5 text-sm font-medium text-slate-200">{capability.cardTitle}</h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
-                  {capability.cardDescription}
-                </p>
-              </article>
+            <Link className="role-row" key={capability.path} to={capability.path}>
+              <span className="role-index">0{index + 1}</span>
+              <span aria-hidden="true" className="role-icon">
+                {capability.icon}
+              </span>
+              <span className="role-body">
+                <span className="role-title">{capability.cardTitle}</span>
+                <span className="role-desc">{capability.cardDescription}</span>
+              </span>
+              <span className="role-state">Planned</span>
+              <span aria-hidden="true" className="role-arrow">
+                →
+              </span>
             </Link>
           ))}
         </div>

@@ -17,7 +17,10 @@ describe('NexusCore navigation', () => {
     expect(screen.getByText('No model provider connected')).toBeInTheDocument()
     expect(screen.getByText('Capabilities shown are planned, not yet available')).toBeInTheDocument()
     const capabilities = screen.getByRole('region', { name: 'A dependable core, first' })
-    expect(within(capabilities).getAllByText('Planned')).toHaveLength(3)
+    expect(within(capabilities).getAllByText('Planned')).toHaveLength(4)
+    expect(
+      within(capabilities).getByRole('link', { name: /Personal workspace/ }),
+    ).toBeInTheDocument()
   })
 
   it.each([

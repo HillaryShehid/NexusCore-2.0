@@ -1,0 +1,459 @@
+import { useEffect, useRef, useState } from 'react'
+import * as THREE from 'three'
+import CoreOrb from './CoreOrb'
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
+
+type CoreStatus = 'pending' | 'live' | 'fallback'
+
+const coreVertexShader = /* glsl */ `
+  uniform float uTime;
+  uniform float uPulse;
+  varying float vNoise;
+  varying vec3 vNormal;
+  varying vec3 vView;
+
+  float hash(vec3 p) {
+    return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453123);
+  }
+
+  float noise(vec3 p) {
+    vec3 cell = floor(p);
+    vec3 local = fract(p);
+    local = local * local * (3.0 - 2.0 * local);
+
+    float n000 = hash(cell + vec3(0.0, 0.0, 0.0));
+    float n100 = hash(cell + vec3(1.0, 0.0, 0.0));
+    float n010 = hash(cell + vec3(0.0, 1.0, 0.0));
+    float n110 = hash(cell + vec3(1.0, 1.0, 0.0));
+    float n001 = hash(cell + vec3(0.0, 0.0, 1.0));
+    float n101 = hash(cell + vec3(1.0, 0.0, 1.0));
+    float n011 = hash(cell + vec3(0.0, 1.0, 1.0));
+    float n111 = hash(cell + vec3(1.0, 1.0, 1.0));
+
+    return mix(
+      mix(mix(n000, n100, local.x), mix(n010, n110, local.x), local.y),
+      mix(mix(n001, n101, local.x), mix(n011, n111, local.x), local.y),
+      local.z
+    );
+  }
+
+  void main() {
+    float swell = noise(normal * 2.1 + vec3(0.0, uTime * 0.22, uTime * 0.16));
+    float grain = noise(normal * 5.4 - vec3(uTime * 0.18));
+    float breathing = sin(uTime * 1.25 + normal.y * 4.0) * 0.01;
+    float displacement = (swell - 0.5) * 0.17 + (grain - 0.5) * 0.05 + breathing * uPulse;
+
+    vNoise = swell;
+    vNormal = normalize(normalMatrix * normal);
+    vec4 viewPosition = modelViewMatrix * vec4(position + normal * displacement, 1.0);
+    vView = normalize(-viewPosition.xyz);
+    gl_Position = projectionMatrix * viewPosition;
+  }
+`
+
+const coreFragmentShader = /* glsl */ `
+  uniform float uTime;
+  uniform float uPulse;
+  uniform vec3 uColorCore;
+  uniform vec3 uColorEdge;
+  varying float vNoise;
+  varying vec3 vNormal;
+  varying vec3 vView;
+
+  void main() {
+    float fresnel = pow(1.0 - clamp(dot(normalize(vNormal), normalize(vView)), 0.0, 1.0), 2.1);
+    float scan = smoothstep(0.34, 0.5, abs(sin(vNoise * 9.0 - uTime * 1.1)));
+    vec3 color = mix(uColorEdge, uColorCore, clamp(vNoise + fresnel * 0.5, 0.0, 1.0));
+    float alpha = 0.012 + fresnel * 0.2 + scan * 0.03 + uPulse * 0.015;
+
+    gl_FragColor = vec4(color * (0.18 + fresnel * 0.7 + scan * 0.1), alpha);
+  }
+`
+
+function createGlowTexture(): THREE.CanvasTexture {
+  const size = 256
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const context = canvas.getContext('2d')
+
+  if (context) {
+    const gradient = context.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
+    gradient.addColorStop(0, 'rgba(178, 255, 240, 0.6)')
+    gradient.addColorStop(0.22, 'rgba(76, 224, 193, 0.26)')
+    gradient.addColorStop(0.55, 'rgba(45, 150, 170, 0.08)')
+    gradient.addColorStop(1, 'rgba(0, 0, 0, 0)')
+    context.fillStyle = gradient
+    context.fillRect(0, 0, size, size)
+  }
+
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  return texture
+}
+
+function createArcRing(
+  radius: number,
+  tube: number,
+  arcCount: number,
+  arcSpan: number,
+  color: number,
+  opacity: number,
+): THREE.Group {
+  const group = new THREE.Group()
+  const step = (Math.PI * 2) / arcCount
+
+  for (let index = 0; index < arcCount; index += 1) {
+    const geometry = new THREE.TorusGeometry(radius, tube, 6, 72, arcSpan)
+    const material = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+    const arc = new THREE.Mesh(geometry, material)
+    arc.rotation.z = index * step
+    group.add(arc)
+  }
+
+  return group
+}
+
+function HoloCore({ className = '' }: { className?: string }) {
+  const mountRef = useRef<HTMLDivElement | null>(null)
+  const [status, setStatus] = useState<CoreStatus>('pending')
+
+  useEffect(() => {
+    const mount = mountRef.current
+    if (!mount) return
+
+    // jsdom and blocked GPUs have no WebGL context; fall back to the CSS orb.
+    if (
+      typeof WebGLRenderingContext === 'undefined' &&
+      typeof WebGL2RenderingContext === 'undefined'
+    ) {
+      setStatus('fallback')
+      return
+    }
+
+    let renderer: THREE.WebGLRenderer
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: true,
+        powerPreference: 'high-performance',
+      })
+    } catch {
+      setStatus('fallback')
+      return
+    }
+
+    const scene = new THREE.Scene()
+    const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100)
+    camera.position.set(0, 0.55, 8.4)
+    camera.lookAt(0, -0.05, 0)
+
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+    renderer.setClearColor(0x000000, 0)
+    renderer.toneMapping = THREE.ACESFilmicToneMapping
+    renderer.toneMappingExposure = 0.95
+    renderer.domElement.style.display = 'block'
+    renderer.domElement.style.width = '100%'
+    renderer.domElement.style.height = '100%'
+    mount.appendChild(renderer.domElement)
+
+    const composer = new EffectComposer(renderer)
+    composer.addPass(new RenderPass(scene, camera))
+    const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.38, 0.5, 0.28)
+    composer.addPass(bloom)
+
+    const world = new THREE.Group()
+    scene.add(world)
+
+    const glowTexture = createGlowTexture()
+    const glowMaterial = new THREE.SpriteMaterial({
+      map: glowTexture,
+      color: 0x7dffe4,
+      transparent: true,
+      opacity: 0.3,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+    const glow = new THREE.Sprite(glowMaterial)
+    glow.scale.setScalar(2.7)
+    world.add(glow)
+
+    const coreGroup = new THREE.Group()
+    world.add(coreGroup)
+
+    const coreMaterial = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uPulse: { value: 0.5 },
+        uColorCore: { value: new THREE.Color(0x9dfff0) },
+        uColorEdge: { value: new THREE.Color(0x1f8fae) },
+      },
+      vertexShader: coreVertexShader,
+      fragmentShader: coreFragmentShader,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.FrontSide,
+    })
+    const coreGeometry = new THREE.IcosahedronGeometry(1.45, 4)
+    const core = new THREE.Mesh(coreGeometry, coreMaterial)
+    coreGroup.add(core)
+
+    const nucleusMaterial = new THREE.MeshBasicMaterial({
+      color: 0xd8fff6,
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+    const nucleus = new THREE.Mesh(new THREE.IcosahedronGeometry(0.34, 3), nucleusMaterial)
+    coreGroup.add(nucleus)
+
+    const latticeGeometry = new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(1.74, 1))
+    const latticeMaterial = new THREE.LineBasicMaterial({
+      color: 0x5df2d6,
+      transparent: true,
+      opacity: 0.5,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+    const lattice = new THREE.LineSegments(latticeGeometry, latticeMaterial)
+    coreGroup.add(lattice)
+
+    const shellGeometry = new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(1.98, 0))
+    const shellMaterial = new THREE.LineBasicMaterial({
+      color: 0x66c9f2,
+      transparent: true,
+      opacity: 0.12,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+    const shell = new THREE.LineSegments(shellGeometry, shellMaterial)
+    shell.rotation.set(0.5, 0.8, 0.2)
+    coreGroup.add(shell)
+
+    const ringA = createArcRing(2.65, 0.006, 3, 1.35, 0x4ce0c1, 0.55)
+    ringA.rotation.set(1.22, 0.2, 0)
+    const ringB = createArcRing(2.2, 0.009, 2, 2.1, 0x66c9f2, 0.6)
+    ringB.rotation.set(1.0, 0.1, 0.55)
+    const ringC = createArcRing(1.95, 0.004, 4, 0.78, 0xa8fff0, 0.45)
+    ringC.rotation.set(0.35, 1.05, 0)
+    world.add(ringA, ringB, ringC)
+
+    const tickMaterial = new THREE.MeshBasicMaterial({
+      color: 0x9bffe8,
+      transparent: true,
+      opacity: 0.32,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
+    const tickGeometry = new THREE.PlaneGeometry(0.012, 0.075)
+    const ticks = new THREE.Group()
+    for (let index = 0; index < 48; index += 1) {
+      const angle = (index / 48) * Math.PI * 2
+      const tick = new THREE.Mesh(tickGeometry, tickMaterial)
+      tick.position.set(Math.cos(angle) * 2.88, Math.sin(angle) * 2.88, 0)
+      tick.rotation.z = angle
+      ticks.add(tick)
+    }
+    ticks.rotation.x = 0.32
+    world.add(ticks)
+
+    const particleCount = 700
+    const positions = new Float32Array(particleCount * 3)
+    for (let index = 0; index < particleCount; index += 1) {
+      const radius = 1.55 + Math.random() * 1.9
+      const theta = Math.random() * Math.PI * 2
+      const phi = Math.acos(2 * Math.random() - 1)
+      positions[index * 3] = radius * Math.sin(phi) * Math.cos(theta)
+      positions[index * 3 + 1] = radius * Math.cos(phi) * 0.85
+      positions[index * 3 + 2] = radius * Math.sin(phi) * Math.sin(theta)
+    }
+    const particleGeometry = new THREE.BufferGeometry()
+    particleGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+    const particleMaterial = new THREE.PointsMaterial({
+      color: 0x8ff5ff,
+      size: 0.035,
+      sizeAttenuation: true,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+    const particleField = new THREE.Points(particleGeometry, particleMaterial)
+    world.add(particleField)
+
+    const scanMaterial = new THREE.MeshBasicMaterial({
+      color: 0xbdfff2,
+      transparent: true,
+      opacity: 0.32,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+    const scan = new THREE.Mesh(new THREE.TorusGeometry(1, 0.0045, 6, 160), scanMaterial)
+    scan.rotation.x = 1.38
+    world.add(scan)
+
+    const base = new THREE.Group()
+    base.position.y = -2.18
+    const baseRingGeometry = new THREE.TorusGeometry(2.1, 0.004, 6, 180)
+    const baseRingMaterial = new THREE.MeshBasicMaterial({
+      color: 0x4ce0c1,
+      transparent: true,
+      opacity: 0.22,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+    const baseRing = new THREE.Mesh(baseRingGeometry, baseRingMaterial)
+    baseRing.rotation.x = Math.PI / 2
+    const innerBaseRing = new THREE.Mesh(baseRingGeometry, baseRingMaterial)
+    innerBaseRing.rotation.x = Math.PI / 2
+    innerBaseRing.scale.setScalar(0.66)
+    base.add(baseRing, innerBaseRing)
+    world.add(base)
+
+    const reduceMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const motionSpeed = reduceMotion ? 0.22 : 1
+
+    const pointerTarget = { x: 0, y: 0 }
+    const pointer = { x: 0, y: 0 }
+    let boost = 0
+    let frame = 0
+
+    const handlePointerMove = (event: PointerEvent) => {
+      const rect = mount.getBoundingClientRect()
+      if (rect.width === 0 || rect.height === 0) return
+      pointerTarget.x = ((event.clientX - rect.left) / rect.width - 0.5) * 2
+      pointerTarget.y = ((event.clientY - rect.top) / rect.height - 0.5) * 2
+    }
+    const handlePointerLeave = () => {
+      pointerTarget.x = 0
+      pointerTarget.y = 0
+    }
+    const handlePointerDown = () => {
+      boost = 1
+    }
+
+    mount.addEventListener('pointermove', handlePointerMove)
+    mount.addEventListener('pointerleave', handlePointerLeave)
+    mount.addEventListener('pointerdown', handlePointerDown)
+
+    const resize = () => {
+      const width = mount.clientWidth
+      const height = mount.clientHeight
+      if (width === 0 || height === 0) return
+      renderer.setSize(width, height, false)
+      composer.setSize(width, height)
+      camera.aspect = width / height
+      camera.updateProjectionMatrix()
+      bloom.setSize(width, height)
+    }
+    resize()
+
+    let observer: ResizeObserver | null = null
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(resize)
+      observer.observe(mount)
+    } else {
+      window.addEventListener('resize', resize)
+    }
+
+    const clock = new THREE.Clock()
+    const animate = () => {
+      frame = requestAnimationFrame(animate)
+      const delta = Math.min(clock.getDelta(), 0.05)
+      boost = Math.max(0, boost - delta * 0.9)
+      if (document.hidden) return
+
+      const time = clock.elapsedTime * motionSpeed
+      pointer.x += (pointerTarget.x - pointer.x) * 0.06
+      pointer.y += (pointerTarget.y - pointer.y) * 0.06
+
+      const pulse = 0.45 + Math.sin(time * 1.35) * 0.28 + boost * 0.4
+      coreMaterial.uniforms.uTime.value = time
+      coreMaterial.uniforms.uPulse.value = pulse
+
+      coreGroup.rotation.y = time * 0.22
+      coreGroup.rotation.x = Math.sin(time * 0.4) * 0.12
+      coreGroup.scale.setScalar(1 + Math.sin(time * 1.1) * 0.015 + boost * 0.035)
+
+      nucleus.scale.setScalar(1 + Math.sin(time * 2.1) * 0.06 + boost * 0.2)
+      lattice.rotation.y = -time * 0.15
+      lattice.rotation.z = Math.sin(time * 0.3) * 0.08
+      shell.rotation.y = 0.8 + time * 0.08
+      shell.rotation.x = 0.5 + Math.sin(time * 0.26) * 0.1
+
+      ringA.rotation.z = time * 0.55
+      ringB.rotation.z = -time * 0.38
+      ringC.rotation.z = time * 0.7
+
+      particleField.rotation.y = time * 0.07
+      particleField.rotation.x = Math.sin(time * 0.2) * 0.1
+      ticks.rotation.z = -time * 0.22
+
+      const cycle = (time % 3.4) / 3.4
+      scan.scale.setScalar(1 + cycle * 2.1)
+      scanMaterial.opacity = (1 - cycle) * 0.32
+
+      world.rotation.y = pointer.x * 0.32 + Math.sin(time * 0.25) * 0.06
+      world.rotation.x = pointer.y * -0.16 + Math.sin(time * 0.2) * 0.03
+      world.position.y = Math.sin(time * 0.9) * 0.035 - boost * 0.02
+
+      bloom.strength = 0.36 + pulse * 0.1 + boost * 0.24
+
+      composer.render()
+    }
+    animate()
+
+    const disposeScene = () => {
+      scene.traverse((object) => {
+        const mesh = object as THREE.Mesh
+        mesh.geometry?.dispose()
+        const material = mesh.material
+        if (Array.isArray(material)) {
+          material.forEach((entry) => entry.dispose())
+        } else {
+          material?.dispose()
+        }
+      })
+      glowTexture.dispose()
+    }
+
+    setStatus('live')
+
+    return () => {
+      cancelAnimationFrame(frame)
+      mount.removeEventListener('pointermove', handlePointerMove)
+      mount.removeEventListener('pointerleave', handlePointerLeave)
+      mount.removeEventListener('pointerdown', handlePointerDown)
+      observer?.disconnect()
+      window.removeEventListener('resize', resize)
+      composer.dispose()
+      disposeScene()
+      renderer.dispose()
+      if (renderer.domElement.parentNode === mount) {
+        mount.removeChild(renderer.domElement)
+      }
+    }
+  }, [])
+
+  return (
+    <div className={`holo-core ${className}`.trim()}>
+      <div className="holo-core-canvas" ref={mountRef} />
+      {status === 'fallback' && <CoreOrb />}
+    </div>
+  )
+}
+
+export default HoloCore

@@ -193,17 +193,22 @@ function NexusPanel() {
         aria-controls="nexus-panel"
         aria-expanded={open}
         aria-label="Nexus assistant"
-        className="fixed bottom-6 right-5 z-40 flex h-14 w-14 items-center justify-center rounded-full border border-teal/30 bg-[radial-gradient(circle_at_35%_30%,#a9ffea_0%,#37c6ae_38%,#12545a_100%)] text-lg text-ink shadow-[0_0_30px_rgba(76,224,193,0.35)] transition hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+        className="nexus-orb-button"
         onClick={() => setOpen((current) => !current)}
         type="button"
       >
-        <span aria-hidden="true">◈</span>
+        <span aria-hidden="true" className="nexus-orb-rings">
+          <span />
+          <span />
+          <span />
+        </span>
+        <span aria-hidden="true" className="nexus-orb-core" />
       </button>
 
       {open && (
         <section
           aria-label="Nexus conversation"
-          className="fixed bottom-24 right-4 z-40 flex h-[min(70vh,540px)] w-[min(94vw,420px)] flex-col overflow-hidden rounded-2xl border border-line bg-panel/95 shadow-2xl backdrop-blur sm:right-6"
+          className="nexus-panel"
           id="nexus-panel"
         >
           <header className="flex items-center justify-between gap-3 border-b border-line/80 px-4 py-3">
