@@ -29,6 +29,8 @@
 }
 
 body {
+  /* Below the narrowest phone width, but not so high that a 320px viewport
+     with a classic scrollbar is forced to scroll sideways. */
   min-width: 320px;
   min-height: 100vh;
   margin: 0;
@@ -896,7 +898,7 @@ button:focus-visible {
 .nexus-orb-button {
   position: fixed;
   z-index: 40;
-  right: 24px;
+  right: 16px;
   bottom: 24px;
   display: grid;
   width: 60px;
@@ -1009,6 +1011,14 @@ button:focus-visible {
   }
 }
 
+@media (min-width: 1024px) {
+  /* The floating Nexus orb owns a lane on the right edge, so cards stop short
+     of it instead of running underneath. */
+  .page-frame {
+    padding-right: 84px;
+  }
+}
+
 @media (max-width: 1023px) {
   .system-rail {
     display: none;
@@ -1074,6 +1084,45 @@ button:focus-visible {
 }
 
 @media (max-width: 767px) {
+  /* Six destinations have to fit a 320px phone, so the bar is a fixed grid of
+     icon-over-label tabs rather than a strip that scrolls sideways and hides
+     the Nexus control off the right edge. */
+  .mobile-navigation {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 3px;
+    overflow: visible;
+    padding: 8px;
+  }
+
+  .mobile-nav-item {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    padding: 8px 2px 7px;
+    font-size: 9.5px;
+  }
+
+  .mobile-nav-item .nav-icon {
+    width: auto;
+    font-size: 14px;
+    line-height: 1;
+  }
+
+  .mobile-nav-item .nav-label {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 9.5px;
+    line-height: 1.15;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mobile-nav-nexus {
+    font-size: 9.5px;
+  }
+
   .command-bar {
     height: 58px;
   }
@@ -1111,7 +1160,40 @@ button:focus-visible {
   }
 }
 
+@media (max-width: 359px) {
+  /* Tightest phones: buy the labels their last few pixels back. */
+  .mobile-navigation {
+    gap: 2px;
+  }
+
+  .mobile-nav-item {
+    padding: 8px 0 7px;
+  }
+
+  .mobile-nav-item,
+  .mobile-nav-item .nav-label,
+  .mobile-nav-nexus {
+    font-size: 8.5px;
+    letter-spacing: 0;
+  }
+}
+
 @media (max-width: 479px) {
+  /* The gateway status has to stay legible, so on phone widths the wordmark
+     yields instead of the label: the logo mark still links home. */
+  .command-bar {
+    gap: 10px;
+    padding: 0 12px;
+  }
+
+  .command-brand .brand-text {
+    display: none;
+  }
+
+  .command-actions {
+    gap: 6px;
+  }
+
   .role-row {
     grid-template-columns: 22px minmax(0, 1fr) auto;
     gap: 12px;
