@@ -29,9 +29,12 @@
 }
 
 body {
-  /* Below the narrowest phone width, but not so high that a 320px viewport
-     with a classic scrollbar is forced to scroll sideways. */
-  min-width: 320px;
+  /* The narrowest phone we support. `100vw - 100%` is the width of a classic
+     scrollbar, so a 320px desktop window (310px of layout once the scrollbar
+     takes its 10px) keeps its floor without gaining a 10px sideways scroll,
+     while a real 320px phone, whose overlay scrollbar costs no layout width,
+     still gets the full 320px. */
+  min-width: calc(320px - (100vw - 100%));
   min-height: 100vh;
   margin: 0;
   background:
