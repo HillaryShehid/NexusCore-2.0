@@ -81,6 +81,8 @@ function NexusPanel() {
   const [image, setImage] = useState<string | null>(null)
   const [imageName, setImageName] = useState<string | null>(null)
   const [imageError, setImageError] = useState<string | null>(null)
+  const [retryAt, setRetryAt] = useState<number | null>(null)
+  const [retryLeft, setRetryLeft] = useState(0)
   const conversationId = useRef<string | null>(readStored(CONVERSATION_STORAGE_KEY))
   const scroller = useRef<HTMLDivElement | null>(null)
   const filePicker = useRef<HTMLInputElement | null>(null)
@@ -160,6 +162,26 @@ function NexusPanel() {
     }
   }, [messages, sending, open, view])
 
+  // A keyless rate limit is a wait, not a crash: count the real seconds down
+  // and clear the message when the window ends. The conversation stays put.
+  useEffect(() => {
+    if (retryAt === null) {
+      setRetryLeft(0)
+      return
+    }
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((retryAt - Date.now()) / 1000))
+      setRetryLeft(left)
+      if (left === 0) {
+        setRetryAt(null)
+        setError(null)
+      }
+    }
+    tick()
+    const timer = window.setInterval(tick, 500)
+    return () => window.clearInterval(timer)
+  }, [retryAt])
+
   // The rail's Nexus item is a real control: it opens this same panel.
   useEffect(() => {
     const toggle = () => setOpen((current) => !current)
@@ -202,7 +224,7 @@ function NexusPanel() {
     event.preventDefault()
     const attached = image
     const text = input.trim() || (attached ? IMAGE_ONLY_PROMPT : '')
-    if ((!text && !attached) || sending) {
+    if ((!text && !attached) || sending || retryLeft > 0) {
       return
     }
 
@@ -244,11 +266,24 @@ function NexusPanel() {
       void refreshMemories()
     } catch (caught) {
       setInput(text)
-      setError(
-        caught instanceof ApiError
-          ? caught.message
-          : 'Something went wrong sending that message.',
-      )
+      if (caught instanceof ApiError) {
+        // The backend saved the user message before the limit. Keep its
+        // conversation id so the retry continues the same thread.
+        if (caught.conversationId) {
+          conversationId.current = caught.conversationId
+          writeStored(CONVERSATION_STORAGE_KEY, caught.conversationId)
+        }
+        setError(caught.message)
+        if (caught.retryAfter && caught.retryAfter > 0) {
+          setRetryLeft(caught.retryAfter)
+          setRetryAt(Date.now() + caught.retryAfter * 1000)
+        } else {
+          setRetryAt(null)
+        }
+      } else {
+        setError('Something went wrong sending that message.')
+        setRetryAt(null)
+      }
     } finally {
       setSending(false)
     }
@@ -275,6 +310,8 @@ function NexusPanel() {
     setMessages([])
     setMode(null)
     setError(null)
+    setRetryAt(null)
+    setRetryLeft(0)
     setInput('')
     removeImage()
     setView('chat')
@@ -398,6 +435,9 @@ function NexusPanel() {
                   role="alert"
                 >
                   {error}
+                  {retryLeft > 0
+                    ? ` Retry in ${retryLeft} second${retryLeft === 1 ? '' : 's'}.`
+                    : ''}
                 </p>
               )}
 
@@ -452,7 +492,7 @@ function NexusPanel() {
                 />
                 <button
                   className="rounded-xl border border-teal/30 bg-teal/10 px-3.5 py-2 text-xs font-medium text-teal transition hover:bg-teal/20 disabled:cursor-not-allowed disabled:opacity-40"
-                  disabled={sending || (input.trim().length === 0 && !image)}
+                  disabled={sending || retryLeft > 0 || (input.trim().length === 0 && !image)}
                   type="submit"
                 >
                   Send

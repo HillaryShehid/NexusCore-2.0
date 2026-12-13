@@ -169,6 +169,74 @@ describe('Nexus panel', () => {
     expect(screen.getByLabelText('Message Nexus')).toHaveValue('What is this?')
   })
 
+  it('waits out a keyless limit, keeps the conversation and sends after it', async () => {
+    let chatCalls = 0
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      void init
+      const path = String(input)
+      if (path === '/api/chat') {
+        chatCalls += 1
+        if (chatCalls === 1) {
+          return Promise.resolve(
+            jsonResponse(
+              {
+                detail: {
+                  message: 'Keyless limit reached.',
+                  retry_after: 2,
+                  conversation_id: 'conversation-wait',
+                },
+              },
+              429,
+            ),
+          )
+        }
+        return Promise.resolve(
+          jsonResponse({
+            conversation_id: 'conversation-wait',
+            reply: 'Back again.',
+            source: 'model',
+            created_at: '2026-11-20T12:00:05Z',
+          }),
+        )
+      }
+      if (path === '/api/memories') return Promise.resolve(jsonResponse([]))
+      if (path === '/api/greeting') {
+        return Promise.resolve(jsonResponse({ detail: 'No greeting.' }, 404))
+      }
+      return Promise.resolve(jsonResponse({ detail: 'Not found' }, 404))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<NexusPanel />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nexus assistant' }))
+    fireEvent.change(screen.getByLabelText('Message Nexus'), {
+      target: { value: 'Hello again' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Keyless limit reached. Retry in 2 seconds.',
+    )
+    expect(readStored(CONVERSATION_STORAGE_KEY)).toBe('conversation-wait')
+    expect(screen.getByLabelText('Message Nexus')).toHaveValue('Hello again')
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
+
+    await waitFor(
+      () => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled(),
+      { timeout: 4000 },
+    )
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+
+    expect(await screen.findByText('Back again.')).toBeInTheDocument()
+    const chatCallsMade = fetchMock.mock.calls.filter(
+      (call) => String(call[0]) === '/api/chat',
+    )
+    const retryBody = JSON.parse(String(chatCallsMade.at(-1)?.[1]?.body))
+    expect(retryBody.conversation_id).toBe('conversation-wait')
+  })
+
   it('refuses a file that is not an image', async () => {
     stubApi({})
     render(<NexusPanel />)

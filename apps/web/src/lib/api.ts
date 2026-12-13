@@ -160,23 +160,51 @@ export type RouterTestResult = {
 
 // Same-origin by design: the Vite dev server proxies /api to the FastAPI backend.
 
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  retryAfter?: number
+  conversationId?: string
 
-async function readDetail(response: Response): Promise<string> {
+  constructor(message: string, details: { retryAfter?: number; conversationId?: string } = {}) {
+    super(message)
+    this.name = 'ApiError'
+    this.retryAfter = details.retryAfter
+    this.conversationId = details.conversationId
+  }
+}
+
+type ErrorDetails = { message: string; retryAfter?: number; conversationId?: string }
+
+async function readError(response: Response): Promise<ErrorDetails> {
   try {
     const body: unknown = await response.json()
     const detail = (body as { detail?: unknown })?.detail
     if (typeof detail === 'string') {
-      return detail
+      return { message: detail }
+    }
+    if (detail !== null && typeof detail === 'object' && !Array.isArray(detail)) {
+      const value = detail as {
+        message?: unknown
+        retry_after?: unknown
+        conversation_id?: unknown
+      }
+      return {
+        message:
+          typeof value.message === 'string' ? value.message : 'The request was rejected.',
+        retryAfter: typeof value.retry_after === 'number' ? value.retry_after : undefined,
+        conversationId:
+          typeof value.conversation_id === 'string' ? value.conversation_id : undefined,
+      }
     }
     if (Array.isArray(detail) && detail.length > 0) {
       const first = detail[0] as { msg?: string }
-      return first.msg ?? 'The request was rejected.'
+      return { message: first.msg ?? 'The request was rejected.' }
     }
   } catch {
     // The error body was not JSON; fall through to the status message.
   }
-  return `The backend returned ${response.status} ${response.statusText}.`.trim()
+  return {
+    message: `The backend returned ${response.status} ${response.statusText}.`.trim(),
+  }
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -188,7 +216,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   if (!response.ok) {
-    throw new ApiError(await readDetail(response))
+    const details = await readError(response)
+    throw new ApiError(details.message, details)
   }
 
   // 204 No Content (for example deleting a memory) has no body to parse.

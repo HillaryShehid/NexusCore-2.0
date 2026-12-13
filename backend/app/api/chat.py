@@ -17,7 +17,7 @@ from app.core.config import load_gateway_settings, settings
 from app.services.chat_store import ChatStore, title_for
 from app.services.nexus_router import NexusRouter, get_key_pool
 from app.services.memory_store import MemoryStore, extract_facts
-from app.services.model_gateway import ModelGateway, ProviderError
+from app.services.model_gateway import ModelGateway, ProviderBusyError, ProviderError
 
 router = APIRouter()
 
@@ -152,6 +152,15 @@ def send_message(
             context=build_memory_context(memories),
             image=image,
         )
+    except ProviderBusyError as exc:
+        raise HTTPException(
+            status_code=429,
+            detail={
+                "message": str(exc),
+                "retry_after": exc.retry_after,
+                "conversation_id": conversation_id,
+            },
+        ) from exc
     except ProviderError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 

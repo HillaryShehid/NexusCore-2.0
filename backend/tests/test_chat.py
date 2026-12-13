@@ -5,7 +5,12 @@ from app.api.chat import get_gateway, get_memory_store, get_store
 from app.main import app
 from app.services.chat_store import ChatStore
 from app.services.memory_store import MemoryStore
-from app.services.model_gateway import ModelGateway, ModelReply, ProviderError
+from app.services.model_gateway import (
+    ModelGateway,
+    ModelReply,
+    ProviderBusyError,
+    ProviderError,
+)
 
 
 class StubGateway:
@@ -123,6 +128,25 @@ async def test_provider_failure_returns_502_and_keeps_the_user_message(tmp_path)
     assert "401" in response.json()["detail"]
     assert conversations.json()[0]["message_count"] == 1
     assert store.list_conversations()[0]["message_count"] == 1
+
+
+@pytest.mark.anyio
+async def test_keyless_cooldown_returns_429_with_retry_and_conversation(tmp_path) -> None:
+    use_store(tmp_path)
+    app.dependency_overrides[get_gateway] = lambda: StubGateway(
+        error=ProviderBusyError("Keyless limit reached.", 31)
+    )
+
+    async with make_client() as client:
+        response = await client.post("/api/chat", json={"message": "Are you there?"})
+        detail = response.json()["detail"]
+        conversation = await client.get(f"/api/conversations/{detail['conversation_id']}")
+
+    assert response.status_code == 429
+    assert detail["message"] == "Keyless limit reached."
+    assert detail["retry_after"] == 31
+    assert conversation.status_code == 200
+    assert conversation.json()["messages"][0]["content"] == "Are you there?"
 
 
 @pytest.mark.anyio

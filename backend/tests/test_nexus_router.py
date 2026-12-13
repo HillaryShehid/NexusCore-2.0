@@ -8,6 +8,7 @@ import pytest
 from app.services import nexus_router
 from app.services.nexus_router import (
     NexusRouter,
+    RouterCooldownError,
     RouterError,
     compress_messages,
     slim_text,
@@ -80,6 +81,29 @@ def test_server_error_and_timeout_cool_the_key_down(tmp_path) -> None:
     pool.chat(MESSAGES, mode="fast")
     # The cooling key is skipped, so only the working key is contacted again.
     assert [call["provider"] for call in pool.calls] == ["groq", "gemini", "gemini"]
+
+
+def test_keyless_free_limit_cools_and_reports_the_seconds(tmp_path) -> None:
+    detail = (
+        "Free limit reached: 1 reply every 45 seconds per IP. "
+        "Retry after 37s, or get unlimited replies with a Pollinations API key."
+    )
+    pool = FakeRouter(
+        tmp_path / "keys.json", [(402, None, detail)], keyless=True
+    )
+
+    with pytest.raises(RouterCooldownError) as first:
+        pool.chat(MESSAGES)
+
+    assert str(first.value) == "Keyless limit reached."
+    assert 35 <= first.value.retry_after <= 37
+
+    # The next message inside the window does not hit the provider again.
+    with pytest.raises(RouterCooldownError) as second:
+        pool.chat(MESSAGES)
+
+    assert 0 < second.value.retry_after <= 37
+    assert len(pool.calls) == 1
 
 
 def test_timeout_status_zero_also_cools(tmp_path) -> None:

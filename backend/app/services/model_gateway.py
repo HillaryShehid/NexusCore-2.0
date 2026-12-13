@@ -55,6 +55,14 @@ class ProviderError(RuntimeError):
     """Raised when a configured model provider cannot produce a reply."""
 
 
+class ProviderBusyError(ProviderError):
+    """The free tier needs a short wait before it can answer again."""
+
+    def __init__(self, message: str, retry_after: int) -> None:
+        super().__init__(message)
+        self.retry_after = max(1, int(retry_after))
+
+
 @dataclass(frozen=True)
 class ModelReply:
     text: str
@@ -119,13 +127,17 @@ class ModelGateway:
 
         pool_error: str | None = None
         if self.key_router is not None and self.key_router.has_keys():
-            from app.services.nexus_router import RouterError
+            from app.services.nexus_router import RouterCooldownError, RouterError
 
             try:
                 if image:
                     result = self.key_router.vision_chat(messages)
                 else:
                     result = self.key_router.chat(messages, compress=self.compress)
+            except RouterCooldownError as exc:
+                # The keyless free tier sets its own retry time. Do not fall
+                # through to the gateway and show a raw provider error.
+                raise ProviderBusyError(str(exc), exc.retry_after) from exc
             except RouterError as exc:
                 # A cooling pool must not black out chat while a configured
                 # gateway can still answer. Without one, the error is honest.

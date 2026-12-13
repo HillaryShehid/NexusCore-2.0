@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 import mimetypes
 import os
 import re
@@ -253,6 +254,17 @@ def compress_messages(
 
 class RouterError(RuntimeError):
     """Raised when the pool cannot produce a reply."""
+
+
+class RouterCooldownError(RouterError):
+    """The keyless free tier is resting; retry after the given seconds."""
+
+    def __init__(self, message: str, retry_after: int) -> None:
+        super().__init__(message)
+        self.retry_after = max(1, int(retry_after))
+
+
+RETRY_AFTER_PATTERN = re.compile(r"retry after\s+(\d+)\s*s", re.IGNORECASE)
 
 
 def _read_env_file(path: Path) -> dict[str, str]:
@@ -989,11 +1001,18 @@ class NexusRouter:
                 chosen.append((keyless, PROVIDER_CONFIGS["pollinations"], "openai"))
 
         if not chosen:
+            wait = self._keyless_wait_seconds()
+            if self.keyless and wait > 0:
+                raise RouterCooldownError("Keyless limit reached.", wait)
             raise RouterError(
                 f"No key in the pool can handle {capability} requests. "
                 "Add a Gemini, Mistral, OpenRouter or custom key."
             )
         return chosen_mode, chosen
+
+    def _keyless_wait_seconds(self) -> int:
+        remaining = float(self._keyless_entry().get("cooldown_until", 0) or 0) - time.time()
+        return max(0, int(math.ceil(remaining)))
 
     def _keyless_entry(self) -> dict[str, Any]:
         runtime = self._runtime.get("keyless_pollinations", {})
@@ -1021,10 +1040,16 @@ class NexusRouter:
                 last_error=detail or "The provider rejected this key.",
             )
             return True
-        if status == 429 or status == 0 or status >= 500:
+        if status == 402 or status == 429 or status == 0 or status >= 500:
+            # Pollinations reports its free-tier limit as 402 with a retry hint.
+            seconds = self.cooldown_seconds
+            if status in (402, 429):
+                match = RETRY_AFTER_PATTERN.search(detail or "")
+                if match:
+                    seconds = max(1.0, min(float(match.group(1)), 300.0))
             self._update(
                 entry["id"],
-                cooldown_until=time.time() + self.cooldown_seconds,
+                cooldown_until=time.time() + seconds,
                 last_error=detail or f"The provider returned {status}.",
             )
             return True
@@ -1070,6 +1095,10 @@ class NexusRouter:
             )
 
             if self._handle_failure(entry, status, detail):
+                if status == 402 and entry.get("keyless"):
+                    raise RouterCooldownError(
+                        "Keyless limit reached.", self._keyless_wait_seconds()
+                    )
                 last_error = detail or f"{config['name']} returned {status}."
                 continue
             if not data:

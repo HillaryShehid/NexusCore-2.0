@@ -1,6 +1,11 @@
 import pytest
 
-from app.services.model_gateway import ModelGateway, ProviderError, is_placeholder_key
+from app.services.model_gateway import (
+    ModelGateway,
+    ProviderBusyError,
+    ProviderError,
+    is_placeholder_key,
+)
 
 
 class FakeResponse:
@@ -144,6 +149,35 @@ def test_gateway_answers_when_every_pool_key_is_cooling(monkeypatch) -> None:
     assert reply.source == "model"
     assert reply.text == "Gateway reply."
     assert called["url"] == "https://api.example.test/v1/chat/completions"
+
+
+def test_gateway_does_not_hide_a_keyless_cooldown(monkeypatch) -> None:
+    from app.services.nexus_router import RouterCooldownError
+
+    class BusyPool:
+        def has_keys(self):
+            return True
+
+        def chat(self, messages, compress=True):
+            raise RouterCooldownError("Keyless limit reached.", 31)
+
+    def explode(*args, **kwargs):
+        raise AssertionError("a cooling keyless tier must not call the gateway")
+
+    monkeypatch.setattr("app.services.model_gateway.httpx.post", explode)
+
+    gateway = ModelGateway(
+        base_url="https://api.example.test/v1",
+        api_key="real-key",
+        model="test-model",
+        key_router=BusyPool(),  # type: ignore[arg-type]
+    )
+
+    with pytest.raises(ProviderBusyError) as excinfo:
+        gateway.reply([{"role": "user", "content": "Hi"}])
+
+    assert str(excinfo.value) == "Keyless limit reached."
+    assert excinfo.value.retry_after == 31
 
 
 def test_gateway_reports_the_pool_when_both_paths_fail(monkeypatch) -> None:
