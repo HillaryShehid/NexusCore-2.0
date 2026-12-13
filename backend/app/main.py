@@ -1,3 +1,4 @@
+import logging
 import os
 import threading
 from contextlib import asynccontextmanager
@@ -16,8 +17,10 @@ from app.api.research import router as research_router
 from app.api.router_api import router as router_api_router
 from app.api.status import router as status_router
 from app.core.config import load_allowed_origins, settings
+from app.db import database_backend, initialize
 from app.services.reminders import run_reminder_scheduler
 
+logger = logging.getLogger("nexuscore.startup")
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 
@@ -66,6 +69,18 @@ def _secret() -> str:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    # Remote schema creation must happen before the first request. A failure is
+    # logged and surfaced by /api/health; it never falls back to local SQLite.
+    try:
+        initialize(settings.database_path)
+        logger.info("Database ready: %s.", database_backend())
+    except Exception as exc:  # noqa: BLE001 - health must stay reachable
+        logger.error(
+            "Database startup failed (backend=%s): %s",
+            database_backend(),
+            exc,
+        )
+
     if os.environ.get("NEXUS_SYNC_FREE_CATALOG", "1") != "0":
         threading.Thread(target=_sync_free_catalog, daemon=True).start()
 

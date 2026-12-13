@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from app.db import LOCAL_USER_ID, connect
+from app.db import LOCAL_USER_ID, connect, database_backend
 
 # The pipeline from the POV, trimmed to the stages a logged call can reach.
 STATUS_FOUND = "found"
@@ -86,7 +86,8 @@ def _clean(value: str | None, limit: int) -> str | None:
 class BusinessStore:
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        if database_backend() == "local":
+            self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(connect(self.path)) as connection:
             connection.executescript(SCHEMA)
             columns = {

@@ -1,0 +1,292 @@
+import logging
+import sqlite3
+from contextlib import closing
+from datetime import datetime, timedelta, timezone
+
+import libsql
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from app import db
+from app.core.config import settings
+from app.db import DatabaseUnavailable, initialize
+from app.libsql_adapter import RemoteConnection
+from app.main import app
+from app.services.auth_store import UserStore
+from app.services.business_store import BusinessStore
+from app.services.chat_store import ChatStore
+from app.services.memory_store import MemoryStore
+from app.services.reminders import ReminderStore
+
+REMOTE_URL = "libsql://nexus-test.turso.io"
+
+
+@pytest.fixture(autouse=True)
+def clear_database_cache():
+    db._INITIALIZED.clear()
+    yield
+    db._INITIALIZED.clear()
+
+
+@pytest.fixture
+def remote_database(tmp_path, monkeypatch):
+    """Use a local SQLite file behind the real remote adapter.
+
+    The factory is the only remote part replaced. Schema creation, the stores,
+    row mapping and error handling all run through the same code as Turso.
+    """
+    local = tmp_path / "local.db"
+    remote = tmp_path / "remote.db"
+    opened: list[RemoteConnection] = []
+
+    monkeypatch.setattr(settings, "turso_database_url", REMOTE_URL)
+    monkeypatch.setattr(settings, "turso_auth_token", "test-remote-token")
+    monkeypatch.setattr(settings, "database_path", str(local))
+
+    def fake_remote(url: str, token: str) -> RemoteConnection:
+        assert url == REMOTE_URL
+        assert token == "test-remote-token"
+        wrapper = RemoteConnection(sqlite3.connect(remote), token)
+        opened.append(wrapper)
+        return wrapper
+
+    monkeypatch.setattr(db, "connect_remote", fake_remote)
+    return local, remote, opened
+
+
+def _tables(path) -> set[str]:
+    with closing(sqlite3.connect(path)) as connection:
+        return {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        }
+
+
+def test_turso_settings_store_accounts_chat_memory_reminders_and_calls(
+    remote_database,
+) -> None:
+    local, remote, opened = remote_database
+    initialize(local)
+
+    assert remote.exists()
+    assert not local.exists()
+    assert opened
+
+    users = UserStore(local)
+    account = users.sign_up("remote@example.com", "long-enough-password")
+    session = users.create_session(account.id)
+    assert users.user_for_token(session) is not None
+
+    chat = ChatStore(local)
+    conversation = chat.create_conversation("Remote chat", account.id)
+    chat.add_message(
+        conversation, "user", "This must survive a host restart.", user_id=account.id
+    )
+
+    MemoryStore(local).remember("The database is remote.", account.id)
+    ReminderStore(local).add(
+        conversation,
+        "drink water",
+        datetime.now(timezone.utc) + timedelta(hours=1),
+        "UTC",
+        account.id,
+    )
+
+    businesses = BusinessStore(local)
+    business = businesses.add_business(name="Remote Co", user_id=account.id)
+    businesses.log_call(
+        business_id=business["id"],
+        caller="Hilal",
+        outcome="connected",
+        user_id=account.id,
+    )
+
+    assert not local.exists()
+    with closing(sqlite3.connect(remote)) as connection:
+        counts = {
+            table: connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in (
+                "users",
+                "sessions",
+                "conversations",
+                "messages",
+                "memories",
+                "reminders",
+                "businesses",
+                "calls",
+            )
+        }
+    assert counts["users"] >= 2
+    assert counts["sessions"] == 1
+    assert counts["conversations"] == 1
+    assert counts["messages"] == 1
+    assert counts["memories"] == 1
+    assert counts["reminders"] == 1
+    assert counts["businesses"] == 1
+    assert counts["calls"] == 1
+
+
+def test_absent_turso_settings_keep_the_local_sqlite_file(
+    tmp_path, monkeypatch
+) -> None:
+    local = tmp_path / "local.db"
+    monkeypatch.setattr(settings, "turso_database_url", "")
+    monkeypatch.setattr(settings, "turso_auth_token", "")
+    monkeypatch.setattr(settings, "database_path", str(local))
+    monkeypatch.setattr(
+        db,
+        "connect_remote",
+        lambda *_: pytest.fail("remote database must not be used without settings"),
+    )
+
+    assert db.database_backend() == "local"
+    assert db.database_health().backend == "local"
+
+    chat = ChatStore(local)
+    conversation = chat.create_conversation("Local chat")
+    chat.add_message(conversation, "user", "This stays on this machine.")
+
+    assert local.exists()
+    saved = chat.get_conversation(conversation)
+    assert saved is not None
+    assert saved["messages"][0]["content"] == "This stays on this machine."
+
+
+def test_remote_first_start_creates_schema_and_is_safe_to_run_twice(
+    remote_database,
+) -> None:
+    local, remote, _ = remote_database
+    initialize(local)
+
+    expected = {
+        "users",
+        "sessions",
+        "conversations",
+        "messages",
+        "memories",
+        "reminders",
+    }
+    assert expected <= _tables(remote)
+
+    chat = ChatStore(local)
+    conversation = chat.create_conversation("Kept through a second schema run")
+
+    db._INITIALIZED.clear()
+    initialize(local)
+
+    assert expected <= _tables(remote)
+    saved = chat.get_conversation(conversation)
+    assert saved is not None
+    assert saved["title"] == "Kept through a second schema run"
+
+
+def test_unreachable_remote_is_clear_in_health_and_never_falls_back(
+    tmp_path, monkeypatch, caplog
+) -> None:
+    local = tmp_path / "local.db"
+    monkeypatch.setattr(settings, "turso_database_url", REMOTE_URL)
+    monkeypatch.setattr(settings, "turso_auth_token", "test-remote-token")
+    monkeypatch.setattr(settings, "database_path", str(local))
+
+    def fail(*_args) -> None:
+        raise DatabaseUnavailable(
+            "Turso database is not reachable. test connection refused"
+        )
+
+    monkeypatch.setattr(db, "connect_remote", fail)
+
+    with caplog.at_level(logging.ERROR):
+        with pytest.raises(DatabaseUnavailable, match="not reachable"):
+            initialize(local)
+
+        async def ask_health():
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as client:
+                return await client.get("/api/health")
+
+        import asyncio
+
+        response = asyncio.run(ask_health())
+
+    assert not local.exists()
+    assert response.status_code == 503
+    body = response.json()
+    assert body["status"] == "error"
+    assert body["database"]["backend"] == "turso"
+    assert body["database"]["connected"] is False
+    assert "not reachable" in body["database"]["detail"]
+    assert "test-remote-token" not in response.text
+    assert any("Turso" in record.getMessage() for record in caplog.records)
+
+
+def test_partial_turso_configuration_is_an_error_not_a_local_fallback(
+    tmp_path, monkeypatch
+) -> None:
+    local = tmp_path / "local.db"
+    monkeypatch.setattr(settings, "turso_database_url", REMOTE_URL)
+    monkeypatch.setattr(settings, "turso_auth_token", "")
+    monkeypatch.setattr(settings, "database_path", str(local))
+
+    with pytest.raises(DatabaseUnavailable, match="only partly configured"):
+        initialize(local)
+
+    assert db.database_health().backend == "turso"
+    assert db.database_health().connected is False
+    assert not local.exists()
+
+
+def test_libsql_driver_rows_and_schema_match_the_existing_queries(tmp_path) -> None:
+    """Exercise the real driver's tuple rows through the adapter."""
+    raw = libsql.connect(str(tmp_path / "driver.db"))
+    connection = RemoteConnection(raw, "test-token")
+    try:
+        connection.executescript(
+            """
+            CREATE TABLE things (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL
+            );
+            CREATE TABLE other (id INTEGER PRIMARY KEY);
+            """
+        )
+        inserted = connection.execute("INSERT INTO things (name) VALUES (?)", ("one",))
+        assert inserted.lastrowid == 1
+
+        row = connection.execute("SELECT id, name FROM things").fetchone()
+        assert row is not None
+        assert row["id"] == 1
+        assert row[0] == 1
+        assert dict(row) == {"id": 1, "name": "one"}
+
+        column = connection.execute("PRAGMA table_info(things)").fetchone()
+        assert column is not None
+        assert column["name"] == "id"
+        # libsql cursors are not iterable; the adapter must materialise them.
+        assert [row["name"] for row in connection.execute("SELECT name FROM things")] == [
+            "one"
+        ]
+
+        updated = connection.execute(
+            "UPDATE things SET name = ? WHERE id = ?", ("two", 1)
+        )
+        assert updated.rowcount == 1
+        connection.commit()
+
+        connection.execute("BEGIN IMMEDIATE")
+        connection.execute("INSERT INTO things (name) VALUES (?)", ("three",))
+        connection.commit()
+        assert connection.execute("SELECT COUNT(*) AS total FROM things").fetchone()[
+            "total"
+        ] == 2
+
+        connection.execute("BEGIN IMMEDIATE")
+        connection.execute("INSERT INTO things (name) VALUES (?)", ("rolled back",))
+        connection.rollback()
+        assert connection.execute("SELECT COUNT(*) AS total FROM things").fetchone()[
+            "total"
+        ] == 2
+    finally:
+        connection.close()

@@ -47,6 +47,7 @@ Render:
 - Add `NEXUS_AUTH_REQUIRED=1` so every API request needs an account.
 - Add `NEXUS_SETUP_TOKEN` with another long random value. The first account must enter it, so a public visitor cannot claim the existing data.
 - Add `NEXUS_AUTH_COOKIE_SECURE=1` when the page and API are on different sites, or when the TLS proxy does not send `X-Forwarded-Proto`.
+- Add `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` so data survives a free Render restart. See [Durable hosted database](#durable-hosted-database-with-turso).
 - Use `/api/health` as the health check path.
 
 Hugging Face Spaces:
@@ -79,7 +80,7 @@ Set `NEXUS_ALLOWED_ORIGINS` on the backend to the exact page origin, for example
 
 If the page says "Cannot reach the Nexus backend", check both variables: `VITE_API_BASE_URL` in the Pages build and `NEXUS_ALLOWED_ORIGINS` on the backend.
 
-Conversation history, accounts, memories and reminders use SQLite inside the backend container. They reset when the host restarts or redeploys unless you attach a disk and set `NEXUSCORE_DATABASE_PATH`. Provider keys belong in each person's encrypted pool under `NEXUSCORE_KEYS_DIR`; put that directory on the same persistent disk.
+With the two `TURSO_*` variables set, accounts, sessions, conversations, messages, memories, reminders and calls use the remote database and survive a host restart. Without them, they use local SQLite inside the backend container and reset when the host restarts or redeploys unless you attach a disk and set `NEXUSCORE_DATABASE_PATH`. Provider keys are not in the database: they belong in each person's encrypted pool under `NEXUSCORE_KEYS_DIR`, so put that directory on a persistent disk if the keys must survive too.
 
 Open the page and choose **Create account**. The first account asks for `NEXUS_SETUP_TOKEN` and then claims the chats, memories, reminders and keys that were already on that server, so an existing single-person install keeps its data. Every later account starts empty. There is no email verification, no reset mail and no third-party login; keep the password safe.
 
@@ -160,7 +161,7 @@ Limits: a closed page cannot show a notification or speak; on return a notice sa
 
 ## Memory
 
-Durable facts persist in SQLite and are recalled into later conversations, so Nexus remembers across conversations rather than only within one. Memory is written only when the model explicitly marks a fact it was told (a `[[remember: ...]]` marker that is stripped from the visible reply), so guesses are never stored. Only facts that share words with the current question are recalled, so an unrelated question brings no old facts into the prompt. `GET /api/memories` lists what Nexus remembers and `DELETE /api/memories/{id}` removes an entry. The Nexus panel shows the same list: open the orb, choose **Remembers (n)** to read the stored facts, and **Forget** to delete one. Start OmniRoute separately and connect your provider accounts in its dashboard, then copy `backend/.env.example` to `backend/.env`. Until a real key is configured, Nexus replies in a clearly labelled mock mode rather than pretending a model answered.
+Durable facts persist in the database and are recalled into later conversations, so Nexus remembers across conversations rather than only within one. Memory is written only when the model explicitly marks a fact it was told (a `[[remember: ...]]` marker that is stripped from the visible reply), so guesses are never stored. Only facts that share words with the current question are recalled, so an unrelated question brings no old facts into the prompt. `GET /api/memories` lists what Nexus remembers and `DELETE /api/memories/{id}` removes an entry. The Nexus panel shows the same list: open the orb, choose **Remembers (n)** to read the stored facts, and **Forget** to delete one. Start OmniRoute separately and connect your provider accounts in its dashboard, then copy `backend/.env.example` to `backend/.env`. Until a real key is configured, Nexus replies in a clearly labelled mock mode rather than pretending a model answered.
 
 ## Researcher (leads)
 
@@ -249,6 +250,46 @@ NEXUS_CUSTOM_API_KEY=ollama
 
 or add it on the NexusRoute page with the same three values.
 
+## Durable hosted database with Turso
+
+A free Render service has no persistent disk. Set both Turso variables and NexusCore stores its data in a free Turso libSQL database instead. This is optional: without the variables, local SQLite works exactly as before.
+
+1. Install the Turso CLI and sign in:
+
+```bash
+curl -sSfL https://get.tur.so/install.sh | bash
+turso auth login
+```
+
+2. Create a libSQL database and get its URL and token:
+
+```bash
+turso db create nexuscore
+turso db show nexuscore --url
+turso db tokens create nexuscore
+```
+
+The URL must start with `libsql://`. Do not create the database with `--tursodb`: this backend uses the libSQL driver, not the newer Turso engine URL (`turso://`).
+
+3. In the Render dashboard open the service, choose **Environment**, and add:
+
+- `TURSO_DATABASE_URL`: the `libsql://...` value from step 2.
+- `TURSO_AUTH_TOKEN`: the token from step 2.
+
+Save the changes. Render redeploys automatically; use **Manual Deploy** if it does not. The token is a secret: keep it in Render's environment only, never in Git or a committed `.env` file.
+
+On the first start the backend creates every table in the fresh Turso database. No manual SQL is needed, and running it again is safe. A new Turso database starts empty; this change does not copy an existing local SQLite file into it.
+
+`GET /api/health` reports the selected backend. With Turso it returns `database.backend` as `turso` and `database.connected` as `true` when reachable. If the URL or token is wrong, or the database cannot be reached, it returns HTTP 503 with a `database.detail` message, and the startup/health logs say so. It never falls back to a local file: that would look like data loss. Setting only one of the two variables is also an error.
+
+Without `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`, the backend uses `NEXUSCORE_DATABASE_PATH` (default `backend/data/nexuscore.db`). This is the right setup for your own machine and the preview. On a free Render service that local file is wiped on restart.
+
+Known limits:
+
+- Provider key files are still per-person files under `NEXUSCORE_KEYS_DIR`; they are not moved to Turso, by design. Attach a disk or add the keys again after a restart.
+- This build accepts a libSQL URL (`libsql://`), not a `turso://` URL. Create the database without `--tursodb`.
+- The schema uses ordinary SQLite features (rowid, `PRAGMA table_info`, date functions, `ON CONFLICT` and transactions), which libSQL supports. The local `PRAGMA foreign_keys = ON` is a per-connection setting and is not sent to Turso; libSQL's own foreign-key default applies.
+
 ## Accounts and per-person keys
 
 Accounts are optional locally and required when the API is hosted. The backend decides:
@@ -266,7 +307,7 @@ Generate each once with `python -c "import secrets; print(secrets.token_urlsafe(
 same `NEXUS_SECRET_KEY` across restarts: it encrypts every person's key file. If it is missing, the
 app refuses to start. If it changes, existing key files cannot be decrypted, so keep the old value
 or restore the key files. The secret is never sent to the browser and never stored in a key file.
-`NEXUS_SETUP_TOKEN` is used once to create the first hosted account and is not stored in SQLite.
+`NEXUS_SETUP_TOKEN` is used once to create the first hosted account and is not stored in the database.
 
 To create the first hosted account, set `NEXUS_AUTH_REQUIRED=1` and `NEXUS_SETUP_TOKEN`, open the
 page, choose **Create account**, and enter the setup code with an email and a password of at least
@@ -294,7 +335,7 @@ model (`POST /api/chat`), per-account conversation history, durable memory with 
 per-account reminders, the greeting Nexus composes from stored state (`GET /api/greeting`), lead
 research (`POST /api/research`), per-account encrypted key pools (`/api/router/*`), model status
 (`GET /api/status`), and **Calls** — add a business and log a call against it (`/api/businesses`,
-`/api/calls`). Calls are stored per account in SQLite, the business status changes with the
+`/api/calls`). Calls are stored per account in the database, the business status changes with the
 outcome, and the page counts today's calls, due follow-ups and interested businesses from those
 tables.
 

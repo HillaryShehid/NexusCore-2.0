@@ -16,8 +16,15 @@ DEFAULT_ALLOWED_ORIGINS = (
 class Settings(BaseSettings):
     api_title: str = "NexusCore API"
 
-    # SQLite database for conversation and memory persistence.
+    # Local SQLite database. Used when the Turso variables are absent.
     database_path: str = str(BACKEND_ROOT / "data" / "nexuscore.db")
+
+    # Remote libSQL. Both must be set together to use Turso; otherwise the
+    # local file above is used. The driver needs a libsql:// URL.
+    turso_database_url: str = Field(
+        default="", validation_alias="TURSO_DATABASE_URL"
+    )
+    turso_auth_token: str = Field(default="", validation_alias="TURSO_AUTH_TOKEN")
 
     # Legacy single-person provider keys. Read once and encrypted into keys_dir.
     keys_path: str = str(BACKEND_ROOT / "keys.json")
