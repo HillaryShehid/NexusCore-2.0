@@ -44,9 +44,16 @@ function installFetch(state: State) {
     const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined
     requests.push({ url, method, body })
 
-    if (url === '/api/calls/summary') return jsonResponse(state.summary)
+    if (url.startsWith('/api/calls/summary')) return jsonResponse(state.summary)
+    if (url.startsWith('/api/calls/follow-ups')) return jsonResponse([])
     if (url === '/api/businesses' && method === 'GET') return jsonResponse(state.businesses)
     if (url === '/api/calls' && method === 'GET') return jsonResponse(state.calls)
+    if (url.startsWith('/api/calls/') && method === 'DELETE') {
+      const id = Number(url.split('/').pop())
+      state.calls = state.calls.filter((call) => call.id !== id)
+      state.summary = { ...state.summary, total_calls: state.summary.total_calls - 1 }
+      return jsonResponse({}, 204)
+    }
     if (url === '/api/businesses' && method === 'POST') {
       const created = business({
         id: `biz_${state.businesses.length + 1}`,
@@ -169,7 +176,7 @@ describe('Calls page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save call' }))
 
     expect(
-      await screen.findByText(/Logged a interested call with Maple Roofing/i),
+      await screen.findByText('Saved the call with Maple Roofing: Interested.'),
     ).toBeInTheDocument()
 
     const post = requests.find((item) => item.method === 'POST' && item.url === '/api/calls')
@@ -179,6 +186,19 @@ describe('Calls page', () => {
       outcome: 'interested',
       notes: 'Asked for a five page site.',
     })
+  })
+
+  it('removes a mistyped call', async () => {
+    installFetch(state)
+    render(<CallsPage />)
+
+    const recent = screen.getByRole('region', { name: 'Recent calls' })
+    await waitFor(() => expect(within(recent).getByText('Talha')).toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove call with Maple Roofing' }))
+
+    expect(await screen.findByText('Removed the call with Maple Roofing.')).toBeInTheDocument()
+    await waitFor(() => expect(within(recent).queryByText('Talha')).not.toBeInTheDocument())
   })
 
   it('says so when the backend cannot be reached', async () => {

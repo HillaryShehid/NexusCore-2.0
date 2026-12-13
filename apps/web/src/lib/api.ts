@@ -87,6 +87,14 @@ export type CallRecord = {
   created_at: string
 }
 
+export type FollowUp = {
+  business_id: string
+  business_name: string
+  caller: string
+  outcome: CallOutcome
+  follow_up: string
+}
+
 export type CallSummary = {
   calls_today: number
   follow_ups_due: number
@@ -227,8 +235,18 @@ export function logCall(input: {
   })
 }
 
-export function getCallSummary(): Promise<CallSummary> {
-  return request<CallSummary>('/api/calls/summary')
+export function getCallSummary(
+  offsetMinutes = new Date().getTimezoneOffset(),
+): Promise<CallSummary> {
+  return request<CallSummary>(`/api/calls/summary?offset_minutes=${offsetMinutes}`)
+}
+
+export function listFollowUps(today: string): Promise<FollowUp[]> {
+  return request<FollowUp[]>(`/api/calls/follow-ups?today=${encodeURIComponent(today)}`)
+}
+
+export function deleteCall(callId: number): Promise<void> {
+  return request<void>(`/api/calls/${callId}`, { method: 'DELETE' })
 }
 
 export function getModelStatus(): Promise<ModelStatus> {

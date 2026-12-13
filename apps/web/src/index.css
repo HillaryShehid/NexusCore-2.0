@@ -1699,6 +1699,27 @@ button:focus-visible {
   color: #f0a8a8;
 }
 
+.row-action {
+  padding: 4px 8px;
+  border: 1px solid var(--line-soft);
+  border-radius: 6px;
+  background: transparent;
+  color: #6f848c;
+  font-size: 10px;
+  cursor: pointer;
+  transition: border-color 160ms ease, color 160ms ease;
+}
+
+.row-action:hover {
+  border-color: rgb(240 168 168 / 40%);
+  color: #f0b4b4;
+}
+
+.row-action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .error-banner {
   margin: 14px 0 0;
   padding: 10px 12px;

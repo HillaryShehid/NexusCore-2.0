@@ -30,6 +30,21 @@ OUTCOMES = {
     "not_interested": STATUS_DECLINED,
 }
 
+def _status_after(current: str, outcome: str) -> str:
+    """A later call must not throw away a decision the team already made.
+
+    Interested stays interested through a no-answer attempt, and a decline
+    sticks until someone records interest again.
+    """
+    if outcome == "interested":
+        return STATUS_INTERESTED
+    if outcome == "not_interested":
+        return STATUS_DECLINED
+    if current in (STATUS_INTERESTED, STATUS_DECLINED):
+        return current
+    return OUTCOMES[outcome]
+
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS businesses (
     id TEXT PRIMARY KEY,
@@ -191,7 +206,7 @@ class BusinessStore:
             )
             connection.execute(
                 "UPDATE businesses SET status = ?, updated_at = ? WHERE id = ?",
-                (OUTCOMES[outcome], timestamp, business_id),
+                (_status_after(str(business["status"]), outcome), timestamp, business_id),
             )
             connection.commit()
             call_id = int(cursor.lastrowid or 0)
@@ -207,6 +222,43 @@ class BusinessStore:
             "created_at": timestamp,
         }
 
+    def delete_call(self, call_id: int) -> bool:
+        """Remove a mistyped call and rebuild the business stage from what is left."""
+        with closing(connect(self.path)) as connection:
+            row = connection.execute(
+                "SELECT business_id FROM calls WHERE id = ?", (call_id,)
+            ).fetchone()
+            if row is None:
+                return False
+
+            business_id = row["business_id"]
+            connection.execute("DELETE FROM calls WHERE id = ?", (call_id,))
+            latest = connection.execute(
+                "SELECT outcome FROM calls WHERE business_id = ? ORDER BY id DESC LIMIT 1",
+                (business_id,),
+            ).fetchone()
+            status = OUTCOMES[latest["outcome"]] if latest is not None else STATUS_FOUND
+            connection.execute(
+                "UPDATE businesses SET status = ?, updated_at = ? WHERE id = ?",
+                (status, _now(), business_id),
+            )
+            connection.commit()
+        return True
+
+    def follow_ups(self, today: str) -> list[dict[str, Any]]:
+        """Businesses whose *latest* call set a follow-up date that has arrived."""
+        with closing(connect(self.path)) as connection:
+            rows = connection.execute(
+                "SELECT c.business_id, b.name AS business_name, c.caller, c.outcome,"
+                " c.follow_up FROM calls c JOIN businesses b ON b.id = c.business_id"
+                " WHERE c.id = (SELECT MAX(c2.id) FROM calls c2"
+                "  WHERE c2.business_id = c.business_id)"
+                " AND c.follow_up IS NOT NULL AND c.follow_up <= ?"
+                " ORDER BY c.follow_up, b.name",
+                (today,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def list_calls(self, limit: int = 25) -> list[dict[str, Any]]:
         with closing(connect(self.path)) as connection:
             rows = connection.execute(
@@ -220,21 +272,34 @@ class BusinessStore:
 
     # ---------------------------------------------------------------- summary
 
-    def summary(self) -> dict[str, int]:
+    def summary(self, tz_offset_minutes: int = 0) -> dict[str, int]:
+        """Counts in the caller's own day, not the server's UTC day.
+
+        `tz_offset_minutes` is JavaScript's getTimezoneOffset(): minutes to add
+        to local time to reach UTC. Toronto in winter is 300.
+        """
+        modifier = f"{-int(tz_offset_minutes)} minutes"
         with closing(connect(self.path)) as connection:
+            today = connection.execute(
+                "SELECT date(datetime('now', ?))", (modifier,)
+            ).fetchone()[0]
             calls_today = connection.execute(
-                "SELECT COUNT(*) FROM calls WHERE date(created_at) = date('now')"
+                "SELECT COUNT(*) FROM calls WHERE date(datetime(created_at, ?)) = ?",
+                (modifier, today),
             ).fetchone()[0]
             follow_ups = connection.execute(
-                "SELECT COUNT(DISTINCT business_id) FROM calls"
-                " WHERE follow_up IS NOT NULL AND follow_up <= date('now')"
+                "SELECT COUNT(*) FROM calls c WHERE c.id = (SELECT MAX(c2.id)"
+                "  FROM calls c2 WHERE c2.business_id = c.business_id)"
+                " AND c.follow_up IS NOT NULL AND c.follow_up <= ?",
+                (today,),
             ).fetchone()[0]
             interested = connection.execute(
                 "SELECT COUNT(*) FROM businesses WHERE status = ?", (STATUS_INTERESTED,)
             ).fetchone()[0]
             no_answer = connection.execute(
                 "SELECT COUNT(*) FROM calls WHERE outcome = 'no_answer'"
-                " AND date(created_at) = date('now')"
+                " AND date(datetime(created_at, ?)) = ?",
+                (modifier, today),
             ).fetchone()[0]
             total_calls = connection.execute("SELECT COUNT(*) FROM calls").fetchone()[0]
             total_businesses = connection.execute("SELECT COUNT(*) FROM businesses").fetchone()[0]

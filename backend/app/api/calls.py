@@ -9,7 +9,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.core.config import settings
@@ -140,8 +140,33 @@ def log_call(
 
 
 @router.get("/calls/summary", response_model=SummaryOut, tags=["calls"])
-def call_summary(store: BusinessStore = Depends(get_business_store)) -> SummaryOut:
-    return SummaryOut(**store.summary())
+def call_summary(
+    offset_minutes: int = Query(default=0, ge=-840, le=840),
+    store: BusinessStore = Depends(get_business_store),
+) -> SummaryOut:
+    return SummaryOut(**store.summary(offset_minutes))
+
+
+class FollowUpOut(BaseModel):
+    business_id: str
+    business_name: str
+    caller: str
+    outcome: str
+    follow_up: str
+
+
+@router.get("/calls/follow-ups", response_model=list[FollowUpOut], tags=["calls"])
+def follow_ups(
+    today: str = Query(pattern=r"^\d{4}-\d{2}-\d{2}$"),
+    store: BusinessStore = Depends(get_business_store),
+) -> list[FollowUpOut]:
+    return [FollowUpOut(**row) for row in store.follow_ups(today)]
+
+
+@router.delete("/calls/{call_id}", status_code=204, tags=["calls"])
+def delete_call(call_id: int, store: BusinessStore = Depends(get_business_store)) -> None:
+    if not store.delete_call(call_id):
+        raise HTTPException(status_code=404, detail="That call is not recorded.")
 
 
 @router.get("/calls/outcomes", response_model=list[OutcomeOut], tags=["calls"])

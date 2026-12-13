@@ -2,14 +2,17 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import {
   ApiError,
   addBusiness,
+  deleteCall,
   getCallSummary,
   listBusinesses,
   listCalls,
+  listFollowUps,
   logCall,
   type Business,
   type CallOutcome,
   type CallRecord,
   type CallSummary,
+  type FollowUp,
 } from '../lib/api'
 
 const OUTCOME_OPTIONS: { id: CallOutcome; label: string }[] = [
@@ -32,6 +35,13 @@ function outcomeLabel(outcome: string): string {
   return OUTCOME_OPTIONS.find((option) => option.id === outcome)?.label ?? outcome
 }
 
+function localToday(): string {
+  const now = new Date()
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  return `${now.getFullYear()}-${month}-${day}`
+}
+
 function when(value: string | null): string {
   if (!value) return '—'
   const parsed = new Date(value)
@@ -52,6 +62,8 @@ function CallsPage() {
   const [summary, setSummary] = useState<CallSummary | null>(null)
   const [businesses, setBusinesses] = useState<Business[]>([])
   const [calls, setCalls] = useState<CallRecord[]>([])
+  const [followUps, setFollowUps] = useState<FollowUp[]>([])
+  const [deletingCall, setDeletingCall] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
 
@@ -73,14 +85,16 @@ function CallsPage() {
 
   const refresh = useCallback(async () => {
     try {
-      const [nextSummary, nextBusinesses, nextCalls] = await Promise.all([
+      const [nextSummary, nextBusinesses, nextCalls, nextFollowUps] = await Promise.all([
         getCallSummary(),
         listBusinesses(),
         listCalls(),
+        listFollowUps(localToday()),
       ])
       setSummary(nextSummary)
       setBusinesses(nextBusinesses)
       setCalls(nextCalls)
+      setFollowUps(nextFollowUps)
       setLoadError(null)
       setBusinessId((current) => {
         if (current && nextBusinesses.some((business) => business.id === current)) {
@@ -151,12 +165,27 @@ function CallsPage() {
       })
       setNotes('')
       setFollowUp('')
-      setCallNotice(`Logged a ${outcomeLabel(saved.outcome).toLowerCase()} call with ${saved.business_name}.`)
+      setCallNotice(`Saved the call with ${saved.business_name}: ${outcomeLabel(saved.outcome)}.`)
       await refresh()
     } catch (cause) {
       setCallError(message(cause, 'Could not save that call.'))
     } finally {
       setLoggingCall(false)
+    }
+  }
+
+  async function removeCall(call: CallRecord) {
+    setCallError(null)
+    setCallNotice(null)
+    setDeletingCall(call.id)
+    try {
+      await deleteCall(call.id)
+      setCallNotice(`Removed the call with ${call.business_name}.`)
+      await refresh()
+    } catch (cause) {
+      setCallError(message(cause, 'Could not remove that call.'))
+    } finally {
+      setDeletingCall(null)
     }
   }
 
@@ -341,6 +370,42 @@ function CallsPage() {
         </div>
       )}
 
+      <section className="panel" aria-labelledby="due-follow-ups">
+        <div className="panel-head">
+          <h2 className="panel-title" id="due-follow-ups">
+            Follow-ups due
+          </h2>
+          <span className="panel-tag">{followUps.length} to call</span>
+        </div>
+        {followUps.length === 0 ? (
+          <p className="empty-state">
+            Nothing due today. A follow-up appears here on the date you set when logging a call.
+          </p>
+        ) : (
+          <table className="data-table">
+            <caption className="visually-hidden">Follow-ups due today</caption>
+            <thead>
+              <tr>
+                <th scope="col">Business</th>
+                <th scope="col">Due</th>
+                <th scope="col">Caller</th>
+                <th scope="col">Last outcome</th>
+              </tr>
+            </thead>
+            <tbody>
+              {followUps.map((followUp) => (
+                <tr key={followUp.business_id}>
+                  <th scope="row">{followUp.business_name}</th>
+                  <td>{followUp.follow_up}</td>
+                  <td>{followUp.caller}</td>
+                  <td>{outcomeLabel(followUp.outcome)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+
       <section className="panel" aria-labelledby="business-list">
         <div className="panel-head">
           <h2 className="panel-title" id="business-list">
@@ -384,7 +449,7 @@ function CallsPage() {
           <h2 className="panel-title" id="recent-calls">
             Recent calls
           </h2>
-          <span className="panel-tag">{calls.length} recorded</span>
+          <span className="panel-tag">{summary ? summary.total_calls : calls.length} recorded</span>
         </div>
         {calls.length === 0 ? (
           <p className="empty-state">
@@ -400,6 +465,7 @@ function CallsPage() {
                 <th scope="col">Outcome</th>
                 <th scope="col">Follow-up</th>
                 <th scope="col">When</th>
+                <th scope="col">Action</th>
               </tr>
             </thead>
             <tbody>
@@ -410,10 +476,24 @@ function CallsPage() {
                   <td>{outcomeLabel(call.outcome)}</td>
                   <td>{call.follow_up ?? '—'}</td>
                   <td>{when(call.created_at)}</td>
+                  <td>
+                    <button
+                      aria-label={`Remove call with ${call.business_name}`}
+                      className="row-action"
+                      disabled={deletingCall === call.id}
+                      onClick={() => void removeCall(call)}
+                      type="button"
+                    >
+                      {deletingCall === call.id ? 'Removing…' : 'Remove'}
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
+        )}
+        {summary !== null && summary.total_calls > calls.length && (
+          <p className="panel-note">Showing the latest {calls.length} calls.</p>
         )}
       </section>
     </section>
