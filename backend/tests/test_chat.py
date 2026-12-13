@@ -16,10 +16,12 @@ class StubGateway:
         self.error = error
         self.seen_history: list[dict[str, str]] = []
         self.seen_context: str | None = None
+        self.seen_image: str | None = None
 
-    def reply(self, history, *, context=None):
+    def reply(self, history, *, context=None, image=None):
         self.seen_history = list(history)
         self.seen_context = context
+        self.seen_image = image
         if self.error is not None:
             raise self.error
         return self.reply_value
@@ -138,6 +140,58 @@ async def test_empty_message_is_rejected_and_unknown_conversation_is_404(tmp_pat
     assert empty.status_code == 422
     assert missing.status_code == 404
     assert missing_get.status_code == 404
+
+
+@pytest.mark.anyio
+async def test_an_image_reaches_the_gateway_and_is_marked_in_history(tmp_path) -> None:
+    store = use_store(tmp_path)
+    gateway = StubGateway()
+    app.dependency_overrides[get_gateway] = lambda: gateway
+    image = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUg=="
+
+    async with make_client() as client:
+        response = await client.post(
+            "/api/chat", json={"message": "What is in this screenshot?", "image": image}
+        )
+
+    assert response.status_code == 200
+    assert gateway.seen_image == image
+    stored = store.get_conversation(response.json()["conversation_id"])
+    assert stored is not None
+    assert stored["messages"][0]["content"] == (
+        "What is in this screenshot?\n\n[image attached]"
+    )
+
+
+@pytest.mark.anyio
+async def test_an_image_alone_uses_a_default_question(tmp_path) -> None:
+    store = use_store(tmp_path)
+    gateway = StubGateway()
+    app.dependency_overrides[get_gateway] = lambda: gateway
+
+    async with make_client() as client:
+        response = await client.post(
+            "/api/chat", json={"image": "data:image/jpeg;base64,/9j/4AAQ"}
+        )
+
+    assert response.status_code == 200
+    assert gateway.seen_image is not None
+    stored = store.get_conversation(response.json()["conversation_id"])
+    assert stored["messages"][0]["content"].startswith("What is in this image?")
+
+
+@pytest.mark.anyio
+async def test_a_non_data_image_is_rejected(tmp_path) -> None:
+    use_store(tmp_path)
+    app.dependency_overrides[get_gateway] = lambda: StubGateway()
+
+    async with make_client() as client:
+        response = await client.post(
+            "/api/chat", json={"message": "Look", "image": "http://example.test/a.png"}
+        )
+
+    assert response.status_code == 422
+    assert "data URL" in response.json()["detail"]
 
 
 @pytest.mark.anyio

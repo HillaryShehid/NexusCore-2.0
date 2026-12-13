@@ -571,9 +571,7 @@ class NexusRouter:
         for image in images:
             content.append({"type": "image_url", "image_url": {"url": self._image_source(image)}})
 
-        result = self._chat_attempts(
-            [{"role": "user", "content": content}], mode, "vision"
-        )
+        result = self.vision_chat([{"role": "user", "content": content}], mode)
         if compress:
             result["compression"] = {
                 "before_chars": len(prompt),
@@ -583,6 +581,18 @@ class NexusRouter:
                 else max(0, round((1 - len(text) / len(prompt)) * 100)),
             }
         return result
+
+    def vision_chat(
+        self, messages: Sequence[Mapping[str, Any]], mode: str | None = None
+    ) -> dict[str, Any]:
+        """Route a conversation that already carries image blocks.
+
+        `vision()` is the one-shot helper; this keeps the chat history and the
+        system prompt while still selecting a vision-capable model.
+        """
+        if not messages:
+            raise RouterError("There is nothing to send to the model.")
+        return self._chat_attempts([dict(message) for message in messages], mode, "vision")
 
     def video_or_audio(
         self, prompt: str, media_path: str | Path, mode: str = "smart"

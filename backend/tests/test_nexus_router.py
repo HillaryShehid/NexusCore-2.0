@@ -200,6 +200,27 @@ def test_a_local_image_is_sent_as_a_data_uri(tmp_path) -> None:
     assert pool.calls[0]["model"] == "pixtral-12b-2409"
 
 
+def test_vision_chat_keeps_history_and_selects_a_vision_model(tmp_path) -> None:
+    pool = FakeRouter(tmp_path / "keys.json", [ok("It is a roof.")])
+    add(pool, "Gemini", "gemini", "AIzaVisionChatKey12345")
+    messages = [
+        {"role": "system", "content": "You are Nexus."},
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": "What is this?"},
+                {"type": "image_url", "image_url": {"url": "data:image/png;base64,abc"}},
+            ],
+        },
+    ]
+
+    result = pool.vision_chat(messages)
+
+    assert result["reply"] == "It is a roof."
+    assert pool.calls[0]["model"] == "gemini-2.5-flash"
+    assert pool.calls[0]["messages"][0]["content"] == "You are Nexus."
+
+
 def test_vision_without_a_capable_key_is_clear(tmp_path) -> None:
     pool = FakeRouter(tmp_path / "keys.json", [])
     add(pool, "Cerebras", "cerebras", "csk_visionless_key_12345")

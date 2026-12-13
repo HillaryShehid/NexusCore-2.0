@@ -24,6 +24,9 @@ router = APIRouter()
 MAX_FACTS_PER_REPLY = 3
 MAX_MEMORIES_IN_CONTEXT = 5
 NO_TEXT_REPLY = "Noted."
+MAX_IMAGE_CHARS = 8_000_000
+IMAGE_MARKER = "\n\n[image attached]"
+IMAGE_ONLY_PROMPT = "What is in this image?"
 
 
 @lru_cache(maxsize=8)
@@ -67,7 +70,9 @@ def build_memory_context(memories: list[dict]) -> str | None:
 
 
 class ChatRequest(BaseModel):
-    message: str = Field(min_length=1, max_length=8000)
+    message: str = Field(default="", max_length=8000)
+    # A data URL (data:image/png;base64,...) read by the browser.
+    image: str | None = Field(default=None, max_length=MAX_IMAGE_CHARS)
     conversation_id: str | None = None
 
 
@@ -117,23 +122,35 @@ def send_message(
     gateway: ModelGateway = Depends(get_gateway),
 ) -> ChatResponse:
     message = payload.message.strip()
-    if not message:
+    image = (payload.image or "").strip() or None
+    if image is not None and (
+        not image.startswith("data:image/") or ";base64," not in image
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="Attach the image as a data URL, for example data:image/png;base64,...",
+        )
+    if not message and image is None:
         raise HTTPException(status_code=422, detail="The message cannot be empty.")
+
+    prompt = message or IMAGE_ONLY_PROMPT
+    stored_text = f"{prompt}{IMAGE_MARKER}" if image else prompt
 
     conversation_id = payload.conversation_id
     if conversation_id:
         if not store.conversation_exists(conversation_id):
             raise HTTPException(status_code=404, detail="Conversation not found.")
     else:
-        conversation_id = store.create_conversation(title=title_for(message))
+        conversation_id = store.create_conversation(title=title_for(prompt))
 
-    store.add_message(conversation_id, "user", message)
+    store.add_message(conversation_id, "user", stored_text)
 
-    memories = memory_store.search(message, limit=MAX_MEMORIES_IN_CONTEXT)
+    memories = memory_store.search(prompt, limit=MAX_MEMORIES_IN_CONTEXT)
     try:
         reply = gateway.reply(
             store.history(conversation_id),
             context=build_memory_context(memories),
+            image=image,
         )
     except ProviderError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc

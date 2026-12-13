@@ -15,7 +15,7 @@ class RecordingGateway:
         self.text = text
         self.contexts: list[str | None] = []
 
-    def reply(self, history, *, context=None):
+    def reply(self, history, *, context=None, image=None):
         self.contexts.append(context)
         return ModelReply(text=self.text, source="model")
 

@@ -119,7 +119,11 @@ back to the single gateway in `.env`.
   reply reports how much text was saved.
 - **Multimodal**: `vision(prompt, images)`, `video_or_audio(prompt, path)`
   (Groq Whisper for audio, Gemini for video), `transcribe_audio(path)` and
-  `generate_image(prompt)` (Pollinations, free and keyless).
+  `generate_image(prompt)` (Pollinations, free and keyless). The Nexus chat
+  panel has an **Image** button: the picture is read in the browser, sent as a
+  data URL, and routed through a vision-capable key with the conversation
+  history. The stored message keeps an `[image attached]` marker so the record
+  stays honest.
 - **Streaming**: `chat(messages, stream=True)` yields text chunks.
 - **Management**: `add_key`, `remove_key`, `list_keys`, `set_mode` in Python, or
   the Router page at `/router`. Keys pasted in `.env` appear in the pool as read

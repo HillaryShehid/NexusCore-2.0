@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import httpx
 
@@ -100,6 +100,7 @@ class ModelGateway:
         history: Sequence[Mapping[str, str]],
         *,
         context: str | None = None,
+        image: str | None = None,
     ) -> ModelReply:
         conversation = [
             {"role": item["role"], "content": item["content"]}
@@ -109,21 +110,28 @@ class ModelGateway:
         if not conversation:
             raise ProviderError("There is nothing to send to the model yet.")
 
-        messages = [{"role": "system", "content": self.system_prompt}]
+        messages: list[dict[str, Any]] = [{"role": "system", "content": self.system_prompt}]
         if context:
             messages.append({"role": "system", "content": context})
         messages.extend(conversation)
+        if image:
+            messages = self._with_image(messages, image)
 
+        pool_error: str | None = None
         if self.key_router is not None and self.key_router.has_keys():
             from app.services.nexus_router import RouterError
 
             try:
-                result = self.key_router.chat(messages, compress=self.compress)
+                if image:
+                    result = self.key_router.vision_chat(messages)
+                else:
+                    result = self.key_router.chat(messages, compress=self.compress)
             except RouterError as exc:
                 # A cooling pool must not black out chat while a configured
                 # gateway can still answer. Without one, the error is honest.
                 if not self.configured:
                     raise ProviderError(str(exc)) from exc
+                pool_error = str(exc)
             else:
                 text = result["reply"].strip()
                 if not text:
@@ -131,7 +139,7 @@ class ModelGateway:
                 return ModelReply(text=text, source=MODEL_SOURCE)
 
         if not self.configured:
-            return ModelReply(text=self._mock_text(conversation), source=MOCK_SOURCE)
+            return ModelReply(text=self._mock_text(conversation, image=image), source=MOCK_SOURCE)
 
         payload = {
             "model": self.model,
@@ -150,20 +158,29 @@ class ModelGateway:
             )
         except httpx.TimeoutException as exc:
             raise ProviderError(
-                "The model provider did not respond in time. Check the configured "
-                "endpoint and try again."
+                self._pool_hint(
+                    "The model provider did not respond in time. Check the configured "
+                    "endpoint and try again.",
+                    pool_error,
+                )
             ) from exc
         except httpx.HTTPError as exc:
             raise ProviderError(
-                f"Could not reach the model gateway at {self.base_url}. "
-                "If you are using OmniRoute, check that it is running and that "
-                "NEXUSCORE_LLM_BASE_URL matches its address."
+                self._pool_hint(
+                    f"Could not reach the model gateway at {self.base_url}. "
+                    "If you are using OmniRoute, check that it is running and that "
+                    "NEXUSCORE_LLM_BASE_URL matches its address.",
+                    pool_error,
+                )
             ) from exc
 
         if response.status_code >= 400:
             raise ProviderError(
-                f"The model provider rejected the request ({response.status_code}). "
-                f"{self._error_detail(response)}".strip()
+                self._pool_hint(
+                    f"The model provider rejected the request ({response.status_code}). "
+                    f"{self._error_detail(response)}".strip(),
+                    pool_error,
+                )
             )
 
         try:
@@ -171,22 +188,59 @@ class ModelGateway:
             text = data["choices"][0]["message"]["content"]
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise ProviderError(
-                "The model provider returned an unexpected response shape."
+                self._pool_hint(
+                    "The model provider returned an unexpected response shape.",
+                    pool_error,
+                )
             ) from exc
 
         if not isinstance(text, str) or not text.strip():
-            raise ProviderError("The model provider returned an empty reply.")
+            raise ProviderError(
+                self._pool_hint("The model provider returned an empty reply.", pool_error)
+            )
 
         return ModelReply(text=text.strip(), source=MODEL_SOURCE)
 
-    def _mock_text(self, conversation: Sequence[Mapping[str, str]]) -> str:
+    @staticmethod
+    def _pool_hint(message: str, pool_error: str | None) -> str:
+        if not pool_error:
+            return message
+        return f"{message} The key pool could not answer: {pool_error}"
+
+    @staticmethod
+    def _with_image(
+        messages: Sequence[Mapping[str, Any]], image: str
+    ) -> list[dict[str, Any]]:
+        """Turn the last user message into text plus an image block."""
+        prepared = [dict(message) for message in messages]
+        for message in reversed(prepared):
+            if message.get("role") != "user":
+                continue
+            text = message.get("content", "")
+            message["content"] = [
+                {"type": "text", "text": text if isinstance(text, str) else ""},
+                {"type": "image_url", "image_url": {"url": image}},
+            ]
+            break
+        return prepared
+
+    def _mock_text(
+        self, conversation: Sequence[Mapping[str, str]], *, image: str | None = None
+    ) -> str:
         latest = conversation[-1]["content"].strip()
         if len(latest) > 240:
             latest = latest[:239].rstrip() + "…"
+        note = (
+            " An image came with this message, but no vision model is connected, so "
+            "the image was not read."
+            if image
+            else ""
+        )
         return (
             "Nexus is running, but no model provider is connected yet — this is a "
             "placeholder reply, not model output. Your message reached the backend and "
             f"was saved: “{latest}”. Set NEXUSCORE_LLM_API_KEY to switch to a real model."
+            f"{note}"
         )
 
     @staticmethod

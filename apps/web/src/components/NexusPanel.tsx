@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from 'react'
 import {
   ApiError,
   deleteMemory,
@@ -14,6 +21,11 @@ import {
 import { readStored, writeStored } from '../lib/storage'
 
 export const CONVERSATION_STORAGE_KEY = 'nexuscore.conversation_id'
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024
+// The backend stores this marker so a saved conversation is honest about the
+// image. It is rendered as a label, never as body text.
+const ATTACHMENT_MARKER = '[image attached]'
+const IMAGE_ONLY_PROMPT = 'What is in this image?'
 
 type View = 'chat' | 'memory'
 
@@ -29,17 +41,25 @@ function tabClass(active: boolean): string {
 
 function MessageBubble({ message }: { message: ChatMessage }) {
   const isUser = message.role === 'user'
+  const suffix = `\n\n${ATTACHMENT_MARKER}`
+  const hasAttachment = isUser && message.content.endsWith(suffix)
+  const body = hasAttachment ? message.content.slice(0, -suffix.length) : message.content
   return (
     <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
-      <p
-        className={`max-w-[86%] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+      <div
+        className={`max-w-[86%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
           isUser
             ? 'border border-teal/20 bg-teal/10 text-slate-100'
             : 'border border-line bg-ink/70 text-slate-300'
         }`}
       >
-        {message.content}
-      </p>
+        <p className="whitespace-pre-wrap">{body}</p>
+        {hasAttachment && (
+          <p className="mt-1 text-[9px] uppercase tracking-[0.14em] text-teal/60">
+            Image attached
+          </p>
+        )}
+      </div>
     </div>
   )
 }
@@ -58,8 +78,12 @@ function NexusPanel() {
   const [memoryError, setMemoryError] = useState<string | null>(null)
   const [forgettingId, setForgettingId] = useState<number | null>(null)
   const [greeting, setGreeting] = useState<Greeting | null>(null)
+  const [image, setImage] = useState<string | null>(null)
+  const [imageName, setImageName] = useState<string | null>(null)
+  const [imageError, setImageError] = useState<string | null>(null)
   const conversationId = useRef<string | null>(readStored(CONVERSATION_STORAGE_KEY))
   const scroller = useRef<HTMLDivElement | null>(null)
+  const filePicker = useRef<HTMLInputElement | null>(null)
 
   const refreshMemories = useCallback(async () => {
     setLoadingMemories(true)
@@ -143,25 +167,68 @@ function NexusPanel() {
     return () => window.removeEventListener('nexus:toggle', toggle)
   }, [])
 
+  function pickImage(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) {
+      return
+    }
+    if (!file.type.startsWith('image/')) {
+      setImageError('Choose an image file.')
+      return
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      setImageError('That image is larger than 5 MB.')
+      return
+    }
+
+    const reader = new FileReader()
+    reader.onload = () => {
+      setImage(String(reader.result))
+      setImageName(file.name)
+      setImageError(null)
+    }
+    reader.onerror = () => setImageError('Could not read that image.')
+    reader.readAsDataURL(file)
+  }
+
+  function removeImage() {
+    setImage(null)
+    setImageName(null)
+    setImageError(null)
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const text = input.trim()
-    if (!text || sending) {
+    const attached = image
+    const text = input.trim() || (attached ? IMAGE_ONLY_PROMPT : '')
+    if ((!text && !attached) || sending) {
       return
     }
 
     setError(null)
     setInput('')
+    setImageError(null)
     setSending(true)
     setMessages((current) => [
       ...current,
-      { id: Date.now(), role: 'user', content: text, source: null, created_at: new Date().toISOString() },
+      {
+        id: Date.now(),
+        role: 'user',
+        content: text,
+        source: null,
+        created_at: new Date().toISOString(),
+      },
     ])
 
     try {
-      const reply = await sendChat(text, conversationId.current)
+      const reply = await sendChat(text, conversationId.current, attached)
       conversationId.current = reply.conversation_id
       writeStored(CONVERSATION_STORAGE_KEY, reply.conversation_id)
+      // The attachment is kept until the send succeeds, so a provider error
+      // does not make the user pick the file again.
+      setImage(null)
+      setImageName(null)
       setMessages((current) => [
         ...current,
         {
@@ -176,6 +243,7 @@ function NexusPanel() {
       // A reply may have marked a durable fact, so the list can have changed.
       void refreshMemories()
     } catch (caught) {
+      setInput(text)
       setError(
         caught instanceof ApiError
           ? caught.message
@@ -208,6 +276,7 @@ function NexusPanel() {
     setMode(null)
     setError(null)
     setInput('')
+    removeImage()
     setView('chat')
     void loadGreeting()
   }
@@ -332,7 +401,48 @@ function NexusPanel() {
                 </p>
               )}
 
+              {image && (
+                <div className="flex items-center gap-2 border-t border-line px-3 py-2">
+                  <img
+                    alt="Attached preview"
+                    className="h-10 w-10 rounded-lg border border-line object-cover"
+                    src={image}
+                  />
+                  <p className="min-w-0 flex-1 truncate text-[10px] text-slate-500">{imageName}</p>
+                  <button
+                    aria-label="Remove image"
+                    className="rounded-lg border border-line px-2 py-1 text-[10px] text-slate-400 hover:border-rose-400/40 hover:text-rose-200"
+                    onClick={removeImage}
+                    type="button"
+                  >
+                    Remove
+                  </button>
+                </div>
+              )}
+
+              {imageError && (
+                <p className="border-t border-amber-400/20 bg-amber-400/10 px-3 py-1.5 text-[10px] text-amber-200">
+                  {imageError}
+                </p>
+              )}
+
               <form className="flex items-end gap-2 border-t border-line px-3 py-3" onSubmit={handleSubmit}>
+                <input
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  aria-label="Image file"
+                  className="sr-only"
+                  onChange={pickImage}
+                  ref={filePicker}
+                  type="file"
+                />
+                <button
+                  aria-label="Attach image"
+                  className="rounded-xl border border-line px-2.5 py-2 text-xs text-slate-400 transition hover:border-teal/30 hover:text-teal"
+                  onClick={() => filePicker.current?.click()}
+                  type="button"
+                >
+                  Image
+                </button>
                 <input
                   aria-label="Message Nexus"
                   className="min-w-0 flex-1 rounded-xl border border-line bg-ink/70 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-600 focus:border-teal/40 focus:outline-none"
@@ -342,7 +452,7 @@ function NexusPanel() {
                 />
                 <button
                   className="rounded-xl border border-teal/30 bg-teal/10 px-3.5 py-2 text-xs font-medium text-teal transition hover:bg-teal/20 disabled:cursor-not-allowed disabled:opacity-40"
-                  disabled={sending || input.trim().length === 0}
+                  disabled={sending || (input.trim().length === 0 && !image)}
                   type="submit"
                 >
                   Send

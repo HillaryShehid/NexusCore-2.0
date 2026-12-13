@@ -47,6 +47,32 @@ def test_gateway_sends_an_openai_compatible_request(monkeypatch) -> None:
     assert captured["timeout"] == 12
 
 
+def test_gateway_sends_an_image_as_a_content_block(monkeypatch) -> None:
+    captured: dict = {}
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        captured["json"] = json
+        return FakeResponse(body={"choices": [{"message": {"content": "A screenshot."}}]})
+
+    monkeypatch.setattr("app.services.model_gateway.httpx.post", fake_post)
+
+    gateway = ModelGateway(
+        base_url="https://api.example.test/v1",
+        api_key="real-key",
+        model="vision-model",
+    )
+    reply = gateway.reply(
+        [{"role": "user", "content": "What is this?"}],
+        image="data:image/png;base64,abc123",
+    )
+
+    assert reply.text == "A screenshot."
+    last = captured["json"]["messages"][-1]
+    assert last["content"][0] == {"type": "text", "text": "What is this?"}
+    assert last["content"][1]["type"] == "image_url"
+    assert last["content"][1]["image_url"]["url"].startswith("data:image/png")
+
+
 def test_gateway_raises_a_clear_error_on_auth_failure(monkeypatch) -> None:
     monkeypatch.setattr(
         "app.services.model_gateway.httpx.post",
@@ -118,6 +144,40 @@ def test_gateway_answers_when_every_pool_key_is_cooling(monkeypatch) -> None:
     assert reply.source == "model"
     assert reply.text == "Gateway reply."
     assert called["url"] == "https://api.example.test/v1/chat/completions"
+
+
+def test_gateway_reports_the_pool_when_both_paths_fail(monkeypatch) -> None:
+    from app.services.nexus_router import RouterError
+
+    class VisionlessPool:
+        def has_keys(self):
+            return True
+
+        def vision_chat(self, messages):
+            raise RouterError("No key in the pool can handle vision requests.")
+
+    monkeypatch.setattr(
+        "app.services.model_gateway.httpx.post",
+        lambda *args, **kwargs: FakeResponse(status_code=401, body={"error": {"message": "bad key"}}),
+    )
+
+    gateway = ModelGateway(
+        base_url="https://api.example.test/v1",
+        api_key="real-key",
+        model="test-model",
+        key_router=VisionlessPool(),  # type: ignore[arg-type]
+    )
+
+    with pytest.raises(ProviderError) as excinfo:
+        gateway.reply(
+            [{"role": "user", "content": "What is this?"}],
+            image="data:image/png;base64,abc",
+        )
+
+    message = str(excinfo.value)
+    assert "401" in message
+    assert "key pool could not answer" in message
+    assert "vision" in message
 
 
 def test_gateway_without_a_key_stays_in_mock_mode(monkeypatch) -> None:

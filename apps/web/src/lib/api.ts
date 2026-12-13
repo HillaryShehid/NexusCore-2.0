@@ -177,11 +177,19 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T
 }
 
-export function sendChat(message: string, conversationId?: string | null): Promise<ChatReply> {
+export function sendChat(
+  message: string,
+  conversationId?: string | null,
+  image?: string | null,
+): Promise<ChatReply> {
   return request<ChatReply>('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message, conversation_id: conversationId ?? null }),
+    body: JSON.stringify({
+      message,
+      conversation_id: conversationId ?? null,
+      image: image ?? null,
+    }),
   })
 }
 

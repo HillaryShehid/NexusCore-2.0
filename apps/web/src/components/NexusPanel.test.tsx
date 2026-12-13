@@ -96,7 +96,90 @@ describe('Nexus panel', () => {
     expect(JSON.parse(String(chatCall?.init?.body))).toEqual({
       message: 'Hello Nexus',
       conversation_id: null,
+      image: null,
     })
+  })
+
+  it('attaches an image and sends it through the router', async () => {
+    const calls = stubApi({
+      chat: {
+        conversation_id: 'conversation-image',
+        reply: 'I can see a roof.',
+        source: 'model',
+        created_at: '2026-11-20T12:00:00Z',
+      },
+    })
+
+    render(<NexusPanel />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nexus assistant' }))
+
+    const file = new File([new Uint8Array([137, 80, 78, 71])], 'shot.png', {
+      type: 'image/png',
+    })
+    fireEvent.change(screen.getByLabelText('Image file'), { target: { files: [file] } })
+
+    expect(await screen.findByAltText('Attached preview')).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Message Nexus'), {
+      target: { value: 'What is in this shot?' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+
+    expect(await screen.findByText('I can see a roof.')).toBeInTheDocument()
+    const chatCall = calls.find((call) => call.path === '/api/chat')
+    const body = JSON.parse(String(chatCall?.init?.body))
+    expect(body.message).toBe('What is in this shot?')
+    expect(body.image).toMatch(/^data:image\/png;base64,/)
+    await waitFor(() =>
+      expect(screen.queryByAltText('Attached preview')).not.toBeInTheDocument(),
+    )
+  })
+
+  it('keeps the attachment when the send fails', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const path = String(input)
+        if (path === '/api/chat') {
+          return Promise.resolve(jsonResponse({ detail: 'No vision key in the pool.' }, 502))
+        }
+        if (path === '/api/memories' || path === '/api/greeting') {
+          return Promise.resolve(jsonResponse([]))
+        }
+        return Promise.resolve(jsonResponse({ detail: 'Not found' }, 404))
+      }),
+    )
+
+    render(<NexusPanel />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nexus assistant' }))
+
+    const file = new File([new Uint8Array([137, 80, 78, 71])], 'shot.png', {
+      type: 'image/png',
+    })
+    fireEvent.change(screen.getByLabelText('Image file'), { target: { files: [file] } })
+    expect(await screen.findByAltText('Attached preview')).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Message Nexus'), {
+      target: { value: 'What is this?' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('No vision key in the pool.')
+    expect(screen.getByAltText('Attached preview')).toBeInTheDocument()
+    expect(screen.getByLabelText('Message Nexus')).toHaveValue('What is this?')
+  })
+
+  it('refuses a file that is not an image', async () => {
+    stubApi({})
+    render(<NexusPanel />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nexus assistant' }))
+
+    fireEvent.change(screen.getByLabelText('Image file'), {
+      target: { files: [new File(['notes'], 'notes.txt', { type: 'text/plain' })] },
+    })
+
+    expect(await screen.findByText('Choose an image file.')).toBeInTheDocument()
+    expect(screen.queryByAltText('Attached preview')).not.toBeInTheDocument()
   })
 
   it('shows a clear error when the backend is unreachable', async () => {
