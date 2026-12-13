@@ -440,7 +440,7 @@ describe('Nexus panel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Cannot reach the NexusCore backend',
+      'Cannot reach the Nexus backend',
     )
   })
 

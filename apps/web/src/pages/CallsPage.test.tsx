@@ -205,6 +205,6 @@ describe('Calls page', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('down')))
     render(<CallsPage />)
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Cannot reach the NexusCore backend')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Cannot reach the Nexus backend')
   })
 })

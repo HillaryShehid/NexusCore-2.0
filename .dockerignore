@@ -1,0 +1,13 @@
+.git
+.gitignore
+**/node_modules
+**/dist
+**/__pycache__
+**/*.py[cod]
+backend/.venv
+backend/data
+backend/keys.json
+backend/free_catalog.json
+artifacts
+.env
+.env.*

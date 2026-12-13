@@ -5,6 +5,12 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_GATEWAY_URL = "http://127.0.0.1:20128/v1"
+DEFAULT_ALLOWED_ORIGINS = (
+    "http://localhost:3000,"
+    "http://127.0.0.1:3000,"
+    "http://localhost:5173,"
+    "http://127.0.0.1:5173"
+)
 
 
 class Settings(BaseSettings):
@@ -56,6 +62,31 @@ class GatewaySettings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+
+class CorsSettings(BaseSettings):
+    """Browser origins allowed to call the API from another host."""
+
+    allowed_origins: str = Field(
+        default=DEFAULT_ALLOWED_ORIGINS,
+        validation_alias="NEXUS_ALLOWED_ORIGINS",
+    )
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+
+def load_allowed_origins(env_file: str | None = ".env") -> list[str]:
+    """Parse NEXUS_ALLOWED_ORIGINS as a comma-separated list of origins.
+
+    Browsers send an Origin without a trailing slash, so remove one if it was
+    typed. An unset variable keeps the local development origins.
+    """
+    raw = CorsSettings(_env_file=env_file).allowed_origins
+    return [value.strip().rstrip("/") for value in raw.split(",") if value.strip()]
 
 
 settings = Settings()

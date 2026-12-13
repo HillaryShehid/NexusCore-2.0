@@ -158,7 +158,16 @@ export type RouterTestResult = {
   tokens: number
 }
 
-// Same-origin by design: the Vite dev server proxies /api to the FastAPI backend.
+// Same-origin by default: the Vite dev server proxies /api to the FastAPI
+// backend. A split deployment sets VITE_API_BASE_URL at build time.
+export function apiBaseUrl(): string {
+  const value = import.meta.env.VITE_API_BASE_URL
+  return typeof value === 'string' ? value.trim().replace(/\/+$/, '') : ''
+}
+
+export function apiUrl(path: string): string {
+  return `${apiBaseUrl()}${path}`
+}
 
 export class ApiError extends Error {
   retryAfter?: number
@@ -210,9 +219,11 @@ async function readError(response: Response): Promise<ErrorDetails> {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response
   try {
-    response = await fetch(path, init)
+    response = await fetch(apiUrl(path), init)
   } catch {
-    throw new ApiError('Cannot reach the NexusCore backend. Is it running on port 8000?')
+    throw new ApiError(
+      'Cannot reach the Nexus backend. Check the backend address and that it is running.',
+    )
   }
 
   if (!response.ok) {

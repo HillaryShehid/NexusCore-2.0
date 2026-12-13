@@ -28,18 +28,46 @@ npm test
 npm run build
 ```
 
-## Deploy the frontend on Cloudflare Pages
+## Split deployment: Cloudflare Pages + a public backend
 
-The web app is a static Vite build, so Cloudflare Pages can host the interface. Connect this repository and use these settings:
+The page and the API can run on different hosts. With no `VITE_API_BASE_URL`, the page calls `/api` on its own origin, so local development and the preview keep working.
+
+### 1. Put the backend online
+
+The root `Dockerfile` builds the API from `backend/pyproject.toml` and starts `uvicorn` on `$PORT` (default 8000). It copies no `.env`, keys or local data.
+
+Render:
+
+- Create a Web Service from this repository and choose Docker.
+- Render sets `PORT`; leave it.
+- Add `NEXUS_ALLOWED_ORIGINS` with the page origin.
+- Use `/api/health` as the health check path.
+
+Hugging Face Spaces:
+
+- Create a Docker Space and push this repository to it.
+- Keep `sdk: docker` in the Space README.
+- Add `PORT=7860` and `NEXUS_ALLOWED_ORIGINS` in the Space variables.
+- The Space URL is the backend host. The API is under `/api`.
+
+### 2. Put the page on Cloudflare Pages
 
 - Root directory: `apps/web`
 - Build command: `npm run build`
 - Build output directory: `dist`
-- Build environment variable: `NODE_VERSION=22`
+- Build environment variables: `NODE_VERSION=22` and `VITE_API_BASE_URL=https://<backend-host>`
 
-Pages already serves `index.html` for client-side routes such as `/calls`, so no redirect file is needed. Do not add a catch-all `_redirects` rule: it also matches the built JavaScript files.
+Set `VITE_API_BASE_URL` to the backend origin only: no trailing slash and no `/api`. Vite reads it at build time, so redeploy after changing it. Pages already serves `index.html` for client-side routes; do not add a catch-all `_redirects` rule.
 
-Cloudflare Pages serves static files only. It cannot run the FastAPI backend in `backend/`. The interface will load, but chat, Calls, NexusRoute and memory will not work until the frontend reaches that API at a public HTTPS address. That connection is not built yet.
+### 3. Allow the page
+
+Set `NEXUS_ALLOWED_ORIGINS` on the backend to the exact page origin, for example `https://<project>.pages.dev`. Use commas for more origins. The backend must restart after a change. Local origins on ports 3000 and 5173 are allowed by default.
+
+If the page says "Cannot reach the Nexus backend", check both variables: `VITE_API_BASE_URL` in the Pages build and `NEXUS_ALLOWED_ORIGINS` on the backend.
+
+Conversation history and memory use SQLite inside the backend container. They reset when the host restarts or redeploys unless you attach a disk and set `NEXUSCORE_DATABASE_PATH`. Model provider keys belong in the backend host's environment, never in the page.
+
+The API has no login. CORS only limits browsers, not direct requests. Keep the backend URL private, or add an access token before sharing it widely.
 
 ## Backend
 
