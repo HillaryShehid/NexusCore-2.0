@@ -336,6 +336,37 @@ def test_a_provider_without_a_hard_coded_vision_model_uses_the_catalog(
     assert result["reply"] == "Seen."
 
 
+def test_an_unreachable_provider_falls_back_to_the_keyless_tier(tmp_path) -> None:
+    class FakeRouter(NexusRouter):
+        def __init__(self, path):
+            super().__init__(path, env={}, keyless=True)
+            self.calls = []
+
+        def _send(self, provider, base_url, api_key, model, messages):
+            self.calls.append(provider)
+            if provider == "custom":
+                return 0, None, "Could not reach the provider: ConnectError."
+            return 200, {"choices": [{"message": {"content": "Still here."}}]}, None
+
+    pool = FakeRouter(tmp_path / "keys.json")
+    pool.add_key(
+        "Unreachable",
+        "custom",
+        "self-test-unreachable-key-123",
+        base_url="http://127.0.0.1:9/v1",
+        model="ghost-model",
+    )
+
+    result = pool.chat([{"role": "user", "content": "Hello"}], compress=False)
+
+    assert result["provider"] == "pollinations"
+    assert result["reply"] == "Still here."
+    assert pool.calls == ["custom", "pollinations"]
+    key = pool.list_keys()[0]
+    assert key["status"] == "cooldown"
+    assert "ConnectError" in (key["last_error"] or "")
+
+
 def test_catalog_models_are_tried_when_the_primary_fails(tmp_path) -> None:
     catalog_path = tmp_path / "free_catalog.json"
     catalog_path.write_text(
