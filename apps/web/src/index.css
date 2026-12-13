@@ -1296,7 +1296,7 @@ button:focus-visible {
 .core-card-stage {
   position: relative;
   height: 236px;
-  background: radial-gradient(circle at 50% 50%, rgb(38 164 152 / 12%), transparent 66%);
+  background: radial-gradient(circle at 50% 50%, rgb(50 140 255 / 14%), transparent 66%);
 }
 
 /* Static halo behind the WebGL scene; cheaper than a bloom render pass. */
@@ -1304,7 +1304,7 @@ button:focus-visible {
   position: absolute;
   inset: 12%;
   border-radius: 50%;
-  background: radial-gradient(circle, rgb(95 240 211 / 18%), rgb(38 164 152 / 6%) 55%, transparent 72%);
+  background: radial-gradient(circle, rgb(95 190 255 / 20%), rgb(38 120 210 / 8%) 55%, transparent 72%);
   content: "";
   filter: blur(18px);
   pointer-events: none;

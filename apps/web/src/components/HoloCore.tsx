@@ -10,16 +10,25 @@ type Quality = 'high' | 'balanced' | 'low'
 // to shade, so the pixel ratio drops along with the geometry.
 const qualityProfiles: Record<
   Quality,
-  { dpr: number; rings: number; particles: boolean; ticks: boolean; fps: number }
+  {
+    dpr: number
+    rings: number
+    filaments: number
+    sparks: number
+    hero: number
+    particles: boolean
+    ticks: boolean
+    fps: number
+  }
 > = {
-  high: { dpr: 1.5, rings: 24, particles: true, ticks: true, fps: 60 },
-  balanced: { dpr: 1.15, rings: 16, particles: true, ticks: true, fps: 50 },
-  low: { dpr: 0.85, rings: 7, particles: false, ticks: false, fps: 40 },
+      high: { dpr: 1.5, rings: 24, filaments: 34, sparks: 120, hero: 5, particles: true, ticks: true, fps: 60 },
+  balanced: { dpr: 1.15, rings: 16, filaments: 18, sparks: 80, hero: 3, particles: true, ticks: true, fps: 50 },
+  low: { dpr: 0.85, rings: 7, filaments: 8, sparks: 45, hero: 1, particles: false, ticks: false, fps: 40 },
 }
 
 /**
- * `?core=high|balanced|low` pins the tier. Useful when a fast machine wants the
- * full scene, or a review needs the detailed orb on a software renderer.
+ * `?core=high|balanced|low` starts the scene at that tier, so a review can see
+ * the detailed orb on a software renderer. It still steps down if frames drop.
  */
 function forcedQuality(): Quality | null {
   if (typeof window === 'undefined') {
@@ -143,9 +152,9 @@ function createGlowTexture(): THREE.CanvasTexture {
 
   if (context) {
     const gradient = context.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
-    gradient.addColorStop(0, 'rgba(178, 255, 240, 0.6)')
-    gradient.addColorStop(0.22, 'rgba(76, 224, 193, 0.26)')
-    gradient.addColorStop(0.55, 'rgba(45, 150, 170, 0.08)')
+    gradient.addColorStop(0, 'rgba(198, 240, 255, 0.62)')
+    gradient.addColorStop(0.22, 'rgba(88, 184, 255, 0.28)')
+    gradient.addColorStop(0.55, 'rgba(44, 118, 224, 0.08)')
     gradient.addColorStop(1, 'rgba(0, 0, 0, 0)')
     context.fillStyle = gradient
     context.fillRect(0, 0, size, size)
@@ -154,6 +163,99 @@ function createGlowTexture(): THREE.CanvasTexture {
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace
   return texture
+}
+
+/**
+ * Wispy plasma filaments that crawl over the sphere, like the strands in the
+ * reference hologram. Each one is a short random walk on the surface.
+ */
+function createFilaments(count: number): {
+  object: THREE.LineSegments
+  counts: number[]
+  vertexCounts: number[]
+} {
+  const palette = [0x8fe6ff, 0x4fc9ff, 0xd6f6ff]
+  const positions: number[] = []
+  const colors: number[] = []
+  const counts: number[] = []
+  const vertexCounts: number[] = []
+  const color = new THREE.Color()
+
+  for (let index = 0; index < count; index += 1) {
+    const points: THREE.Vector3[] = []
+    const direction = new THREE.Vector3().randomDirection()
+    const radius = 1.42 + Math.random() * 0.55
+    const steps = 9 + Math.floor(Math.random() * 12)
+
+    for (let step = 0; step < steps; step += 1) {
+      direction
+        .add(new THREE.Vector3().randomDirection().multiplyScalar(0.42))
+        .normalize()
+      points.push(direction.clone().multiplyScalar(radius * (0.94 + Math.random() * 0.12)))
+    }
+
+    // One shared buffer with per-vertex colour: thirty-odd strands cost a
+    // single draw call, which leaves room for sparks on slower machines.
+    color.setHex(palette[index % palette.length]).multiplyScalar(0.7 + Math.random() * 0.6)
+    for (let step = 0; step < points.length - 1; step += 1) {
+      const current = points[step]
+      const next = points[step + 1]
+      positions.push(current.x, current.y, current.z, next.x, next.y, next.z)
+      colors.push(color.r, color.g, color.b, color.r, color.g, color.b)
+    }
+    counts.push(Math.max(points.length - 1, 0))
+    vertexCounts.push(positions.length / 3)
+  }
+
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+  const material = new THREE.LineBasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.32,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  })
+
+  return { object: new THREE.LineSegments(geometry, material), counts, vertexCounts }
+}
+
+/**
+ * A few thicker strands built as tubes, so the plasma reads at card size
+ * instead of collapsing into one-pixel lines.
+ */
+function createHeroFilaments(count: number): THREE.Group {
+  const group = new THREE.Group()
+  const palette = [0xa9ecff, 0x4fc9ff, 0xdff6ff]
+
+  for (let index = 0; index < count; index += 1) {
+    const direction = new THREE.Vector3().randomDirection()
+    const radius = 1.5 + Math.random() * 0.42
+    const points: THREE.Vector3[] = []
+    const steps = 14 + Math.floor(Math.random() * 10)
+
+    for (let step = 0; step < steps; step += 1) {
+      direction
+        .add(new THREE.Vector3().randomDirection().multiplyScalar(0.32))
+        .normalize()
+      points.push(direction.clone().multiplyScalar(radius * (0.95 + Math.random() * 0.1)))
+    }
+
+    const curve = new THREE.CatmullRomCurve3(points)
+    // Thick enough to read at card size; thinner tubes were sub-pixel.
+    const geometry = new THREE.TubeGeometry(curve, 36, 0.026 + Math.random() * 0.012, 5, false)
+    const material = new THREE.MeshBasicMaterial({
+      color: palette[index % palette.length],
+      transparent: true,
+      opacity: 0.32 + Math.random() * 0.28,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+    group.add(new THREE.Mesh(geometry, material))
+  }
+
+  return group
 }
 
 function createArcRing(
@@ -236,15 +338,24 @@ function HoloCore({ className = '' }: { className?: string }) {
     const glowTexture = createGlowTexture()
     const glowMaterial = new THREE.SpriteMaterial({
       map: glowTexture,
-      color: 0x7dffe4,
+      color: 0x5fd0ff,
       transparent: true,
-      opacity: 0.62,
+      opacity: 0.72,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     })
     const glow = new THREE.Sprite(glowMaterial)
-    glow.scale.setScalar(3.8)
+    glow.scale.setScalar(4.2)
     world.add(glow)
+
+    // A second, wider halo gives the blue bloom of the reference without a
+    // post-processing pass.
+    const haloMaterial = glowMaterial.clone()
+    haloMaterial.color = new THREE.Color(0x2f8fff)
+    haloMaterial.opacity = 0.3
+    const halo = new THREE.Sprite(haloMaterial)
+    halo.scale.setScalar(6.4)
+    world.add(halo)
 
     const coreGroup = new THREE.Group()
     world.add(coreGroup)
@@ -253,8 +364,8 @@ function HoloCore({ className = '' }: { className?: string }) {
       uniforms: {
         uTime: { value: 0 },
         uPulse: { value: 0.5 },
-        uColorCore: { value: new THREE.Color(0x9dfff0) },
-        uColorEdge: { value: new THREE.Color(0x28a6d8) },
+        uColorCore: { value: new THREE.Color(0xe4f9ff) },
+        uColorEdge: { value: new THREE.Color(0x2f9dff) },
       },
       vertexShader: coreVertexShader,
       fragmentShader: coreFragmentShader,
@@ -268,7 +379,7 @@ function HoloCore({ className = '' }: { className?: string }) {
     coreGroup.add(core)
 
     const nucleusMaterial = new THREE.MeshBasicMaterial({
-      color: 0xd8fff6,
+      color: 0xf2fdff,
       transparent: true,
       opacity: 0.9,
       blending: THREE.AdditiveBlending,
@@ -279,9 +390,9 @@ function HoloCore({ className = '' }: { className?: string }) {
 
     const latticeGeometry = new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(1.74, 1))
     const latticeMaterial = new THREE.LineBasicMaterial({
-      color: 0x5df2d6,
+      color: 0x63d8ff,
       transparent: true,
-      opacity: 0.4,
+      opacity: 0.5,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     })
@@ -304,9 +415,9 @@ function HoloCore({ className = '' }: { className?: string }) {
     // reference hologram rather than four flat edges per face.
     const filamentGeometry = new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(1.62, 2))
     const filamentMaterial = new THREE.LineBasicMaterial({
-      color: 0x9dfcff,
+      color: 0x8fe6ff,
       transparent: true,
-      opacity: 0.2,
+      opacity: 0.26,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     })
@@ -318,9 +429,9 @@ function HoloCore({ className = '' }: { className?: string }) {
     const innerFilament = new THREE.LineSegments(
       new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(1.28, 2)),
       new THREE.LineBasicMaterial({
-        color: 0x8fe9ff,
+        color: 0xa9ecff,
         transparent: true,
-        opacity: 0.1,
+        opacity: 0.12,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       }),
@@ -330,9 +441,9 @@ function HoloCore({ className = '' }: { className?: string }) {
     const outerShell = new THREE.LineSegments(
       new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(2.12, 1)),
       new THREE.LineBasicMaterial({
-        color: 0x5fd4ff,
+        color: 0x3fb6ff,
         transparent: true,
-        opacity: 0.1,
+        opacity: 0.12,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       }),
@@ -343,11 +454,12 @@ function HoloCore({ className = '' }: { className?: string }) {
     // sits on its own tilted plane, so the silhouette reads as a sphere of
     // orbits rather than a single hoop.
     const orbRings: { group: THREE.Group; speed: number }[] = []
+    const accentArcs = new Set<THREE.Group>()
     for (let index = 0; index < 22; index += 1) {
       const radius = 1.72 + (index % 5) * 0.21
       const arcCount = 1 + (index % 4)
       const arcSpan = Math.PI * (0.24 + (index % 6) * 0.11)
-      const color = index % 2 === 0 ? 0x5ff0d3 : 0x7ad4f4
+      const color = index % 2 === 0 ? 0x4fc9ff : 0x8fe4ff
       const ring = createArcRing(
         radius,
         0.0019 + (index % 3) * 0.0009,
@@ -364,21 +476,49 @@ function HoloCore({ className = '' }: { className?: string }) {
       })
     }
 
+    // Wispy blue filaments over the shell, the strongest cue in the reference.
+    const filaments = createFilaments(qualityProfiles.high.filaments)
+    const filamentVertexCounts = filaments.vertexCounts
+    world.add(filaments.object)
+
+    const heroFilaments = createHeroFilaments(qualityProfiles.high.hero)
+    heroFilaments.rotation.set(0.4, 0.2, -0.3)
+    world.add(heroFilaments)
+
     // Two brighter arcs give the orb its gyroscopic silhouette.
     for (const [radius, span] of [
       [2.55, 2.2],
       [2.05, 1.4],
     ] as const) {
-      const accent = createArcRing(radius, 0.008, 1, span, 0xbafff1, 0.7)
+      const accent = createArcRing(radius, 0.012, 1, span, 0xd6f6ff, 0.85)
       accent.rotation.set(radius * 0.5, 0.8, 0.4)
       world.add(accent)
       orbRings.push({ group: accent, speed: 0.24 })
+      // Kept out of the ring budget: these two arcs carry the silhouette and
+      // must survive every tier.
+      accentArcs.add(accent)
     }
 
-    const tickMaterial = new THREE.MeshBasicMaterial({
-      color: 0x9bffe8,
+    // Two bright rim arcs give the sphere the lit edge of the reference.
+    const rimMaterial = new THREE.MeshBasicMaterial({
+      color: 0xbfeaff,
       transparent: true,
-      opacity: 0.32,
+      opacity: 0.5,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+    const rimGeometry = new THREE.TorusGeometry(1.79, 0.0065, 8, 128)
+    const rimOne = new THREE.Mesh(rimGeometry, rimMaterial)
+    rimOne.rotation.set(1.24, 0.2, 0.4)
+    const rimTwo = new THREE.Mesh(rimGeometry, rimMaterial)
+    rimTwo.rotation.set(1.05, 0.9, -0.5)
+    rimTwo.scale.setScalar(0.96)
+    world.add(rimOne, rimTwo)
+
+    const tickMaterial = new THREE.MeshBasicMaterial({
+      color: 0x9fe0ff,
+      transparent: true,
+      opacity: 0.34,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
@@ -419,8 +559,33 @@ function HoloCore({ className = '' }: { className?: string }) {
     const particleField = new THREE.Points(particleGeometry, particleMaterial)
     world.add(particleField)
 
+    // Hot knots: small bright nodes that read as the energy centres in the
+    // reference, and make the sphere legible at card size.
+    const knotCount = 22
+    const knotPositions = new Float32Array(knotCount * 3)
+    for (let index = 0; index < knotCount; index += 1) {
+      const direction = new THREE.Vector3().randomDirection()
+      const radius = 1.5 + Math.random() * 0.42
+      knotPositions[index * 3] = direction.x * radius
+      knotPositions[index * 3 + 1] = direction.y * radius
+      knotPositions[index * 3 + 2] = direction.z * radius
+    }
+    const knotGeometry = new THREE.BufferGeometry()
+    knotGeometry.setAttribute('position', new THREE.BufferAttribute(knotPositions, 3))
+    const knotMaterial = new THREE.PointsMaterial({
+      color: 0xdff6ff,
+      size: 0.11,
+      sizeAttenuation: true,
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+    const knots = new THREE.Points(knotGeometry, knotMaterial)
+    world.add(knots)
+
     // Bright sparks close to the shell, like the crackle in the reference.
-    const sparkCount = 120
+    const sparkCount = qualityProfiles.high.sparks
     const sparkPositions = new Float32Array(sparkCount * 3)
     for (let index = 0; index < sparkCount; index += 1) {
       const radius = 1.9 + Math.random() * 0.95
@@ -471,9 +636,9 @@ function HoloCore({ className = '' }: { className?: string }) {
     scene.add(stars)
 
     const scanMaterial = new THREE.MeshBasicMaterial({
-      color: 0xbdfff2,
+      color: 0xcdf0ff,
       transparent: true,
-      opacity: 0.32,
+      opacity: 0.34,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     })
@@ -485,9 +650,9 @@ function HoloCore({ className = '' }: { className?: string }) {
     base.position.y = -2.18
     const baseRingGeometry = new THREE.TorusGeometry(2.1, 0.004, 6, 100)
     const baseRingMaterial = new THREE.MeshBasicMaterial({
-      color: 0x4ce0c1,
+      color: 0x3fb8ff,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.24,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     })
@@ -548,12 +713,21 @@ function HoloCore({ className = '' }: { className?: string }) {
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, profile.dpr))
       resize()
       orbRings.forEach((ring, index) => {
-        ring.group.visible = index < profile.rings
+        ring.group.visible = accentArcs.has(ring.group) || index < profile.rings
       })
       particleField.visible = profile.particles
-      sparks.visible = profile.particles
+      sparks.visible = true
+      sparkGeometry.setDrawRange(0, Math.min(profile.sparks, sparkCount))
       stars.visible = profile.particles
       ticks.visible = profile.ticks
+      filaments.object.geometry.setDrawRange(
+        0,
+        filamentVertexCounts[Math.min(profile.filaments, filamentVertexCounts.length) - 1] ?? 0,
+      )
+      heroFilaments.children.forEach((hero, index) => {
+        hero.visible = index < profile.hero
+      })
+      knots.visible = true
       // Readable in devtools so the tier a device earned is checkable.
       mount.dataset.coreQuality = next
     }
@@ -656,6 +830,8 @@ function HoloCore({ className = '' }: { className?: string }) {
       particleField.rotation.y = time * 0.07
       particleField.rotation.x = Math.sin(time * 0.2) * 0.1
       ticks.rotation.z = -time * 0.22
+      rimOne.rotation.z = 0.4 + time * 0.09
+      rimTwo.rotation.z = -0.5 - time * 0.07
 
       sparks.rotation.y = -time * 0.24
       sparks.rotation.z = time * 0.12
@@ -663,7 +839,13 @@ function HoloCore({ className = '' }: { className?: string }) {
       stars.rotation.y = time * 0.012
       stars.rotation.x = Math.sin(time * 0.06) * 0.05
       filament.rotation.y = -time * 0.1
-      filamentMaterial.opacity = 0.12 + pulse * 0.07
+      filamentMaterial.opacity = 0.12 + pulse * 0.09
+      filaments.object.rotation.y = time * 0.16
+      filaments.object.rotation.x = Math.sin(time * 0.23) * 0.12
+      heroFilaments.rotation.y = 0.2 - time * 0.11
+      heroFilaments.rotation.z = -0.3 + Math.sin(time * 0.19) * 0.16
+      knots.rotation.y = -time * 0.12
+      knotMaterial.opacity = 0.7 + Math.sin(time * 1.9) * 0.25
       innerFilament.rotation.y = time * 0.18
       innerFilament.rotation.z = -time * 0.12
       outerShell.rotation.y = -time * 0.08
