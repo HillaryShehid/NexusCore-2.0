@@ -1,9 +1,41 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readStored, writeStored } from '../lib/storage'
 import NexusPanel, { CONVERSATION_STORAGE_KEY } from './NexusPanel'
 
 type Call = { path: string; init?: RequestInit }
+
+class FakeUtterance {
+  text: string
+  onend: (() => void) | null = null
+  onerror: (() => void) | null = null
+
+  constructor(text: string) {
+    this.text = text
+  }
+}
+
+class FakeRecognition {
+  static last: FakeRecognition | null = null
+
+  continuous = false
+  interimResults = false
+  lang = ''
+  onresult: ((event: unknown) => void) | null = null
+  onerror: ((event: { error?: string }) => void) | null = null
+  onend: (() => void) | null = null
+  start = vi.fn()
+  stop = vi.fn(() => this.onend?.())
+  abort = vi.fn(() => this.onend?.())
+
+  constructor() {
+    FakeRecognition.last = this
+  }
+
+  say(text: string) {
+    this.onresult?.({ resultIndex: 0, results: [[{ transcript: text, isFinal: true }]] })
+  }
+}
 
 function jsonResponse(body: unknown, status = 200): Response {
   return {
@@ -235,6 +267,152 @@ describe('Nexus panel', () => {
     )
     const retryBody = JSON.parse(String(chatCallsMade.at(-1)?.[1]?.body))
     expect(retryBody.conversation_id).toBe('conversation-wait')
+  })
+
+  it('says clearly when the browser cannot do speech', () => {
+    stubApi({})
+    render(<NexusPanel />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nexus assistant' }))
+
+    expect(screen.getByText('Voice is not supported in this browser. Use Chrome or Edge.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Start voice input' })).toBeDisabled()
+  })
+
+  it('sends a push-to-talk message and speaks the reply', async () => {
+    vi.stubGlobal('SpeechRecognition', FakeRecognition)
+    vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance)
+    const speak = vi.fn()
+    const cancel = vi.fn()
+    vi.stubGlobal('speechSynthesis', { speak, cancel })
+    stubApi({
+      chat: {
+        conversation_id: 'voice-conversation',
+        reply: 'The router says hello.',
+        source: 'model',
+        created_at: '2026-11-20T12:00:00Z',
+      },
+    })
+
+    render(<NexusPanel />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nexus assistant' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Start voice input' }))
+
+    expect(FakeRecognition.last?.start).toHaveBeenCalled()
+    act(() => FakeRecognition.last?.say('What is on the router page?'))
+    fireEvent.click(screen.getByRole('button', { name: 'Stop voice input' }))
+
+    expect(await screen.findByText('The router says hello.')).toBeInTheDocument()
+    expect(screen.getByText('What is on the router page?')).toBeInTheDocument()
+    expect(speak).toHaveBeenCalledTimes(1)
+    expect(speak.mock.calls[0]?.[0]?.text).toBe('The router says hello.')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stop voice' }))
+    expect(cancel).toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Stop voice' })).not.toBeInTheDocument()
+  })
+
+  it('stays silent and shows the countdown when a voice message hits the limit', async () => {
+    vi.stubGlobal('SpeechRecognition', FakeRecognition)
+    vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance)
+    const speak = vi.fn()
+    vi.stubGlobal('speechSynthesis', { speak, cancel: vi.fn() })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const path = String(input)
+        if (path === '/api/chat') {
+          return Promise.resolve(
+            jsonResponse(
+              {
+                detail: {
+                  message: 'Keyless limit reached.',
+                  retry_after: 2,
+                  conversation_id: 'voice-limited',
+                },
+              },
+              429,
+            ),
+          )
+        }
+        if (path === '/api/memories') return Promise.resolve(jsonResponse([]))
+        if (path === '/api/greeting') {
+          return Promise.resolve(jsonResponse({ detail: 'No greeting.' }, 404))
+        }
+        return Promise.resolve(jsonResponse({ detail: 'Not found' }, 404))
+      }),
+    )
+
+    const { unmount } = render(<NexusPanel />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nexus assistant' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Start voice input' }))
+    act(() => FakeRecognition.last?.say('Are you awake?'))
+    fireEvent.click(screen.getByRole('button', { name: 'Stop voice input' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Keyless limit reached. Retry in 2 seconds.',
+    )
+    expect(speak).not.toHaveBeenCalled()
+    unmount()
+  })
+
+  it('discards an unfinished recording when the panel is closed', () => {
+    vi.stubGlobal('SpeechRecognition', FakeRecognition)
+    vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance)
+    vi.stubGlobal('speechSynthesis', { speak: vi.fn(), cancel: vi.fn() })
+    const calls = stubApi({})
+
+    render(<NexusPanel />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nexus assistant' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Start voice input' }))
+    act(() => FakeRecognition.last?.say('private words said before close'))
+    fireEvent.click(screen.getByRole('button', { name: 'Close Nexus panel' }))
+
+    expect(FakeRecognition.last?.abort).toHaveBeenCalled()
+    expect(calls.some((call) => call.path === '/api/chat')).toBe(false)
+  })
+
+  it('stops the mic when the rail closes the panel', () => {
+    vi.stubGlobal('SpeechRecognition', FakeRecognition)
+    vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance)
+    vi.stubGlobal('speechSynthesis', { speak: vi.fn(), cancel: vi.fn() })
+    const calls = stubApi({})
+
+    render(<NexusPanel />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nexus assistant' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Start voice input' }))
+    act(() => FakeRecognition.last?.say('do not send this either'))
+    act(() => window.dispatchEvent(new Event('nexus:toggle')))
+
+    expect(FakeRecognition.last?.abort).toHaveBeenCalled()
+    expect(calls.some((call) => call.path === '/api/chat')).toBe(false)
+  })
+
+  it('stops the mic when the Remembers view is opened', () => {
+    vi.stubGlobal('SpeechRecognition', FakeRecognition)
+    vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance)
+    vi.stubGlobal('speechSynthesis', { speak: vi.fn(), cancel: vi.fn() })
+    const calls = stubApi({ memories: [] })
+
+    render(<NexusPanel />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nexus assistant' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Start voice input' }))
+    act(() => FakeRecognition.last?.say('do not save this'))
+    fireEvent.click(screen.getByRole('button', { name: 'Remembers (0)' }))
+
+    expect(FakeRecognition.last?.abort).toHaveBeenCalled()
+    expect(calls.some((call) => call.path === '/api/chat')).toBe(false)
+  })
+
+  it('reports a blocked microphone instead of failing silently', () => {
+    vi.stubGlobal('SpeechRecognition', FakeRecognition)
+    stubApi({})
+
+    render(<NexusPanel />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nexus assistant' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Start voice input' }))
+    act(() => FakeRecognition.last?.onerror?.({ error: 'not-allowed' }))
+
+    expect(screen.getByRole('status')).toHaveTextContent('Microphone permission was blocked.')
   })
 
   it('refuses a file that is not an image', async () => {

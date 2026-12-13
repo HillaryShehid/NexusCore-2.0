@@ -18,6 +18,7 @@ import {
   type Greeting,
   type Memory,
 } from '../lib/api'
+import { createSpeechRecognition, speechSupport, type SpeechRecognitionLike } from '../lib/speech'
 import { readStored, writeStored } from '../lib/storage'
 
 export const CONVERSATION_STORAGE_KEY = 'nexuscore.conversation_id'
@@ -83,6 +84,13 @@ function NexusPanel() {
   const [imageError, setImageError] = useState<string | null>(null)
   const [retryAt, setRetryAt] = useState<number | null>(null)
   const [retryLeft, setRetryLeft] = useState(0)
+  const [speech] = useState(() => speechSupport())
+  const [listening, setListening] = useState(false)
+  const [speaking, setSpeaking] = useState(false)
+  const [voiceError, setVoiceError] = useState<string | null>(null)
+  const recognition = useRef<SpeechRecognitionLike | null>(null)
+  const transcript = useRef('')
+  const ignoreTranscript = useRef(false)
   const conversationId = useRef<string | null>(readStored(CONVERSATION_STORAGE_KEY))
   const scroller = useRef<HTMLDivElement | null>(null)
   const filePicker = useRef<HTMLInputElement | null>(null)
@@ -184,10 +192,25 @@ function NexusPanel() {
 
   // The rail's Nexus item is a real control: it opens this same panel.
   useEffect(() => {
-    const toggle = () => setOpen((current) => !current)
+    const toggle = () => {
+      // The rail can close the panel too; never leave the mic recording.
+      cancelListening()
+      setOpen((current) => !current)
+    }
     window.addEventListener('nexus:toggle', toggle)
     return () => window.removeEventListener('nexus:toggle', toggle)
   }, [])
+
+  // Never leave the mic or a spoken reply running after the panel unmounts.
+  useEffect(() => {
+    return () => {
+      ignoreTranscript.current = true
+      recognition.current?.abort()
+      if (speech.synthesis) {
+        window.speechSynthesis?.cancel()
+      }
+    }
+  }, [speech.synthesis])
 
   function pickImage(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
@@ -220,14 +243,142 @@ function NexusPanel() {
     setImageError(null)
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const attached = image
-    const text = input.trim() || (attached ? IMAGE_ONLY_PROMPT : '')
-    if ((!text && !attached) || sending || retryLeft > 0) {
+  function stopSpeaking() {
+    if (speech.synthesis) {
+      window.speechSynthesis?.cancel()
+    }
+    setSpeaking(false)
+  }
+
+  function speakReply(text: string) {
+    if (!speech.synthesis || !text.trim()) {
+      return
+    }
+    try {
+      const synth = window.speechSynthesis
+      synth.cancel()
+      const utterance = new SpeechSynthesisUtterance(text)
+      utterance.onend = () => setSpeaking(false)
+      utterance.onerror = () => setSpeaking(false)
+      setSpeaking(true)
+      synth.speak(utterance)
+    } catch {
+      setSpeaking(false)
+      setVoiceError('Could not play the spoken reply.')
+    }
+  }
+
+  function stopListening() {
+    recognition.current?.stop()
+  }
+
+  function cancelListening() {
+    // Leaving the mic (close, new chat, another view) discards the recording.
+    // It must never submit words the user did not finish sending.
+    const instance = recognition.current
+    recognition.current = null
+    transcript.current = ''
+    ignoreTranscript.current = true
+    setListening(false)
+    if (instance) {
+      try {
+        instance.abort()
+      } catch {
+        // An already-stopped recogniser has nothing to abort.
+      }
+    }
+  }
+
+  function togglePanel() {
+    if (open) {
+      // Closing the panel must never leave the microphone recording.
+      cancelListening()
+    }
+    setOpen(!open)
+  }
+
+  function startListening() {
+    if (listening) {
+      stopListening()
+      return
+    }
+    if (!speech.recognition) {
+      setVoiceError('Voice input is not supported in this browser.')
+      return
+    }
+    const instance = createSpeechRecognition()
+    if (!instance) {
+      setVoiceError('Voice input is not supported in this browser.')
       return
     }
 
+    // The mic is push-to-talk: stop any spoken reply before recording, so
+    // Nexus does not record its own voice.
+    stopSpeaking()
+    setVoiceError(null)
+    transcript.current = ''
+    ignoreTranscript.current = false
+    instance.continuous = false
+    instance.interimResults = true
+    instance.lang = navigator.language || 'en-US'
+    instance.onresult = (event) => {
+      let heard = ''
+      for (let index = 0; index < event.results.length; index += 1) {
+        heard += event.results[index][0].transcript
+      }
+      if (heard.trim()) {
+        transcript.current = heard.trim()
+      }
+    }
+    instance.onerror = (event) => {
+      setListening(false)
+      recognition.current = null
+      transcript.current = ''
+      if (event.error === 'aborted') {
+        return
+      }
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+        setVoiceError('Microphone permission was blocked.')
+      } else if (event.error === 'no-speech') {
+        setVoiceError('No speech was heard. Try again.')
+      } else {
+        setVoiceError('Voice input stopped. Try again.')
+      }
+    }
+    instance.onend = () => {
+      setListening(false)
+      recognition.current = null
+      const said = transcript.current.trim()
+      transcript.current = ''
+      if (ignoreTranscript.current) {
+        ignoreTranscript.current = false
+        return
+      }
+      if (!said) {
+        return
+      }
+      setInput(said)
+      // The transcript uses the same send path as typed chat, including the
+      // saved conversation and the keyless countdown.
+      void deliver(said, image, true)
+    }
+    recognition.current = instance
+    try {
+      instance.start()
+      setListening(true)
+    } catch {
+      recognition.current = null
+      setListening(false)
+      setVoiceError('Voice input could not start.')
+    }
+  }
+
+  async function deliver(text: string, attached: string | null, speak: boolean) {
+    if (!text || sending || retryLeft > 0) {
+      return
+    }
+
+    stopSpeaking()
     setError(null)
     setInput('')
     setImageError(null)
@@ -262,10 +413,15 @@ function NexusPanel() {
         },
       ])
       setMode(reply.source)
+      if (speak) {
+        speakReply(reply.reply)
+      }
       // A reply may have marked a durable fact, so the list can have changed.
       void refreshMemories()
     } catch (caught) {
       setInput(text)
+      // Never speak an error: a keyless wait stays silent and shows the
+      // existing countdown banner instead.
       if (caught instanceof ApiError) {
         // The backend saved the user message before the limit. Keep its
         // conversation id so the retry continues the same thread.
@@ -289,6 +445,16 @@ function NexusPanel() {
     }
   }
 
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const attached = image
+    const text = input.trim() || (attached ? IMAGE_ONLY_PROMPT : '')
+    if ((!text && !attached) || sending || retryLeft > 0) {
+      return
+    }
+    await deliver(text, attached, false)
+  }
+
   async function forgetMemory(id: number) {
     setMemoryError(null)
     setForgettingId(id)
@@ -305,6 +471,9 @@ function NexusPanel() {
   }
 
   function startNewConversation() {
+    cancelListening()
+    stopSpeaking()
+    setVoiceError(null)
     conversationId.current = null
     writeStored(CONVERSATION_STORAGE_KEY, null)
     setMessages([])
@@ -319,6 +488,13 @@ function NexusPanel() {
   }
 
   const statusLabel = mode === 'model' ? 'Model connected' : mode === 'mock' ? 'Mock mode' : 'Ready'
+  const speechNote = !speech.recognition
+    ? speech.synthesis
+      ? 'Voice input is not supported in this browser. Use Chrome or Edge.'
+      : 'Voice is not supported in this browser. Use Chrome or Edge.'
+    : !speech.synthesis
+      ? 'Spoken replies are not supported in this browser.'
+      : null
 
   return (
     <>
@@ -327,7 +503,7 @@ function NexusPanel() {
         aria-expanded={open}
         aria-label="Nexus assistant"
         className="nexus-orb-button"
-        onClick={() => setOpen((current) => !current)}
+        onClick={togglePanel}
         type="button"
       >
         <span aria-hidden="true" className="nexus-orb-rings">
@@ -364,7 +540,10 @@ function NexusPanel() {
               <button
                 aria-label="Close Nexus panel"
                 className="rounded-lg border border-line px-2.5 py-1.5 text-[10px] text-slate-400 transition hover:border-teal/30 hover:text-slate-200"
-                onClick={() => setOpen(false)}
+                onClick={() => {
+                  cancelListening()
+                  setOpen(false)
+                }}
                 type="button"
               >
                 Close
@@ -389,6 +568,7 @@ function NexusPanel() {
               aria-pressed={view === 'memory'}
               className={tabClass(view === 'memory')}
               onClick={() => {
+                cancelListening()
                 setView('memory')
                 void refreshMemories()
               }}
@@ -466,6 +646,33 @@ function NexusPanel() {
                 </p>
               )}
 
+              {speaking && (
+                <div className="flex items-center justify-between gap-2 border-t border-teal/15 bg-teal/[0.04] px-3 py-2">
+                  <p className="text-[10px] text-teal/80">Nexus is speaking…</p>
+                  <button
+                    aria-label="Stop voice"
+                    className="rounded-lg border border-teal/30 px-2 py-1 text-[10px] text-teal transition hover:bg-teal/10"
+                    onClick={stopSpeaking}
+                    type="button"
+                  >
+                    Stop voice
+                  </button>
+                </div>
+              )}
+
+              {voiceError ? (
+                <p
+                  className="border-t border-amber-400/20 bg-amber-400/10 px-3 py-1.5 text-[10px] text-amber-200"
+                  role="status"
+                >
+                  {voiceError}
+                </p>
+              ) : speechNote ? (
+                <p className="border-t border-line px-3 py-1.5 text-[10px] text-slate-500">
+                  {speechNote}
+                </p>
+              ) : null}
+
               <form className="flex items-end gap-2 border-t border-line px-3 py-3" onSubmit={handleSubmit}>
                 <input
                   accept="image/png,image/jpeg,image/webp,image/gif"
@@ -477,11 +684,24 @@ function NexusPanel() {
                 />
                 <button
                   aria-label="Attach image"
-                  className="rounded-xl border border-line px-2.5 py-2 text-xs text-slate-400 transition hover:border-teal/30 hover:text-teal"
+                  className="shrink-0 rounded-xl border border-line px-2.5 py-2 text-xs text-slate-400 transition hover:border-teal/30 hover:text-teal"
                   onClick={() => filePicker.current?.click()}
                   type="button"
                 >
                   Image
+                </button>
+                <button
+                  aria-label={listening ? 'Stop voice input' : 'Start voice input'}
+                  className={`shrink-0 rounded-xl border px-2.5 py-2 text-[10px] transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                    listening
+                      ? 'border-teal/40 bg-teal/15 text-teal'
+                      : 'border-line text-slate-400 hover:border-teal/30 hover:text-teal'
+                  }`}
+                  disabled={!speech.recognition || sending || retryLeft > 0}
+                  onClick={() => (listening ? stopListening() : startListening())}
+                  type="button"
+                >
+                  {listening ? 'Stop' : 'Mic'}
                 </button>
                 <input
                   aria-label="Message Nexus"
@@ -491,7 +711,7 @@ function NexusPanel() {
                   value={input}
                 />
                 <button
-                  className="rounded-xl border border-teal/30 bg-teal/10 px-3.5 py-2 text-xs font-medium text-teal transition hover:bg-teal/20 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="shrink-0 rounded-xl border border-teal/30 bg-teal/10 px-3.5 py-2 text-xs font-medium text-teal transition hover:bg-teal/20 disabled:cursor-not-allowed disabled:opacity-40"
                   disabled={sending || retryLeft > 0 || (input.trim().length === 0 && !image)}
                   type="submit"
                 >
