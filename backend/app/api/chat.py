@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from app.core.config import load_gateway_settings, settings
 from app.services.chat_store import ChatStore, title_for
+from app.services.key_router import NexusRouter, get_key_pool
 from app.services.memory_store import MemoryStore, extract_facts
 from app.services.model_gateway import ModelGateway, ProviderError
 
@@ -50,6 +51,7 @@ def get_gateway() -> ModelGateway:
         api_key=config.api_key,
         model=config.model,
         timeout_seconds=config.timeout_seconds,
+        key_router=get_key_pool(),
     )
 
 

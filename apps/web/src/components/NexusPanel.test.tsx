@@ -29,6 +29,7 @@ type Routes = {
   chat?: unknown
   conversation?: unknown
   memories?: unknown
+  greeting?: unknown
 }
 
 // The panel talks to several endpoints, so stub by path instead of by call order.
@@ -39,6 +40,13 @@ function stubApi(routes: Routes): Call[] {
     calls.push({ path, init })
     if (path === '/api/chat') return Promise.resolve(jsonResponse(routes.chat))
     if (path === '/api/memories') return Promise.resolve(jsonResponse(routes.memories ?? []))
+    if (path === '/api/greeting') {
+      return Promise.resolve(
+        routes.greeting
+          ? jsonResponse(routes.greeting)
+          : jsonResponse({ detail: 'No greeting available.' }, 404),
+      )
+    }
     if (path.startsWith('/api/memories/')) return Promise.resolve(noContent())
     if (path.startsWith('/api/conversations/')) {
       return Promise.resolve(jsonResponse(routes.conversation))
@@ -165,6 +173,16 @@ describe('Nexus panel', () => {
       expect(screen.queryByText('Hilal runs True North Web.')).not.toBeInTheDocument(),
     )
     expect(calls.some((call) => call.path === '/api/memories/7' && call.init?.method === 'DELETE')).toBe(true)
+  })
+
+  it('opens with the greeting Nexus composed on its own', async () => {
+    stubApi({ greeting: { text: 'Evening, Hilal. We left off on pricing.', reason: 'conversation' } })
+
+    render(<NexusPanel />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nexus assistant' }))
+
+    expect(await screen.findByText('Evening, Hilal. We left off on pricing.')).toBeInTheDocument()
+    expect(screen.getByText('Nexus spoke first')).toBeInTheDocument()
   })
 
   it('explains an empty memory list instead of showing a blank panel', async () => {

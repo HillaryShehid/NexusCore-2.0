@@ -31,6 +31,61 @@ export type Memory = {
   updated_at: string
 }
 
+export type Greeting = {
+  text: string
+  reason: string
+}
+
+export type RoutingMode = 'fast' | 'smart'
+export type KeyStatus = 'active' | 'cooldown' | 'invalid'
+
+export type RouterKey = {
+  id: string
+  label: string
+  provider: string
+  provider_name: string
+  masked_key: string
+  status: KeyStatus
+  cooldown_remaining: number
+  requests: number
+  tokens: number
+  last_latency_ms: number
+  last_error: string | null
+}
+
+export type RouterProvider = { id: string; name: string }
+
+export type ModelStatus = {
+  model_connected: boolean
+  source: 'key_pool' | 'gateway' | 'none'
+  gateway_configured: boolean
+  active_keys: number
+  total_keys: number
+  last_provider: string | null
+}
+
+export type RouterStats = {
+  mode: RoutingMode
+  last_provider: string | null
+  total_keys: number
+  active_keys: number
+  total_requests: number
+  total_tokens: number
+  keys: RouterKey[]
+  providers: RouterProvider[]
+}
+
+export type RouterTestResult = {
+  reply: string
+  provider: string
+  provider_name: string
+  key_label: string
+  model: string
+  mode: string
+  latency_ms: number
+  tokens: number
+}
+
 // Same-origin by design: the Vite dev server proxies /api to the FastAPI backend.
 
 export class ApiError extends Error {}
@@ -90,4 +145,44 @@ export function listMemories(): Promise<Memory[]> {
 
 export function deleteMemory(memoryId: number): Promise<void> {
   return request<void>(`/api/memories/${memoryId}`, { method: 'DELETE' })
+}
+
+export function getGreeting(): Promise<Greeting> {
+  return request<Greeting>('/api/greeting')
+}
+
+export function getModelStatus(): Promise<ModelStatus> {
+  return request<ModelStatus>('/api/status')
+}
+
+export function getRouterStats(): Promise<RouterStats> {
+  return request<RouterStats>('/api/router/stats')
+}
+
+export function addRouterKey(label: string, provider: string, apiKey: string): Promise<RouterKey> {
+  return request<RouterKey>('/api/router/keys', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ label, provider, api_key: apiKey }),
+  })
+}
+
+export function deleteRouterKey(keyId: string): Promise<void> {
+  return request<void>(`/api/router/keys/${encodeURIComponent(keyId)}`, { method: 'DELETE' })
+}
+
+export function setRouterMode(mode: RoutingMode): Promise<{ mode: RoutingMode }> {
+  return request<{ mode: RoutingMode }>('/api/router/mode', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode }),
+  })
+}
+
+export function testRouter(mode?: RoutingMode): Promise<RouterTestResult> {
+  return request<RouterTestResult>('/api/router/test', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: mode ?? null }),
+  })
 }

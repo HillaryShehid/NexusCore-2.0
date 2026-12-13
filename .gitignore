@@ -18,6 +18,10 @@ __pycache__/
 .venv/
 venv/
 
+# Provider key pool — never commit keys
+keys.json
+.keys-*.tmp
+
 # Local application data and editor files
 *.sqlite3
 *.db

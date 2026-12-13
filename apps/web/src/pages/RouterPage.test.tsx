@@ -1,0 +1,210 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import RouterPage from './RouterPage'
+import type { RouterKey, RouterStats } from '../lib/api'
+
+type State = {
+  mode: 'fast' | 'smart'
+  last_provider: string | null
+  keys: RouterKey[]
+}
+
+function key(overrides: Partial<RouterKey> = {}): RouterKey {
+  return {
+    id: 'key_1',
+    label: 'Hilal — Groq 1',
+    provider: 'groq',
+    provider_name: 'Groq',
+    masked_key: 'gsk_…3456',
+    status: 'active',
+    cooldown_remaining: 0,
+    requests: 12,
+    tokens: 2400,
+    last_latency_ms: 180,
+    last_error: null,
+    ...overrides,
+  }
+}
+
+function statsPayload(state: State): RouterStats {
+  return {
+    mode: state.mode,
+    last_provider: state.last_provider,
+    total_keys: state.keys.length,
+    active_keys: state.keys.filter((item) => item.status === 'active').length,
+    total_requests: state.keys.reduce((total, item) => total + item.requests, 0),
+    total_tokens: state.keys.reduce((total, item) => total + item.tokens, 0),
+    keys: state.keys,
+    providers: [
+      { id: 'groq', name: 'Groq' },
+      { id: 'cerebras', name: 'Cerebras' },
+      { id: 'gemini', name: 'Google Gemini' },
+      { id: 'mistral', name: 'Mistral' },
+      { id: 'openrouter', name: 'OpenRouter' },
+    ],
+  }
+}
+
+function jsonResponse(body: unknown, status = 200) {
+  return {
+    ok: status < 400,
+    status,
+    statusText: '',
+    json: async () => body,
+  } as unknown as Response
+}
+
+function installFetch(state: State) {
+  const requests: { url: string; method: string; body?: unknown }[] = []
+
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const method = init?.method ?? 'GET'
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined
+    requests.push({ url, method, body })
+
+    if (url.endsWith('/api/router/stats')) {
+      return jsonResponse(statsPayload(state))
+    }
+    if (url.endsWith('/api/router/keys') && method === 'POST') {
+      const created = key({
+        id: 'key_2',
+        label: body.label,
+        provider: body.provider,
+        provider_name: 'Groq',
+        masked_key: 'gsk_…9999',
+        requests: 0,
+        tokens: 0,
+        last_latency_ms: 0,
+      })
+      state.keys.push(created)
+      return jsonResponse(created, 201)
+    }
+    if (url.includes('/api/router/keys/') && method === 'DELETE') {
+      const id = url.split('/').pop()
+      state.keys = state.keys.filter((item) => item.id !== id)
+      return jsonResponse({}, 204)
+    }
+    if (url.endsWith('/api/router/mode')) {
+      state.mode = body.mode
+      return jsonResponse({ mode: state.mode })
+    }
+    if (url.endsWith('/api/router/test')) {
+      state.last_provider = 'groq'
+      return jsonResponse({
+        reply: 'OK',
+        provider: 'groq',
+        provider_name: 'Groq',
+        key_label: 'Hilal — Groq 1',
+        model: 'llama-3.3-70b-versatile',
+        mode: state.mode,
+        latency_ms: 240,
+        tokens: 9,
+      })
+    }
+    return jsonResponse({ detail: 'Not found' }, 404)
+  })
+
+  vi.stubGlobal('fetch', fetchMock)
+  return requests
+}
+
+let state: State
+
+beforeEach(() => {
+  state = {
+    mode: 'fast',
+    last_provider: 'groq',
+    keys: [
+      key(),
+      key({
+        id: 'key_3',
+        label: 'Talha — Gemini 1',
+        provider: 'gemini',
+        provider_name: 'Google Gemini',
+        masked_key: 'AIza…9x2a',
+        status: 'cooldown',
+        cooldown_remaining: 42,
+        requests: 3,
+        tokens: 700,
+        last_latency_ms: 620,
+      }),
+    ],
+  }
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('Router page', () => {
+  it('shows the pool totals, masked keys and live status pills', async () => {
+    installFetch(state)
+    render(<RouterPage />)
+
+    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+
+    expect(screen.getByRole('heading', { name: /router & key pool/i })).toBeInTheDocument()
+    expect(screen.getByText('1 / 2')).toBeInTheDocument()
+    expect(screen.getByText('15')).toBeInTheDocument()
+    expect(screen.getByText('3,100')).toBeInTheDocument()
+    expect(screen.getByText('Cooldown 42s')).toBeInTheDocument()
+    expect(screen.getByText('Active')).toBeInTheDocument()
+    expect(screen.getByText('AIza…9x2a')).toBeInTheDocument()
+    // The full key never comes back from the API, and the page must not invent one.
+    expect(screen.queryByDisplayValue(/gsk_…/)).not.toBeInTheDocument()
+  })
+
+  it('adds a key from the form and clears the password field', async () => {
+    const requests = installFetch(state)
+    render(<RouterPage />)
+    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+
+    fireEvent.change(screen.getByLabelText(/owner \/ label/i), {
+      target: { value: 'Zachariah — Groq 2' },
+    })
+    fireEvent.change(screen.getByLabelText(/api key/i), {
+      target: { value: 'gsk_brand_new_key_9999' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /add to pool/i }))
+
+    await waitFor(() =>
+      expect(screen.getByText(/Added Zachariah — Groq 2/)).toBeInTheDocument(),
+    )
+
+    const post = requests.find((item) => item.method === 'POST' && item.url.endsWith('/keys'))
+    expect(post?.body).toEqual({
+      label: 'Zachariah — Groq 2',
+      provider: 'groq',
+      api_key: 'gsk_brand_new_key_9999',
+    })
+    expect(screen.getByLabelText(/api key/i)).toHaveValue('')
+  })
+
+  it('saves the routing mode and reports a failed pool test', async () => {
+    const requests = installFetch(state)
+    render(<RouterPage />)
+    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { name: /smartest/i }))
+
+    await waitFor(() => {
+      const post = requests.find((item) => item.url.endsWith('/api/router/mode'))
+      expect(post?.body).toEqual({ mode: 'smart' })
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /test pool/i }))
+    await waitFor(() => expect(screen.getByText(/240 ms · 9 tokens/)).toBeInTheDocument())
+  })
+
+  it('deletes a key from the pool', async () => {
+    installFetch(state)
+    render(<RouterPage />)
+    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Hilal — Groq 1' }))
+
+    await waitFor(() => expect(screen.queryByText('gsk_…3456')).not.toBeInTheDocument())
+    expect(screen.getByText('AIza…9x2a')).toBeInTheDocument()
+  })
+})

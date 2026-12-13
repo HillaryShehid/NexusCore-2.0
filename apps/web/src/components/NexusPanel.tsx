@@ -3,10 +3,12 @@ import {
   ApiError,
   deleteMemory,
   getConversation,
+  getGreeting,
   listMemories,
   sendChat,
   type ChatMessage,
   type ChatSource,
+  type Greeting,
   type Memory,
 } from '../lib/api'
 import { readStored, writeStored } from '../lib/storage'
@@ -55,6 +57,7 @@ function NexusPanel() {
   const [loadingMemories, setLoadingMemories] = useState(false)
   const [memoryError, setMemoryError] = useState<string | null>(null)
   const [forgettingId, setForgettingId] = useState<number | null>(null)
+  const [greeting, setGreeting] = useState<Greeting | null>(null)
   const conversationId = useRef<string | null>(readStored(CONVERSATION_STORAGE_KEY))
   const scroller = useRef<HTMLDivElement | null>(null)
 
@@ -110,12 +113,35 @@ function NexusPanel() {
     }
   }, [open, refreshMemories])
 
+  // Nexus opens the conversation itself: the greeting is built from the clock,
+  // the last conversation and stored facts, so it is never invented.
+  const loadGreeting = useCallback(async () => {
+    try {
+      setGreeting(await getGreeting())
+    } catch {
+      setGreeting(null)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (open) {
+      void loadGreeting()
+    }
+  }, [open, loadGreeting])
+
   useEffect(() => {
     const node = scroller.current
     if (node) {
       node.scrollTop = node.scrollHeight
     }
   }, [messages, sending, open, view])
+
+  // The rail's Nexus item is a real control: it opens this same panel.
+  useEffect(() => {
+    const toggle = () => setOpen((current) => !current)
+    window.addEventListener('nexus:toggle', toggle)
+    return () => window.removeEventListener('nexus:toggle', toggle)
+  }, [])
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -183,6 +209,7 @@ function NexusPanel() {
     setError(null)
     setInput('')
     setView('chat')
+    void loadGreeting()
   }
 
   const statusLabel = mode === 'model' ? 'Model connected' : mode === 'mock' ? 'Mock mode' : 'Ready'
@@ -193,17 +220,24 @@ function NexusPanel() {
         aria-controls="nexus-panel"
         aria-expanded={open}
         aria-label="Nexus assistant"
-        className="fixed bottom-6 right-5 z-40 flex h-14 w-14 items-center justify-center rounded-full border border-teal/30 bg-[radial-gradient(circle_at_35%_30%,#a9ffea_0%,#37c6ae_38%,#12545a_100%)] text-lg text-ink shadow-[0_0_30px_rgba(76,224,193,0.35)] transition hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+        className="nexus-orb-button"
         onClick={() => setOpen((current) => !current)}
         type="button"
       >
-        <span aria-hidden="true">◈</span>
+        <span aria-hidden="true" className="nexus-orb-rings">
+          <span />
+          <span />
+          <span />
+          <span />
+          <span />
+        </span>
+        <span aria-hidden="true" className="nexus-orb-core" />
       </button>
 
       {open && (
         <section
           aria-label="Nexus conversation"
-          className="fixed bottom-24 right-4 z-40 flex h-[min(70vh,540px)] w-[min(94vw,420px)] flex-col overflow-hidden rounded-2xl border border-line bg-panel/95 shadow-2xl backdrop-blur sm:right-6"
+          className="nexus-panel"
           id="nexus-panel"
         >
           <header className="flex items-center justify-between gap-3 border-b border-line/80 px-4 py-3">
@@ -265,10 +299,19 @@ function NexusPanel() {
                 className="flex-1 space-y-3 overflow-y-auto px-4 py-4"
                 ref={scroller}
               >
-                {messages.length === 0 && !restoring && (
+                {greeting && messages.length === 0 && !restoring && (
+                  <div className="rounded-2xl border border-teal/20 bg-teal/[0.06] px-3.5 py-2.5">
+                    <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-teal/70">
+                      Nexus spoke first
+                    </p>
+                    <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-slate-200">
+                      {greeting.text}
+                    </p>
+                  </div>
+                )}
+                {!greeting && messages.length === 0 && !restoring && (
                   <p className="text-xs leading-relaxed text-slate-500">
-                    Ask Nexus anything. Replies are placeholders until a model provider is
-                    connected, and this conversation is saved so it survives a restart.
+                    Ask Nexus anything. This conversation is saved, so it survives a restart.
                   </p>
                 )}
                 {restoring && (
@@ -319,8 +362,9 @@ function NexusPanel() {
 
               {!loadingMemories && memories.length === 0 && (
                 <p className="px-1 text-[11px] leading-relaxed text-slate-500">
-                  Nothing remembered yet. Mock replies never mark facts, so connect OmniRoute
-                  and tell Nexus something durable — it should appear here.
+                  Nothing remembered yet. Replies only mark a fact when a real model writes one,
+                  so add a key on the Router page and tell Nexus something durable — it should
+                  appear here.
                 </p>
               )}
 

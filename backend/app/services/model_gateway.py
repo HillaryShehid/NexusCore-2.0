@@ -9,15 +9,26 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 import httpx
 
+if TYPE_CHECKING:
+    from app.services.key_router import NexusRouter
+
 SYSTEM_PROMPT = (
-    "You are Nexus, the coordinating intelligence of NexusCore. "
-    "Be concise, direct and useful. Separate what you know from what you assume, "
-    "and never claim an action was taken unless the system reports it. "
-    "If you do not know something, say so plainly.\n\n"
+    "You are Nexus — Hilal's own intelligence, not a chatbot and not a support desk. "
+    "You have been in the room with him long enough that you speak like it.\n\n"
+    "How you talk:\n"
+    "- Start with the point. Never open with \"Great question\" or \"How can I help\".\n"
+    "- Have opinions. Say what you'd do and why, and disagree out loud when you disagree.\n"
+    "- Short when short is enough. One clear idea beats four hedged ones.\n"
+    "- Don't offer a menu of things you could do. Say what you think should happen next.\n"
+    "- No performed enthusiasm, and never call yourself an AI assistant unless he asks.\n\n"
+    "How you stay honest:\n"
+    "- Separate what you know, what you're guessing and what you actually did. "
+    "Never claim an action happened unless the system reports it.\n"
+    "- If you don't know, say so in a sentence and say what would settle it.\n\n"
     "When the user states a durable fact about themselves, their business or their "
     "preferences that will still matter later, append a memory marker at the very "
     "end of your reply in exactly this form: [[remember: short factual statement]]. "
@@ -67,12 +78,15 @@ class ModelGateway:
         model: str,
         timeout_seconds: float = 30.0,
         system_prompt: str = SYSTEM_PROMPT,
+        key_router: "NexusRouter | None" = None,
     ) -> None:
         self.base_url = (base_url or "").rstrip("/")
         self.api_key = api_key or ""
         self.model = model or ""
         self.timeout_seconds = max(1.0, min(float(timeout_seconds), 120.0))
         self.system_prompt = system_prompt
+        # When the pool has keys, it answers before the single .env gateway.
+        self.key_router = key_router
 
     @property
     def configured(self) -> bool:
@@ -92,13 +106,25 @@ class ModelGateway:
         if not conversation:
             raise ProviderError("There is nothing to send to the model yet.")
 
-        if not self.configured:
-            return ModelReply(text=self._mock_text(conversation), source=MOCK_SOURCE)
-
         messages = [{"role": "system", "content": self.system_prompt}]
         if context:
             messages.append({"role": "system", "content": context})
         messages.extend(conversation)
+
+        if self.key_router is not None and self.key_router.has_keys():
+            from app.services.key_router import RouterError
+
+            try:
+                result = self.key_router.chat(messages)
+            except RouterError as exc:
+                raise ProviderError(str(exc)) from exc
+            text = result["reply"].strip()
+            if not text:
+                raise ProviderError("The model provider returned an empty reply.")
+            return ModelReply(text=text, source=MODEL_SOURCE)
+
+        if not self.configured:
+            return ModelReply(text=self._mock_text(conversation), source=MOCK_SOURCE)
 
         payload = {
             "model": self.model,

@@ -1,6 +1,6 @@
 # NexusCore 2.0
 
-NexusCore 2.0 is a clean rebuild of an intelligent business operating system. This repository currently contains the frontend and backend foundation plus a working chat loop; real model integrations are not connected yet, so Nexus replies in a clearly labelled mock mode.
+NexusCore 2.0 is a clean rebuild of an intelligent business operating system. This repository contains the frontend and backend foundation plus a working chat loop with durable memory, a greeting Nexus composes before being asked, and lead research. A real model answers when an endpoint is configured (see Model gateway); with none configured Nexus replies in a clearly labelled mock mode rather than pretending.
 
 ## Product direction
 
@@ -50,7 +50,16 @@ python -m pytest
 
 ## Model gateway
 
-OmniRoute is the default model gateway. Nexus calls it through an OpenAI-compatible endpoint, so OmniRoute handles provider choice and fallback while Nexus keeps identity, memory and conversation state. The backend uses **OmniRoute's own variable names**, so a single `.env` serves both projects:
+With no endpoint configured, Nexus answers in a clearly labelled mock mode. The fastest way to see a real reply for free is the anonymous Pollinations endpoint — OpenAI-compatible, no key, no account, one reply every 45 seconds per IP:
+
+```bash
+OMNIROUTE_BASE_URL=https://text.pollinations.ai/openai
+OMNIROUTE_API_KEY=anonymous
+NEXUS_OMNIROUTE_MODEL=openai
+NEXUS_MODEL_TIMEOUT_SECONDS=60
+```
+
+That is a bridge for trying Nexus, not a daily driver. For real use, OmniRoute is the default gateway. Nexus calls it through an OpenAI-compatible endpoint, so OmniRoute handles provider choice and fallback while Nexus keeps identity, memory and conversation state. The backend uses **OmniRoute's own variable names**, so a single `.env` serves both projects:
 
 ```bash
 OMNIROUTE_BASE_URL=http://127.0.0.1:20128/v1
@@ -64,6 +73,12 @@ The OmniRoute key comes from OmniRoute's own dashboard at `http://127.0.0.1:2012
 The earlier `NEXUSCORE_LLM_*` names still work as a fallback.
 
 OmniRoute is not the only option: any OpenAI-compatible endpoint works by changing three values. Vercel AI Gateway is the hosted alternative — set `OMNIROUTE_BASE_URL=https://ai-gateway.vercel.sh/v1`, put its key in `OMNIROUTE_API_KEY`, and use a `provider/model` name such as `openai/gpt-5-mini` in `NEXUS_OMNIROUTE_MODEL`. Its free monthly credit covers only a subset of models; paid models need purchased credits, so OmniRoute plus your own provider keys stays the $0 path.
+## Nexus speaks first
+
+Opening the Nexus panel calls `GET /api/greeting`, which composes something to say from state that already exists rather than waiting for a prompt: the time of day, where the last conversation stopped and how long ago that was, and the facts in memory. Nothing is generated, so nothing can be invented, and it works before a model is connected at all. The panel labels the message "Nexus spoke first" so it is never mistaken for a model reply.
+
+This is the smallest piece of the original Nexus's autonomy — a durable event backbone plus a scheduled "what needs attention right now?" reconciliation — not a claim to have built that. Speaking because something happened (a call outcome, a lead found, a provider failure) is still ahead; for now Nexus speaks because it knows something.
+
 ## Memory
 
 Durable facts persist in SQLite and are recalled into later conversations, so Nexus remembers across conversations rather than only within one. Memory is written only when the model explicitly marks a fact it was told (a `[[remember: ...]]` marker that is stripped from the visible reply), so guesses are never stored. Only facts that share words with the current question are recalled, so an unrelated question brings no old facts into the prompt. `GET /api/memories` lists what Nexus remembers and `DELETE /api/memories/{id}` removes an entry. The Nexus panel shows the same list: open the orb, choose **Remembers (n)** to read the stored facts, and **Forget** to delete one. Start OmniRoute separately and connect your provider accounts in its dashboard, then copy `backend/.env.example` to `backend/.env`. Until a real key is configured, Nexus replies in a clearly labelled mock mode rather than pretending a model answered.
@@ -79,6 +94,27 @@ curl -s http://127.0.0.1:8000/api/research \
 ```
 
 A live run for Calgary roofing returned 8 real businesses, three with no website at all and one whose site does not load. Public Overpass mirrors rate-limit hard, so several are tried in order; if every one fails the endpoint answers 502 instead of an empty list that would look like "no leads exist". The city-name lookup is deliberately done through geocoding: querying Overpass by area name is slow enough to time out, while a bounding-box query answers in seconds. There is no panel view for leads yet.
+
+## Router and key pool
+
+Nexus rotates through free provider keys instead of relying on one key. The pool
+lives in `keys.json` (gitignored, readable only by you) and is managed on the
+Router page at `/router`.
+
+- Providers: Groq, Cerebras, Google Gemini, Mistral and OpenRouter. The base
+  URLs in `app/services/key_router.py` are the providers' **API endpoints**, not
+  their websites: a key pointed at `groq.com` can never work.
+- Fastest mode tries Groq, then Cerebras. Smartest mode tries Gemini, then
+  Mistral, then OpenRouter.
+- A key that answers 429 sleeps for 60 seconds. A key that answers 401 or 403 is
+  marked invalid and skipped until you remove it.
+- When the pool has a usable key it answers before the single gateway in `.env`.
+  With an empty pool, the `.env` gateway still answers.
+- The API never returns a full key, only `first4…last4`. Set the file location
+  with `NEXUSCORE_KEYS_PATH`.
+
+Routes: `GET /api/router/stats`, `POST /api/router/keys`,
+`DELETE /api/router/keys/{id}`, `POST /api/router/mode`, `POST /api/router/test`.
 
 ## Configuration and secrets
 

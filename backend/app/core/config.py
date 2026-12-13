@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     # SQLite database for conversation and memory persistence.
     database_path: str = str(BACKEND_ROOT / "data" / "nexuscore.db")
 
+    # Provider keys for the rotation pool. Gitignored; never served in full.
+    keys_path: str = str(BACKEND_ROOT / "keys.json")
+
     model_config = SettingsConfigDict(
         env_prefix="NEXUSCORE_",
         env_file=".env",

@@ -1,0 +1,126 @@
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from app.main import app
+from app.services.key_router import NexusRouter, get_key_pool
+
+
+def make_client() -> AsyncClient:
+    return AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
+
+
+@pytest.fixture(autouse=True)
+def clear_overrides():
+    yield
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def pool(tmp_path):
+    instance = NexusRouter(tmp_path / "keys.json")
+    app.dependency_overrides[get_key_pool] = lambda: instance
+    return instance
+
+
+@pytest.mark.anyio
+async def test_stats_start_empty_and_never_expose_a_key(pool) -> None:
+    pool.add_key("Hilal Groq", "groq", "gsk_secret_value_123456")
+
+    async with make_client() as client:
+        response = await client.get("/api/router/stats")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total_keys"] == 1
+    assert body["active_keys"] == 1
+    assert body["keys"][0]["masked_key"] == "gsk_…3456"
+    assert "gsk_secret_value_123456" not in response.text
+    assert {provider["id"] for provider in body["providers"]} >= {"groq", "gemini"}
+
+
+@pytest.mark.anyio
+async def test_add_list_delete_and_reject_a_duplicate(pool) -> None:
+    async with make_client() as client:
+        created = await client.post(
+            "/api/router/keys",
+            json={"label": "Shahid - Groq 1", "provider": "groq", "api_key": "gsk_key_1234567890"},
+        )
+        duplicate = await client.post(
+            "/api/router/keys",
+            json={"label": "Copy", "provider": "groq", "api_key": "gsk_key_1234567890"},
+        )
+        unknown = await client.post(
+            "/api/router/keys",
+            json={"label": "Odd", "provider": "nope", "api_key": "some_key_1234567890"},
+        )
+        short = await client.post(
+            "/api/router/keys",
+            json={"label": "Short", "provider": "groq", "api_key": "abc"},
+        )
+
+    assert created.status_code == 201
+    assert created.json()["masked_key"] == "gsk_…7890"
+    assert duplicate.status_code == 409
+    assert unknown.status_code == 409
+    assert short.status_code == 422
+
+    key_id = created.json()["id"]
+    async with make_client() as client:
+        removed = await client.delete(f"/api/router/keys/{key_id}")
+        missing = await client.delete(f"/api/router/keys/{key_id}")
+        stats = await client.get("/api/router/stats")
+
+    assert removed.status_code == 204
+    assert missing.status_code == 404
+    assert stats.json()["total_keys"] == 0
+
+
+@pytest.mark.anyio
+async def test_mode_is_saved_and_validated(pool) -> None:
+    async with make_client() as client:
+        saved = await client.post("/api/router/mode", json={"mode": "smart"})
+        rejected = await client.post("/api/router/mode", json={"mode": "turbo"})
+        stats = await client.get("/api/router/stats")
+
+    assert saved.status_code == 200
+    assert saved.json()["mode"] == "smart"
+    assert rejected.status_code == 422
+    assert stats.json()["mode"] == "smart"
+
+
+@pytest.mark.anyio
+async def test_test_endpoint_reports_an_empty_pool_as_502(pool) -> None:
+    async with make_client() as client:
+        response = await client.post("/api/router/test", json={})
+
+    assert response.status_code == 502
+    assert "empty" in response.json()["detail"].lower()
+
+
+@pytest.mark.anyio
+async def test_test_endpoint_returns_provider_and_latency(pool, monkeypatch) -> None:
+    pool.add_key("Hilal Groq", "groq", "gsk_pool_key_1234567890")
+
+    def fake_chat(messages, mode=None):
+        assert messages[0]["content"].startswith("Reply with exactly one word")
+        return {
+            "reply": "OK",
+            "provider": "groq",
+            "provider_name": "Groq",
+            "key_label": "Hilal Groq",
+            "model": "llama-3.3-70b-versatile",
+            "mode": "fast",
+            "latency_ms": 240,
+            "tokens": 9,
+        }
+
+    monkeypatch.setattr(pool, "chat", fake_chat)
+
+    async with make_client() as client:
+        response = await client.post("/api/router/test", json={"mode": "fast"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["reply"] == "OK"
+    assert body["latency_ms"] == 240
+    assert body["provider"] == "groq"
