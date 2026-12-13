@@ -36,6 +36,8 @@ from urllib.parse import quote
 
 import httpx
 
+from app.services import free_catalog
+
 DEFAULT_COOLDOWN_SECONDS = 60
 DEFAULT_TIMEOUT_SECONDS = 60
 MODES = ("fast", "smart")
@@ -86,6 +88,14 @@ PROVIDER_CONFIGS: dict[str, dict[str, str]] = {
         "base_url": "",
         "fast_model": "",
         "smart_model": "",
+    },
+    # No account and no key: the zero-setup fallback tier. The values come
+    # from the catalog module so there is one owner for that endpoint.
+    "pollinations": {
+        "name": "Pollinations (keyless)",
+        "base_url": free_catalog.KEYLESS_TEXT["base_url"],
+        "fast_model": free_catalog.KEYLESS_TEXT["model"],
+        "smart_model": free_catalog.KEYLESS_TEXT["model"],
     },
 }
 
@@ -273,8 +283,16 @@ class NexusRouter:
         timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
         env: Mapping[str, str] | None = None,
         env_file: str | Path | None = None,
+        keyless: bool = False,
+        catalog_file: str | Path | None = None,
     ) -> None:
         self.keys_file = Path(keys_file)
+        self.catalog_file = (
+            Path(catalog_file)
+            if catalog_file is not None
+            else self.keys_file.parent / "free_catalog.json"
+        )
+        self.keyless = keyless
         self.cooldown_seconds = max(1.0, float(cooldown_seconds))
         self.timeout_seconds = max(5.0, min(float(timeout_seconds), 120.0))
         self._lock = threading.RLock()
@@ -282,6 +300,8 @@ class NexusRouter:
         # Runtime state for .env keys, which are never written to the file.
         self._runtime: dict[str, dict[str, Any]] = {}
         self._last_provider: str | None = None
+        self._catalog_cache: tuple[dict[str, list[str]], float | None] = ({}, None)
+        self._grab_status: dict[str, Any] | None = None
 
         if env is not None:
             self._env = {str(key): str(value) for key, value in env.items()}
@@ -388,10 +408,14 @@ class NexusRouter:
         model: str | None = None,
     ) -> dict[str, Any]:
         provider = (provider or "").strip().lower()
+        if provider == "pollinations":
+            raise ValueError(
+                "Pollinations is keyless. No key is needed, and one cannot be added."
+            )
         if provider not in PROVIDER_CONFIGS:
             raise ValueError(
                 f"Unsupported provider “{provider}”. Choose one of: "
-                f"{', '.join(PROVIDER_CONFIGS)}."
+                f"{', '.join(name for name in PROVIDER_CONFIGS if name != 'pollinations')}."
             )
         cleaned = (api_key or "").strip()
         if len(cleaned) < 8 or any(character.isspace() for character in cleaned):
@@ -472,6 +496,8 @@ class NexusRouter:
         return mode
 
     def has_keys(self) -> bool:
+        if self.keyless:
+            return True
         return any(
             entry.get("status") != "invalid" for entry in self._entries()[1]
         )
@@ -507,9 +533,89 @@ class NexusRouter:
             "read_only": bool(entry.get("read_only")),
         }
 
+    def free_models(self) -> dict[str, list[str]]:
+        """Free model lists from the synced catalog, cached by file time."""
+        try:
+            stamp = self.catalog_file.stat().st_mtime
+        except OSError:
+            self._catalog_cache = ({}, None)
+            return {}
+        models, cached_stamp = self._catalog_cache
+        if cached_stamp != stamp:
+            models = free_catalog.free_models_by_provider(self.catalog_file)
+            self._catalog_cache = (models, stamp)
+        return models
+
+    def sync_free_catalog(self) -> dict[str, Any]:
+        """Fetch OpenRouter $0 models, keyless endpoints and provider lists."""
+        keys: dict[str, str] = {}
+        for entry in self._entries()[1]:
+            provider = str(entry.get("provider") or "")
+            api_key = str(entry.get("api_key") or "")
+            # .env keys are real keys: include them so their live model lists
+            # are fetched too.
+            if provider and api_key:
+                keys.setdefault(provider, api_key)
+        result = free_catalog.sync_catalog(
+            self.catalog_file, keys, timeout=self.timeout_seconds
+        )
+        self._catalog_cache = ({}, None)
+        return result
+
+    def grab_free_keys(
+        self,
+        *,
+        duration_seconds: float = 300,
+        open_portals: bool = True,
+        background: bool = False,
+        notify: Any = None,
+    ) -> dict[str, Any]:
+        """Open the free key pages and save every verified key copied."""
+        from app.services import key_grabber
+
+        notifier = notify or print
+        options = {
+            "duration_seconds": duration_seconds,
+            "open_portals": open_portals,
+            "notify": notifier,
+        }
+        if background:
+            self._grab_status = {
+                "started": True,
+                "finished": False,
+                "seconds": int(duration_seconds),
+                "captured": 0,
+                "errors": [],
+            }
+
+            def run() -> None:
+                outcome = key_grabber.watch_and_capture(router=self, **options)
+                self._grab_status = {
+                    "started": True,
+                    "finished": True,
+                    "seconds": int(duration_seconds),
+                    "captured": len(outcome["captured"]),
+                    "portals_opened": any(
+                        portal.get("opened") for portal in outcome["portals"]
+                    ),
+                    "errors": outcome["errors"],
+                }
+
+            threading.Thread(target=run, daemon=True).start()
+            return {
+                "started": True,
+                "seconds": int(duration_seconds),
+                "message": (
+                    "Key grabber started. Copy a key from any opened page; Nexus "
+                    "checks it live and adds it to the pool."
+                ),
+            }
+        return key_grabber.watch_and_capture(router=self, **options)
+
     def get_dashboard_stats(self) -> dict[str, Any]:
         state, entries = self._entries()
         keys = [self._sanitize(entry) for entry in entries]
+        catalog = free_catalog.read_catalog(self.catalog_file)
         return {
             "mode": state["mode"],
             "last_provider": state.get("last_provider") or self._last_provider,
@@ -521,7 +627,29 @@ class NexusRouter:
             "providers": [
                 {"id": provider, "name": config["name"]}
                 for provider, config in PROVIDER_CONFIGS.items()
+                if provider != "pollinations"
             ],
+            "keyless": (
+                [
+                    {
+                        "provider": "pollinations",
+                        "name": PROVIDER_CONFIGS["pollinations"]["name"],
+                        "model": "openai",
+                    }
+                ]
+                if self.keyless
+                else []
+            ),
+            "catalog": (
+                {
+                    "synced_at": catalog.get("synced_at"),
+                    "openrouter_free": int(catalog.get("openrouter_free_count", 0) or 0),
+                    "providers": len(catalog.get("providers") or {}),
+                }
+                if catalog
+                else None
+            ),
+            "grab": self._grab_status,
         }
 
     # ------------------------------------------------------------- completion
@@ -745,7 +873,7 @@ class NexusRouter:
         if chosen_mode not in MODES:
             raise RouterError(f"Unknown routing mode “{chosen_mode}”.")
 
-        if not entries:
+        if not entries and not self.keyless:
             raise RouterError(
                 "The key pool is empty. Add a provider key on the Router page "
                 "or set GROQ_API_KEY (or another provider key) in .env."
@@ -759,20 +887,22 @@ class NexusRouter:
             and float(entry.get("cooldown_until", 0) or 0) <= now
         ]
         if not available:
-            if all(entry.get("status") == "invalid" for entry in entries):
-                raise RouterError(
-                    "Every key in the pool was rejected as unauthorised. "
-                    "Remove the invalid keys and add a new one."
+            if not self.keyless:
+                if all(entry.get("status") == "invalid" for entry in entries):
+                    raise RouterError(
+                        "Every key in the pool was rejected as unauthorised. "
+                        "Remove the invalid keys and add a new one."
+                    )
+                waiting = min(
+                    float(entry.get("cooldown_until", 0) or 0) - now
+                    for entry in entries
+                    if entry.get("status") != "invalid"
                 )
-            waiting = min(
-                float(entry.get("cooldown_until", 0) or 0) - now
-                for entry in entries
-                if entry.get("status") != "invalid"
-            )
-            raise RouterError(
-                "Every key is cooling down after a rate limit. "
-                f"Try again in about {max(1, int(round(waiting)))} seconds."
-            )
+                raise RouterError(
+                    "Every key is cooling down after a rate limit. "
+                    f"Try again in about {max(1, int(round(waiting)))} seconds."
+                )
+            entries = []
 
         order = SMART_ORDER if chosen_mode == "smart" else FAST_ORDER
         tick = self._round_robin
@@ -787,27 +917,44 @@ class NexusRouter:
         begin = order.index(start_provider)
         priority = order[begin:] + order[:begin]
 
-        start = tick % len(available)
-        rotated = available[start:] + available[:start]
-        # Stable sort keeps the rotated order inside one provider.
-        rotated.sort(
-            key=lambda entry: priority.index(entry["provider"])
-            if entry.get("provider") in priority
-            else 99
-        )
+        if available:
+            start = tick % len(available)
+            rotated = available[start:] + available[:start]
+            # Stable sort keeps the rotated order inside one provider.
+            rotated.sort(
+                key=lambda entry: priority.index(entry["provider"])
+                if entry.get("provider") in priority
+                else 99
+            )
+        else:
+            rotated = []
 
         chosen: list[tuple[dict[str, Any], dict[str, str], str]] = []
+        catalog_models = self.free_models()
         for entry in rotated:
             provider = entry.get("provider", "")
             config = PROVIDER_CONFIGS.get(provider)
             if config is None:
                 continue
-            if provider == "custom" and not self._base_url(entry, config):
+            base = self._base_url(entry, config)
+            if provider == "custom" and not base:
                 continue
             model = self._model_for(entry, config, chosen_mode, capability)
             if not model:
                 continue
             chosen.append((entry, config, model))
+            # A synced catalog adds the other free models on this provider, so
+            # one key unlocks all of them when the first model is unavailable.
+            if capability == "chat" and provider not in {"custom", "pollinations"}:
+                extras = [
+                    name for name in catalog_models.get(provider, []) if name != model
+                ]
+                chosen.extend((entry, config, name) for name in extras)
+
+        if capability == "chat" and self.keyless:
+            keyless = self._keyless_entry()
+            if float(keyless.get("cooldown_until", 0) or 0) <= time.time():
+                chosen.append((keyless, PROVIDER_CONFIGS["pollinations"], "openai"))
 
         if not chosen:
             raise RouterError(
@@ -815,6 +962,23 @@ class NexusRouter:
                 "Add a Gemini, Mistral, OpenRouter or custom key."
             )
         return chosen_mode, chosen
+
+    def _keyless_entry(self) -> dict[str, Any]:
+        runtime = self._runtime.get("keyless_pollinations", {})
+        return {
+            "id": "keyless_pollinations",
+            "label": "Pollinations (keyless)",
+            "provider": "pollinations",
+            "api_key": "",
+            "requests": 0,
+            "tokens": 0,
+            "cooldown_until": float(runtime.get("cooldown_until", 0) or 0),
+            "status": runtime.get("status", "active"),
+            "last_latency_ms": 0,
+            "last_error": runtime.get("last_error"),
+            "read_only": True,
+            "keyless": True,
+        }
 
     def _handle_failure(self, entry: dict[str, Any], status: int, detail: str | None) -> bool:
         """Apply the pool rule for one failure. True means try the next key."""
@@ -1078,10 +1242,9 @@ class NexusRouter:
         messages: Sequence[Mapping[str, Any]],
     ) -> tuple[int, dict[str, Any] | None, str | None]:
         """Return (status, body, error detail). Status 0 means unreachable."""
-        headers = {
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        }
+        headers = {"Content-Type": "application/json"}
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
         if provider == "openrouter":
             headers["X-Title"] = "NexusCore"
         payload = {"model": model, "messages": list(messages), "temperature": 0.4}
@@ -1207,14 +1370,14 @@ def _extract_tokens(data: dict[str, Any]) -> int:
 
 
 @lru_cache(maxsize=8)
-def _pool_for(path: str) -> NexusRouter:
-    return NexusRouter(path)
+def _pool_for(path: str, keyless: bool = False) -> NexusRouter:
+    return NexusRouter(path, keyless=keyless)
 
 
 def get_key_pool() -> NexusRouter:
     from app.core.config import settings
 
-    return _pool_for(settings.keys_path)
+    return _pool_for(settings.keys_path, keyless=True)
 
 
 def _cli(argv: Sequence[str] | None = None) -> int:
@@ -1241,6 +1404,11 @@ def _cli(argv: Sequence[str] | None = None) -> int:
 
     mode = commands.add_parser("mode", help="show or set fast/smart")
     mode.add_argument("value", nargs="?", choices=MODES)
+
+    commands.add_parser("sync", help="refresh the free model catalog")
+
+    grab = commands.add_parser("grab", help="open key pages and watch the clipboard")
+    grab.add_argument("--seconds", type=int, default=300)
 
     args = parser.parse_args(list(argv) if argv is not None else sys.argv[1:])
     pool = NexusRouter(settings.keys_path)
@@ -1281,6 +1449,25 @@ def _cli(argv: Sequence[str] | None = None) -> int:
             return 0
         print("No key matched that id or label (keys from .env cannot be removed).")
         return 1
+
+    if args.command == "sync":
+        catalog = pool.sync_free_catalog()
+        print(
+            f"Catalog saved: {catalog['openrouter_free_count']} free OpenRouter "
+            f"models, {len(catalog['keyless'])} keyless endpoints."
+        )
+        for provider, entry in catalog["providers"].items():
+            print(f"  {provider:<10} {entry['source']:<8} {len(entry['models'])} models")
+        for error in catalog["errors"]:
+            print(f"  note: {error}")
+        return 0
+
+    if args.command == "grab":
+        result = pool.grab_free_keys(duration_seconds=args.seconds)
+        print(f"Captured {len(result['captured'])} key(s).")
+        for error in result["errors"]:
+            print(f"  note: {error}")
+        return 0
 
     if not args.value:
         print(pool.get_dashboard_stats()["mode"])

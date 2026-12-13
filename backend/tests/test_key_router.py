@@ -33,7 +33,7 @@ def test_provider_base_urls_are_api_endpoints_not_websites():
     from app.services.nexus_router import PROVIDER_CONFIGS
 
     for provider, config in PROVIDER_CONFIGS.items():
-        if provider == "custom":
+        if provider in {"custom", "pollinations"}:
             continue
         assert config["base_url"].startswith("https://"), provider
         assert config["base_url"] != f"https://{provider}.com", provider
@@ -114,6 +114,8 @@ def test_keys_are_masked_and_stored_without_newlines(tmp_path):
         pool.add_key("Again", "groq", "gsk_abcdefghijklmnop")
     with pytest.raises(ValueError, match="Unsupported"):
         pool.add_key("Odd", "not-a-provider", "somekey1234567890")
+    with pytest.raises(ValueError, match="keyless"):
+        pool.add_key("No key", "pollinations", "somekey1234567890")
 
 
 def test_deleted_keys_leave_the_pool_and_the_file_is_owner_only(tmp_path):

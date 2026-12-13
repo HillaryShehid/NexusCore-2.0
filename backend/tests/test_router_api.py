@@ -98,6 +98,44 @@ async def test_test_endpoint_reports_an_empty_pool_as_502(pool) -> None:
 
 
 @pytest.mark.anyio
+async def test_grabber_and_catalog_sync_are_available(pool, monkeypatch) -> None:
+    monkeypatch.setattr(
+        pool,
+        "grab_free_keys",
+        lambda **kwargs: {
+            "started": True,
+            "seconds": int(kwargs.get("duration_seconds", 300)),
+            "message": "Key grabber started.",
+        },
+    )
+    monkeypatch.setattr(
+        pool,
+        "sync_free_catalog",
+        lambda: {
+            "synced_at": "2026-12-13T00:00:00+00:00",
+            "openrouter_free_count": 42,
+            "keyless": [{"id": "pollinations-text"}],
+            "providers": {"groq": {"models": []}},
+            "errors": [],
+        },
+    )
+
+    async with make_client() as client:
+        grab = await client.post("/api/router/grab", json={"seconds": 120})
+        sync = await client.post("/api/router/catalog/sync")
+
+    assert grab.status_code == 200
+    assert grab.json() == {
+        "started": True,
+        "seconds": 120,
+        "message": "Key grabber started.",
+    }
+    assert sync.status_code == 200
+    assert sync.json()["openrouter_free"] == 42
+    assert sync.json()["keyless"] == 1
+
+
+@pytest.mark.anyio
 async def test_vision_endpoint_returns_the_reply(pool, monkeypatch) -> None:
     def fake_vision(prompt, images, mode="smart", compress=True):
         assert prompt == "What is this?"

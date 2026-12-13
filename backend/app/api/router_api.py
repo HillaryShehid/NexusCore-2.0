@@ -34,6 +34,27 @@ class ProviderOut(BaseModel):
     name: str
 
 
+class KeylessOut(BaseModel):
+    provider: str
+    name: str
+    model: str
+
+
+class CatalogOut(BaseModel):
+    synced_at: str | None = None
+    openrouter_free: int = 0
+    providers: int = 0
+
+
+class GrabStateOut(BaseModel):
+    started: bool
+    finished: bool
+    seconds: int
+    captured: int = 0
+    errors: list[str] = []
+    portals_opened: bool | None = None
+
+
 class RouterStats(BaseModel):
     mode: Literal["fast", "smart"]
     last_provider: str | None
@@ -43,6 +64,9 @@ class RouterStats(BaseModel):
     total_tokens: int
     keys: list[KeyOut]
     providers: list[ProviderOut]
+    keyless: list[KeylessOut] = []
+    catalog: CatalogOut | None = None
+    grab: GrabStateOut | None = None
 
 
 class KeyCreate(BaseModel):
@@ -60,6 +84,24 @@ class ModeUpdate(BaseModel):
 
 class TestRequest(BaseModel):
     mode: Literal["fast", "smart"] | None = None
+
+
+class GrabRequest(BaseModel):
+    seconds: int = Field(default=300, ge=60, le=900)
+
+
+class GrabStatus(BaseModel):
+    started: bool
+    seconds: int
+    message: str
+
+
+class CatalogSyncResult(BaseModel):
+    synced_at: str | None = None
+    openrouter_free: int = 0
+    keyless: int = 0
+    providers: int = 0
+    errors: list[str] = []
 
 
 class VisionRequest(BaseModel):
@@ -148,6 +190,33 @@ def test_router(
     except RouterError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     return TestResult(**result)
+
+
+@router.post("/grab", response_model=GrabStatus)
+def grab_free_keys(
+    payload: GrabRequest | None = None, pool: NexusRouter = Depends(get_key_pool)
+) -> GrabStatus:
+    seconds = payload.seconds if payload else 300
+    try:
+        result = pool.grab_free_keys(duration_seconds=seconds, background=True)
+    except Exception as exc:  # noqa: BLE001 - the grabber must not break the API
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return GrabStatus(**result)
+
+
+@router.post("/catalog/sync", response_model=CatalogSyncResult)
+def sync_free_catalog(pool: NexusRouter = Depends(get_key_pool)) -> CatalogSyncResult:
+    try:
+        catalog = pool.sync_free_catalog()
+    except RouterError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return CatalogSyncResult(
+        synced_at=catalog.get("synced_at"),
+        openrouter_free=int(catalog.get("openrouter_free_count", 0) or 0),
+        keyless=len(catalog.get("keyless") or []),
+        providers=len(catalog.get("providers") or {}),
+        errors=list(catalog.get("errors") or []),
+    )
 
 
 @router.post("/vision", response_model=VisionResult)

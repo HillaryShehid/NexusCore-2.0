@@ -114,6 +114,23 @@ export type ModelStatus = {
   last_provider: string | null
 }
 
+export type RouterKeylessTier = { provider: string; name: string; model: string }
+
+export type RouterCatalogSummary = {
+  synced_at: string | null
+  openrouter_free: number
+  providers: number
+}
+
+export type RouterGrabState = {
+  started: boolean
+  finished: boolean
+  seconds: number
+  captured: number
+  errors: string[]
+  portals_opened?: boolean | null
+}
+
 export type RouterStats = {
   mode: RoutingMode
   last_provider: string | null
@@ -123,7 +140,12 @@ export type RouterStats = {
   total_tokens: number
   keys: RouterKey[]
   providers: RouterProvider[]
+  keyless?: RouterKeylessTier[]
+  catalog?: RouterCatalogSummary | null
+  grab?: RouterGrabState | null
 }
+
+export type KeyGrabStart = { started: boolean; seconds: number; message: string }
 
 export type RouterTestResult = {
   reply: string
@@ -288,6 +310,14 @@ export function addRouterKey(
 
 export function deleteRouterKey(keyId: string): Promise<void> {
   return request<void>(`/api/router/keys/${encodeURIComponent(keyId)}`, { method: 'DELETE' })
+}
+
+export function grabFreeKeys(seconds = 300): Promise<KeyGrabStart> {
+  return request<KeyGrabStart>('/api/router/grab', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ seconds }),
+  })
 }
 
 export function setRouterMode(mode: RoutingMode): Promise<{ mode: RoutingMode }> {

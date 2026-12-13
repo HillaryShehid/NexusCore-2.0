@@ -4,6 +4,7 @@ import {
   addRouterKey,
   deleteRouterKey,
   getRouterStats,
+  grabFreeKeys,
   setRouterMode,
   testRouter,
   type KeyStatus,
@@ -66,6 +67,7 @@ export default function RouterPage() {
   const [model, setModel] = useState('')
   const [adding, setAdding] = useState(false)
   const [testing, setTesting] = useState(false)
+  const [grabbing, setGrabbing] = useState(false)
   const [testResult, setTestResult] = useState<RouterTestResult | null>(null)
   const [testError, setTestError] = useState<string | null>(null)
 
@@ -141,6 +143,20 @@ export default function RouterPage() {
       await refresh()
     } catch (cause) {
       setActionError(message(cause, 'Could not remove that key.'))
+    }
+  }
+
+  async function grabKeys() {
+    setActionError(null)
+    setNotice(null)
+    setGrabbing(true)
+    try {
+      const started = await grabFreeKeys()
+      setNotice(started.message)
+    } catch (cause) {
+      setActionError(message(cause, 'Could not start the key grabber.'))
+    } finally {
+      setGrabbing(false)
     }
   }
 
@@ -346,7 +362,20 @@ export default function RouterPage() {
               >
                 {testing ? 'Testing…' : 'Test pool'}
               </button>
+              <button
+                className="rounded-xl border border-line bg-ink/60 px-4 py-2 text-xs font-medium text-slate-300 transition hover:border-teal/25 disabled:opacity-50"
+                disabled={grabbing}
+                onClick={() => void grabKeys()}
+                type="button"
+              >
+                {grabbing ? 'Starting…' : 'Auto-grab keys'}
+              </button>
             </div>
+            <p className="mt-2 text-[10px] leading-relaxed text-slate-600">
+              Opens the five free key pages and watches your clipboard for five minutes. Each
+              copied key is checked live before it is saved. This needs the backend on the same
+              computer as your browser. Mistral keys have no prefix, so add those with the form.
+            </p>
 
             {testResult && (
               <div className="mt-3 rounded-xl border border-teal/20 bg-teal/[0.06] px-3 py-2 text-[11px] text-slate-300">
@@ -377,10 +406,28 @@ export default function RouterPage() {
             </span>
           </div>
 
+          <div className="mt-2 flex flex-wrap gap-2 text-[10px] text-slate-500">
+            {stats?.keyless?.length ? (
+              <span className="rounded-md border border-teal/20 bg-teal/[0.06] px-2 py-0.5 text-teal/80">
+                Keyless tier ready · {stats.keyless[0].name}
+              </span>
+            ) : null}
+            {stats?.catalog ? (
+              <span className="rounded-md border border-line bg-ink/50 px-2 py-0.5">
+                {stats.catalog.openrouter_free} free OpenRouter models found
+              </span>
+            ) : null}
+            {stats?.grab ? (
+              <span className="rounded-md border border-amber-400/20 bg-amber-400/[0.06] px-2 py-0.5 text-amber-200/80">
+                Key grabber: {stats.grab.finished ? `${stats.grab.captured} captured` : 'watching…'}
+              </span>
+            ) : null}
+          </div>
+
           {keys.length === 0 ? (
             <p className="mt-6 rounded-xl border border-dashed border-line px-4 py-8 text-center text-xs leading-relaxed text-slate-500">
-              The pool is empty. Nexus falls back to the single gateway in <code>.env</code> until
-              you add a key.
+              The pool is empty. Nexus still answers through the keyless Pollinations tier, then
+              the single gateway in <code>.env</code> until you add a key.
             </p>
           ) : (
             <div className="mt-4 overflow-x-auto">

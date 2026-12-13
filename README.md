@@ -125,15 +125,31 @@ back to the single gateway in `.env`.
   history. The stored message keeps an `[image attached]` marker so the record
   stays honest.
 - **Streaming**: `chat(messages, stream=True)` yields text chunks.
+- **Zero-setup tier**: Pollinations text is wired as a keyless provider, so
+  Nexus answers before any key exists. The image endpoint is keyless too.
+- **Free catalog**: `/api/router/catalog/sync` (and every startup) fetches the
+  OpenRouter public list and keeps every model whose prompt and completion
+  price is `$0`, plus the keyless endpoints and each keyed provider's free
+  model list (live when that provider has a key). It is saved to
+  `free_catalog.json`, which is gitignored because it is generated data.
+- **Key Grabber**: the **Auto-grab keys** button (or `POST /api/router/grab`)
+  opens the five free key pages and watches the clipboard for five minutes.
+  A copied value is accepted only when the whole string matches a provider
+  prefix (`AIza…`, `gsk_…`, `csk-…`, `sk-or-v1-…`) and the provider accepts it
+  on a live check. Mistral keys have no prefix, so that page opens but its keys
+  are not guessed. This needs the backend on the same computer as the browser.
 - **Management**: `add_key`, `remove_key`, `list_keys`, `set_mode` in Python, or
   the Router page at `/router`. Keys pasted in `.env` appear in the pool as read
-  only entries and are never written to `keys.json`.
+  only entries and are never written to `keys.json`. `python -m
+  app.services.nexus_router sync` refreshes the catalog and `... grab` runs the
+  clipboard watcher in a terminal.
 - The API never returns a full key, only `first4…last4`. Set the file location
   with `NEXUSCORE_KEYS_PATH`.
 
 Routes: `GET /api/router/stats`, `POST /api/router/keys`,
 `DELETE /api/router/keys/{id}`, `POST /api/router/mode`, `POST /api/router/test`,
-`POST /api/router/vision`, `POST /api/router/image`.
+`POST /api/router/vision`, `POST /api/router/image`, `POST /api/router/grab`,
+`POST /api/router/catalog/sync`.
 
 Custom endpoint example:
 

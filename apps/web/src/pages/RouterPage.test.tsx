@@ -90,6 +90,9 @@ function installFetch(state: State) {
       state.mode = body.mode
       return jsonResponse({ mode: state.mode })
     }
+    if (url.endsWith('/api/router/grab')) {
+      return jsonResponse({ started: true, seconds: 300, message: 'Key grabber started.' })
+    }
     if (url.endsWith('/api/router/test')) {
       state.last_provider = 'groq'
       return jsonResponse({
@@ -182,6 +185,18 @@ describe('Router page', () => {
       model: null,
     })
     expect(screen.getByLabelText(/api key/i)).toHaveValue('')
+  })
+
+  it('starts the automatic key grabber', async () => {
+    const requests = installFetch(state)
+    render(<RouterPage />)
+    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { name: /auto-grab keys/i }))
+
+    expect(await screen.findByText('Key grabber started.')).toBeInTheDocument()
+    const post = requests.find((item) => item.url.endsWith('/api/router/grab'))
+    expect(post?.body).toEqual({ seconds: 300 })
   })
 
   it('saves the routing mode and reports a failed pool test', async () => {

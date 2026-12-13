@@ -22,6 +22,9 @@ venv/
 keys.json
 .keys-*.tmp
 
+# Generated free model catalog (model names only, no secrets)
+free_catalog.json
+
 # Local application data and editor files
 *.sqlite3
 *.db

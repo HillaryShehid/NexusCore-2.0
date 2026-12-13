@@ -1,0 +1,224 @@
+"""Tests for live free-model discovery and the keyless fallback tier."""
+
+from __future__ import annotations
+
+import json
+
+from app.services import free_catalog
+from app.services.free_catalog import is_free_pricing, sync_catalog
+from app.services.nexus_router import NexusRouter
+
+
+class FakeResponse:
+    def __init__(self, body: dict, status_code: int = 200) -> None:
+        self._body = body
+        self.status_code = status_code
+
+    def json(self):
+        return self._body
+
+
+def test_free_pricing_requires_both_sides_to_be_zero() -> None:
+    assert is_free_pricing({"prompt": "0", "completion": "0"})
+    assert is_free_pricing({"prompt": "0.0", "completion": "0"})
+    assert not is_free_pricing({"prompt": "0", "completion": "0.000001"})
+    assert not is_free_pricing({"prompt": "1", "completion": "1"})
+    assert not is_free_pricing(None)
+
+
+def test_openrouter_free_models_are_filtered_and_saved(tmp_path, monkeypatch) -> None:
+    def fake_get(url, headers=None, params=None, timeout=None):
+        assert url == free_catalog.OPENROUTER_MODELS_URL
+        return FakeResponse(
+            {
+                "data": [
+                    {
+                        "id": "free/vision",
+                        "name": "Free Vision",
+                        "context_length": 128000,
+                        "pricing": {"prompt": "0", "completion": "0"},
+                        "architecture": {"input_modalities": ["text", "image"]},
+                    },
+                    {
+                        "id": "paid/model",
+                        "name": "Paid",
+                        "pricing": {"prompt": "0.000001", "completion": "0.000001"},
+                        "architecture": {"input_modalities": ["text"]},
+                    },
+                ]
+            }
+        )
+
+    monkeypatch.setattr(free_catalog.httpx, "get", fake_get)
+
+    path = tmp_path / "free_catalog.json"
+    catalog = sync_catalog(path, {})
+
+    saved = json.loads(path.read_text())
+    assert [model["id"] for model in saved["openrouter_free"]] == ["free/vision"]
+    assert saved["openrouter_free"][0]["vision"] is True
+    assert catalog["openrouter_free_count"] == 1
+    assert {entry["id"] for entry in saved["keyless"]} >= {"pollinations-text"}
+    assert saved["providers"]["groq"]["source"] == "default"
+    assert saved["providers"]["groq"]["models"]
+    # The OpenRouter free list is also a provider list, so routing can use it.
+    assert saved["providers"]["openrouter"]["models"] == ["free/vision"]
+    assert saved["providers"]["openrouter"]["source"] == "live"
+
+
+def test_a_keyed_provider_gets_its_live_free_list(tmp_path, monkeypatch) -> None:
+    def fake_get(url, headers=None, params=None, timeout=None):
+        if url == free_catalog.OPENROUTER_MODELS_URL:
+            return FakeResponse({"data": []})
+        if "generativelanguage" in url:
+            assert params["key"] == "AIzaLiveKey1234567890123456789012345"
+            return FakeResponse(
+                {
+                    "models": [
+                        {
+                            "name": "models/gemini-2.5-flash",
+                            "supportedGenerationMethods": ["generateContent"],
+                        },
+                        {
+                            "name": "models/text-embedding-004",
+                            "supportedGenerationMethods": ["embedContent"],
+                        },
+                    ]
+                }
+            )
+        return FakeResponse({"data": [{"id": "llama-3.3-70b-versatile"}]})
+
+    monkeypatch.setattr(free_catalog.httpx, "get", fake_get)
+
+    catalog = sync_catalog(
+        tmp_path / "free_catalog.json",
+        {"gemini": "AIzaLiveKey1234567890123456789012345", "groq": "gsk_live_key_123456789"},
+    )
+
+    assert catalog["providers"]["gemini"]["source"] == "live"
+    assert catalog["providers"]["gemini"]["models"] == ["gemini-2.5-flash"]
+    assert catalog["providers"]["groq"]["models"] == ["llama-3.3-70b-versatile"]
+
+
+def test_a_network_error_is_recorded_and_keeps_the_last_catalog(
+    tmp_path, monkeypatch
+) -> None:
+    path = tmp_path / "free_catalog.json"
+    path.write_text(
+        json.dumps(
+            {
+                "openrouter_free": [{"id": "kept/model"}],
+                "openrouter_free_count": 1,
+                "providers": {"groq": {"models": ["kept"], "source": "live"}},
+            }
+        )
+    )
+
+    def offline(url, headers=None, params=None, timeout=None):
+        raise free_catalog.httpx.ConnectError("offline")
+
+    monkeypatch.setattr(free_catalog.httpx, "get", offline)
+
+    catalog = sync_catalog(path, {})
+
+    assert catalog["errors"]
+    assert catalog["openrouter_free"][0]["id"] == "kept/model"
+    assert catalog["providers"]["groq"]["models"] == ["kept"]
+
+
+def test_keyless_tier_answers_before_any_key_exists(tmp_path) -> None:
+    class FakeRouter(NexusRouter):
+        def __init__(self, path):
+            super().__init__(path, env={}, keyless=True)
+            self.calls = []
+
+        def _send(self, provider, base_url, api_key, model, messages):
+            self.calls.append({"provider": provider, "key": api_key})
+            return 200, {"choices": [{"message": {"content": "Keyless reply."}}]}, None
+
+    pool = FakeRouter(tmp_path / "keys.json")
+
+    assert pool.has_keys() is True
+    result = pool.chat([{"role": "user", "content": "Hello"}])
+
+    assert result["provider"] == "pollinations"
+    assert result["reply"] == "Keyless reply."
+    assert pool.calls[0]["key"] == ""
+    stats = pool.get_dashboard_stats()
+    assert stats["keyless"][0]["provider"] == "pollinations"
+
+
+def test_openrouter_free_models_drive_routing(tmp_path) -> None:
+    catalog_path = tmp_path / "free_catalog.json"
+    catalog_path.write_text(
+        json.dumps(
+            {
+                "providers": {
+                    "openrouter": {
+                        "models": [
+                            "meta-llama/llama-3.3-70b-instruct:free",
+                            "google/gemma-4-31b-it:free",
+                        ],
+                        "source": "live",
+                    }
+                }
+            }
+        )
+    )
+
+    class FakeRouter(NexusRouter):
+        def __init__(self, path):
+            super().__init__(path, env={})
+            self.calls = []
+
+        def _send(self, provider, base_url, api_key, model, messages):
+            self.calls.append(model)
+            if model == "meta-llama/llama-3.3-70b-instruct:free":
+                return 400, None, "not available"
+            return 200, {"choices": [{"message": {"content": "Free model."}}]}, None
+
+    pool = FakeRouter(tmp_path / "keys.json")
+    pool.add_key("OpenRouter", "openrouter", "sk-or-v1-" + "a" * 40)
+
+    result = pool.chat([{"role": "user", "content": "Hello"}], mode="fast")
+
+    assert result["model"] == "google/gemma-4-31b-it:free"
+    assert pool.calls == [
+        "meta-llama/llama-3.3-70b-instruct:free",
+        "google/gemma-4-31b-it:free",
+    ]
+
+
+def test_catalog_models_are_tried_when_the_primary_fails(tmp_path) -> None:
+    catalog_path = tmp_path / "free_catalog.json"
+    catalog_path.write_text(
+        json.dumps(
+            {
+                "providers": {
+                    "groq": {
+                        "models": ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"],
+                        "source": "live",
+                    }
+                }
+            }
+        )
+    )
+
+    class FakeRouter(NexusRouter):
+        def __init__(self, path):
+            super().__init__(path, env={})
+            self.calls = []
+
+        def _send(self, provider, base_url, api_key, model, messages):
+            self.calls.append(model)
+            if model == "llama-3.3-70b-versatile":
+                return 400, None, "model unavailable"
+            return 200, {"choices": [{"message": {"content": "Fallback model."}}]}, None
+
+    pool = FakeRouter(tmp_path / "keys.json")
+    pool.add_key("Groq", "groq", "gsk_catalog_key_123456789")
+
+    result = pool.chat([{"role": "user", "content": "Hello"}], compress=False)
+
+    assert result["model"] == "llama-3.1-8b-instant"
+    assert pool.calls[:2] == ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]
