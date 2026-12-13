@@ -121,6 +121,7 @@ class MessageOut(BaseModel):
     content: str
     source: str | None = None
     unread: bool = False
+    reminder_due_at: str | None = None
     created_at: str
 
 

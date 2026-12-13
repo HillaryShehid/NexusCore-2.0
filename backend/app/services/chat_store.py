@@ -102,8 +102,11 @@ class ChatStore:
                 return None
 
             messages = connection.execute(
-                "SELECT id, role, content, source, unread, created_at FROM messages"
-                " WHERE conversation_id = ? ORDER BY id",
+                "SELECT m.id, m.role, m.content, m.source, m.unread, m.created_at,"
+                " r.due_at AS reminder_due_at"
+                " FROM messages m"
+                " LEFT JOIN reminders r ON r.message_id = m.id"
+                " WHERE m.conversation_id = ? ORDER BY m.id",
                 (conversation_id,),
             ).fetchall()
 

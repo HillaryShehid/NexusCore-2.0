@@ -132,6 +132,7 @@ def test_a_reminder_fires_on_time_and_is_unread(tmp_path) -> None:
     assert message["role"] == "assistant"
     assert message["source"] == "reminder"
     assert message["unread"] is True
+    assert message["reminder_due_at"] == saved["due_at"]
     assert reminders.list_pending() == []
 
 
@@ -257,6 +258,7 @@ async def test_chat_saves_a_reminder_without_calling_the_model(tmp_path) -> None
     messages = store.get_conversation(body["conversation_id"])["messages"]
     assert [message["role"] for message in messages] == ["user", "assistant"]
     assert messages[-1]["source"] == "reminder"
+    assert messages[-1]["reminder_due_at"] is None
 
 
 @pytest.mark.anyio
@@ -325,5 +327,6 @@ async def test_a_fired_reminder_is_unread_until_the_chat_is_opened(tmp_path) -> 
     assert before.status_code == 200
     assert before.json()["messages"][-1]["source"] == "reminder"
     assert before.json()["messages"][-1]["unread"] is True
+    assert before.json()["messages"][-1]["reminder_due_at"] is not None
     assert read.status_code == 204
     assert after.json()["messages"][-1]["unread"] is False

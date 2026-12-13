@@ -117,6 +117,7 @@ function NexusPanel() {
   const [notificationPermission, setNotificationPermission] = useState<
     NotificationPermission | 'unsupported'
   >(() => currentNotificationPermission())
+  const [returnedLate, setReturnedLate] = useState<{ due: string } | null>(null)
   const [greeting, setGreeting] = useState<Greeting | null>(null)
   const [image, setImage] = useState<string | null>(null)
   const [imageName, setImageName] = useState<string | null>(null)
@@ -186,6 +187,22 @@ function NexusPanel() {
           .reverse()
           .find((message) => message.role === 'assistant')
         setMode(asSource(lastAssistant?.source ?? null))
+        // The backend can deliver on time while this page is closed. On return,
+        // say plainly that the reminder reached the user late and when it was due.
+        const awayReminder = [...conversation.messages]
+          .reverse()
+          .find(
+            (message) =>
+              message.role === 'assistant' &&
+              message.source === 'reminder' &&
+              message.unread &&
+              message.reminder_due_at &&
+              Date.now() - new Date(message.reminder_due_at).getTime() > 10_000 &&
+              !message.content.includes('This reminder is late.'),
+          )
+        setReturnedLate(
+          awayReminder?.reminder_due_at ? { due: awayReminder.reminder_due_at } : null,
+        )
       })
       .catch(() => {
         if (cancelled) return
@@ -697,6 +714,7 @@ function NexusPanel() {
     restored.current = true
     setMessages([])
     setMode(null)
+    setReturnedLate(null)
     setError(null)
     setRetryAt(null)
     setRetryLeft(0)
@@ -826,6 +844,20 @@ function NexusPanel() {
                 className="flex-1 space-y-3 overflow-y-auto px-4 py-4"
                 ref={scroller}
               >
+                {returnedLate && (
+                  <div
+                    className="rounded-2xl border border-amber-400/25 bg-amber-400/[0.06] px-3.5 py-2.5"
+                    role="status"
+                  >
+                    <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-amber-200/80">
+                      You were away
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-amber-100">
+                      This reminder reached you late. It was due at{' '}
+                      {dueLabel(returnedLate.due)}.
+                    </p>
+                  </div>
+                )}
                 {greeting && messages.length === 0 && !restoring && (
                   <div className="rounded-2xl border border-teal/20 bg-teal/[0.06] px-3.5 py-2.5">
                     <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-teal/70">

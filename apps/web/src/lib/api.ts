@@ -7,6 +7,7 @@ export type ChatMessage = {
   content: string
   source: string | null
   unread?: boolean
+  reminder_due_at?: string | null
   created_at: string
 }
 

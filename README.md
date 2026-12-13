@@ -142,7 +142,7 @@ A background scheduler checks every five seconds. At the due time it writes a re
 
 While the page is open, it polls the saved conversation every five seconds. A new reminder message appears in the chat and is marked read once the chat is on screen. Open **Reminders (n)** to see pending reminders, cancel one, enable browser notifications, or turn on **Speak reminders aloud**. If permission was granted, a system notification shows the reminder text; if the toggle is on, the browser speaks the same fixed text. No model call is used for either.
 
-Limits: a closed page cannot show a notification or speak; on return the message is there with its late note. A sleeping backend host pauses the scheduler, and the reminder fires on wake with the late note. Reminders belong to the conversation where they were set; the page restores the last conversation, so a reminder left in an older conversation may not appear until that conversation is reopened. There is still no login: anyone who can reach the backend can list or cancel reminders.
+Limits: a closed page cannot show a notification or speak; on return a notice says the reminder reached you late and gives the due time. A sleeping backend host pauses the scheduler, and the reminder fires on wake with the late note. Reminders belong to the conversation where they were set; the page restores the last conversation, so a reminder left in an older conversation may not appear until that conversation is reopened. There is still no login: anyone who can reach the backend can list or cancel reminders.
 
 ## Memory
 

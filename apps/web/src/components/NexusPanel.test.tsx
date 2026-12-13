@@ -609,6 +609,36 @@ describe('Nexus panel', () => {
     expect(calls.some((call) => call.path === '/api/reminders')).toBe(true)
   })
 
+  it('says a reminder reached you late after the page was away', async () => {
+    writeStored(CONVERSATION_STORAGE_KEY, 'late-return')
+    const due = new Date(Date.now() - 60_000).toISOString()
+    stubApi({
+      conversation: {
+        id: 'late-return',
+        title: 'Late reminder',
+        created_at: due,
+        updated_at: due,
+        messages: [
+          {
+            id: 1,
+            role: 'assistant',
+            content: 'Reminder: check the oven',
+            source: 'reminder',
+            unread: true,
+            reminder_due_at: due,
+            created_at: due,
+          },
+        ],
+      },
+    })
+
+    render(<NexusPanel />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nexus assistant' }))
+
+    expect(await screen.findByText(/This reminder reached you late/)).toBeInTheDocument()
+    expect(screen.getByText('Reminder: check the oven')).toBeInTheDocument()
+  })
+
   it('lists saved reminders and cancels one', async () => {
     vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance)
     vi.stubGlobal('speechSynthesis', { speak: vi.fn(), cancel: vi.fn() })
