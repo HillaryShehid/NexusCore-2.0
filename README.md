@@ -117,6 +117,10 @@ back to the single gateway in `.env`.
 - **Prompt slimming**: `compress=True` removes filler words, repeated lines and
   duplicate system boilerplate before sending, and leaves fenced code alone. The
   reply reports how much text was saved.
+- **Vision discovery**: image requests use the vision models found in
+  `free_catalog.json` first, so one OpenRouter key unlocks every free vision
+  model it lists; a provider's configured vision model is the fallback, and a
+  provider with no hard-coded name still works when the catalog has one.
 - **Multimodal**: `vision(prompt, images)`, `video_or_audio(prompt, path)`
   (Groq Whisper for audio, Gemini for video), `transcribe_audio(path)` and
   `generate_image(prompt)` (Pollinations, free and keyless). The Nexus chat

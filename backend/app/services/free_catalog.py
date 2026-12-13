@@ -63,6 +63,17 @@ DEFAULT_FREE_MODELS: dict[str, list[str]] = {
     "mistral": ["mistral-small-latest", "mistral-large-latest", "pixtral-12b-2409"],
 }
 
+# Vision-capable free models per provider. OpenRouter's list is built from the
+# catalog itself; the others are curated and trimmed to the live list when one
+# is available.
+DEFAULT_VISION_MODELS: dict[str, list[str]] = {
+    "gemini": ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"],
+    "groq": ["meta-llama/llama-4-scout-17b-16e-instruct"],
+    "mistral": ["pixtral-12b-2409"],
+    "cerebras": [],
+    "openrouter": [],
+}
+
 PROVIDER_MODEL_URLS = {
     "groq": "https://api.groq.com/openai/v1/models",
     "cerebras": "https://api.cerebras.ai/v1/models",
@@ -96,13 +107,34 @@ NON_CHAT_MARKERS = (
     "guard",
     "dall-e",
     "stable-diffusion",
+    "lyria",
+    "imagen",
+    "veo",
+    "sora",
+    "musicgen",
+    "stable-audio",
+    "gpt-image",
 )
 
 
 def is_chat_model(name: str) -> bool:
     """Audio, embedding and image-only models cannot answer a chat request."""
     lowered = name.lower()
+    if lowered == "openrouter/free":
+        # The auto-router alias: it can pick a non-vision model, so it is not a
+        # reliable vision target.
+        return False
     return not any(marker in lowered for marker in NON_CHAT_MARKERS)
+
+
+VISION_HINTS = ("-vl", "vl-", "vision", "pixtral", "llava", "internvl")
+
+
+def _vision_rank(name: str) -> tuple[int, str]:
+    """Vision-tuned models first; everything else keeps a stable order."""
+    lowered = name.lower()
+    tuned = any(hint in lowered for hint in VISION_HINTS)
+    return (0 if tuned else 1, lowered)
 
 
 def _openrouter_entry(model: dict[str, Any]) -> dict[str, Any]:
@@ -245,33 +277,49 @@ def sync_catalog(
     providers: dict[str, Any] = {}
     for provider, defaults in DEFAULT_FREE_MODELS.items():
         api_key = keys.get(provider)
+        saved = previous_providers.get(provider) or {}
+        # Curated lists are already in preference order; keep them that way.
+        curated_vision = list(DEFAULT_VISION_MODELS.get(provider, []))
+        provider_error: str | None = None
+        vision_models = list(curated_vision)
         if api_key:
             models, provider_error = fetch_provider_models(provider, api_key, timeout=timeout)
             if provider_error or not models:
                 errors.append(provider_error or f"{provider} returned no models.")
                 # Keep the last good live list, else the curated one.
-                saved = previous_providers.get(provider) or {}
-                providers[provider] = {
-                    "models": saved.get("models") or defaults,
-                    "source": saved.get("source", "default"),
-                    "error": provider_error,
-                }
+                models = list(saved.get("models") or defaults)
+                source = saved.get("source", "default")
+                vision_models = list(saved.get("vision_models") or curated_vision)
             else:
-                providers[provider] = {"models": models, "source": "live", "error": None}
+                source = "live"
+                # A live list is authoritative: a vision model the provider no
+                # longer lists must not survive from an old catalog.
+                vision_models = [name for name in curated_vision if name in models]
         else:
-            saved = previous_providers.get(provider) or {}
-            providers[provider] = {
-                "models": saved.get("models") or defaults,
-                "source": saved.get("source", "default"),
-                "error": None,
-            }
+            models = list(saved.get("models") or defaults)
+            source = saved.get("source", "default")
+
+        providers[provider] = {
+            "models": models,
+            "vision_models": vision_models,
+            "source": source,
+            "error": provider_error if api_key else None,
+        }
 
     # The OpenRouter free list is a provider list too, so one shape drives
     # routing. The dedicated list stays for the dashboard count.
     openrouter_models = [model["id"] for model in openrouter if model.get("id")]
     previous_openrouter = previous_providers.get("openrouter") or {}
+    vision_models = sorted(
+        (model["id"] for model in openrouter if model.get("vision")), key=_vision_rank
+    )
+    if error:
+        # Keep the last good list only when the fetch itself failed.
+        openrouter_models = list(previous_openrouter.get("models") or [])
+        vision_models = list(previous_openrouter.get("vision_models") or [])
     providers["openrouter"] = {
-        "models": openrouter_models or list(previous_openrouter.get("models") or []),
+        "models": openrouter_models,
+        "vision_models": vision_models,
         "source": (
             "live"
             if openrouter and not error
@@ -290,6 +338,18 @@ def sync_catalog(
     }
     _write_atomic(Path(path), catalog)
     return catalog
+
+
+def vision_models_by_provider(path: str | Path) -> dict[str, list[str]]:
+    """Vision-capable model ids discovered per provider."""
+    data = read_catalog(path) or {}
+    providers = data.get("providers") or {}
+    result: dict[str, list[str]] = {}
+    for provider, entry in providers.items():
+        models = entry.get("vision_models") if isinstance(entry, dict) else None
+        if isinstance(models, list):
+            result[provider] = [name for name in models if isinstance(name, str)]
+    return result
 
 
 def free_models_by_provider(path: str | Path) -> dict[str, list[str]]:

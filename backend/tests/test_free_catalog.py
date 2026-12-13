@@ -64,6 +64,80 @@ def test_openrouter_free_models_are_filtered_and_saved(tmp_path, monkeypatch) ->
     # The OpenRouter free list is also a provider list, so routing can use it.
     assert saved["providers"]["openrouter"]["models"] == ["free/vision"]
     assert saved["providers"]["openrouter"]["source"] == "live"
+    assert saved["providers"]["openrouter"]["vision_models"] == ["free/vision"]
+    assert saved["providers"]["groq"]["vision_models"]
+
+
+def test_vision_models_prefer_vision_tuned_ids_and_drop_the_router_alias(
+    tmp_path, monkeypatch
+) -> None:
+    def fake_get(url, headers=None, params=None, timeout=None):
+        def entry(model_id, image=True):
+            return {
+                "id": model_id,
+                "pricing": {"prompt": "0", "completion": "0"},
+                "architecture": {
+                    "input_modalities": ["text", "image" if image else "text"]
+                },
+            }
+
+        return FakeResponse(
+            {
+                "data": [
+                    entry("zeta/general-ultra"),
+                    entry("openrouter/free"),
+                    entry("alpha/nemotron-vl"),
+                ]
+            }
+        )
+
+    monkeypatch.setattr(free_catalog.httpx, "get", fake_get)
+
+    catalog = sync_catalog(tmp_path / "free_catalog.json", {})
+
+    assert "openrouter/free" not in catalog["providers"]["openrouter"]["models"]
+    vision = catalog["providers"]["openrouter"]["vision_models"]
+    assert vision[0] == "alpha/nemotron-vl"
+    assert "zeta/general-ultra" in vision
+
+
+def test_live_sync_replaces_stale_vision_models(tmp_path, monkeypatch) -> None:
+    path = tmp_path / "free_catalog.json"
+    path.write_text(
+        json.dumps(
+            {
+                "providers": {
+                    "gemini": {
+                        "models": ["gemini-2.5-flash"],
+                        "vision_models": ["gemini-old-vision"],
+                        "source": "live",
+                    }
+                }
+            }
+        )
+    )
+
+    def fake_get(url, headers=None, params=None, timeout=None):
+        if url == free_catalog.OPENROUTER_MODELS_URL:
+            return FakeResponse({"data": []})
+        return FakeResponse(
+            {
+                "models": [
+                    {
+                        "name": "models/gemini-2.5-flash",
+                        "supportedGenerationMethods": ["generateContent"],
+                    }
+                ]
+            }
+        )
+
+    monkeypatch.setattr(free_catalog.httpx, "get", fake_get)
+
+    catalog = sync_catalog(path, {"gemini": "AIzaReplacementKey1234567890123456"})
+
+    vision = catalog["providers"]["gemini"]["vision_models"]
+    assert "gemini-old-vision" not in vision
+    assert vision == ["gemini-2.5-flash"]
 
 
 def test_a_keyed_provider_gets_its_live_free_list(tmp_path, monkeypatch) -> None:
@@ -187,6 +261,79 @@ def test_openrouter_free_models_drive_routing(tmp_path) -> None:
         "meta-llama/llama-3.3-70b-instruct:free",
         "google/gemma-4-31b-it:free",
     ]
+
+
+def test_one_openrouter_key_unlocks_catalog_vision_models(tmp_path) -> None:
+    catalog_path = tmp_path / "free_catalog.json"
+    catalog_path.write_text(
+        json.dumps(
+            {
+                "providers": {
+                    "openrouter": {
+                        "models": ["free/vision-a", "free/vision-b"],
+                        "vision_models": ["free/vision-a", "free/vision-b"],
+                        "source": "live",
+                    }
+                }
+            }
+        )
+    )
+
+    class FakeRouter(NexusRouter):
+        def __init__(self, path):
+            super().__init__(path, env={})
+            self.calls = []
+
+        def _send(self, provider, base_url, api_key, model, messages):
+            self.calls.append(model)
+            if model == "free/vision-a":
+                return 400, None, "model unavailable"
+            return 200, {"choices": [{"message": {"content": "I see a shop."}}]}, None
+
+    pool = FakeRouter(tmp_path / "keys.json")
+    pool.add_key("OpenRouter", "openrouter", "sk-or-v1-" + "b" * 40)
+
+    result = pool.vision("What is this?", ["https://example.test/shop.png"])
+
+    assert result["reply"] == "I see a shop."
+    assert result["model"] == "free/vision-b"
+    assert pool.calls[:2] == ["free/vision-a", "free/vision-b"]
+
+
+def test_a_provider_without_a_hard_coded_vision_model_uses_the_catalog(
+    tmp_path,
+) -> None:
+    catalog_path = tmp_path / "free_catalog.json"
+    catalog_path.write_text(
+        json.dumps(
+            {
+                "providers": {
+                    "cerebras": {
+                        "models": ["llava-free"],
+                        "vision_models": ["llava-free"],
+                        "source": "live",
+                    }
+                }
+            }
+        )
+    )
+
+    class FakeRouter(NexusRouter):
+        def __init__(self, path):
+            super().__init__(path, env={})
+            self.calls = []
+
+        def _send(self, provider, base_url, api_key, model, messages):
+            self.calls.append(model)
+            return 200, {"choices": [{"message": {"content": "Seen."}}]}, None
+
+    pool = FakeRouter(tmp_path / "keys.json")
+    pool.add_key("Cerebras", "cerebras", "csk_catalog_vision_key_123")
+
+    result = pool.vision("Look", ["https://example.test/a.png"])
+
+    assert result["model"] == "llava-free"
+    assert result["reply"] == "Seen."
 
 
 def test_catalog_models_are_tried_when_the_primary_fails(tmp_path) -> None:

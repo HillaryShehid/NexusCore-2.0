@@ -52,7 +52,7 @@ PROVIDER_CONFIGS: dict[str, dict[str, str]] = {
         "base_url": "https://api.groq.com/openai/v1",
         "fast_model": "llama-3.3-70b-versatile",
         "smart_model": "llama-3.3-70b-versatile",
-        "vision_model": "meta-llama/llama-4-scout-17b-16e-instruct",
+        "vision_model": free_catalog.DEFAULT_VISION_MODELS["groq"][0],
         "audio_model": "whisper-large-v3-turbo",
     },
     "cerebras": {
@@ -66,7 +66,7 @@ PROVIDER_CONFIGS: dict[str, dict[str, str]] = {
         "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
         "fast_model": "gemini-2.5-flash",
         "smart_model": "gemini-2.5-pro",
-        "vision_model": "gemini-2.5-flash",
+        "vision_model": free_catalog.DEFAULT_VISION_MODELS["gemini"][0],
         "video_model": "gemini-2.5-flash",
     },
     "mistral": {
@@ -74,7 +74,7 @@ PROVIDER_CONFIGS: dict[str, dict[str, str]] = {
         "base_url": "https://api.mistral.ai/v1",
         "fast_model": "mistral-small-latest",
         "smart_model": "mistral-large-latest",
-        "vision_model": "pixtral-12b-2409",
+        "vision_model": free_catalog.DEFAULT_VISION_MODELS["mistral"][0],
     },
     "openrouter": {
         "name": "OpenRouter",
@@ -301,6 +301,7 @@ class NexusRouter:
         self._runtime: dict[str, dict[str, Any]] = {}
         self._last_provider: str | None = None
         self._catalog_cache: tuple[dict[str, list[str]], float | None] = ({}, None)
+        self._catalog_vision_cache: tuple[dict[str, list[str]], float | None] = ({}, None)
         self._grab_status: dict[str, Any] | None = None
 
         if env is not None:
@@ -546,6 +547,19 @@ class NexusRouter:
             self._catalog_cache = (models, stamp)
         return models
 
+    def vision_models(self) -> dict[str, list[str]]:
+        """Vision-capable models from the synced catalog, cached by file time."""
+        try:
+            stamp = self.catalog_file.stat().st_mtime
+        except OSError:
+            self._catalog_vision_cache = ({}, None)
+            return {}
+        models, cached_stamp = self._catalog_vision_cache
+        if cached_stamp != stamp:
+            models = free_catalog.vision_models_by_provider(self.catalog_file)
+            self._catalog_vision_cache = (models, stamp)
+        return models
+
     def sync_free_catalog(self) -> dict[str, Any]:
         """Fetch OpenRouter $0 models, keyless endpoints and provider lists."""
         keys: dict[str, str] = {}
@@ -560,6 +574,7 @@ class NexusRouter:
             self.catalog_file, keys, timeout=self.timeout_seconds
         )
         self._catalog_cache = ({}, None)
+        self._catalog_vision_cache = ({}, None)
         return result
 
     def grab_free_keys(
@@ -931,6 +946,7 @@ class NexusRouter:
 
         chosen: list[tuple[dict[str, Any], dict[str, str], str]] = []
         catalog_models = self.free_models()
+        catalog_vision = self.vision_models()
         for entry in rotated:
             provider = entry.get("provider", "")
             config = PROVIDER_CONFIGS.get(provider)
@@ -939,6 +955,22 @@ class NexusRouter:
             base = self._base_url(entry, config)
             if provider == "custom" and not base:
                 continue
+
+            if capability == "vision":
+                # Discovered vision models come first, so one key unlocks every
+                # free vision model without a hard-coded name. The provider's
+                # configured model stays as a fallback.
+                known = catalog_vision.get(provider, [])
+                configured = self._model_for(entry, config, chosen_mode, capability)
+                models = list(known)
+                if configured and configured not in models:
+                    models.append(configured)
+                if not models:
+                    continue
+                chosen.append((entry, config, models[0]))
+                chosen.extend((entry, config, name) for name in models[1:])
+                continue
+
             model = self._model_for(entry, config, chosen_mode, capability)
             if not model:
                 continue
