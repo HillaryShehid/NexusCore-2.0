@@ -11,6 +11,7 @@ export type ModuleDef = {
   columns: string[]
   tracks: string[]
   planned: string[]
+  live?: boolean
 }
 
 /**
@@ -24,6 +25,7 @@ export const modules: ModuleDef[] = [
     icon: '☎',
     group: 'Operations',
     title: 'Calls',
+    live: true,
     purpose: 'Assign a caller, record what happened on the call, and set the next follow-up.',
     kpis: ['Calls today', 'Follow-ups due', 'Interested', 'No answer'],
     columns: ['Business', 'Caller', 'Outcome', 'Follow-up'],

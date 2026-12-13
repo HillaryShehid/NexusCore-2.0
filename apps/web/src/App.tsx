@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useLocation, useRoutes, type RouteObject } from 'react-router-dom'
 import NexusPanel from './components/NexusPanel'
 import { describeModel, useModelStatus } from './lib/useModelStatus'
+import CallsPage from './pages/CallsPage'
 import LeaderboardPage from './pages/LeaderboardPage'
 import ModulePage from './pages/ModulePage'
 import NotFoundPage from './pages/NotFoundPage'
@@ -150,7 +151,7 @@ function ModuleRail() {
                   {item.icon}
                 </span>
                 <span className="nav-label">{item.label}</span>
-                <span className="nav-plan">NO DATA</span>
+                <span className="nav-plan">{item.path === '/calls' ? 'LIVE' : 'NO DATA'}</span>
               </NavLink>
             ))
           )}
@@ -234,15 +235,18 @@ export const appRoutes: RouteObject[] = [
     children: [
       { index: true, element: <OverviewPage /> },
       { path: 'router', element: <RouterPage /> },
+      { path: 'calls', element: <CallsPage /> },
       { path: 'leaderboard', element: <LeaderboardPage /> },
       ...sections.map((section) => ({
         path: section.path.slice(1),
         element: <SectionPage section={section} />,
       })),
-      ...modules.map((module) => ({
-        path: module.path.slice(1),
-        element: <ModulePage module={module} />,
-      })),
+      ...modules
+        .filter((module) => module.path !== '/calls')
+        .map((module) => ({
+          path: module.path.slice(1),
+          element: <ModulePage module={module} />,
+        })),
       { path: '*', element: <NotFoundPage /> },
     ],
   },

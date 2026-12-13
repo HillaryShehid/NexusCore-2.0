@@ -122,4 +122,17 @@ Copy the example environment files to `.env` or `.env.local` as appropriate. The
 
 ## Current scope
 
-The responsive dark command-center UI includes client-side routes for Overview (`/`), Business (`/business`), Builder (`/builder`), Research (`/research`), and Personal (`/personal`). Sidebar navigation, the Overview capability cards, the NexusCore logo, and browser history navigate between these pages. The section pages and navigation are implemented; their business, builder, research, and personal workflows remain planned. The backend provides a health check, conversation persistence in SQLite, durable memory, chat endpoints (`POST /api/chat`, `GET /api/conversations`) and lead research (`POST /api/research`). The floating Nexus panel sends a message, displays the reply, reloads its conversation after a restart, and has a **Remembers** view listing every stored fact with a Forget button. Until `OMNIROUTE_API_KEY` is set to a real key, replies are stored and labelled as placeholders rather than model output, and nothing is written to memory. Leads are API-only so far: there is no UI for them. Streaming, tools, and provider routing remain future work as described in [docs/BLUEPRINT.md](docs/BLUEPRINT.md).
+The UI is a dark command environment: a grouped rail, a command bar that reads the real model
+status, a dashboard home with the holographic Nexus core, a leaderboard with working period
+filters, a router page for free provider keys, and a page for every module in the POV. Modules
+without a data source say so on the page and show dashes rather than invented numbers.
+
+Working today: chat with a real model (`POST /api/chat`), conversation history, durable memory
+with a Remembers view, the greeting Nexus composes from stored state (`GET /api/greeting`), lead
+research (`POST /api/research`), the key pool (`/api/router/*`), model status (`GET /api/status`),
+and **Calls** — add a business and log a call against it (`/api/businesses`, `/api/calls`). Calls
+are stored in SQLite, the business status changes with the outcome, and the page counts today's
+calls, due follow-ups and interested businesses from those tables.
+
+Not connected yet: Finder queue, Partners, Websites, Payments, Team accounts, Messages, Team chat,
+Settings and Help. Their pages exist as honest shells.

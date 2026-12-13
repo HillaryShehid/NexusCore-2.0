@@ -55,6 +55,47 @@ export type RouterKey = {
 
 export type RouterProvider = { id: string; name: string }
 
+export type CallOutcome =
+  | 'connected'
+  | 'no_answer'
+  | 'callback'
+  | 'interested'
+  | 'not_interested'
+
+export type Business = {
+  id: string
+  name: string
+  phone: string | null
+  category: string | null
+  website: string | null
+  status: string
+  created_at: string
+  updated_at: string
+  call_count: number
+  last_call_at: string | null
+  last_outcome: string | null
+}
+
+export type CallRecord = {
+  id: number
+  business_id: string
+  business_name: string
+  caller: string
+  outcome: CallOutcome
+  notes: string | null
+  follow_up: string | null
+  created_at: string
+}
+
+export type CallSummary = {
+  calls_today: number
+  follow_ups_due: number
+  interested: number
+  no_answer: number
+  total_calls: number
+  total_businesses: number
+}
+
 export type ModelStatus = {
   model_connected: boolean
   source: 'key_pool' | 'gateway' | 'none'
@@ -149,6 +190,45 @@ export function deleteMemory(memoryId: number): Promise<void> {
 
 export function getGreeting(): Promise<Greeting> {
   return request<Greeting>('/api/greeting')
+}
+
+export function listBusinesses(): Promise<Business[]> {
+  return request<Business[]>('/api/businesses')
+}
+
+export function addBusiness(input: {
+  name: string
+  phone?: string
+  category?: string
+  website?: string
+}): Promise<Business> {
+  return request<Business>('/api/businesses', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+}
+
+export function listCalls(): Promise<CallRecord[]> {
+  return request<CallRecord[]>('/api/calls')
+}
+
+export function logCall(input: {
+  business_id: string
+  caller: string
+  outcome: CallOutcome
+  notes?: string
+  follow_up?: string
+}): Promise<CallRecord> {
+  return request<CallRecord>('/api/calls', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+}
+
+export function getCallSummary(): Promise<CallSummary> {
+  return request<CallSummary>('/api/calls/summary')
 }
 
 export function getModelStatus(): Promise<ModelStatus> {

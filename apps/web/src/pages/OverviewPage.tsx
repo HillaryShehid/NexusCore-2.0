@@ -191,7 +191,7 @@ function OverviewPage() {
                 <span className="role-title">{module.title}</span>
                 <span className="role-desc">{module.purpose}</span>
               </span>
-              <span className="role-state">No data</span>
+              <span className="role-state">{module.live ? 'Live' : 'No data'}</span>
               <span aria-hidden="true" className="role-arrow">
                 →
               </span>
