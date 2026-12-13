@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Literal
 import httpx
 
 if TYPE_CHECKING:
-    from app.services.key_router import NexusRouter
+    from app.services.nexus_router import NexusRouter
 
 SYSTEM_PROMPT = (
     "You are Nexus — Hilal's own intelligence, not a chatbot and not a support desk. "
@@ -79,6 +79,7 @@ class ModelGateway:
         timeout_seconds: float = 30.0,
         system_prompt: str = SYSTEM_PROMPT,
         key_router: "NexusRouter | None" = None,
+        compress: bool = True,
     ) -> None:
         self.base_url = (base_url or "").rstrip("/")
         self.api_key = api_key or ""
@@ -87,6 +88,8 @@ class ModelGateway:
         self.system_prompt = system_prompt
         # When the pool has keys, it answers before the single .env gateway.
         self.key_router = key_router
+        # The router slims prompts before they spend free-tier tokens.
+        self.compress = compress
 
     @property
     def configured(self) -> bool:
@@ -112,16 +115,20 @@ class ModelGateway:
         messages.extend(conversation)
 
         if self.key_router is not None and self.key_router.has_keys():
-            from app.services.key_router import RouterError
+            from app.services.nexus_router import RouterError
 
             try:
-                result = self.key_router.chat(messages)
+                result = self.key_router.chat(messages, compress=self.compress)
             except RouterError as exc:
-                raise ProviderError(str(exc)) from exc
-            text = result["reply"].strip()
-            if not text:
-                raise ProviderError("The model provider returned an empty reply.")
-            return ModelReply(text=text, source=MODEL_SOURCE)
+                # A cooling pool must not black out chat while a configured
+                # gateway can still answer. Without one, the error is honest.
+                if not self.configured:
+                    raise ProviderError(str(exc)) from exc
+            else:
+                text = result["reply"].strip()
+                if not text:
+                    raise ProviderError("The model provider returned an empty reply.")
+                return ModelReply(text=text, source=MODEL_SOURCE)
 
         if not self.configured:
             return ModelReply(text=self._mock_text(conversation), source=MOCK_SOURCE)

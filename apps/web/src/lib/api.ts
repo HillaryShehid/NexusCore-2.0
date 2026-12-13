@@ -51,6 +51,7 @@ export type RouterKey = {
   tokens: number
   last_latency_ms: number
   last_error: string | null
+  read_only: boolean
 }
 
 export type RouterProvider = { id: string; name: string }
@@ -257,11 +258,23 @@ export function getRouterStats(): Promise<RouterStats> {
   return request<RouterStats>('/api/router/stats')
 }
 
-export function addRouterKey(label: string, provider: string, apiKey: string): Promise<RouterKey> {
+export function addRouterKey(
+  label: string,
+  provider: string,
+  apiKey: string,
+  baseUrl?: string,
+  model?: string,
+): Promise<RouterKey> {
   return request<RouterKey>('/api/router/keys', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ label, provider, api_key: apiKey }),
+    body: JSON.stringify({
+      label,
+      provider,
+      api_key: apiKey,
+      base_url: baseUrl?.trim() || null,
+      model: model?.trim() || null,
+    }),
   })
 }
 

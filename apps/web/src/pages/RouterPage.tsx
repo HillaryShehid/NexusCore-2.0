@@ -62,6 +62,8 @@ export default function RouterPage() {
   const [label, setLabel] = useState('')
   const [provider, setProvider] = useState('groq')
   const [apiKey, setApiKey] = useState('')
+  const [baseUrl, setBaseUrl] = useState('')
+  const [model, setModel] = useState('')
   const [adding, setAdding] = useState(false)
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<RouterTestResult | null>(null)
@@ -111,9 +113,17 @@ export default function RouterPage() {
 
     setAdding(true)
     try {
-      const created = await addRouterKey(label.trim(), provider, apiKey.trim())
+      const created = await addRouterKey(
+        label.trim(),
+        provider,
+        apiKey.trim(),
+        baseUrl,
+        model,
+      )
       setLabel('')
       setApiKey('')
+      setBaseUrl('')
+      setModel('')
       setNotice(`Added ${created.label} (${created.provider_name}) as ${created.masked_key}.`)
       await refresh()
     } catch (cause) {
@@ -172,8 +182,9 @@ export default function RouterPage() {
           <span className="status-pill">Key pool · live</span>
         </div>
         <p className="section-lede">
-          Every message tries the keys below in order. A rate-limited key sleeps for 60 seconds,
-          and a rejected key is marked invalid so Nexus stops using it.
+          Every message draws from the keys below. Fast mode favours Groq and Cerebras, smart mode
+          favours Gemini, Mistral and OpenRouter. A rate-limited key sleeps for 60 seconds, and a
+          rejected key is marked invalid so Nexus stops using it.
         </p>
       </header>
 
@@ -276,6 +287,33 @@ export default function RouterPage() {
                   ))}
                 </select>
               </label>
+
+              {provider === 'custom' && (
+                <>
+                  <label className="block">
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+                      Base URL
+                    </span>
+                    <input
+                      className="mt-1.5 w-full rounded-xl border border-line bg-ink/70 px-3 py-2 text-sm text-slate-200 outline-none placeholder:text-slate-600 focus:border-teal/40"
+                      onChange={(event) => setBaseUrl(event.target.value)}
+                      placeholder="http://127.0.0.1:11434/v1"
+                      value={baseUrl}
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+                      Model
+                    </span>
+                    <input
+                      className="mt-1.5 w-full rounded-xl border border-line bg-ink/70 px-3 py-2 text-sm text-slate-200 outline-none placeholder:text-slate-600 focus:border-teal/40"
+                      onChange={(event) => setModel(event.target.value)}
+                      placeholder="llama3.1"
+                      value={model}
+                    />
+                  </label>
+                </>
+              )}
 
               <label className="block">
                 <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
@@ -389,14 +427,18 @@ export default function RouterPage() {
                         {key.last_latency_ms ? `${key.last_latency_ms} ms` : '—'}
                       </td>
                       <td className="py-2.5 text-right">
-                        <button
-                          aria-label={`Delete ${key.label}`}
-                          className="rounded-md border border-line px-2 py-1 text-[10px] text-slate-500 transition hover:border-rose-400/40 hover:text-rose-300"
-                          onClick={() => void removeKey(key.id)}
-                          type="button"
-                        >
-                          Delete
-                        </button>
+                        {key.read_only ? (
+                          <span className="text-[10px] text-slate-600">From .env</span>
+                        ) : (
+                          <button
+                            aria-label={`Delete ${key.label}`}
+                            className="rounded-md border border-line px-2 py-1 text-[10px] text-slate-500 transition hover:border-rose-400/40 hover:text-rose-300"
+                            onClick={() => void removeKey(key.id)}
+                            type="button"
+                          >
+                            Delete
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}

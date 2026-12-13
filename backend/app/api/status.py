@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from app.core.config import load_gateway_settings
-from app.services.key_router import NexusRouter, get_key_pool
+from app.services.nexus_router import NexusRouter, get_key_pool
 from app.services.model_gateway import ModelGateway
 
 router = APIRouter(tags=["status"])
@@ -49,6 +49,9 @@ def model_status(
         source: Literal["key_pool", "gateway", "none"] = "key_pool"
     elif gateway.configured:
         source = "gateway"
+    elif pool.has_usable_keys():
+        # Cooling keys are still keys: the next request can work.
+        source = "key_pool"
     else:
         source = "none"
 

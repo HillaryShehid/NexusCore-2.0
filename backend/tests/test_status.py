@@ -1,9 +1,11 @@
+import time
+
 import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.api.status import get_status_gateway
 from app.main import app
-from app.services.key_router import NexusRouter, get_key_pool
+from app.services.nexus_router import NexusRouter, get_key_pool
 from app.services.model_gateway import ModelGateway
 
 
@@ -15,7 +17,7 @@ def clear_overrides():
 
 @pytest.fixture
 def pool(tmp_path):
-    instance = NexusRouter(tmp_path / "keys.json")
+    instance = NexusRouter(tmp_path / "keys.json", env={})
     app.dependency_overrides[get_key_pool] = lambda: instance
     return instance
 
@@ -52,6 +54,20 @@ async def test_configured_gateway_is_reported_as_gateway(pool) -> None:
         body = (await client.get("/api/status")).json()
 
     assert body["source"] == "gateway"
+    assert body["model_connected"] is True
+
+
+@pytest.mark.anyio
+async def test_a_cooling_key_still_counts_as_a_model(pool) -> None:
+    use_gateway(configured=False)
+    entry = pool.add_key("Groq", "groq", "gsk_cooling_key_123456")
+    pool._update(entry["id"], cooldown_until=time.time() + 60)
+
+    async with make_client() as client:
+        body = (await client.get("/api/status")).json()
+
+    assert body["active_keys"] == 0
+    assert body["source"] == "key_pool"
     assert body["model_connected"] is True
 
 

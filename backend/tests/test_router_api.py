@@ -2,7 +2,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.main import app
-from app.services.key_router import NexusRouter, get_key_pool
+from app.services.nexus_router import NexusRouter, get_key_pool
 
 
 def make_client() -> AsyncClient:
@@ -17,7 +17,7 @@ def clear_overrides():
 
 @pytest.fixture
 def pool(tmp_path):
-    instance = NexusRouter(tmp_path / "keys.json")
+    instance = NexusRouter(tmp_path / "keys.json", env={})
     app.dependency_overrides[get_key_pool] = lambda: instance
     return instance
 
@@ -95,6 +95,76 @@ async def test_test_endpoint_reports_an_empty_pool_as_502(pool) -> None:
 
     assert response.status_code == 502
     assert "empty" in response.json()["detail"].lower()
+
+
+@pytest.mark.anyio
+async def test_vision_endpoint_returns_the_reply(pool, monkeypatch) -> None:
+    def fake_vision(prompt, images, mode="smart", compress=True):
+        assert prompt == "What is this?"
+        assert images == ["https://example.test/a.png"]
+        assert mode == "smart"
+        return {
+            "reply": "A blue orb.",
+            "provider": "gemini",
+            "provider_name": "Google Gemini",
+            "model": "gemini-2.5-flash",
+            "latency_ms": 300,
+            "tokens": 20,
+        }
+
+    monkeypatch.setattr(pool, "vision", fake_vision)
+
+    async with make_client() as client:
+        response = await client.post(
+            "/api/router/vision",
+            json={"prompt": "What is this?", "images": ["https://example.test/a.png"]},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["reply"] == "A blue orb."
+    assert response.json()["provider"] == "gemini"
+
+
+@pytest.mark.anyio
+async def test_image_endpoint_streams_image_bytes(pool, monkeypatch) -> None:
+    def fake_image(prompt, width=1024, height=1024, model="flux"):
+        assert prompt == "a blue orb"
+        return {
+            "image_bytes": b"\x89PNG\r\n\x1a\nfake",
+            "mime_type": "image/png",
+            "provider": "pollinations",
+        }
+
+    monkeypatch.setattr(pool, "generate_image", fake_image)
+
+    async with make_client() as client:
+        response = await client.post(
+            "/api/router/image", json={"prompt": "a blue orb", "width": 512, "height": 512}
+        )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/png"
+    assert response.content.startswith(b"\x89PNG")
+
+
+@pytest.mark.anyio
+async def test_custom_key_accepts_a_base_url_and_model(pool) -> None:
+    async with make_client() as client:
+        created = await client.post(
+            "/api/router/keys",
+            json={
+                "label": "Local Ollama",
+                "provider": "custom",
+                "api_key": "ollama-key-123456",
+                "base_url": "http://127.0.0.1:11434/v1",
+                "model": "llama3.1",
+            },
+        )
+
+    assert created.status_code == 201
+    assert created.json()["provider"] == "custom"
+    providers = pool.get_dashboard_stats()["providers"]
+    assert {item["id"] for item in providers} >= {"custom"}
 
 
 @pytest.mark.anyio

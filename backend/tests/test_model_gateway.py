@@ -89,6 +89,37 @@ def test_omniroute_configuration_counts_as_configured(monkeypatch) -> None:
     assert called["url"] == "http://127.0.0.1:20128/v1/chat/completions"
 
 
+def test_gateway_answers_when_every_pool_key_is_cooling(monkeypatch) -> None:
+    from app.services.nexus_router import RouterError
+
+    class CoolingPool:
+        def has_keys(self):
+            return True
+
+        def chat(self, messages, compress=True):
+            raise RouterError("Every key is cooling down after a rate limit.")
+
+    called: dict = {}
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        called["url"] = url
+        return FakeResponse(body={"choices": [{"message": {"content": "Gateway reply."}}]})
+
+    monkeypatch.setattr("app.services.model_gateway.httpx.post", fake_post)
+
+    gateway = ModelGateway(
+        base_url="https://api.example.test/v1",
+        api_key="real-key",
+        model="test-model",
+        key_router=CoolingPool(),  # type: ignore[arg-type]
+    )
+    reply = gateway.reply([{"role": "user", "content": "Hi"}])
+
+    assert reply.source == "model"
+    assert reply.text == "Gateway reply."
+    assert called["url"] == "https://api.example.test/v1/chat/completions"
+
+
 def test_gateway_without_a_key_stays_in_mock_mode(monkeypatch) -> None:
     def explode(*args, **kwargs):
         raise AssertionError("mock mode must not call the network")

@@ -1,30 +1,45 @@
-"""A pool of free provider keys with rotation, cooldown and usage tracking.
+"""Headless AI routing engine for Nexus.
 
-Each key entry records how many requests it served and how many tokens it used,
-so the dashboard can show real numbers. A key that hits a rate limit sleeps for
-a cooldown period; a key that is rejected as unauthorised is marked invalid and
-skipped until it is removed.
+One Python module does the work of a routing service:
 
-Keys live in a local JSON file that is gitignored and readable only by the
-current user. The API never returns a full key, only a masked form.
+* a pool of free keys across Groq, Cerebras, Gemini, Mistral, OpenRouter and
+  any custom OpenAI-compatible endpoint (FreeLLMAPI, Ollama, LM Studio);
+* round-robin rotation, instant failover, 60 second cooldowns on rate limits,
+  server errors and timeouts, and permanent invalidation on rejected keys;
+* a prompt slimmer that removes filler and repeated boilerplate;
+* one interface for text, streaming text, images, audio, video and image
+  generation.
+
+No dashboard, no extra server and no database: keys live in ``keys.json`` and
+``.env``, usage counters live in the same JSON file. Keys from ``.env`` are read
+only and never written back.
+
+The public methods are ``chat``, ``vision``, ``video_or_audio``,
+``transcribe_audio`` and ``generate_image``. Management methods are
+``add_key``, ``remove_key``, ``list_keys`` and ``set_mode``.
 """
 
 from __future__ import annotations
 
+import base64
 import json
+import mimetypes
 import os
-import tempfile
+import re
 import threading
 import time
+from collections.abc import Iterator, Mapping, Sequence
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
+from urllib.parse import quote
 
 import httpx
 
 DEFAULT_COOLDOWN_SECONDS = 60
 DEFAULT_TIMEOUT_SECONDS = 60
 MODES = ("fast", "smart")
+MAX_INLINE_MEDIA_BYTES = 14 * 1024 * 1024  # ~18.6 MB after base64
 
 # These are API base URLs, not the providers' websites. The request path
 # "/chat/completions" is appended to each one. Groq's marketing site
@@ -35,6 +50,8 @@ PROVIDER_CONFIGS: dict[str, dict[str, str]] = {
         "base_url": "https://api.groq.com/openai/v1",
         "fast_model": "llama-3.3-70b-versatile",
         "smart_model": "llama-3.3-70b-versatile",
+        "vision_model": "meta-llama/llama-4-scout-17b-16e-instruct",
+        "audio_model": "whisper-large-v3-turbo",
     },
     "cerebras": {
         "name": "Cerebras",
@@ -47,27 +64,204 @@ PROVIDER_CONFIGS: dict[str, dict[str, str]] = {
         "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
         "fast_model": "gemini-2.5-flash",
         "smart_model": "gemini-2.5-pro",
+        "vision_model": "gemini-2.5-flash",
+        "video_model": "gemini-2.5-flash",
     },
     "mistral": {
         "name": "Mistral",
         "base_url": "https://api.mistral.ai/v1",
         "fast_model": "mistral-small-latest",
         "smart_model": "mistral-large-latest",
+        "vision_model": "pixtral-12b-2409",
     },
     "openrouter": {
         "name": "OpenRouter",
         "base_url": "https://openrouter.ai/api/v1",
         "fast_model": "meta-llama/llama-3.3-70b-instruct:free",
         "smart_model": "qwen/qwen3-coder:free",
+        "vision_model": "qwen/qwen2.5-vl-72b-instruct:free",
+    },
+    "custom": {
+        "name": "Custom endpoint",
+        "base_url": "",
+        "fast_model": "",
+        "smart_model": "",
     },
 }
 
-FAST_ORDER = ["groq", "cerebras", "gemini", "mistral", "openrouter"]
-SMART_ORDER = ["gemini", "mistral", "openrouter", "cerebras", "groq"]
+FAST_ORDER = ["groq", "cerebras", "gemini", "mistral", "openrouter", "custom"]
+SMART_ORDER = ["gemini", "mistral", "openrouter", "cerebras", "groq", "custom"]
+
+# Weighted round robin: the mode's strongest providers get more turns, but no
+# provider with a healthy key is ever left out. A weight of 1 is the default.
+PROVIDER_WEIGHTS: dict[str, dict[str, int]] = {
+    "fast": {"groq": 3, "cerebras": 2},
+    "smart": {"gemini": 3, "mistral": 2, "openrouter": 2},
+}
+
+# Where each provider keeps its key when the key comes from .env instead of
+# keys.json. These names are standard, so a key pasted for another tool works.
+ENV_KEY_NAMES = {
+    "groq": "GROQ_API_KEY",
+    "cerebras": "CEREBRAS_API_KEY",
+    "gemini": "GEMINI_API_KEY",
+    "mistral": "MISTRAL_API_KEY",
+    "openrouter": "OPENROUTER_API_KEY",
+    "custom": "NEXUS_CUSTOM_API_KEY",
+}
+
+# .webm counts as audio: browser recorders produce it, and Whisper accepts it.
+AUDIO_SUFFIXES = {".mp3", ".wav", ".m4a", ".ogg", ".flac", ".aac", ".opus", ".webm"}
+VIDEO_SUFFIXES = {".mp4", ".mov", ".m4v", ".avi", ".mkv"}
+
+_BACKEND_ROOT = Path(__file__).resolve().parents[2]
+_DEFAULT_ENV_FILE = _BACKEND_ROOT / ".env"
+
+
+# --------------------------------------------------------------------------
+# Prompt slimming
+# --------------------------------------------------------------------------
+
+CODE_FENCE = re.compile(r"```.*?```", re.DOTALL)
+INLINE_CODE = re.compile(r"`[^`\n]+`")
+
+# Whole phrases first: these keep the meaning while cutting words.
+PHRASES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\bdue to the fact that\b", re.IGNORECASE), "because"),
+    (re.compile(r"\bin order to\b", re.IGNORECASE), "to"),
+    (re.compile(r"\bat this point in time\b", re.IGNORECASE), "now"),
+    (re.compile(r"\bfor the purpose of\b", re.IGNORECASE), "to"),
+    (re.compile(r"\bit is important to note that\b", re.IGNORECASE), ""),
+    (re.compile(r"\bplease note that\b", re.IGNORECASE), ""),
+    (re.compile(r"\bi would like you to\b", re.IGNORECASE), ""),
+)
+
+# Filler words that add nothing to an instruction.
+FILLERS = tuple(
+    re.compile(rf"\b{word}\b[ \t]*", re.IGNORECASE)
+    for word in (
+        "just",
+        "really",
+        "very",
+        "actually",
+        "basically",
+        "literally",
+        "essentially",
+        "simply",
+        "honestly",
+    )
+)
+
+
+def slim_text(text: str) -> str:
+    """Shorten one message without touching code or its meaning."""
+    if not text or len(text.strip()) < 24:
+        return text
+
+    blocks: list[str] = []
+
+    def stash(match: re.Match[str]) -> str:
+        blocks.append(match.group(0))
+        return f"\u0000{len(blocks) - 1}\u0000"
+
+    protected = CODE_FENCE.sub(stash, text)
+    protected = INLINE_CODE.sub(stash, protected)
+
+    for pattern, replacement in PHRASES:
+        protected = pattern.sub(replacement, protected)
+    for pattern in FILLERS:
+        protected = pattern.sub("", protected)
+
+    protected = re.sub(r"[ \t]{2,}", " ", protected)
+    protected = re.sub(r" +(\n|$)", r"\1", protected)
+    protected = re.sub(r"\n{3,}", "\n\n", protected)
+
+    # Same line twice in one message adds no information.
+    seen_lines: set[str] = set()
+    kept: list[str] = []
+    for line in protected.split("\n"):
+        key = line.strip().lower()
+        if key and len(key) > 24:
+            if key in seen_lines:
+                continue
+            seen_lines.add(key)
+        kept.append(line)
+    protected = "\n".join(kept).strip()
+
+    for index, block in enumerate(blocks):
+        protected = protected.replace(f"\u0000{index}\u0000", block)
+
+    # Filler removal must not eat a prompt. Keep the original if almost
+    # nothing survives, or if the result has no letters at all.
+    if not protected.strip() or not re.search(r"[A-Za-z]", protected):
+        return text
+    if len(protected) < len(text) * 0.15:
+        return text
+    return protected
+
+
+def compress_messages(
+    messages: Sequence[Mapping[str, Any]],
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Slim a conversation and report how much text was removed."""
+    before = 0
+    after = 0
+    seen_system: set[str] = set()
+    output: list[dict[str, Any]] = []
+
+    for message in messages:
+        content = message.get("content", "")
+        role = message.get("role", "user")
+        if not isinstance(content, str):
+            output.append(dict(message))
+            continue
+
+        before += len(content)
+        if role == "system":
+            key = content.strip().lower()
+            if key and key in seen_system:
+                # Identical system boilerplate only helps once.
+                continue
+            seen_system.add(key)
+
+        slimmed = slim_text(content)
+        after += len(slimmed)
+        output.append({**dict(message), "content": slimmed})
+
+    saved = 0 if before == 0 else max(0, round((1 - after / before) * 100))
+    return output, {
+        "before_chars": before,
+        "after_chars": after,
+        "saved_percent": saved,
+    }
+
+
+# --------------------------------------------------------------------------
+# Router
+# --------------------------------------------------------------------------
 
 
 class RouterError(RuntimeError):
     """Raised when the pool cannot produce a reply."""
+
+
+def _read_env_file(path: Path) -> dict[str, str]:
+    """Read simple KEY=VALUE lines without adding a dotenv dependency."""
+    values: dict[str, str] = {}
+    try:
+        lines = path.read_text("utf-8").splitlines()
+    except OSError:
+        return values
+    for line in lines:
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or "=" not in stripped:
+            continue
+        key, _, raw = stripped.partition("=")
+        key = key.strip()
+        value = raw.strip().strip('"').strip("'")
+        if key:
+            values[key] = value
+    return values
 
 
 class NexusRouter:
@@ -77,12 +271,23 @@ class NexusRouter:
         *,
         cooldown_seconds: float = DEFAULT_COOLDOWN_SECONDS,
         timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+        env: Mapping[str, str] | None = None,
+        env_file: str | Path | None = None,
     ) -> None:
         self.keys_file = Path(keys_file)
         self.cooldown_seconds = max(1.0, float(cooldown_seconds))
         self.timeout_seconds = max(5.0, min(float(timeout_seconds), 120.0))
         self._lock = threading.RLock()
         self._round_robin = 0
+        # Runtime state for .env keys, which are never written to the file.
+        self._runtime: dict[str, dict[str, Any]] = {}
+        self._last_provider: str | None = None
+
+        if env is not None:
+            self._env = {str(key): str(value) for key, value in env.items()}
+        else:
+            file_path = Path(env_file) if env_file is not None else _DEFAULT_ENV_FILE
+            self._env = {**_read_env_file(file_path), **os.environ}
 
     # ------------------------------------------------------------------ state
 
@@ -113,29 +318,75 @@ class NexusRouter:
 
     def _write(self, state: dict[str, Any]) -> None:
         self.keys_file.parent.mkdir(parents=True, exist_ok=True)
-        handle, temp_path = tempfile.mkstemp(
-            dir=str(self.keys_file.parent), prefix=".keys-", suffix=".tmp"
-        )
+        temp_path = self.keys_file.with_name(f".keys-{os.getpid()}.tmp")
         try:
-            with os.fdopen(handle, "w", encoding="utf-8") as stream:
-                json.dump(state, stream, indent=2)
+            temp_path.write_text(json.dumps(state, indent=2), "utf-8")
             os.chmod(temp_path, 0o600)
             os.replace(temp_path, self.keys_file)
         except BaseException:
-            Path(temp_path).unlink(missing_ok=True)
+            temp_path.unlink(missing_ok=True)
             raise
 
     def _update(self, key_id: str, **changes: Any) -> None:
         with self._lock:
             state = self._read()
+            stored = False
             for entry in state["keys"]:
                 if entry.get("id") == key_id:
                     entry.update(changes)
-            self._write(state)
+                    stored = True
+            if stored:
+                self._write(state)
+        if not stored:
+            runtime = self._runtime.setdefault(key_id, {})
+            runtime.update(changes)
+
+    def _env_entries(self) -> list[dict[str, Any]]:
+        entries: list[dict[str, Any]] = []
+        for provider, variable in ENV_KEY_NAMES.items():
+            value = (self._env.get(variable) or "").strip()
+            if not value:
+                continue
+            key_id = f"env_{provider}"
+            runtime = self._runtime.get(key_id, {})
+            entries.append(
+                {
+                    "id": key_id,
+                    "label": f"{PROVIDER_CONFIGS[provider]['name']} (.env)",
+                    "provider": provider,
+                    "api_key": value,
+                    "requests": 0,
+                    "tokens": 0,
+                    "cooldown_until": float(runtime.get("cooldown_until", 0) or 0),
+                    "status": runtime.get("status", "active"),
+                    "last_latency_ms": 0,
+                    "last_error": runtime.get("last_error"),
+                    "read_only": True,
+                }
+            )
+        return entries
+
+    def _entries(self) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        with self._lock:
+            state = self._read()
+        entries = list(state["keys"])
+        known = {entry.get("api_key") for entry in entries}
+        for entry in self._env_entries():
+            if entry["api_key"] not in known:
+                entries.append(entry)
+        return state, entries
 
     # -------------------------------------------------------------- pool edits
 
-    def add_key(self, label: str, provider: str, api_key: str) -> dict[str, Any]:
+    def add_key(
+        self,
+        label: str,
+        provider: str,
+        api_key: str,
+        *,
+        base_url: str | None = None,
+        model: str | None = None,
+    ) -> dict[str, Any]:
         provider = (provider or "").strip().lower()
         if provider not in PROVIDER_CONFIGS:
             raise ValueError(
@@ -146,6 +397,19 @@ class NexusRouter:
         if len(cleaned) < 8 or any(character.isspace() for character in cleaned):
             raise ValueError("That API key is too short or contains spaces.")
         name = (label or "").strip()[:60] or f"{provider}-key"
+
+        base = (base_url or "").strip().rstrip("/")
+        chosen_model = (model or "").strip()
+        if provider == "custom":
+            base = base or (self._env.get("NEXUS_CUSTOM_BASE_URL") or "").strip().rstrip("/")
+            chosen_model = chosen_model or (self._env.get("NEXUS_CUSTOM_MODEL") or "").strip()
+            if not base.startswith(("http://", "https://")):
+                raise ValueError(
+                    "A custom endpoint needs a base URL, for example "
+                    "http://127.0.0.1:11434/v1."
+                )
+            if not chosen_model:
+                raise ValueError("A custom endpoint needs a model name.")
 
         with self._lock:
             state = self._read()
@@ -164,6 +428,10 @@ class NexusRouter:
                 "last_latency_ms": 0,
                 "last_error": None,
             }
+            if base:
+                entry["base_url"] = base
+            if chosen_model:
+                entry["model"] = chosen_model
             state["keys"].append(entry)
             self._write(state)
         return self._sanitize(entry)
@@ -178,6 +446,21 @@ class NexusRouter:
             self._write(state)
             return True
 
+    def remove_key(self, identifier: str) -> bool:
+        """Remove a key by id or label. Keys that come from .env stay."""
+        wanted = (identifier or "").strip().lower()
+        if not wanted:
+            return False
+        for entry in self._entries()[1]:
+            if entry.get("read_only"):
+                continue
+            if entry.get("id", "").lower() == wanted or entry.get("label", "").lower() == wanted:
+                return self.delete_key(entry["id"])
+        return False
+
+    def list_keys(self) -> list[dict[str, Any]]:
+        return [self._sanitize(entry) for entry in self._entries()[1]]
+
     def set_mode(self, mode: str) -> str:
         mode = (mode or "").strip().lower()
         if mode not in MODES:
@@ -189,10 +472,13 @@ class NexusRouter:
         return mode
 
     def has_keys(self) -> bool:
-        with self._lock:
-            return any(
-                entry.get("status") != "invalid" for entry in self._read()["keys"]
-            )
+        return any(
+            entry.get("status") != "invalid" for entry in self._entries()[1]
+        )
+
+    def has_usable_keys(self) -> bool:
+        """True when a key exists that is not rejected forever (cooling counts)."""
+        return self.has_keys()
 
     # ------------------------------------------------------------- reporting
 
@@ -218,63 +504,259 @@ class NexusRouter:
             "tokens": int(entry.get("tokens", 0) or 0),
             "last_latency_ms": int(entry.get("last_latency_ms", 0) or 0),
             "last_error": entry.get("last_error"),
+            "read_only": bool(entry.get("read_only")),
         }
 
     def get_dashboard_stats(self) -> dict[str, Any]:
-        with self._lock:
-            state = self._read()
-            keys = [self._sanitize(entry) for entry in state["keys"]]
-            return {
-                "mode": state["mode"],
-                "last_provider": state.get("last_provider"),
-                "total_keys": len(keys),
-                "active_keys": sum(1 for key in keys if key["status"] == "active"),
-                "total_requests": sum(key["requests"] for key in keys),
-                "total_tokens": sum(key["tokens"] for key in keys),
-                "keys": keys,
-                "providers": [
-                    {"id": provider, "name": config["name"]}
-                    for provider, config in PROVIDER_CONFIGS.items()
-                ],
-            }
+        state, entries = self._entries()
+        keys = [self._sanitize(entry) for entry in entries]
+        return {
+            "mode": state["mode"],
+            "last_provider": state.get("last_provider") or self._last_provider,
+            "total_keys": len(keys),
+            "active_keys": sum(1 for key in keys if key["status"] == "active"),
+            "total_requests": sum(key["requests"] for key in keys),
+            "total_tokens": sum(key["tokens"] for key in keys),
+            "keys": keys,
+            "providers": [
+                {"id": provider, "name": config["name"]}
+                for provider, config in PROVIDER_CONFIGS.items()
+            ],
+        }
 
     # ------------------------------------------------------------- completion
 
     def chat(
         self,
-        messages: Sequence[dict[str, str]],
+        messages: Sequence[Mapping[str, Any]],
         mode: str | None = None,
-    ) -> dict[str, Any]:
+        *,
+        compress: bool = True,
+        stream: bool = False,
+    ) -> dict[str, Any] | Iterator[str]:
+        """Answer a conversation. Set ``stream=True`` to get text chunks."""
         if not messages:
             raise RouterError("There is nothing to send to the model.")
 
-        with self._lock:
-            state = self._read()
-        keys = state["keys"]
+        prepared: list[dict[str, Any]] = [dict(message) for message in messages]
+        compression: dict[str, Any] | None = None
+        if compress:
+            prepared, compression = compress_messages(prepared)
+
+        if stream:
+            return self._stream_chat(prepared, mode)
+
+        result = self._chat_attempts(prepared, mode, "chat")
+        if compression is not None:
+            result["compression"] = compression
+        return result
+
+    def vision(
+        self,
+        prompt: str,
+        image_paths_or_urls: Sequence[str],
+        mode: str = "smart",
+        *,
+        compress: bool = True,
+    ) -> dict[str, Any]:
+        """Ask a vision model about images, screenshots or photo URLs."""
+        images = [str(item).strip() for item in image_paths_or_urls if str(item).strip()]
+        if not images:
+            raise RouterError("Add at least one image for the vision model.")
+        if not (prompt or "").strip():
+            raise RouterError("Add a question about the image.")
+
+        text = slim_text(prompt) if compress else prompt
+        content: list[dict[str, Any]] = [{"type": "text", "text": text}]
+        for image in images:
+            content.append({"type": "image_url", "image_url": {"url": self._image_source(image)}})
+
+        result = self._chat_attempts(
+            [{"role": "user", "content": content}], mode, "vision"
+        )
+        if compress:
+            result["compression"] = {
+                "before_chars": len(prompt),
+                "after_chars": len(text),
+                "saved_percent": 0
+                if not prompt
+                else max(0, round((1 - len(text) / len(prompt)) * 100)),
+            }
+        return result
+
+    def video_or_audio(
+        self, prompt: str, media_path: str | Path, mode: str = "smart"
+    ) -> dict[str, Any]:
+        """Describe or answer questions about a video or an audio recording."""
+        path = Path(media_path)
+        if not path.is_file():
+            raise RouterError(f"The media file {path.name} was not found.")
+        suffix = path.suffix.lower()
+
+        if suffix in AUDIO_SUFFIXES:
+            transcript = self.transcribe_audio(path)
+            if not transcript["text"].strip():
+                raise RouterError("The audio file produced no speech to read.")
+            question = (prompt or "").strip() or "Summarise what is said."
+            message = (
+                f"{question}\n\nTranscript of the audio recording:\n"
+                f"{transcript['text']}"
+            )
+            result = self._chat_attempts(
+                [{"role": "user", "content": message}], mode, "chat"
+            )
+            result["media"] = "audio"
+            result["transcript"] = transcript["text"]
+            result["transcription_model"] = transcript["model"]
+            return result
+
+        if suffix in VIDEO_SUFFIXES:
+            return self._describe_video(prompt, path, mode)
+
+        raise RouterError(
+            f"Unsupported media type “{suffix or 'unknown'}”. "
+            "Use mp4, mov, mp3, wav, m4a or a similar format."
+        )
+
+    def transcribe_audio(self, media_path: str | Path) -> dict[str, Any]:
+        """Speech to text through Groq Whisper (or another audio key)."""
+        path = Path(media_path)
+        if not path.is_file():
+            raise RouterError(f"The audio file {path.name} was not found.")
+
+        mime = mimetypes.guess_type(path.name)[0] or "audio/mpeg"
+        last_error: str | None = None
+        for entry, config, model in self._candidates(None, "audio")[1]:
+            status, data, detail = self._post_audio(
+                entry["provider"], self._base_url(entry, config), entry["api_key"], model, path, mime
+            )
+            if self._handle_failure(entry, status, detail):
+                last_error = detail
+                continue
+            text = ""
+            if isinstance(data, dict) and isinstance(data.get("text"), str):
+                text = data["text"].strip()
+            if not text:
+                last_error = f"{config['name']} returned no transcript."
+                continue
+            self._record_success(entry, 0, 0, entry["provider"])
+            return {
+                "text": text,
+                "provider": entry["provider"],
+                "provider_name": config["name"],
+                "model": model,
+            }
+
+        raise RouterError(
+            "No key could transcribe that audio. "
+            f"Last error: {last_error or 'unknown error.'}"
+        )
+
+    def generate_image(
+        self,
+        prompt: str,
+        width: int = 1024,
+        height: int = 1024,
+        model: str = "flux",
+    ) -> dict[str, Any]:
+        """Create an image with Pollinations, which needs no key and costs nothing."""
+        text = (prompt or "").strip()
+        if not text:
+            raise RouterError("Describe the image you want.")
+        width = max(256, min(int(width), 1536))
+        height = max(256, min(int(height), 1536))
+
+        # safe="" keeps slashes inside the prompt instead of creating new path
+        # segments, which the service treats as a different image.
+        url = f"https://image.pollinations.ai/prompt/{quote(text, safe='')}"
+        try:
+            response = httpx.get(
+                url,
+                params={
+                    "width": width,
+                    "height": height,
+                    "model": model,
+                    "nologo": "true",
+                },
+                timeout=max(self.timeout_seconds, 60.0),
+            )
+        except httpx.TimeoutException as exc:
+            raise RouterError("The image service did not answer in time.") from exc
+        except httpx.HTTPError as exc:
+            raise RouterError(
+                f"Could not reach the image service: {exc.__class__.__name__}."
+            ) from exc
+
+        content_type = response.headers.get("content-type", "").split(";")[0].strip()
+        if response.status_code >= 400 or not response.content:
+            raise RouterError(f"The image service returned {response.status_code}.")
+        if not content_type.startswith("image/"):
+            raise RouterError("The image service did not return an image.")
+
+        return {
+            "image_bytes": response.content,
+            "mime_type": content_type,
+            "provider": "pollinations",
+            "provider_name": "Pollinations",
+            "model": model,
+            "prompt": text,
+        }
+
+    # ------------------------------------------------------------------ routing
+
+    def _base_url(self, entry: Mapping[str, Any], config: Mapping[str, str]) -> str:
+        return str(entry.get("base_url") or config.get("base_url") or "").rstrip("/")
+
+    def _model_for(
+        self, entry: Mapping[str, Any], config: Mapping[str, str], mode: str, capability: str
+    ) -> str | None:
+        override = str(entry.get("model") or "").strip()
+        if capability == "chat":
+            if override:
+                return override
+            key = "smart_model" if mode == "smart" else "fast_model"
+            return config.get(key) or None
+        key = {
+            "vision": "vision_model",
+            "audio": "audio_model",
+            "video": "video_model",
+        }.get(capability, "")
+        if not key:
+            return None
+        # A custom endpoint states one model, so it can serve every capability
+        # that speaks the OpenAI shape (chat, vision, audio).
+        return config.get(key) or (override if capability in {"vision", "audio"} else None) or None
+
+    def _candidates(
+        self, mode: str | None, capability: str
+    ) -> tuple[str, list[tuple[dict[str, Any], dict[str, str], str]]]:
+        state, entries = self._entries()
         chosen_mode = (mode or state["mode"] or "fast").strip().lower()
         if chosen_mode not in MODES:
             raise RouterError(f"Unknown routing mode “{chosen_mode}”.")
 
-        if not keys:
+        if not entries:
             raise RouterError(
-                "The key pool is empty. Add a provider key on the Router page."
+                "The key pool is empty. Add a provider key on the Router page "
+                "or set GROQ_API_KEY (or another provider key) in .env."
             )
 
         now = time.time()
         available = [
             entry
-            for entry in keys
+            for entry in entries
             if entry.get("status") != "invalid"
             and float(entry.get("cooldown_until", 0) or 0) <= now
         ]
         if not available:
-            if all(entry.get("status") == "invalid" for entry in keys):
+            if all(entry.get("status") == "invalid" for entry in entries):
                 raise RouterError(
                     "Every key in the pool was rejected as unauthorised. "
                     "Remove the invalid keys and add a new one."
                 )
             waiting = min(
-                float(entry.get("cooldown_until", 0) or 0) - now for entry in keys
+                float(entry.get("cooldown_until", 0) or 0) - now
+                for entry in entries
                 if entry.get("status") != "invalid"
             )
             raise RouterError(
@@ -283,70 +765,119 @@ class NexusRouter:
             )
 
         order = SMART_ORDER if chosen_mode == "smart" else FAST_ORDER
-        start = self._round_robin % len(available)
+        tick = self._round_robin
         self._round_robin += 1
-        rotated = available[start:] + available[:start]
-        rotated.sort(key=lambda entry: order.index(entry["provider"])
-                     if entry.get("provider") in order else 99)
 
-        last_error: str | None = None
+        # Keys rotate inside the pool; providers take turns by weight so one
+        # provider with a single key cannot starve the rest.
+        schedule: list[str] = []
+        for provider in order:
+            schedule.extend([provider] * PROVIDER_WEIGHTS[chosen_mode].get(provider, 1))
+        start_provider = schedule[tick % len(schedule)]
+        begin = order.index(start_provider)
+        priority = order[begin:] + order[:begin]
+
+        start = tick % len(available)
+        rotated = available[start:] + available[:start]
+        # Stable sort keeps the rotated order inside one provider.
+        rotated.sort(
+            key=lambda entry: priority.index(entry["provider"])
+            if entry.get("provider") in priority
+            else 99
+        )
+
+        chosen: list[tuple[dict[str, Any], dict[str, str], str]] = []
         for entry in rotated:
             provider = entry.get("provider", "")
             config = PROVIDER_CONFIGS.get(provider)
             if config is None:
-                last_error = f"Unknown provider “{provider}” in the pool."
                 continue
+            if provider == "custom" and not self._base_url(entry, config):
+                continue
+            model = self._model_for(entry, config, chosen_mode, capability)
+            if not model:
+                continue
+            chosen.append((entry, config, model))
 
-            model = config["smart_model"] if chosen_mode == "smart" else config["fast_model"]
-            started = time.time()
-            status_code, data, detail = self._send(
-                provider, config["base_url"], entry["api_key"], model, messages
+        if not chosen:
+            raise RouterError(
+                f"No key in the pool can handle {capability} requests. "
+                "Add a Gemini, Mistral, OpenRouter or custom key."
             )
+        return chosen_mode, chosen
 
-            if status_code == 429:
-                self._update(
-                    entry["id"],
-                    cooldown_until=time.time() + self.cooldown_seconds,
-                    last_error=detail or "Rate limited (429).",
-                )
-                last_error = detail or f"{config['name']} rate limit reached (429)."
-                continue
+    def _handle_failure(self, entry: dict[str, Any], status: int, detail: str | None) -> bool:
+        """Apply the pool rule for one failure. True means try the next key."""
+        if status in (401, 403):
+            self._update(
+                entry["id"],
+                status="invalid",
+                last_error=detail or "The provider rejected this key.",
+            )
+            return True
+        if status == 429 or status == 0 or status >= 500:
+            self._update(
+                entry["id"],
+                cooldown_until=time.time() + self.cooldown_seconds,
+                last_error=detail or f"The provider returned {status}.",
+            )
+            return True
+        return status >= 400
 
-            if status_code in (401, 403):
-                self._update(
-                    entry["id"],
-                    status="invalid",
-                    last_error=detail or "The provider rejected this key.",
-                )
-                last_error = detail or f"{config['name']} rejected this key ({status_code})."
-                continue
-
-            if status_code == 0 or status_code >= 400 or not data:
-                last_error = detail or f"{config['name']} returned {status_code}."
-                self._update(entry["id"], last_error=last_error)
-                continue
-
-            text = _extract_text(data)
-            if not text:
-                last_error = f"{config['name']} returned an empty reply."
-                self._update(entry["id"], last_error=last_error)
-                continue
-
-            latency_ms = int((time.time() - started) * 1000)
-            used_tokens = _extract_tokens(data)
-
+    def _record_success(
+        self, entry: dict[str, Any], latency_ms: int, tokens: int, provider: str
+    ) -> None:
+        if not entry.get("read_only"):
             with self._lock:
                 fresh = self._read()
                 for item in fresh["keys"]:
                     if item.get("id") == entry["id"]:
                         item["requests"] = int(item.get("requests", 0) or 0) + 1
-                        item["tokens"] = int(item.get("tokens", 0) or 0) + used_tokens
+                        item["tokens"] = int(item.get("tokens", 0) or 0) + tokens
                         item["last_latency_ms"] = latency_ms
                         item["status"] = "active"
                         item["cooldown_until"] = 0.0
                         item["last_error"] = None
                 fresh["last_provider"] = provider
                 self._write(fresh)
+        else:
+            runtime = self._runtime.setdefault(entry["id"], {})
+            runtime.update(status="active", cooldown_until=0.0, last_error=None)
+            # An .env key has no stored counters, so the last provider stays in
+            # memory instead of creating a keys.json file.
+            self._last_provider = provider
+
+    def _chat_attempts(
+        self,
+        messages: Sequence[Mapping[str, Any]],
+        mode: str | None,
+        capability: str,
+    ) -> dict[str, Any]:
+        chosen_mode, candidates = self._candidates(mode, capability)
+        last_error: str | None = None
+
+        for entry, config, model in candidates:
+            provider = entry.get("provider", "")
+            started = time.time()
+            status, data, detail = self._send(
+                provider, self._base_url(entry, config), entry["api_key"], model, messages
+            )
+
+            if self._handle_failure(entry, status, detail):
+                last_error = detail or f"{config['name']} returned {status}."
+                continue
+            if not data:
+                last_error = f"{config['name']} returned an empty reply."
+                continue
+
+            text = _extract_text(data)
+            if not text:
+                last_error = f"{config['name']} returned an empty reply."
+                continue
+
+            latency_ms = int((time.time() - started) * 1000)
+            used_tokens = _extract_tokens(data)
+            self._record_success(entry, latency_ms, used_tokens, provider)
 
             return {
                 "reply": text,
@@ -357,11 +888,173 @@ class NexusRouter:
                 "mode": chosen_mode,
                 "latency_ms": latency_ms,
                 "tokens": used_tokens,
+                "capability": capability,
             }
 
         raise RouterError(
-            "Every available key failed. "
+            f"Every available key failed the {capability} request. "
             f"Last error: {last_error or 'unknown provider error.'}"
+        )
+
+    def _stream_chat(
+        self, messages: Sequence[Mapping[str, Any]], mode: str | None
+    ) -> Iterator[str]:
+        chosen_mode, candidates = self._candidates(mode, "chat")
+        last_error: str | None = None
+
+        for entry, config, model in candidates:
+            url = f"{self._base_url(entry, config)}/chat/completions"
+            headers = {
+                "Authorization": f"Bearer {entry['api_key']}",
+                "Content-Type": "application/json",
+            }
+            if entry["provider"] == "openrouter":
+                headers["X-Title"] = "NexusCore"
+            body = {"model": model, "messages": list(messages), "temperature": 0.4, "stream": True}
+            produced = False
+            try:
+                with httpx.stream(
+                    "POST", url, headers=headers, json=body, timeout=self.timeout_seconds
+                ) as response:
+                    if response.status_code != 200:
+                        detail = _response_error(response)
+                        self._handle_failure(entry, response.status_code, detail)
+                        last_error = detail or f"{config['name']} returned {response.status_code}."
+                        continue
+                    for line in response.iter_lines():
+                        if not line.startswith("data:"):
+                            continue
+                        payload = line[5:].strip()
+                        if payload == "[DONE]":
+                            break
+                        try:
+                            chunk = json.loads(payload)
+                        except ValueError:
+                            continue
+                        try:
+                            delta = chunk["choices"][0]["delta"].get("content")
+                        except (KeyError, IndexError, TypeError):
+                            continue
+                        if isinstance(delta, str) and delta:
+                            produced = True
+                            yield delta
+            except httpx.HTTPError as exc:
+                if produced:
+                    raise RouterError(
+                        "The stream stopped early. Try again."
+                    ) from exc
+                self._handle_failure(entry, 0, exc.__class__.__name__)
+                last_error = f"Could not reach {config['name']}."
+                continue
+
+            if produced:
+                self._record_success(entry, 0, 0, entry["provider"])
+                return
+            last_error = f"{config['name']} returned an empty reply."
+
+        raise RouterError(
+            f"Every available key failed the streaming request. "
+            f"Last error: {last_error or 'unknown provider error.'}"
+        )
+
+    # ---------------------------------------------------------------- media
+
+    @staticmethod
+    def _image_source(image: str) -> str:
+        if image.startswith(("http://", "https://", "data:")):
+            return image
+        path = Path(image).expanduser()
+        if not path.is_file():
+            raise RouterError(f"The image file {path.name} was not found.")
+        mime = mimetypes.guess_type(path.name)[0] or "image/png"
+        encoded = base64.b64encode(path.read_bytes()).decode("ascii")
+        return f"data:{mime};base64,{encoded}"
+
+    def _describe_video(
+        self, prompt: str, path: Path, mode: str
+    ) -> dict[str, Any]:
+        payload_bytes = path.read_bytes()
+        if len(payload_bytes) > MAX_INLINE_MEDIA_BYTES:
+            raise RouterError(
+                "That video is larger than 14 MB. Trim it or send a shorter clip."
+            )
+        mime = mimetypes.guess_type(path.name)[0] or "video/mp4"
+        encoded = base64.b64encode(payload_bytes).decode("ascii")
+
+        candidates: list[tuple[dict[str, Any], dict[str, str], str]] = []
+        try:
+            _, candidates = self._candidates(mode, "video")
+        except RouterError:
+            candidates = []
+
+        last_error: str | None = None
+        for entry, config, model in candidates:
+            api_key = entry["api_key"]
+            url = (
+                "https://generativelanguage.googleapis.com/v1beta/"
+                f"models/{model}:generateContent"
+            )
+            body = {
+                "contents": [
+                    {
+                        "role": "user",
+                        "parts": [
+                            {"text": prompt or "Describe this video."},
+                            {
+                                "inline_data": {
+                                    "mime_type": mime,
+                                    "data": encoded,
+                                }
+                            },
+                        ],
+                    }
+                ]
+            }
+            try:
+                response = httpx.post(
+                    url,
+                    params={"key": api_key},
+                    json=body,
+                    timeout=self.timeout_seconds,
+                )
+            except httpx.TimeoutException:
+                self._handle_failure(entry, 0, "The provider did not answer in time.")
+                last_error = "The provider did not answer in time."
+                continue
+            except httpx.HTTPError as exc:
+                self._handle_failure(entry, 0, exc.__class__.__name__)
+                last_error = f"Could not reach {config['name']}."
+                continue
+
+            if response.status_code >= 400:
+                detail = _response_error(response)
+                self._handle_failure(entry, response.status_code, detail)
+                last_error = detail or f"{config['name']} returned {response.status_code}."
+                continue
+
+            data = _safe_json(response)
+            text = _extract_gemini_text(data)
+            if not text:
+                last_error = f"{config['name']} returned no description."
+                continue
+
+            self._record_success(entry, 0, 0, entry["provider"])
+            return {
+                "reply": text,
+                "provider": entry["provider"],
+                "provider_name": config["name"],
+                "key_label": entry.get("label", ""),
+                "model": model,
+                "mode": mode,
+                "latency_ms": 0,
+                "tokens": 0,
+                "media": "video",
+                "capability": "video",
+            }
+
+        raise RouterError(
+            "No key could read that video. A Gemini key is needed for video. "
+            f"Last error: {last_error or 'no video-capable key.'}"
         )
 
     # ---------------------------------------------------------------- network
@@ -372,7 +1065,7 @@ class NexusRouter:
         base_url: str,
         api_key: str,
         model: str,
-        messages: Sequence[dict[str, str]],
+        messages: Sequence[Mapping[str, Any]],
     ) -> tuple[int, dict[str, Any] | None, str | None]:
         """Return (status, body, error detail). Status 0 means unreachable."""
         headers = {
@@ -394,14 +1087,54 @@ class NexusRouter:
         except httpx.HTTPError as exc:
             return 0, None, f"Could not reach the provider: {exc.__class__.__name__}."
 
-        try:
-            data = response.json()
-        except ValueError:
-            data = None
-
+        data = _safe_json(response)
         if response.status_code >= 400:
             return response.status_code, None, _error_detail(data, response.status_code)
         return response.status_code, data if isinstance(data, dict) else None, None
+
+    def _post_audio(
+        self,
+        provider: str,
+        base_url: str,
+        api_key: str,
+        model: str,
+        path: Path,
+        mime: str,
+    ) -> tuple[int, dict[str, Any] | None, str | None]:
+        headers = {"Authorization": f"Bearer {api_key}"}
+        try:
+            response = httpx.post(
+                f"{base_url.rstrip('/')}/audio/transcriptions",
+                headers=headers,
+                data={"model": model, "response_format": "json"},
+                files={"file": (path.name, path.read_bytes(), mime)},
+                timeout=max(self.timeout_seconds, 90.0),
+            )
+        except httpx.TimeoutException:
+            return 0, None, "The provider did not answer in time."
+        except httpx.HTTPError as exc:
+            return 0, None, f"Could not reach the provider: {exc.__class__.__name__}."
+
+        data = _safe_json(response)
+        if response.status_code >= 400:
+            return response.status_code, None, _error_detail(data, response.status_code)
+        return response.status_code, data if isinstance(data, dict) else None, None
+
+
+# --------------------------------------------------------------------------
+# Helpers
+# --------------------------------------------------------------------------
+
+
+def _safe_json(response: httpx.Response) -> Any:
+    try:
+        return response.json()
+    except ValueError:
+        return None
+
+
+def _response_error(response: httpx.Response) -> str:
+    return _error_detail(_safe_json(response), response.status_code)
 
 
 def _error_detail(data: Any, status_code: int) -> str:
@@ -437,6 +1170,22 @@ def _extract_text(data: dict[str, Any]) -> str:
     return ""
 
 
+def _extract_gemini_text(data: Any) -> str:
+    if not isinstance(data, dict):
+        return ""
+    try:
+        parts = data["candidates"][0]["content"]["parts"]
+    except (KeyError, IndexError, TypeError):
+        return ""
+    if not isinstance(parts, list):
+        return ""
+    return "".join(
+        part.get("text", "")
+        for part in parts
+        if isinstance(part, dict) and isinstance(part.get("text"), str)
+    ).strip()
+
+
 def _extract_tokens(data: dict[str, Any]) -> int:
     usage = data.get("usage")
     if not isinstance(usage, dict):
@@ -456,3 +1205,79 @@ def get_key_pool() -> NexusRouter:
     from app.core.config import settings
 
     return _pool_for(settings.keys_path)
+
+
+def _cli(argv: Sequence[str] | None = None) -> int:
+    """Manage the pool from a terminal: list, add, remove, mode."""
+    import argparse
+    import getpass
+    import sys
+
+    from app.core.config import settings
+
+    parser = argparse.ArgumentParser(prog="nexus_router", description="Nexus key pool")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("list", help="show every key, masked")
+
+    add = commands.add_parser("add", help="add a provider key")
+    add.add_argument("provider", choices=sorted(PROVIDER_CONFIGS))
+    add.add_argument("--label", default="")
+    add.add_argument("--key", help="omit to type it without echoing")
+    add.add_argument("--base-url", dest="base_url")
+    add.add_argument("--model")
+
+    remove = commands.add_parser("remove", help="remove a key by id or label")
+    remove.add_argument("identifier")
+
+    mode = commands.add_parser("mode", help="show or set fast/smart")
+    mode.add_argument("value", nargs="?", choices=MODES)
+
+    args = parser.parse_args(list(argv) if argv is not None else sys.argv[1:])
+    pool = NexusRouter(settings.keys_path)
+
+    if args.command == "list":
+        keys = pool.list_keys()
+        if not keys:
+            print("The pool is empty.")
+            return 0
+        print(f"{len(keys)} key(s), mode {pool.get_dashboard_stats()['mode']}")
+        for key in keys:
+            source = " (.env)" if key["read_only"] else ""
+            print(
+                f"  {key['id']:<28} {key['provider']:<11} {key['label']:<24}"
+                f" {key['masked_key']:<16} {key['status']:<9}{source}"
+            )
+        return 0
+
+    if args.command == "add":
+        secret = args.key or getpass.getpass("Paste the API key (hidden): ").strip()
+        try:
+            entry = pool.add_key(
+                args.label,
+                args.provider,
+                secret,
+                base_url=args.base_url,
+                model=args.model,
+            )
+        except ValueError as exc:
+            print(f"Could not add the key: {exc}")
+            return 1
+        print(f"Added {entry['label']} as {entry['masked_key']} ({entry['provider_name']}).")
+        return 0
+
+    if args.command == "remove":
+        if pool.remove_key(args.identifier):
+            print("Removed.")
+            return 0
+        print("No key matched that id or label (keys from .env cannot be removed).")
+        return 1
+
+    if not args.value:
+        print(pool.get_dashboard_stats()["mode"])
+        return 0
+    print(pool.set_mode(args.value))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(_cli())

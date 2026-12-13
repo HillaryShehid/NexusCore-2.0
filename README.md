@@ -95,26 +95,51 @@ curl -s http://127.0.0.1:8000/api/research \
 
 A live run for Calgary roofing returned 8 real businesses, three with no website at all and one whose site does not load. Public Overpass mirrors rate-limit hard, so several are tried in order; if every one fails the endpoint answers 502 instead of an empty list that would look like "no leads exist". The city-name lookup is deliberately done through geocoding: querying Overpass by area name is slow enough to time out, while a bounding-box query answers in seconds. There is no panel view for leads yet.
 
-## Router and key pool
+## AI routing engine
 
-Nexus rotates through free provider keys instead of relying on one key. The pool
-lives in `keys.json` (gitignored, readable only by you) and is managed on the
-Router page at `/router`.
+`backend/app/services/nexus_router.py` is a headless routing engine inside the
+Nexus backend. It adds no dashboard, no Node process and no database: keys live
+in `keys.json` (gitignored, owner-only) and `.env`, and usage counters live in
+the same JSON file. Every Nexus chat already answers through it before falling
+back to the single gateway in `.env`.
 
-- Providers: Groq, Cerebras, Google Gemini, Mistral and OpenRouter. The base
-  URLs in `app/services/key_router.py` are the providers' **API endpoints**, not
-  their websites: a key pointed at `groq.com` can never work.
-- Fastest mode tries Groq, then Cerebras. Smartest mode tries Gemini, then
-  Mistral, then OpenRouter.
-- A key that answers 429 sleeps for 60 seconds. A key that answers 401 or 403 is
-  marked invalid and skipped until you remove it.
-- When the pool has a usable key it answers before the single gateway in `.env`.
-  With an empty pool, the `.env` gateway still answers.
+- **Providers**: Groq, Cerebras, Google Gemini, Mistral, OpenRouter and a custom
+  OpenAI-compatible endpoint (FreeLLMAPI, Ollama, LM Studio). The base URLs are
+  the providers' **API endpoints**, not their websites.
+- **Rotation and failover**: weighted round robin. Keys of one provider take
+  turns, and providers take turns by mode (fast favours Groq and Cerebras,
+  smart favours Gemini, Mistral and OpenRouter) so one key cannot starve the
+  pool. A key that answers 429, 5xx or times out sleeps for 60 seconds and the
+  same request retries on the next key. A key that answers 401 or 403 is marked
+  invalid and skipped until you remove it. If every key is cooling down and a
+  gateway is configured in `.env`, chat falls back to that gateway instead of
+  failing.
+- **Prompt slimming**: `compress=True` removes filler words, repeated lines and
+  duplicate system boilerplate before sending, and leaves fenced code alone. The
+  reply reports how much text was saved.
+- **Multimodal**: `vision(prompt, images)`, `video_or_audio(prompt, path)`
+  (Groq Whisper for audio, Gemini for video), `transcribe_audio(path)` and
+  `generate_image(prompt)` (Pollinations, free and keyless).
+- **Streaming**: `chat(messages, stream=True)` yields text chunks.
+- **Management**: `add_key`, `remove_key`, `list_keys`, `set_mode` in Python, or
+  the Router page at `/router`. Keys pasted in `.env` appear in the pool as read
+  only entries and are never written to `keys.json`.
 - The API never returns a full key, only `first4…last4`. Set the file location
   with `NEXUSCORE_KEYS_PATH`.
 
 Routes: `GET /api/router/stats`, `POST /api/router/keys`,
-`DELETE /api/router/keys/{id}`, `POST /api/router/mode`, `POST /api/router/test`.
+`DELETE /api/router/keys/{id}`, `POST /api/router/mode`, `POST /api/router/test`,
+`POST /api/router/vision`, `POST /api/router/image`.
+
+Custom endpoint example:
+
+```bash
+NEXUS_CUSTOM_BASE_URL=http://127.0.0.1:11434/v1
+NEXUS_CUSTOM_MODEL=llama3.1
+NEXUS_CUSTOM_API_KEY=ollama
+```
+
+or add it on the Router page with the same three values.
 
 ## Configuration and secrets
 

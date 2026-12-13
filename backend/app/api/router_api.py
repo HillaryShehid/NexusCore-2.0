@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from app.services.key_router import NexusRouter, RouterError, get_key_pool
+from app.services.nexus_router import NexusRouter, RouterError, get_key_pool
 
 router = APIRouter(prefix="/router", tags=["router"])
 
@@ -49,6 +49,9 @@ class KeyCreate(BaseModel):
     label: str = Field(default="", max_length=60)
     provider: str = Field(min_length=1, max_length=32)
     api_key: str = Field(min_length=8, max_length=4096)
+    # Only used by the custom provider (FreeLLMAPI, Ollama, LM Studio).
+    base_url: str | None = Field(default=None, max_length=500)
+    model: str | None = Field(default=None, max_length=120)
 
 
 class ModeUpdate(BaseModel):
@@ -57,6 +60,28 @@ class ModeUpdate(BaseModel):
 
 class TestRequest(BaseModel):
     mode: Literal["fast", "smart"] | None = None
+
+
+class VisionRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=4000)
+    images: list[str] = Field(min_length=1, max_length=4)
+    mode: Literal["fast", "smart"] = "smart"
+
+
+class VisionResult(BaseModel):
+    reply: str
+    provider: str
+    provider_name: str
+    model: str
+    latency_ms: int
+    tokens: int
+
+
+class ImageRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=1000)
+    width: int = Field(default=1024, ge=256, le=1536)
+    height: int = Field(default=1024, ge=256, le=1536)
+    model: str = Field(default="flux", max_length=40)
 
 
 class TestResult(BaseModel):
@@ -83,7 +108,13 @@ def add_router_key(
     payload: KeyCreate, pool: NexusRouter = Depends(get_key_pool)
 ) -> KeyOut:
     try:
-        entry = pool.add_key(payload.label, payload.provider, payload.api_key)
+        entry = pool.add_key(
+            payload.label,
+            payload.provider,
+            payload.api_key,
+            base_url=payload.base_url,
+            model=payload.model,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return KeyOut(**entry)
@@ -117,3 +148,27 @@ def test_router(
     except RouterError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     return TestResult(**result)
+
+
+@router.post("/vision", response_model=VisionResult)
+def router_vision(
+    payload: VisionRequest, pool: NexusRouter = Depends(get_key_pool)
+) -> VisionResult:
+    try:
+        result = pool.vision(payload.prompt, payload.images, mode=payload.mode)
+    except RouterError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return VisionResult(**result)
+
+
+@router.post("/image")
+def router_image(
+    payload: ImageRequest, pool: NexusRouter = Depends(get_key_pool)
+) -> Response:
+    try:
+        result = pool.generate_image(
+            payload.prompt, payload.width, payload.height, payload.model
+        )
+    except RouterError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return Response(content=result["image_bytes"], media_type=result["mime_type"])

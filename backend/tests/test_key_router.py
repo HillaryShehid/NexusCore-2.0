@@ -1,6 +1,6 @@
 import pytest
 
-from app.services.key_router import NexusRouter, RouterError
+from app.services.nexus_router import NexusRouter, RouterError
 
 MESSAGES = [{"role": "user", "content": "Hello"}]
 
@@ -24,14 +24,17 @@ def ok(text: str = "OK", tokens: int = 12):
 
 
 def make_pool(tmp_path, script, **kwargs):
-    return FakeRouter(tmp_path / "keys.json", script, **kwargs)
+    # env={} keeps a developer's real .env out of the test results.
+    return FakeRouter(tmp_path / "keys.json", script, env={}, **kwargs)
 
 
 def test_provider_base_urls_are_api_endpoints_not_websites():
     # The pasted starter used provider home pages, which always answer with HTML.
-    from app.services.key_router import PROVIDER_CONFIGS
+    from app.services.nexus_router import PROVIDER_CONFIGS
 
     for provider, config in PROVIDER_CONFIGS.items():
+        if provider == "custom":
+            continue
         assert config["base_url"].startswith("https://"), provider
         assert config["base_url"] != f"https://{provider}.com", provider
         assert "api" in config["base_url"], provider

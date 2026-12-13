@@ -22,6 +22,7 @@ function key(overrides: Partial<RouterKey> = {}): RouterKey {
     tokens: 2400,
     last_latency_ms: 180,
     last_error: null,
+    read_only: false,
     ...overrides,
   }
 }
@@ -177,6 +178,8 @@ describe('Router page', () => {
       label: 'Zachariah — Groq 2',
       provider: 'groq',
       api_key: 'gsk_brand_new_key_9999',
+      base_url: null,
+      model: null,
     })
     expect(screen.getByLabelText(/api key/i)).toHaveValue('')
   })
