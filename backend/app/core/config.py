@@ -83,10 +83,13 @@ def load_allowed_origins(env_file: str | None = ".env") -> list[str]:
     """Parse NEXUS_ALLOWED_ORIGINS as a comma-separated list of origins.
 
     Browsers send an Origin without a trailing slash, so remove one if it was
-    typed. An unset variable keeps the local development origins.
+    typed. An unset or empty variable keeps the local development origins.
     """
     raw = CorsSettings(_env_file=env_file).allowed_origins
-    return [value.strip().rstrip("/") for value in raw.split(",") if value.strip()]
+    origins = [value.strip().rstrip("/") for value in raw.split(",") if value.strip()]
+    if origins:
+        return origins
+    return [value for value in DEFAULT_ALLOWED_ORIGINS.split(",") if value]
 
 
 settings = Settings()

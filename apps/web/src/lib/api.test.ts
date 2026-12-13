@@ -30,4 +30,23 @@ describe('backend address', () => {
       expect.objectContaining({ method: 'POST' }),
     )
   })
+
+  it('explains an unreadable reply instead of a parse error', async () => {
+    vi.stubEnv('VITE_API_BASE_URL', '')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        json: async () => {
+          throw new SyntaxError('Unexpected token <')
+        },
+      } as unknown as Response),
+    )
+
+    await expect(sendChat('hello')).rejects.toThrow(
+      'Cannot reach the Nexus backend. Check the backend address and that it is running.',
+    )
+  })
 })

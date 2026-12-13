@@ -25,6 +25,14 @@ def test_allowed_origins_are_read_from_the_environment(monkeypatch) -> None:
     ]
 
 
+def test_empty_allowed_origins_keep_local_defaults(monkeypatch) -> None:
+    monkeypatch.setenv("NEXUS_ALLOWED_ORIGINS", "  ,  ")
+
+    origins = load_allowed_origins(env_file=None)
+
+    assert "http://localhost:3000" in origins
+
+
 def test_cors_allows_a_configured_origin() -> None:
     client = TestClient(create_app(["https://nexus.pages.example"]))
 

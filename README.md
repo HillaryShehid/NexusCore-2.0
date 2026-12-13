@@ -46,9 +46,17 @@ Render:
 Hugging Face Spaces:
 
 - Create a Docker Space and push this repository to it.
-- Keep `sdk: docker` in the Space README.
 - Add `PORT=7860` and `NEXUS_ALLOWED_ORIGINS` in the Space variables.
 - The Space URL is the backend host. The API is under `/api`.
+
+Add this front matter to the Space README so Hugging Face builds it as a Docker Space:
+
+```yaml
+---
+sdk: docker
+app_port: 7860
+---
+```
 
 ### 2. Put the page on Cloudflare Pages
 
@@ -67,7 +75,7 @@ If the page says "Cannot reach the Nexus backend", check both variables: `VITE_A
 
 Conversation history and memory use SQLite inside the backend container. They reset when the host restarts or redeploys unless you attach a disk and set `NEXUSCORE_DATABASE_PATH`. Model provider keys belong in the backend host's environment, never in the page.
 
-The API has no login. CORS only limits browsers, not direct requests. Keep the backend URL private, or add an access token before sharing it widely.
+The API has no login. The page bundle contains the backend URL in plain view, and CORS only limits browsers, not direct requests. Add authentication before sharing the app widely. The key grabber also needs the backend on your own computer because it watches that machine's clipboard.
 
 ## Backend
 

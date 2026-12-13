@@ -236,7 +236,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     return undefined as T
   }
 
-  return (await response.json()) as T
+  try {
+    return (await response.json()) as T
+  } catch {
+    // A split deployment pointed at the wrong host can return an HTML page
+    // with status 200. Do not let a raw parse error reach the user.
+    throw new ApiError(
+      'Cannot reach the Nexus backend. Check the backend address and that it is running.',
+    )
+  }
 }
 
 export function sendChat(
