@@ -76,7 +76,7 @@ function WorkspaceNavigation({ mobile = false }: { mobile?: boolean }) {
           aria-label={item.label}
           className={({ isActive }) =>
             `nav-item ${isActive ? 'nav-item-active' : ''} ${mobile ? 'mobile-nav-item' : ''} ${
-              mobile && item.label === 'NexusRoute' ? 'mobile-nav-wide' : ''
+              mobile && item.path === '/router' ? 'mobile-nav-wide' : ''
             }`
           }
           end={item.path === '/'}

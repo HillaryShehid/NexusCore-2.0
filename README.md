@@ -39,7 +39,7 @@ The web app is a static Vite build, so Cloudflare Pages can host the interface. 
 
 Pages already serves `index.html` for client-side routes such as `/calls`, so no redirect file is needed. Do not add a catch-all `_redirects` rule: it also matches the built JavaScript files.
 
-Cloudflare Pages serves static files only. It cannot run the FastAPI backend in `backend/`. The interface will load, but chat, Calls, Router and memory will not work until the frontend reaches that API at a public HTTPS address. That connection is not built yet.
+Cloudflare Pages serves static files only. It cannot run the FastAPI backend in `backend/`. The interface will load, but chat, Calls, NexusRoute and memory will not work until the frontend reaches that API at a public HTTPS address. That connection is not built yet.
 
 ## Backend
 

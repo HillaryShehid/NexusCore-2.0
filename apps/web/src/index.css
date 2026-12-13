@@ -1208,6 +1208,22 @@ button:focus-visible {
   .not-found {
     padding: 30px 22px;
   }
+
+  /* NexusRoute is longer than the other rail labels; give it two columns and
+     buy the narrower columns their pixels back with tighter gaps. */
+  .mobile-navigation {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 1px;
+  }
+
+  .mobile-nav-item {
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .mobile-nav-wide {
+    grid-column: span 2;
+  }
 }
 
 /* ---------------------------------------------------------------- dashboard */
@@ -1864,23 +1880,5 @@ button:focus-visible {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
-  }
-}
-
-@media (max-width: 479px) {
-  /* NexusRoute is longer than the other rail labels; give it two columns and
-     buy the narrower columns their pixels back with tighter gaps. */
-  .mobile-navigation {
-    grid-template-columns: repeat(8, minmax(0, 1fr));
-    gap: 1px;
-  }
-
-  .mobile-nav-item {
-    padding-left: 0;
-    padding-right: 0;
-  }
-
-  .mobile-nav-wide {
-    grid-column: span 2;
   }
 }
