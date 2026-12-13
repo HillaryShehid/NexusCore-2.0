@@ -1,13 +1,20 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import {
   ApiError,
+  addCustomProvider,
   addRouterKey,
+  deleteCustomProvider,
   deleteRouterKey,
   getRouterStats,
   grabFreeKeys,
+  setCustomProviderModel,
+  setCustomProviderPrimary,
   setRouterMode,
+  testCustomProvider,
   testRouter,
   type KeyStatus,
+  type RouterKey,
+  type RouterProvider,
   type RouterStats,
   type RouterTestResult,
   type RoutingMode,
@@ -15,7 +22,7 @@ import {
 
 const REFRESH_MS = 5000
 
-const FALLBACK_PROVIDERS = [
+const FALLBACK_PROVIDERS: RouterProvider[] = [
   { id: 'groq', name: 'Groq' },
   { id: 'cerebras', name: 'Cerebras' },
   { id: 'gemini', name: 'Google Gemini' },
@@ -32,6 +39,7 @@ const statusStyles: Record<KeyStatus, string> = {
   active: 'border-teal/30 bg-teal/10 text-teal',
   cooldown: 'border-amber-400/30 bg-amber-400/10 text-amber-300',
   invalid: 'border-rose-400/30 bg-rose-400/10 text-rose-300',
+  untested: 'border-slate-400/30 bg-slate-400/10 text-slate-300',
 }
 
 function StatCard({ label, value, detail }: { label: string; value: string; detail?: string }) {
@@ -51,7 +59,21 @@ function statusLabel(key: RouterStats['keys'][number]): string {
   if (key.status === 'invalid') {
     return 'Invalid'
   }
+  if (key.status === 'untested') {
+    return 'Not tested'
+  }
   return 'Active'
+}
+
+function modelsFromInput(value: string): string[] {
+  const models: string[] = []
+  for (const raw of value.split(',')) {
+    const model = raw.trim()
+    if (model && !models.includes(model)) {
+      models.push(model)
+    }
+  }
+  return models
 }
 
 export default function RouterPage() {
@@ -70,6 +92,20 @@ export default function RouterPage() {
   const [grabbing, setGrabbing] = useState(false)
   const [testResult, setTestResult] = useState<RouterTestResult | null>(null)
   const [testError, setTestError] = useState<string | null>(null)
+
+  const [customName, setCustomName] = useState('')
+  const [customBaseUrl, setCustomBaseUrl] = useState('')
+  const [customApiKey, setCustomApiKey] = useState('')
+  const [customModels, setCustomModels] = useState('')
+  const [customPrimary, setCustomPrimary] = useState(false)
+  const [savingCustom, setSavingCustom] = useState(false)
+  const [testingCustom, setTestingCustom] = useState<string | null>(null)
+  const [customNotice, setCustomNotice] = useState<string | null>(null)
+  const [customError, setCustomError] = useState<string | null>(null)
+  const [customModelChoice, setCustomModelChoice] = useState<Record<string, string>>({})
+  const [customTestResults, setCustomTestResults] = useState<
+    Record<string, RouterTestResult | string>
+  >({})
 
   const message = (cause: unknown, fallback: string) =>
     cause instanceof ApiError ? cause.message : fallback
@@ -146,6 +182,120 @@ export default function RouterPage() {
     }
   }
 
+  async function submitCustomProvider(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setCustomError(null)
+    setCustomNotice(null)
+    const models = modelsFromInput(customModels)
+    if (!customName.trim() || !customBaseUrl.trim() || !customApiKey.trim()) {
+      setCustomError('Add a name, base URL and key for the custom provider.')
+      return
+    }
+    if (!models.length) {
+      setCustomError('Add at least one model name, separated by commas.')
+      return
+    }
+
+    setSavingCustom(true)
+    try {
+      const created = await addCustomProvider({
+        name: customName.trim(),
+        base_url: customBaseUrl.trim(),
+        api_key: customApiKey.trim(),
+        models,
+        primary: customPrimary,
+      })
+      setCustomName('')
+      setCustomBaseUrl('')
+      setCustomApiKey('')
+      setCustomModels('')
+      setCustomPrimary(false)
+      setCustomNotice(
+        created.unreachable_reason
+          ? `Saved ${created.label}. ${created.unreachable_reason}`
+          : `Saved ${created.label}. It is not tested yet; use Test before Nexus routes to it.`,
+      )
+      await refresh()
+    } catch (cause) {
+      setCustomError(message(cause, 'Could not save that custom provider.'))
+    } finally {
+      setSavingCustom(false)
+    }
+  }
+
+  async function removeCustomProvider(provider: RouterKey) {
+    setCustomError(null)
+    setCustomNotice(null)
+    try {
+      await deleteCustomProvider(provider.id)
+      setCustomNotice(`Removed ${provider.label}.`)
+      await refresh()
+    } catch (cause) {
+      setCustomError(message(cause, 'Could not remove that custom provider.'))
+    }
+  }
+
+  async function runCustomTest(provider: RouterKey) {
+    setCustomError(null)
+    setCustomNotice(null)
+    setTestingCustom(provider.id)
+    setCustomTestResults((current) => {
+      const next = { ...current }
+      delete next[provider.id]
+      return next
+    })
+    try {
+      const selected =
+        customModelChoice[provider.id] ??
+        provider.selected_model ??
+        provider.models?.[0] ??
+        ''
+      const result = await testCustomProvider(provider.id, selected)
+      setCustomTestResults((current) => ({ ...current, [provider.id]: result }))
+      setCustomNotice(
+        `${provider.label} works. Nexus can now use it in the pool.`,
+      )
+      await refresh()
+    } catch (cause) {
+      setCustomTestResults((current) => ({
+        ...current,
+        [provider.id]: message(cause, 'The custom provider test failed.'),
+      }))
+      await refresh()
+    } finally {
+      setTestingCustom(null)
+    }
+  }
+
+  async function changeCustomPrimary(provider: RouterKey, primary: boolean) {
+    setCustomError(null)
+    setCustomNotice(null)
+    try {
+      await setCustomProviderPrimary(provider.id, primary)
+      setCustomNotice(
+        primary
+          ? `${provider.label} is now tried first.`
+          : `${provider.label} is no longer primary.`,
+      )
+      await refresh()
+    } catch (cause) {
+      setCustomError(message(cause, 'Could not change the primary provider.'))
+    }
+  }
+
+  async function changeCustomModel(provider: RouterKey, model: string) {
+    setCustomModelChoice((current) => ({ ...current, [provider.id]: model }))
+    setCustomError(null)
+    setCustomNotice(null)
+    try {
+      await setCustomProviderModel(provider.id, model)
+      setCustomNotice(`${model} is now the first model for ${provider.label}.`)
+      await refresh()
+    } catch (cause) {
+      setCustomError(message(cause, 'Could not change the custom model.'))
+    }
+  }
+
   async function grabKeys() {
     setActionError(null)
     setNotice(null)
@@ -176,6 +326,10 @@ export default function RouterPage() {
 
   const keys = stats?.keys ?? []
   const providers = stats?.providers?.length ? stats.providers : FALLBACK_PROVIDERS
+  const customProviders = stats?.custom_providers?.length
+    ? stats.custom_providers
+    : keys.filter((key) => key.custom)
+  const builtInProviders = providers.filter((item) => !item.custom)
   const measured = keys.filter((key) => key.last_latency_ms > 0)
   const averageLatency = measured.length
     ? Math.round(measured.reduce((total, key) => total + key.last_latency_ms, 0) / measured.length)
@@ -297,7 +451,7 @@ export default function RouterPage() {
                   onChange={(event) => setProvider(event.target.value)}
                   value={provider}
                 >
-                  {providers.map((item) => (
+                  {builtInProviders.map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.name}
                     </option>
@@ -496,6 +650,223 @@ export default function RouterPage() {
           )}
         </article>
       </div>
+
+      <article className="mt-8 rounded-2xl border border-line bg-panel/55 p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-medium text-slate-200">Custom providers</h2>
+            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500">
+              Add a gateway that speaks the OpenAI chat-completions shape: FreeLLMAPI,
+              OmniRoute, LM Studio or Ollama. The key is encrypted for this account and
+              never returned in full. A custom provider is used only after its Test passes.
+            </p>
+          </div>
+          <span className="rounded-md border border-line bg-ink/50 px-2 py-1 text-[10px] text-slate-500">
+            {customProviders.length} saved
+          </span>
+        </div>
+
+        <form className="mt-5 grid gap-3 md:grid-cols-2" onSubmit={submitCustomProvider}>
+          <label className="block">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+              Provider name
+            </span>
+            <input
+              className="mt-1.5 w-full rounded-xl border border-line bg-ink/70 px-3 py-2 text-sm text-slate-200 outline-none placeholder:text-slate-600 focus:border-teal/40"
+              maxLength={60}
+              onChange={(event) => setCustomName(event.target.value)}
+              placeholder="My FreeLLMAPI"
+              value={customName}
+            />
+          </label>
+
+          <label className="block">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+              Custom base URL
+            </span>
+            <input
+              className="mt-1.5 w-full rounded-xl border border-line bg-ink/70 px-3 py-2 text-sm text-slate-200 outline-none placeholder:text-slate-600 focus:border-teal/40"
+              onChange={(event) => setCustomBaseUrl(event.target.value)}
+              placeholder="http://localhost:3001/v1"
+              value={customBaseUrl}
+            />
+          </label>
+
+          <label className="block">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+              Custom provider key
+            </span>
+            <input
+              autoComplete="off"
+              className="mt-1.5 w-full rounded-xl border border-line bg-ink/70 px-3 py-2 text-sm text-slate-200 outline-none placeholder:text-slate-600 focus:border-teal/40"
+              onChange={(event) => setCustomApiKey(event.target.value)}
+              placeholder="Paste the key"
+              type="password"
+              value={customApiKey}
+            />
+          </label>
+
+          <label className="block">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+              Models (comma-separated)
+            </span>
+            <input
+              className="mt-1.5 w-full rounded-xl border border-line bg-ink/70 px-3 py-2 text-sm text-slate-200 outline-none placeholder:text-slate-600 focus:border-teal/40"
+              onChange={(event) => setCustomModels(event.target.value)}
+              placeholder="model-a, model-b"
+              value={customModels}
+            />
+          </label>
+
+          <label className="flex items-center gap-2 text-xs text-slate-400 md:col-span-2">
+            <input
+              checked={customPrimary}
+              className="accent-teal"
+              onChange={(event) => setCustomPrimary(event.target.checked)}
+              type="checkbox"
+            />
+            Use as primary. Nexus tries this custom provider first after its Test passes.
+          </label>
+
+          <div className="flex flex-wrap items-center gap-3 md:col-span-2">
+            <button
+              className="rounded-xl border border-teal/25 bg-teal/15 px-4 py-2 text-xs font-medium text-teal transition hover:bg-teal/20 disabled:opacity-50"
+              disabled={savingCustom}
+              type="submit"
+            >
+              {savingCustom ? 'Saving…' : 'Add custom provider'}
+            </button>
+            <span className="text-[10px] text-slate-600">
+              A localhost URL works only when Nexus runs on the same computer.
+            </span>
+          </div>
+        </form>
+
+        {customError && (
+          <p className="mt-3 rounded-xl border border-rose-400/25 bg-rose-400/[0.07] px-3 py-2 text-[11px] text-rose-200">
+            {customError}
+          </p>
+        )}
+        {customNotice && <p className="mt-3 text-[11px] text-teal">{customNotice}</p>}
+
+        <div className="mt-5 space-y-3">
+          {customProviders.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-line px-4 py-6 text-center text-xs text-slate-500">
+              No custom providers yet. Save one above, then Test it before Nexus uses it.
+            </p>
+          ) : (
+            customProviders.map((provider) => {
+              const result = customTestResults[provider.id]
+              const selectedModel =
+                customModelChoice[provider.id] ??
+                provider.selected_model ??
+                provider.models?.[0] ??
+                ''
+              return (
+                <article
+                  className="rounded-xl border border-line bg-ink/35 p-4"
+                  key={provider.id}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-xs font-medium text-slate-200">
+                          {provider.label}
+                        </h3>
+                        {provider.primary && (
+                          <span className="rounded-full border border-teal/30 bg-teal/10 px-2 py-0.5 text-[9px] uppercase tracking-[0.1em] text-teal">
+                            Primary
+                          </span>
+                        )}
+                        <span
+                          className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] ${statusStyles[provider.status]}`}
+                        >
+                          {statusLabel(provider)}
+                        </span>
+                      </div>
+                      <p className="mt-1 break-all font-mono text-[10px] text-slate-500">
+                        {provider.base_url}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        className="rounded-md border border-line px-2 py-1 text-[10px] text-slate-400 transition hover:border-teal/30 hover:text-teal"
+                        onClick={() => void changeCustomPrimary(provider, !provider.primary)}
+                        type="button"
+                      >
+                        {provider.primary ? 'Remove primary' : 'Make primary'}
+                      </button>
+                      <button
+                        className="rounded-md border border-teal/25 bg-teal/10 px-2 py-1 text-[10px] text-teal transition hover:bg-teal/15 disabled:opacity-50"
+                        disabled={testingCustom === provider.id}
+                        onClick={() => void runCustomTest(provider)}
+                        type="button"
+                      >
+                        {testingCustom === provider.id ? 'Testing…' : 'Test'}
+                      </button>
+                      <button
+                        aria-label={`Delete custom ${provider.label}`}
+                        className="rounded-md border border-line px-2 py-1 text-[10px] text-slate-500 transition hover:border-rose-400/40 hover:text-rose-300"
+                        onClick={() => void removeCustomProvider(provider)}
+                        type="button"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 grid gap-2 text-[11px] text-slate-500 sm:grid-cols-2">
+                    <p>
+                      Key <span className="font-mono text-slate-400">{provider.masked_key}</span>
+                    </p>
+                    <label className="flex items-center gap-2">
+                      <span className="shrink-0 text-[10px] uppercase tracking-[0.12em] text-slate-600">
+                        Model picker
+                      </span>
+                      <select
+                        aria-label={`Model picker for ${provider.label}`}
+                        className="min-w-0 flex-1 rounded-lg border border-line bg-ink/70 px-2 py-1 text-[11px] text-slate-300 outline-none focus:border-teal/40"
+                        onChange={(event) =>
+                          void changeCustomModel(provider, event.target.value)
+                        }
+                        value={selectedModel}
+                      >
+                        {(provider.models ?? []).map((model) => (
+                          <option key={model} value={model}>
+                            {model}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+
+                  {provider.unreachable_reason && (
+                    <p className="mt-2 rounded-lg border border-amber-400/20 bg-amber-400/[0.06] px-3 py-2 text-[11px] text-amber-200">
+                      {provider.unreachable_reason}
+                    </p>
+                  )}
+                  {provider.last_error && !provider.unreachable_reason && (
+                    <p className="mt-2 text-[10px] leading-relaxed text-rose-300/90">
+                      {provider.last_error}
+                    </p>
+                  )}
+                  {result &&
+                    (typeof result === 'string' ? (
+                      <p className="mt-2 rounded-lg border border-rose-400/25 bg-rose-400/[0.07] px-3 py-2 text-[11px] text-rose-200">
+                        {result}
+                      </p>
+                    ) : (
+                      <p className="mt-2 rounded-lg border border-teal/20 bg-teal/[0.06] px-3 py-2 text-[11px] text-slate-300">
+                        <span className="font-medium text-teal">“{result.reply}”</span> from{' '}
+                        {result.provider_name} · {result.model} · {result.latency_ms} ms
+                      </p>
+                    ))}
+                </article>
+              )
+            })
+          )}
+        </div>
+      </article>
     </section>
   )
 }

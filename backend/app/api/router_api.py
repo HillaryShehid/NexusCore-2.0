@@ -8,11 +8,15 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from app.services.key_vault import KeyVaultError
-from app.services.nexus_router import NexusRouter, RouterError, get_key_pool
+from app.services.nexus_router import (
+    CUSTOM_TEST_PROMPT,
+    NexusRouter,
+    RouterError,
+    get_key_pool,
+)
 
 router = APIRouter(prefix="/router", tags=["router"])
 
-TEST_PROMPT = "Reply with exactly one word: OK"
 MAX_TEST_TOKENS = 32
 
 
@@ -22,17 +26,26 @@ class KeyOut(BaseModel):
     provider: str
     provider_name: str
     masked_key: str
-    status: Literal["active", "cooldown", "invalid"]
+    status: Literal["active", "cooldown", "invalid", "untested"]
     cooldown_remaining: int
     requests: int
     tokens: int
     last_latency_ms: int
     last_error: str | None = None
+    custom: bool = False
+    base_url: str | None = None
+    models: list[str] = []
+    selected_model: str = ""
+    primary: bool = False
+    verified: bool = True
+    unreachable_reason: str | None = None
 
 
 class ProviderOut(BaseModel):
     id: str
     name: str
+    custom: bool = False
+    models: list[str] = []
 
 
 class KeylessOut(BaseModel):
@@ -65,6 +78,7 @@ class RouterStats(BaseModel):
     total_tokens: int
     keys: list[KeyOut]
     providers: list[ProviderOut]
+    custom_providers: list[KeyOut] = []
     keyless: list[KeylessOut] = []
     catalog: CatalogOut | None = None
     grab: GrabStateOut | None = None
@@ -77,6 +91,26 @@ class KeyCreate(BaseModel):
     # Only used by the custom provider (FreeLLMAPI, Ollama, LM Studio).
     base_url: str | None = Field(default=None, max_length=500)
     model: str | None = Field(default=None, max_length=120)
+
+
+class CustomProviderCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    base_url: str = Field(min_length=1, max_length=500)
+    api_key: str = Field(min_length=1, max_length=4096)
+    models: list[str] = Field(min_length=1, max_length=20)
+    primary: bool = False
+
+
+class CustomProviderTest(BaseModel):
+    model: str | None = Field(default=None, max_length=120)
+
+
+class CustomProviderPrimary(BaseModel):
+    primary: bool
+
+
+class CustomProviderModel(BaseModel):
+    model: str = Field(min_length=1, max_length=120)
 
 
 class ModeUpdate(BaseModel):
@@ -146,6 +180,73 @@ def router_stats(pool: NexusRouter = Depends(get_key_pool)) -> RouterStats:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
+@router.post("/custom-providers", response_model=KeyOut, status_code=201)
+def add_custom_provider(
+    payload: CustomProviderCreate, pool: NexusRouter = Depends(get_key_pool)
+) -> KeyOut:
+    try:
+        entry = pool.add_custom_provider(
+            payload.name,
+            payload.base_url,
+            payload.api_key,
+            payload.models,
+            primary=payload.primary,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return KeyOut(**entry)
+
+
+@router.post("/custom-providers/{provider_id}/test", response_model=TestResult)
+def test_custom_provider(
+    provider_id: str,
+    payload: CustomProviderTest | None = None,
+    pool: NexusRouter = Depends(get_key_pool),
+) -> TestResult:
+    model = payload.model if payload else None
+    try:
+        result = pool.test_custom_provider(provider_id, model=model)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except RouterError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return TestResult(**result)
+
+
+@router.post("/custom-providers/{provider_id}/model", response_model=KeyOut)
+def set_custom_provider_model(
+    provider_id: str,
+    payload: CustomProviderModel,
+    pool: NexusRouter = Depends(get_key_pool),
+) -> KeyOut:
+    try:
+        entry = pool.set_custom_model(provider_id, payload.model)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return KeyOut(**entry)
+
+
+@router.post("/custom-providers/{provider_id}/primary", response_model=KeyOut)
+def set_custom_provider_primary(
+    provider_id: str,
+    payload: CustomProviderPrimary,
+    pool: NexusRouter = Depends(get_key_pool),
+) -> KeyOut:
+    try:
+        entry = pool.set_custom_primary(provider_id, payload.primary)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return KeyOut(**entry)
+
+
+@router.delete("/custom-providers/{provider_id}", status_code=204)
+def delete_custom_provider(
+    provider_id: str, pool: NexusRouter = Depends(get_key_pool)
+) -> None:
+    if not pool.delete_custom_provider(provider_id):
+        raise HTTPException(status_code=404, detail="That custom provider is not saved.")
+
+
 @router.post("/keys", response_model=KeyOut, status_code=201)
 def add_router_key(
     payload: KeyCreate, pool: NexusRouter = Depends(get_key_pool)
@@ -186,7 +287,7 @@ def test_router(
     mode = payload.mode if payload else None
     try:
         result = pool.chat(
-            [{"role": "user", "content": TEST_PROMPT}], mode=mode
+            [{"role": "user", "content": CUSTOM_TEST_PROMPT}], mode=mode
         )
     except RouterError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc

@@ -239,6 +239,33 @@ async def test_keys_are_per_person_and_encrypted_at_rest(tmp_path) -> None:
 
 
 @pytest.mark.anyio
+async def test_custom_providers_are_scoped_to_one_account(tmp_path) -> None:
+    app, _, _, _ = build_hosted(tmp_path)
+
+    async with client_for(app) as alice:
+        await signup(alice, "alice-custom@example.com")
+        created = await alice.post(
+            "/api/router/custom-providers",
+            json={
+                "name": "Alice gateway",
+                "base_url": "http://localhost:3001/v1",
+                "api_key": "sk-alice-custom-123456789",
+                "models": ["model-a"],
+            },
+        )
+        alice_stats = await alice.get("/api/router/stats")
+
+        async with client_for(app) as bob:
+            await signup(bob, "bob-custom@example.com")
+            bob_stats = await bob.get("/api/router/stats")
+
+    assert created.status_code == 201
+    assert alice_stats.json()["custom_providers"][0]["label"] == "Alice gateway"
+    assert "sk-alice-custom-123456789" not in alice_stats.text
+    assert bob_stats.json()["custom_providers"] == []
+
+
+@pytest.mark.anyio
 async def test_passwords_are_scrypt_hashes_and_sessions_survive_a_reload(tmp_path) -> None:
     app, _, _, database = build_hosted(tmp_path)
 

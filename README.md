@@ -248,9 +248,9 @@ encrypted key pool in the database; usage counters live in the same encrypted
 row. Every Nexus chat answers through that person's pool before falling back to
 the local owner's single gateway in `.env`.
 
-- **Providers**: Groq, Cerebras, Google Gemini, Mistral, OpenRouter and a custom
-  OpenAI-compatible endpoint (FreeLLMAPI, Ollama, LM Studio). The base URLs are
-  the providers' **API endpoints**, not their websites.
+- **Providers**: Groq, Cerebras, Google Gemini, Mistral, OpenRouter and named
+  custom OpenAI-compatible providers (FreeLLMAPI, OmniRoute, Ollama, LM Studio).
+  The base URLs are the providers' **API endpoints**, not their websites.
 - **Rotation and failover**: weighted round robin. Keys of one provider take
   turns, and providers take turns by mode (fast favours Groq and Cerebras,
   smart favours Gemini, Mistral and OpenRouter) so one key cannot starve the
@@ -287,6 +287,16 @@ the local owner's single gateway in `.env`.
   prefix (`AIza…`, `gsk_…`, `csk-…`, `sk-or-v1-…`) and the provider accepts it
   on a live check. Mistral keys have no prefix, so that page opens but its keys
   are not guessed. This needs the backend on the same computer as the browser.
+- **Custom providers**: the **Custom providers** section on the NexusRoute page
+  saves a name, base URL, API key and comma-separated model list for the account.
+  The key is encrypted in the same database pool as other keys and is returned
+  only masked. Requests use `POST <base URL>/chat/completions` with a bearer key.
+  Custom providers take part in the normal failover and cooldown flow. The
+  **Model picker** on each provider chooses the model Nexus tries first for normal
+  chat and for the test; the other listed models remain fallbacks. A new provider
+  is **not tested**, so Nexus does not route to it until its **Test** button
+  succeeds. A failed test marks it invalid instead of working. Use **Make
+  primary** only when you want Nexus to try that provider first.
 - **Management**: `add_key`, `remove_key`, `list_keys`, `set_mode` in Python, or
   the NexusRoute page at `/router`. On a local install, keys pasted in `.env`
   appear in the local owner's pool as read-only entries. They are never written
@@ -303,9 +313,32 @@ the local owner's single gateway in `.env`.
   configure Turso on a host without a persistent disk.
 
 Routes: `GET /api/router/stats`, `POST /api/router/keys`,
-`DELETE /api/router/keys/{id}`, `POST /api/router/mode`, `POST /api/router/test`,
-`POST /api/router/vision`, `POST /api/router/image`, `POST /api/router/grab`,
-`POST /api/router/catalog/sync`.
+`DELETE /api/router/keys/{id}`, `POST /api/router/custom-providers`,
+`POST /api/router/custom-providers/{id}/test`,
+`POST /api/router/custom-providers/{id}/model`,
+`POST /api/router/custom-providers/{id}/primary`,
+`DELETE /api/router/custom-providers/{id}`, `POST /api/router/mode`,
+`POST /api/router/test`, `POST /api/router/vision`, `POST /api/router/image`,
+`POST /api/router/grab`, `POST /api/router/catalog/sync`.
+
+### Local FreeLLMAPI example
+
+Open the NexusRoute page, then use **Custom providers**:
+
+- **Provider name**: `My FreeLLMAPI`
+- **Custom base URL**: `http://localhost:3001/v1`
+- **Custom provider key**: the key shown by your FreeLLMAPI instance
+- **Models**: the model names it serves, separated by commas, for example
+  `model-one, model-two`
+
+Click **Add custom provider**, then click **Test** on its card. A successful test
+shows the reply and makes it available to Nexus. A failed test leaves it invalid
+and Nexus does not use it.
+
+This local URL works only when Nexus and FreeLLMAPI run on the same computer. A
+hosted Nexus server cannot reach a `localhost` or private address; its stats page
+shows the provider as unreachable. Use a public URL, or run Nexus on the same
+machine.
 
 Custom endpoint example:
 

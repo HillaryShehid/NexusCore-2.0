@@ -27,6 +27,24 @@ function key(overrides: Partial<RouterKey> = {}): RouterKey {
   }
 }
 
+function customKey(overrides: Partial<RouterKey> = {}): RouterKey {
+  return key({
+    id: 'custom_1',
+    label: 'My gateway',
+    provider: 'custom_1',
+    provider_name: 'My gateway',
+    masked_key: 'sk-l…6789',
+    status: 'untested',
+    custom: true,
+    base_url: 'http://localhost:3001/v1',
+    models: ['model-a', 'model-b'],
+    selected_model: 'model-a',
+    primary: true,
+    verified: false,
+    ...overrides,
+  })
+}
+
 function statsPayload(state: State): RouterStats {
   return {
     mode: state.mode,
@@ -36,6 +54,7 @@ function statsPayload(state: State): RouterStats {
     total_requests: state.keys.reduce((total, item) => total + item.requests, 0),
     total_tokens: state.keys.reduce((total, item) => total + item.tokens, 0),
     keys: state.keys,
+    custom_providers: state.keys.filter((item) => item.custom),
     providers: [
       { id: 'groq', name: 'Groq' },
       { id: 'cerebras', name: 'Cerebras' },
@@ -66,6 +85,52 @@ function installFetch(state: State) {
 
     if (url.endsWith('/api/router/stats')) {
       return jsonResponse(statsPayload(state))
+    }
+    if (url.endsWith('/api/router/custom-providers') && method === 'POST') {
+      const created = customKey({
+        id: 'custom_saved',
+        label: body.name,
+        provider: 'custom_saved',
+        provider_name: body.name,
+        base_url: body.base_url,
+        models: body.models,
+        primary: body.primary,
+      })
+      state.keys.push(created)
+      return jsonResponse(created, 201)
+    }
+    if (url.includes('/api/router/custom-providers/') && url.endsWith('/test')) {
+      return jsonResponse({
+        reply: 'OK',
+        provider: 'custom_1',
+        provider_name: 'My gateway',
+        key_label: 'My gateway',
+        model: 'model-b',
+        mode: state.mode,
+        latency_ms: 12,
+        tokens: 3,
+      })
+    }
+    if (url.includes('/api/router/custom-providers/') && url.endsWith('/model')) {
+      const id = url.split('/').at(-2)
+      const found = state.keys.find((item) => item.id === id)
+      if (found) {
+        found.selected_model = body.model
+      }
+      return jsonResponse(found ?? { detail: 'Not found' }, found ? 200 : 404)
+    }
+    if (url.includes('/api/router/custom-providers/') && url.endsWith('/primary')) {
+      const id = url.split('/').at(-2)
+      const found = state.keys.find((item) => item.id === id)
+      if (found) {
+        found.primary = body.primary
+      }
+      return jsonResponse(found ?? { detail: 'Not found' }, found ? 200 : 404)
+    }
+    if (url.includes('/api/router/custom-providers/') && method === 'DELETE') {
+      const id = url.split('/').pop()
+      state.keys = state.keys.filter((item) => item.id !== id)
+      return jsonResponse({}, 204)
     }
     if (url.endsWith('/api/router/keys') && method === 'POST') {
       const created = key({
@@ -213,6 +278,68 @@ describe('Router page', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /test pool/i }))
     await waitFor(() => expect(screen.getByText(/240 ms · 9 tokens/)).toBeInTheDocument())
+  })
+
+  it('saves a custom provider with its models and a masked key', async () => {
+    const requests = installFetch(state)
+    render(<RouterPage />)
+    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+
+    fireEvent.change(screen.getByLabelText(/provider name/i), {
+      target: { value: 'My FreeLLMAPI' },
+    })
+    fireEvent.change(screen.getByLabelText(/custom base url/i), {
+      target: { value: 'http://localhost:3001/v1' },
+    })
+    fireEvent.change(screen.getByLabelText(/custom provider key/i), {
+      target: { value: 'sk-local-custom-123456789' },
+    })
+    fireEvent.change(screen.getByLabelText(/models \(comma-separated\)/i), {
+      target: { value: 'model-a, model-b' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /add custom provider/i }))
+
+    await waitFor(() =>
+      expect(screen.getByText(/Saved My FreeLLMAPI/)).toBeInTheDocument(),
+    )
+    const post = requests.find(
+      (item) => item.method === 'POST' && item.url.endsWith('/custom-providers'),
+    )
+    expect(post?.body).toEqual({
+      name: 'My FreeLLMAPI',
+      base_url: 'http://localhost:3001/v1',
+      api_key: 'sk-local-custom-123456789',
+      models: ['model-a', 'model-b'],
+      primary: false,
+    })
+    expect(screen.getByLabelText(/custom provider key/i)).toHaveValue('')
+    expect((await screen.findAllByText('Not tested')).length).toBeGreaterThan(0)
+  })
+
+  it('tests one custom provider and shows the reply', async () => {
+    state.keys.push(customKey())
+    const requests = installFetch(state)
+    render(<RouterPage />)
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'My gateway', level: 3 })).toBeInTheDocument(),
+    )
+
+    fireEvent.change(screen.getByLabelText(/model picker for my gateway/i), {
+      target: { value: 'model-b' },
+    })
+    await waitFor(() => {
+      const selected = requests.find(
+        (item) => item.method === 'POST' && item.url.endsWith('/model'),
+      )
+      expect(selected?.body).toEqual({ model: 'model-b' })
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^test$/i }))
+
+    await waitFor(() => expect(screen.getByText('“OK”')).toBeInTheDocument())
+    const post = requests.find(
+      (item) => item.method === 'POST' && item.url.endsWith('/test'),
+    )
+    expect(post?.body).toEqual({ model: 'model-b' })
   })
 
   it('deletes a key from the pool', async () => {

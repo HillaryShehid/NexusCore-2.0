@@ -23,6 +23,7 @@ The public methods are ``chat``, ``vision``, ``video_or_audio``,
 from __future__ import annotations
 
 import base64
+import ipaddress
 import json
 import logging
 import math
@@ -31,10 +32,11 @@ import os
 import re
 import threading
 import time
+import uuid
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import httpx
 from fastapi import Depends, Request
@@ -60,6 +62,8 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_COOLDOWN_SECONDS = 60
 DEFAULT_TIMEOUT_SECONDS = 60
+CUSTOM_TEST_PROMPT = "Reply with exactly one word: OK"
+CUSTOM_MAX_MODELS = 20
 MODES = ("fast", "smart")
 MAX_INLINE_MEDIA_BYTES = 14 * 1024 * 1024  # ~18.6 MB after base64
 
@@ -286,6 +290,79 @@ class RouterCooldownError(RouterError):
 RETRY_AFTER_PATTERN = re.compile(r"retry after\s+(\d+)\s*s", re.IGNORECASE)
 
 
+def _normalise_custom_url(value: str) -> str:
+    """Accept only an HTTP(S) base URL for an OpenAI-compatible provider."""
+    cleaned = (value or "").strip().rstrip("/")
+    if not cleaned:
+        raise ValueError(
+            "A custom provider needs a base URL, for example "
+            "http://localhost:3001/v1."
+        )
+    try:
+        parsed = urlsplit(cleaned)
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("That custom provider base URL is not valid.") from exc
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise ValueError(
+            "A custom provider base URL must start with http:// or https://."
+        )
+    if parsed.username or parsed.password:
+        raise ValueError("Do not put a username or password in the base URL.")
+    if parsed.query or parsed.fragment:
+        raise ValueError("A custom provider base URL cannot have a query or fragment.")
+    if port is not None and not 1 <= port <= 65535:
+        raise ValueError("That custom provider port is not valid.")
+    return cleaned
+
+
+def _is_local_url(value: str) -> bool:
+    """True for loopback, private, link-local and common local host names."""
+    try:
+        host = (urlsplit(value).hostname or "").strip("[]").lower()
+    except ValueError:
+        return False
+    if host in {"localhost", "localhost.localdomain", "host.docker.internal"}:
+        return True
+    if host.endswith(".local"):
+        return True
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return bool(
+        address.is_loopback
+        or address.is_private
+        or address.is_link_local
+        or address.is_unspecified
+    )
+
+
+def _normalise_models(values: Sequence[str]) -> list[str]:
+    models: list[str] = []
+    for value in values:
+        cleaned = str(value).strip()
+        if not cleaned:
+            continue
+        if len(cleaned) > 120:
+            raise ValueError("A custom model name must be 120 characters or fewer.")
+        if cleaned not in models:
+            models.append(cleaned)
+    if not models:
+        raise ValueError("Add at least one model for the custom provider.")
+    if len(models) > CUSTOM_MAX_MODELS:
+        raise ValueError(f"Use no more than {CUSTOM_MAX_MODELS} custom models.")
+    return models
+
+
+def _models_from_entry(entry: Mapping[str, Any]) -> list[str]:
+    return [
+        str(value).strip()
+        for value in (entry.get("models") or [])
+        if str(value).strip()
+    ]
+
+
 def _read_env_file(path: Path) -> dict[str, str]:
     """Read simple KEY=VALUE lines without adding a dotenv dependency."""
     values: dict[str, str] = {}
@@ -318,6 +395,7 @@ class NexusRouter:
         catalog_file: str | Path | None = None,
         codec: KeyCodec | None = None,
         store: KeyStore | None = None,
+        hosted: bool = False,
     ) -> None:
         if keys_file is None and store is None:
             raise ValueError("A key pool needs a keys_file or a store.")
@@ -335,6 +413,7 @@ class NexusRouter:
             else self.keys_file.parent / "free_catalog.json"
         )
         self.keyless = keyless
+        self.hosted = bool(hosted)
         self.cooldown_seconds = max(1.0, float(cooldown_seconds))
         self.timeout_seconds = max(5.0, min(float(timeout_seconds), 120.0))
         self._lock = threading.RLock()
@@ -503,6 +582,196 @@ class NexusRouter:
     def list_keys(self) -> list[dict[str, Any]]:
         return [self._sanitize(entry) for entry in self._entries()[1]]
 
+    def add_custom_provider(
+        self,
+        name: str,
+        base_url: str,
+        api_key: str,
+        models: Sequence[str],
+        *,
+        primary: bool = False,
+    ) -> dict[str, Any]:
+        """Save one OpenAI-compatible provider for this account.
+
+        The provider starts as untested. Nexus will not route to it until the
+        Test action succeeds, so a broken endpoint is never saved as working.
+        """
+        cleaned_name = (name or "").strip()[:60]
+        if not cleaned_name:
+            raise ValueError("Give the custom provider a name.")
+        base = _normalise_custom_url(base_url)
+        cleaned_key = (api_key or "").strip()
+        if not cleaned_key or any(character.isspace() for character in cleaned_key):
+            raise ValueError("The custom provider key is empty or contains spaces.")
+        chosen_models = _normalise_models(models)
+
+        with self._lock:
+            state = self._read()
+            if primary:
+                for existing in state["keys"]:
+                    if existing.get("custom"):
+                        existing["primary"] = False
+            provider_id = f"custom_{uuid.uuid4().hex[:12]}"
+            entry = {
+                "id": provider_id,
+                "label": cleaned_name,
+                "provider": provider_id,
+                "provider_name": cleaned_name,
+                "api_key": cleaned_key,
+                "base_url": base,
+                "models": chosen_models,
+                "selected_model": chosen_models[0],
+                "custom": True,
+                "primary": bool(primary),
+                "verified": False,
+                "status": "untested",
+                "requests": 0,
+                "tokens": 0,
+                "cooldown_until": 0.0,
+                "last_latency_ms": 0,
+                "last_error": None,
+            }
+            state["keys"].append(entry)
+            self._write(state)
+        return self._sanitize(entry)
+
+    def test_custom_provider(
+        self, provider_id: str, model: str | None = None
+    ) -> dict[str, Any]:
+        """Send one short message to a saved custom provider.
+
+        A failed test marks the provider invalid. It never becomes active by
+        failing. A successful test makes it available to normal routing.
+        """
+        state, _ = self._entries()
+        entry = next(
+            (
+                item
+                for item in state["keys"]
+                if item.get("id") == provider_id and item.get("custom")
+            ),
+            None,
+        )
+        if entry is None:
+            raise ValueError("That custom provider is not in this account.")
+        models = _models_from_entry(entry)
+        if not models:
+            message = "This custom provider has no models."
+            self._mark_custom_test_failure(provider_id, message)
+            raise RouterError(message)
+        selected = str(entry.get("selected_model") or "").strip()
+        chosen_model = (model or "").strip() or (
+            selected if selected in models else models[0]
+        )
+        if chosen_model not in models:
+            raise ValueError("That model is not in this custom provider.")
+
+        blocked = self._custom_unreachable_reason(entry)
+        if blocked:
+            self._mark_custom_test_failure(provider_id, blocked)
+            raise RouterError(blocked)
+
+        provider = str(entry.get("provider") or provider_id)
+        name = str(entry.get("provider_name") or entry.get("label") or "Custom provider")
+        started = time.time()
+        status, data, detail = self._send(
+            provider,
+            self._base_url(entry, self._config_for(entry) or {}),
+            str(entry.get("api_key") or ""),
+            chosen_model,
+            [{"role": "user", "content": CUSTOM_TEST_PROMPT}],
+        )
+        if status == 0 or status >= 400:
+            message = detail or f"{name} returned {status}."
+            self._mark_custom_test_failure(provider_id, message)
+            raise RouterError(message)
+        text = _extract_text(data or {})
+        if not text:
+            message = f"{name} returned an empty reply."
+            self._mark_custom_test_failure(provider_id, message)
+            raise RouterError(message)
+
+        latency_ms = int((time.time() - started) * 1000)
+        tokens = _extract_tokens(data or {})
+        self._record_success(entry, latency_ms, tokens, provider)
+        self._update(provider_id, verified=True)
+        return {
+            "reply": text,
+            "provider": provider,
+            "provider_name": name,
+            "key_label": str(entry.get("label") or name),
+            "model": chosen_model,
+            "mode": state["mode"],
+            "latency_ms": latency_ms,
+            "tokens": tokens,
+        }
+
+    def set_custom_model(self, provider_id: str, model: str) -> dict[str, Any]:
+        """Choose the model normal Nexus chat should try first."""
+        with self._lock:
+            state = self._read()
+            target = next(
+                (
+                    item
+                    for item in state["keys"]
+                    if item.get("id") == provider_id and item.get("custom")
+                ),
+                None,
+            )
+            if target is None:
+                raise ValueError("That custom provider is not in this account.")
+            chosen = (model or "").strip()
+            if chosen not in _models_from_entry(target):
+                raise ValueError("That model is not in this custom provider.")
+            target["selected_model"] = chosen
+            self._write(state)
+        return self._sanitize(target)
+
+    def set_custom_primary(self, provider_id: str, primary: bool) -> dict[str, Any]:
+        with self._lock:
+            state = self._read()
+            target = next(
+                (
+                    item
+                    for item in state["keys"]
+                    if item.get("id") == provider_id and item.get("custom")
+                ),
+                None,
+            )
+            if target is None:
+                raise ValueError("That custom provider is not in this account.")
+            if primary:
+                for item in state["keys"]:
+                    if item.get("custom"):
+                        item["primary"] = item.get("id") == provider_id
+            else:
+                target["primary"] = False
+            self._write(state)
+        return self._sanitize(target)
+
+    def delete_custom_provider(self, provider_id: str) -> bool:
+        with self._lock:
+            state = self._read()
+            remaining = [
+                item
+                for item in state["keys"]
+                if not (item.get("id") == provider_id and item.get("custom"))
+            ]
+            if len(remaining) == len(state["keys"]):
+                return False
+            state["keys"] = remaining
+            self._write(state)
+            return True
+
+    def _mark_custom_test_failure(self, provider_id: str, detail: str) -> None:
+        self._update(
+            provider_id,
+            status="invalid",
+            verified=False,
+            last_error=detail,
+            cooldown_until=0.0,
+        )
+
     def set_mode(self, mode: str) -> str:
         mode = (mode or "").strip().lower()
         if mode not in MODES:
@@ -517,7 +786,9 @@ class NexusRouter:
         if self.keyless:
             return True
         return any(
-            entry.get("status") != "invalid" for entry in self._entries()[1]
+            entry.get("status") not in {"invalid", "untested"}
+            and not self._custom_unreachable_reason(entry)
+            for entry in self._entries()[1]
         )
 
     def has_usable_keys(self) -> bool:
@@ -526,29 +797,58 @@ class NexusRouter:
 
     # ------------------------------------------------------------- reporting
 
-    @staticmethod
-    def _sanitize(entry: dict[str, Any]) -> dict[str, Any]:
+    def _custom_unreachable_reason(self, entry: Mapping[str, Any]) -> str | None:
+        if not entry.get("custom") or not self.hosted:
+            return None
+        base = str(entry.get("base_url") or "")
+        if base and _is_local_url(base):
+            return (
+                "This local URL is not reachable from a hosted Nexus server. "
+                "Run Nexus on the same machine or use a public URL."
+            )
+        return None
+
+    def _sanitize(self, entry: dict[str, Any]) -> dict[str, Any]:
         now = time.time()
         raw = str(entry.get("api_key", ""))
         cooldown_until = float(entry.get("cooldown_until", 0) or 0)
         status = entry.get("status", "active")
-        if cooldown_until > now and status != "invalid":
+        if cooldown_until > now and status not in {"invalid", "untested"}:
             status = "cooldown"
+        custom = bool(entry.get("custom"))
+        provider = str(entry.get("provider", ""))
+        provider_name = (
+            str(entry.get("provider_name") or entry.get("label") or provider)
+            if custom
+            else PROVIDER_CONFIGS.get(provider, {}).get("name", provider)
+        )
+        unreachable_reason = self._custom_unreachable_reason(entry)
+        if unreachable_reason:
+            status = "invalid"
+        custom_models = _models_from_entry(entry) if custom else []
+        selected_model = str(entry.get("selected_model") or "").strip()
+        if selected_model not in custom_models:
+            selected_model = custom_models[0] if custom_models else ""
         return {
             "id": entry.get("id", ""),
             "label": entry.get("label", ""),
-            "provider": entry.get("provider", ""),
-            "provider_name": PROVIDER_CONFIGS.get(entry.get("provider", ""), {}).get(
-                "name", entry.get("provider", "")
-            ),
+            "provider": provider,
+            "provider_name": provider_name,
             "masked_key": f"{raw[:4]}…{raw[-4:]}" if len(raw) >= 12 else "••••••••",
             "status": status,
             "cooldown_remaining": max(0, int(round(cooldown_until - now))),
             "requests": int(entry.get("requests", 0) or 0),
             "tokens": int(entry.get("tokens", 0) or 0),
             "last_latency_ms": int(entry.get("last_latency_ms", 0) or 0),
-            "last_error": entry.get("last_error"),
+            "last_error": unreachable_reason or entry.get("last_error"),
             "read_only": bool(entry.get("read_only")),
+            "custom": custom,
+            "base_url": str(entry.get("base_url") or "") if custom else None,
+            "models": custom_models,
+            "selected_model": selected_model,
+            "primary": bool(entry.get("primary")) if custom else False,
+            "verified": bool(entry.get("verified", not custom)),
+            "unreachable_reason": unreachable_reason,
         }
 
     def free_models(self) -> dict[str, list[str]]:
@@ -656,11 +956,8 @@ class NexusRouter:
             "total_requests": sum(key["requests"] for key in keys),
             "total_tokens": sum(key["tokens"] for key in keys),
             "keys": keys,
-            "providers": [
-                {"id": provider, "name": config["name"]}
-                for provider, config in PROVIDER_CONFIGS.items()
-                if provider != "pollinations"
-            ],
+            "providers": self._provider_choices(keys),
+            "custom_providers": [key for key in keys if key["custom"]],
             "keyless": (
                 [
                     {
@@ -874,6 +1171,47 @@ class NexusRouter:
 
     # ------------------------------------------------------------------ routing
 
+    def _provider_choices(self, keys: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+        choices: list[dict[str, Any]] = [
+            {"id": provider, "name": config["name"], "custom": False, "models": []}
+            for provider, config in PROVIDER_CONFIGS.items()
+            if provider != "pollinations"
+        ]
+        known = {choice["id"] for choice in choices}
+        for key in keys:
+            provider = str(key.get("provider") or "")
+            if not key.get("custom") or provider in known:
+                continue
+            choices.append(
+                {
+                    "id": provider,
+                    "name": key["provider_name"],
+                    "custom": True,
+                    "models": list(key.get("models") or []),
+                }
+            )
+            known.add(provider)
+        return choices
+
+    def _config_for(
+        self, entry: Mapping[str, Any]
+    ) -> dict[str, str] | None:
+        if entry.get("custom"):
+            models = _models_from_entry(entry)
+            selected = str(entry.get("selected_model") or "").strip()
+            first = selected if selected in models else (models[0] if models else "")
+            return {
+                "name": str(
+                    entry.get("provider_name")
+                    or entry.get("label")
+                    or "Custom provider"
+                ),
+                "base_url": str(entry.get("base_url") or ""),
+                "fast_model": first,
+                "smart_model": first,
+            }
+        return PROVIDER_CONFIGS.get(str(entry.get("provider") or ""))
+
     def _base_url(self, entry: Mapping[str, Any], config: Mapping[str, str]) -> str:
         return str(entry.get("base_url") or config.get("base_url") or "").rstrip("/")
 
@@ -912,31 +1250,63 @@ class NexusRouter:
             )
 
         now = time.time()
+        blocked = [
+            entry for entry in entries if self._custom_unreachable_reason(entry)
+        ]
         available = [
             entry
             for entry in entries
-            if entry.get("status") != "invalid"
+            if entry.get("status") not in {"invalid", "untested"}
             and float(entry.get("cooldown_until", 0) or 0) <= now
+            and not self._custom_unreachable_reason(entry)
         ]
         if not available:
             if not self.keyless:
-                if all(entry.get("status") == "invalid" for entry in entries):
+                if blocked and len(blocked) == len(entries):
                     raise RouterError(
-                        "Every key in the pool was rejected as unauthorised. "
-                        "Remove the invalid keys and add a new one."
+                        str(self._custom_unreachable_reason(blocked[0]))
                     )
-                waiting = min(
+                if all(
+                    entry.get("status") in {"invalid", "untested"}
+                    for entry in entries
+                ):
+                    raise RouterError(
+                        "Every key in the pool was rejected or is not tested. "
+                        "Test the custom provider or add a new key."
+                    )
+                waiting = [
                     float(entry.get("cooldown_until", 0) or 0) - now
                     for entry in entries
-                    if entry.get("status") != "invalid"
-                )
+                    if entry.get("status") not in {"invalid", "untested"}
+                    and not self._custom_unreachable_reason(entry)
+                ]
+                if not waiting:
+                    if blocked:
+                        raise RouterError(
+                            str(self._custom_unreachable_reason(blocked[0]))
+                        )
+                    raise RouterError(
+                        "No tested key is available. Test the custom provider "
+                        "or add a new key."
+                    )
                 raise RouterError(
                     "Every key is cooling down after a rate limit. "
-                    f"Try again in about {max(1, int(round(waiting)))} seconds."
+                    f"Try again in about {max(1, int(round(min(waiting))))} seconds."
                 )
             entries = []
 
-        order = SMART_ORDER if chosen_mode == "smart" else FAST_ORDER
+        order = list(SMART_ORDER if chosen_mode == "smart" else FAST_ORDER)
+        custom_ids: list[str] = []
+        primary_ids: list[str] = []
+        for entry in available:
+            if not entry.get("custom"):
+                continue
+            provider = str(entry.get("provider") or "")
+            if provider and provider not in order and provider not in custom_ids:
+                custom_ids.append(provider)
+            if entry.get("primary") and provider and provider not in primary_ids:
+                primary_ids.append(provider)
+        order = list(dict.fromkeys([*primary_ids, *order, *custom_ids]))
         tick = self._round_robin
         self._round_robin += 1
 
@@ -952,11 +1322,15 @@ class NexusRouter:
         if available:
             start = tick % len(available)
             rotated = available[start:] + available[:start]
-            # Stable sort keeps the rotated order inside one provider.
+            # Stable sort keeps the rotated order inside one provider. A custom
+            # provider is primary only when its owner marked it primary.
             rotated.sort(
-                key=lambda entry: priority.index(entry["provider"])
-                if entry.get("provider") in priority
-                else 99
+                key=lambda entry: (
+                    0 if entry.get("primary") else 1,
+                    priority.index(entry["provider"])
+                    if entry.get("provider") in priority
+                    else 99,
+                )
             )
         else:
             rotated = []
@@ -966,11 +1340,11 @@ class NexusRouter:
         catalog_vision = self.vision_models()
         for entry in rotated:
             provider = entry.get("provider", "")
-            config = PROVIDER_CONFIGS.get(provider)
+            config = self._config_for(entry)
             if config is None:
                 continue
             base = self._base_url(entry, config)
-            if provider == "custom" and not base:
+            if (entry.get("custom") or provider == "custom") and not base:
                 continue
 
             if capability == "vision":
@@ -992,12 +1366,21 @@ class NexusRouter:
             if not model:
                 continue
             chosen.append((entry, config, model))
-            # A synced catalog adds the other free models on this provider, so
-            # one key unlocks all of them when the first model is unavailable.
-            if capability == "chat" and provider not in {"custom", "pollinations"}:
-                extras = [
-                    name for name in catalog_models.get(provider, []) if name != model
-                ]
+            # A custom provider lists its own models. Built-in providers use
+            # the synced catalog so one key unlocks their other free models.
+            if capability == "chat":
+                if entry.get("custom"):
+                    extras = [
+                        name for name in _models_from_entry(entry) if name != model
+                    ]
+                elif provider not in {"custom", "pollinations"}:
+                    extras = [
+                        name
+                        for name in catalog_models.get(provider, [])
+                        if name != model
+                    ]
+                else:
+                    extras = []
                 chosen.extend((entry, config, name) for name in extras)
 
         if capability == "chat" and self.keyless:
@@ -1074,6 +1457,8 @@ class NexusRouter:
                         item["status"] = "active"
                         item["cooldown_until"] = 0.0
                         item["last_error"] = None
+                        if item.get("custom"):
+                            item["verified"] = True
                 fresh["last_provider"] = provider
                 self._write(fresh)
         else:
@@ -1152,32 +1537,46 @@ class NexusRouter:
                 headers["X-Title"] = "NexusCore"
             body = {"model": model, "messages": list(messages), "temperature": 0.4, "stream": True}
             produced = False
+            stream_status = 200
             try:
                 with httpx.stream(
                     "POST", url, headers=headers, json=body, timeout=self.timeout_seconds
                 ) as response:
+                    stream_status = response.status_code
                     if response.status_code != 200:
                         detail = _response_error(response)
-                        self._handle_failure(entry, response.status_code, detail)
-                        last_error = detail or f"{config['name']} returned {response.status_code}."
-                        continue
-                    for line in response.iter_lines():
-                        if not line.startswith("data:"):
+                        # Some OpenAI-compatible servers reject stream=true.
+                        # Retry those as one plain request instead of failing.
+                        if not (
+                            entry.get("custom")
+                            and response.status_code in {400, 405, 415, 422, 501}
+                        ):
+                            self._handle_failure(
+                                entry, response.status_code, detail
+                            )
+                            last_error = (
+                                detail
+                                or f"{config['name']} returned {response.status_code}."
+                            )
                             continue
-                        payload = line[5:].strip()
-                        if payload == "[DONE]":
-                            break
-                        try:
-                            chunk = json.loads(payload)
-                        except ValueError:
-                            continue
-                        try:
-                            delta = chunk["choices"][0]["delta"].get("content")
-                        except (KeyError, IndexError, TypeError):
-                            continue
-                        if isinstance(delta, str) and delta:
-                            produced = True
-                            yield delta
+                    if stream_status == 200:
+                        for line in response.iter_lines():
+                            if not line.startswith("data:"):
+                                continue
+                            payload = line[5:].strip()
+                            if payload == "[DONE]":
+                                break
+                            try:
+                                chunk = json.loads(payload)
+                            except ValueError:
+                                continue
+                            try:
+                                delta = chunk["choices"][0]["delta"].get("content")
+                            except (KeyError, IndexError, TypeError):
+                                continue
+                            if isinstance(delta, str) and delta:
+                                produced = True
+                                yield delta
             except httpx.HTTPError as exc:
                 if produced:
                     raise RouterError(
@@ -1190,6 +1589,27 @@ class NexusRouter:
             if produced:
                 self._record_success(entry, 0, 0, entry["provider"])
                 return
+
+            # A custom endpoint may implement chat-completions without SSE, or
+            # reject stream=true. In both cases send one plain request.
+            if entry.get("custom"):
+                status, data, detail = self._send(
+                    entry["provider"],
+                    self._base_url(entry, config),
+                    entry["api_key"],
+                    model,
+                    messages,
+                )
+                if not self._handle_failure(entry, status, detail):
+                    text = _extract_text(data or {})
+                    if text:
+                        self._record_success(entry, 0, 0, entry["provider"])
+                        yield text
+                        return
+                    last_error = f"{config['name']} returned an empty reply."
+                else:
+                    last_error = detail or f"{config['name']} returned {status}."
+                continue
             last_error = f"{config['name']} returned an empty reply."
 
         raise RouterError(
@@ -1476,6 +1896,7 @@ def _build_pool(app, user: AuthUser) -> NexusRouter:
         keyless=True,
         env={} if hosted else None,
         catalog_file=settings.catalog_path,
+        hosted=hosted,
     )
 
 

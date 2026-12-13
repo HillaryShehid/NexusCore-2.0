@@ -186,6 +186,82 @@ async def test_image_endpoint_streams_image_bytes(pool, monkeypatch) -> None:
 
 
 @pytest.mark.anyio
+async def test_custom_provider_endpoints_save_mask_test_primary_and_delete(
+    pool, monkeypatch
+) -> None:
+    key = "sk-custom-private-key-123456789"
+    monkeypatch.setattr(
+        pool,
+        "test_custom_provider",
+        lambda provider_id, model=None: {
+            "reply": "OK",
+            "provider": provider_id,
+            "provider_name": "My gateway",
+            "key_label": "My gateway",
+            "model": model or "model-a",
+            "mode": "fast",
+            "latency_ms": 12,
+            "tokens": 3,
+        },
+    )
+
+    async with make_client() as client:
+        created = await client.post(
+            "/api/router/custom-providers",
+            json={
+                "name": "My gateway",
+                "base_url": "http://localhost:3001/v1",
+                "api_key": key,
+                "models": ["model-a", "model-b"],
+                "primary": True,
+            },
+        )
+        invalid_url = await client.post(
+            "/api/router/custom-providers",
+            json={
+                "name": "Bad gateway",
+                "base_url": "ftp://example.test/v1",
+                "api_key": key,
+                "models": ["model-a"],
+            },
+        )
+        tested = await client.post(
+            f"/api/router/custom-providers/{created.json()['id']}/test",
+            json={"model": "model-b"},
+        )
+        model = await client.post(
+            f"/api/router/custom-providers/{created.json()['id']}/model",
+            json={"model": "model-b"},
+        )
+        primary = await client.post(
+            f"/api/router/custom-providers/{created.json()['id']}/primary",
+            json={"primary": False},
+        )
+        stats = await client.get("/api/router/stats")
+        removed = await client.delete(
+            f"/api/router/custom-providers/{created.json()['id']}"
+        )
+
+    assert created.status_code == 201
+    body = created.json()
+    assert body["label"] == "My gateway"
+    assert body["status"] == "untested"
+    assert body["masked_key"] == "sk-c…6789"
+    assert body["primary"] is True
+    assert key not in created.text
+    assert invalid_url.status_code == 409
+    assert tested.status_code == 200
+    assert tested.json()["model"] == "model-b"
+    assert model.status_code == 200
+    assert model.json()["selected_model"] == "model-b"
+    assert primary.status_code == 200
+    assert primary.json()["primary"] is False
+    assert stats.json()["custom_providers"][0]["label"] == "My gateway"
+    assert key not in stats.text
+    assert removed.status_code == 204
+
+
+@pytest.mark.anyio
 async def test_custom_key_accepts_a_base_url_and_model(pool) -> None:
     async with make_client() as client:
         created = await client.post(

@@ -120,6 +120,42 @@ def test_old_key_files_are_imported_once_then_deleted(tmp_path) -> None:
     assert len(DatabaseKeyStore(database, LOCAL_USER_ID, codec).read()["keys"]) == 2
 
 
+def test_a_custom_provider_key_is_encrypted_in_the_database(tmp_path) -> None:
+    database, codec = _database_with_local_owner(tmp_path)
+    store = DatabaseKeyStore(database, LOCAL_USER_ID, codec)
+    pool = NexusRouter(
+        None, store=store, env={}, catalog_file=tmp_path / "catalog.json"
+    )
+
+    created = pool.add_custom_provider(
+        "My gateway",
+        "http://localhost:3001/v1",
+        KEY,
+        ["model-a", "model-b"],
+    )
+
+    with connect(database) as connection:
+        row = connection.execute(
+            "SELECT payload FROM provider_key_pools WHERE user_id = ?",
+            (LOCAL_USER_ID,),
+        ).fetchone()
+    assert row is not None
+    payload = bytes(row["payload"])
+    assert payload.startswith(MAGIC)
+    assert KEY.encode() not in payload
+    assert b"My gateway" not in payload
+
+    reopened = DatabaseKeyStore(
+        database, LOCAL_USER_ID, EncryptedKeyCodec(SECRET)
+    ).read()
+    saved = reopened["keys"][0]
+    assert saved["id"] == created["id"]
+    assert saved["custom"] is True
+    assert saved["base_url"] == "http://localhost:3001/v1"
+    assert saved["models"] == ["model-a", "model-b"]
+    assert saved["api_key"] == KEY
+
+
 def test_a_plaintext_database_value_is_not_read_as_encrypted(tmp_path) -> None:
     database, codec = _database_with_local_owner(tmp_path)
     store = DatabaseKeyStore(database, LOCAL_USER_ID, codec)

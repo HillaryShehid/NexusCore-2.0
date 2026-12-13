@@ -61,7 +61,7 @@ export type PushSubscriptionPayload = {
 }
 
 export type RoutingMode = 'fast' | 'smart'
-export type KeyStatus = 'active' | 'cooldown' | 'invalid'
+export type KeyStatus = 'active' | 'cooldown' | 'invalid' | 'untested'
 
 export type RouterKey = {
   id: string
@@ -76,9 +76,21 @@ export type RouterKey = {
   last_latency_ms: number
   last_error: string | null
   read_only: boolean
+  custom?: boolean
+  base_url?: string | null
+  models?: string[]
+  selected_model?: string
+  primary?: boolean
+  verified?: boolean
+  unreachable_reason?: string | null
 }
 
-export type RouterProvider = { id: string; name: string }
+export type RouterProvider = {
+  id: string
+  name: string
+  custom?: boolean
+  models?: string[]
+}
 
 export type CallOutcome =
   | 'connected'
@@ -178,6 +190,7 @@ export type RouterStats = {
   total_tokens: number
   keys: RouterKey[]
   providers: RouterProvider[]
+  custom_providers?: RouterKey[]
   keyless?: RouterKeylessTier[]
   catalog?: RouterCatalogSummary | null
   grab?: RouterGrabState | null
@@ -479,6 +492,70 @@ export function addRouterKey(
 
 export function deleteRouterKey(keyId: string): Promise<void> {
   return request<void>(`/api/router/keys/${encodeURIComponent(keyId)}`, { method: 'DELETE' })
+}
+
+export type CustomProviderInput = {
+  name: string
+  base_url: string
+  api_key: string
+  models: string[]
+  primary: boolean
+}
+
+export function addCustomProvider(input: CustomProviderInput): Promise<RouterKey> {
+  return request<RouterKey>('/api/router/custom-providers', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+}
+
+export function deleteCustomProvider(providerId: string): Promise<void> {
+  return request<void>(`/api/router/custom-providers/${encodeURIComponent(providerId)}`, {
+    method: 'DELETE',
+  })
+}
+
+export function testCustomProvider(
+  providerId: string,
+  model?: string,
+): Promise<RouterTestResult> {
+  return request<RouterTestResult>(
+    `/api/router/custom-providers/${encodeURIComponent(providerId)}/test`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: model?.trim() || null }),
+    },
+  )
+}
+
+export function setCustomProviderModel(
+  providerId: string,
+  model: string,
+): Promise<RouterKey> {
+  return request<RouterKey>(
+    `/api/router/custom-providers/${encodeURIComponent(providerId)}/model`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model }),
+    },
+  )
+}
+
+export function setCustomProviderPrimary(
+  providerId: string,
+  primary: boolean,
+): Promise<RouterKey> {
+  return request<RouterKey>(
+    `/api/router/custom-providers/${encodeURIComponent(providerId)}/primary`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ primary }),
+    },
+  )
 }
 
 export function grabFreeKeys(seconds = 300): Promise<KeyGrabStart> {
