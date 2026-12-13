@@ -13,6 +13,7 @@ from app.api.research import router as research_router
 from app.api.router_api import router as router_api_router
 from app.api.status import router as status_router
 from app.core.config import load_allowed_origins, settings
+from app.services.reminders import run_reminder_scheduler
 
 
 def _sync_free_catalog() -> None:
@@ -29,7 +30,20 @@ def _sync_free_catalog() -> None:
 async def lifespan(_: FastAPI):
     if os.environ.get("NEXUS_SYNC_FREE_CATALOG", "1") != "0":
         threading.Thread(target=_sync_free_catalog, daemon=True).start()
-    yield
+
+    stop_reminders = threading.Event()
+    if os.environ.get("NEXUS_REMINDER_SCHEDULER", "1") != "0":
+        threading.Thread(
+            target=run_reminder_scheduler,
+            args=(stop_reminders, settings.database_path),
+            daemon=True,
+            name="nexus-reminders",
+        ).start()
+
+    try:
+        yield
+    finally:
+        stop_reminders.set()
 
 
 def create_app(allowed_origins: list[str] | None = None) -> FastAPI:

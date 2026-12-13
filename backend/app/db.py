@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS messages (
     role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
     content TEXT NOT NULL,
     source TEXT,
+    unread INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
 
@@ -37,6 +38,21 @@ CREATE TABLE IF NOT EXISTS memories (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS reminders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    text TEXT NOT NULL,
+    timezone TEXT NOT NULL,
+    due_at TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    fired_at TEXT,
+    message_id INTEGER,
+    cancelled_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_reminders_due
+    ON reminders (fired_at, due_at);
 """
 
 
@@ -52,4 +68,13 @@ def initialize(path: str | Path) -> None:
     database.parent.mkdir(parents=True, exist_ok=True)
     with closing(connect(database)) as connection:
         connection.executescript(SCHEMA)
+        # Older databases were created before unread messages existed. Adding
+        # the column here keeps their conversations and messages intact.
+        columns = {
+            row["name"] for row in connection.execute("PRAGMA table_info(messages)")
+        }
+        if "unread" not in columns:
+            connection.execute(
+                "ALTER TABLE messages ADD COLUMN unread INTEGER NOT NULL DEFAULT 0"
+            )
         connection.commit()

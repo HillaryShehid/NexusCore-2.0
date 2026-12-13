@@ -126,7 +126,23 @@ OmniRoute is not the only option: any OpenAI-compatible endpoint works by changi
 
 Opening the Nexus panel calls `GET /api/greeting`, which composes something to say from state that already exists rather than waiting for a prompt: the time of day, where the last conversation stopped and how long ago that was, and the facts in memory. Nothing is generated, so nothing can be invented, and it works before a model is connected at all. The panel labels the message "Nexus spoke first" so it is never mistaken for a model reply.
 
-This is the smallest piece of the original Nexus's autonomy — a durable event backbone plus a scheduled "what needs attention right now?" reconciliation — not a claim to have built that. Speaking because something happened (a call outcome, a lead found, a provider failure) is still ahead; for now Nexus speaks because it knows something.
+This is the smallest piece of the original Nexus's autonomy — a durable event backbone plus a scheduled "what needs attention right now?" reconciliation — not a claim to have built that. Reminders are the first event-driven form: Nexus speaks because a stored time arrived, not because it was prompted. Other events (a call outcome, a lead found, a provider failure) are still ahead.
+
+## Reminders
+
+Say one of these in normal chat:
+
+- `remind me in 10 minutes to take the chicken out`
+- `remind me at 6pm to call Sam`
+- `remind me tomorrow at 9am to send the invoice`
+
+Relative reminders accept minutes or hours. Absolute reminders accept `today` or `tomorrow`, a 12-hour time with `am` or `pm`, or a 24-hour time. The reply is fixed text, not a model call: `Reminder saved for today at 6:00 PM: call Sam.` The backend stores the text, the conversation, the due instant in UTC and the browser's IANA timezone. The reply and all due times use that zone, so the server's clock never decides what "6pm" means.
+
+A background scheduler checks every five seconds. At the due time it writes a real assistant message into the saved conversation, marks it unread, and does not call a model. Delivery is claimed with a conditional SQLite update inside the same transaction that inserts the message, so one reminder cannot fire twice. If the backend was down, it catches up on startup; anything more than 60 seconds past due is labelled plainly, for example `This reminder is late. It was due at 1:45 PM on December 13.`
+
+While the page is open, it polls the saved conversation every five seconds. A new reminder message appears in the chat and is marked read once the chat is on screen. Open **Reminders (n)** to see pending reminders, cancel one, enable browser notifications, or turn on **Speak reminders aloud**. If permission was granted, a system notification shows the reminder text; if the toggle is on, the browser speaks the same fixed text. No model call is used for either.
+
+Limits: a closed page cannot show a notification or speak; on return the message is there with its late note. A sleeping backend host pauses the scheduler, and the reminder fires on wake with the late note. Reminders belong to the conversation where they were set; the page restores the last conversation, so a reminder left in an older conversation may not appear until that conversation is reopened. There is still no login: anyone who can reach the backend can list or cancel reminders.
 
 ## Memory
 

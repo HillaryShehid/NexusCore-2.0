@@ -1,11 +1,12 @@
 export type ChatRole = 'user' | 'assistant'
-export type ChatSource = 'mock' | 'model'
+export type ChatSource = 'mock' | 'model' | 'reminder'
 
 export type ChatMessage = {
   id: number
   role: ChatRole
   content: string
   source: string | null
+  unread?: boolean
   created_at: string
 }
 
@@ -17,11 +18,23 @@ export type Conversation = {
   messages: ChatMessage[]
 }
 
+export type Reminder = {
+  id: number
+  conversation_id: string
+  text: string
+  due_at: string
+  timezone: string
+  created_at: string
+}
+
 export type ChatReply = {
   conversation_id: string
   reply: string
   source: ChatSource
   created_at: string
+  user_message_id?: number | null
+  assistant_message_id?: number | null
+  reminder?: Reminder | null
 }
 
 export type Memory = {
@@ -247,10 +260,19 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
 }
 
+function browserTimezone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+  } catch {
+    return 'UTC'
+  }
+}
+
 export function sendChat(
   message: string,
   conversationId?: string | null,
   image?: string | null,
+  timezone: string = browserTimezone(),
 ): Promise<ChatReply> {
   return request<ChatReply>('/api/chat', {
     method: 'POST',
@@ -259,7 +281,22 @@ export function sendChat(
       message,
       conversation_id: conversationId ?? null,
       image: image ?? null,
+      timezone,
     }),
+  })
+}
+
+export function listReminders(): Promise<Reminder[]> {
+  return request<Reminder[]>('/api/reminders')
+}
+
+export function cancelReminder(reminderId: number): Promise<void> {
+  return request<void>(`/api/reminders/${reminderId}`, { method: 'DELETE' })
+}
+
+export function markConversationRead(conversationId: string): Promise<void> {
+  return request<void>(`/api/conversations/${encodeURIComponent(conversationId)}/read`, {
+    method: 'POST',
   })
 }
 

@@ -7,6 +7,7 @@ in memory, recalled into later conversations, and never shown as markers.
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from functools import lru_cache
 from typing import Literal
 
@@ -18,6 +19,13 @@ from app.services.chat_store import ChatStore, title_for
 from app.services.nexus_router import NexusRouter, get_key_pool
 from app.services.memory_store import MemoryStore, extract_facts
 from app.services.model_gateway import ModelGateway, ProviderBusyError, ProviderError
+from app.services.reminders import (
+    ReminderStore,
+    format_when,
+    looks_like_reminder,
+    parse_reminder,
+    zone_for,
+)
 
 router = APIRouter()
 
@@ -27,6 +35,11 @@ NO_TEXT_REPLY = "Noted."
 MAX_IMAGE_CHARS = 8_000_000
 IMAGE_MARKER = "\n\n[image attached]"
 IMAGE_ONLY_PROMPT = "What is in this image?"
+REMINDER_HELP = (
+    "I can save a reminder in chat. Try “remind me in 10 minutes to take the "
+    "chicken out”, “remind me at 6pm to call Sam”, or “remind me tomorrow at "
+    "9am to send the invoice”."
+)
 
 
 @lru_cache(maxsize=8)
@@ -45,6 +58,11 @@ def get_store() -> ChatStore:
 
 def get_memory_store() -> MemoryStore:
     return _memory_for(settings.database_path)
+
+
+@lru_cache(maxsize=8)
+def _reminders_for(path: str) -> ReminderStore:
+    return ReminderStore(path)
 
 
 def get_gateway() -> ModelGateway:
@@ -74,13 +92,27 @@ class ChatRequest(BaseModel):
     # A data URL (data:image/png;base64,...) read by the browser.
     image: str | None = Field(default=None, max_length=MAX_IMAGE_CHARS)
     conversation_id: str | None = None
+    # The browser's IANA zone, so "6pm" means the user's 6pm, not the server's.
+    timezone: str | None = Field(default=None, max_length=64)
+
+
+class ReminderOut(BaseModel):
+    id: int
+    conversation_id: str
+    text: str
+    due_at: str
+    timezone: str
+    created_at: str
 
 
 class ChatResponse(BaseModel):
     conversation_id: str
     reply: str
-    source: Literal["mock", "model"]
+    source: Literal["mock", "model", "reminder"]
     created_at: str
+    user_message_id: int | None = None
+    assistant_message_id: int | None = None
+    reminder: ReminderOut | None = None
 
 
 class MessageOut(BaseModel):
@@ -88,6 +120,7 @@ class MessageOut(BaseModel):
     role: Literal["user", "assistant"]
     content: str
     source: str | None = None
+    unread: bool = False
     created_at: str
 
 
@@ -143,7 +176,39 @@ def send_message(
     else:
         conversation_id = store.create_conversation(title=title_for(prompt))
 
-    store.add_message(conversation_id, "user", stored_text)
+    user_message = store.add_message(conversation_id, "user", stored_text)
+
+    # Reminder sentences are a fixed, local feature: no model call, no key
+    # pool, no cooldown. The parser runs only when there is no image.
+    if image is None and looks_like_reminder(prompt):
+        now = datetime.now(timezone.utc)
+        zone = zone_for(payload.timezone)
+        parsed = parse_reminder(prompt, now, zone.key)
+        if parsed is None:
+            reply_text = REMINDER_HELP
+            reminder_out = None
+        else:
+            saved = _reminders_for(str(store.path)).add(
+                conversation_id, parsed.text, parsed.due_at, parsed.timezone
+            )
+            when = format_when(
+                parsed.due_at.astimezone(zone), now.astimezone(zone)
+            )
+            reply_text = f"Reminder saved for {when}: {parsed.text}"
+            reminder_out = ReminderOut(**saved)
+
+        stored = store.add_message(
+            conversation_id, "assistant", reply_text, source="reminder"
+        )
+        return ChatResponse(
+            conversation_id=conversation_id,
+            reply=stored["content"],
+            source="reminder",
+            created_at=stored["created_at"],
+            user_message_id=user_message["id"],
+            assistant_message_id=stored["id"],
+            reminder=reminder_out,
+        )
 
     memories = memory_store.search(prompt, limit=MAX_MEMORIES_IN_CONTEXT)
     try:
@@ -177,6 +242,8 @@ def send_message(
         reply=stored["content"],
         source=reply.source,
         created_at=stored["created_at"],
+        user_message_id=user_message["id"],
+        assistant_message_id=stored["id"],
     )
 
 
@@ -198,6 +265,35 @@ def get_conversation(
     if conversation is None:
         raise HTTPException(status_code=404, detail="Conversation not found.")
     return ConversationOut(**conversation)
+
+
+@router.post(
+    "/conversations/{conversation_id}/read", status_code=204, tags=["chat"]
+)
+def mark_conversation_read(
+    conversation_id: str,
+    store: ChatStore = Depends(get_store),
+) -> None:
+    if not store.conversation_exists(conversation_id):
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    store.mark_read(conversation_id)
+
+
+@router.get("/reminders", response_model=list[ReminderOut], tags=["reminders"])
+def list_reminders(store: ChatStore = Depends(get_store)) -> list[ReminderOut]:
+    return [
+        ReminderOut(**reminder)
+        for reminder in _reminders_for(str(store.path)).list_pending()
+    ]
+
+
+@router.delete("/reminders/{reminder_id}", status_code=204, tags=["reminders"])
+def cancel_reminder(
+    reminder_id: int,
+    store: ChatStore = Depends(get_store),
+) -> None:
+    if not _reminders_for(str(store.path)).cancel(reminder_id):
+        raise HTTPException(status_code=404, detail="Reminder not found.")
 
 
 @router.get("/memories", response_model=list[MemoryOut], tags=["memory"])

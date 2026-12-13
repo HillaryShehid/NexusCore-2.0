@@ -1,7 +1,10 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readStored, writeStored } from '../lib/storage'
-import NexusPanel, { CONVERSATION_STORAGE_KEY } from './NexusPanel'
+import NexusPanel, {
+  CONVERSATION_STORAGE_KEY,
+  REMINDER_VOICE_STORAGE_KEY,
+} from './NexusPanel'
 
 type Call = { path: string; init?: RequestInit }
 
@@ -62,6 +65,7 @@ type Routes = {
   conversation?: unknown
   memories?: unknown
   greeting?: unknown
+  reminders?: unknown
 }
 
 // The panel talks to several endpoints, so stub by path instead of by call order.
@@ -72,6 +76,10 @@ function stubApi(routes: Routes): Call[] {
     calls.push({ path, init })
     if (path === '/api/chat') return Promise.resolve(jsonResponse(routes.chat))
     if (path === '/api/memories') return Promise.resolve(jsonResponse(routes.memories ?? []))
+    if (path === '/api/reminders') {
+      return Promise.resolve(jsonResponse(routes.reminders ?? []))
+    }
+    if (path.startsWith('/api/reminders/')) return Promise.resolve(noContent())
     if (path === '/api/greeting') {
       return Promise.resolve(
         routes.greeting
@@ -80,6 +88,7 @@ function stubApi(routes: Routes): Call[] {
       )
     }
     if (path.startsWith('/api/memories/')) return Promise.resolve(noContent())
+    if (path.endsWith('/read')) return Promise.resolve(noContent())
     if (path.startsWith('/api/conversations/')) {
       return Promise.resolve(jsonResponse(routes.conversation))
     }
@@ -96,6 +105,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals()
   writeStored(CONVERSATION_STORAGE_KEY, null)
+  writeStored(REMINDER_VOICE_STORAGE_KEY, null)
 })
 
 describe('Nexus panel', () => {
@@ -125,11 +135,15 @@ describe('Nexus panel', () => {
 
     const chatCall = calls.find((call) => call.path === '/api/chat')
     expect(chatCall).toBeDefined()
-    expect(JSON.parse(String(chatCall?.init?.body))).toEqual({
+    const body = JSON.parse(String(chatCall?.init?.body))
+    expect(body).toMatchObject({
       message: 'Hello Nexus',
       conversation_id: null,
       image: null,
     })
+    // The browser sends its zone so "6pm" is the user's 6pm, not the server's.
+    expect(typeof body.timezone).toBe('string')
+    expect(body.timezone.length).toBeGreaterThan(0)
   })
 
   it('attaches an image and sends it through the router', async () => {
@@ -557,5 +571,79 @@ describe('Nexus panel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remembers (0)' }))
 
     expect(await screen.findByText(/Nothing remembered yet/)).toBeInTheDocument()
+  })
+
+  it('shows a reminder confirmation from chat and its status', async () => {
+    const reminder = {
+      id: 4,
+      conversation_id: 'conversation-reminder',
+      text: 'take the chicken out',
+      due_at: '2026-12-13T22:42:00+00:00',
+      timezone: 'America/Edmonton',
+      created_at: '2026-12-13T18:00:00+00:00',
+    }
+    const calls = stubApi({
+      chat: {
+        conversation_id: 'conversation-reminder',
+        reply: 'Reminder saved for today at 3:42 PM: take the chicken out',
+        source: 'reminder',
+        created_at: '2026-12-13T18:00:00+00:00',
+        user_message_id: 1,
+        assistant_message_id: 2,
+        reminder,
+      },
+      reminders: [reminder],
+    })
+
+    render(<NexusPanel />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nexus assistant' }))
+    fireEvent.change(screen.getByLabelText('Message Nexus'), {
+      target: { value: 'remind me in 10 minutes to take the chicken out' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+
+    expect(
+      await screen.findByText('Reminder saved for today at 3:42 PM: take the chicken out'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Reminder')).toBeInTheDocument()
+    expect(calls.some((call) => call.path === '/api/reminders')).toBe(true)
+  })
+
+  it('lists saved reminders and cancels one', async () => {
+    vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance)
+    vi.stubGlobal('speechSynthesis', { speak: vi.fn(), cancel: vi.fn() })
+    const calls = stubApi({
+      reminders: [
+        {
+          id: 9,
+          conversation_id: 'conversation-reminder',
+          text: 'call Sam back',
+          due_at: '2026-12-13T23:00:00+00:00',
+          timezone: 'America/Edmonton',
+          created_at: '2026-12-13T18:00:00+00:00',
+        },
+      ],
+    })
+
+    render(<NexusPanel />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nexus assistant' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Reminders (1)' }))
+
+    expect(await screen.findByText('call Sam back')).toBeInTheDocument()
+    const voice = screen.getByRole('checkbox', { name: 'Speak reminders aloud' })
+    expect(voice).not.toBeChecked()
+    fireEvent.click(voice)
+    expect(voice).toBeChecked()
+    expect(readStored(REMINDER_VOICE_STORAGE_KEY)).toBe('on')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel reminder: call Sam back' }))
+    await waitFor(() =>
+      expect(screen.queryByText('call Sam back')).not.toBeInTheDocument(),
+    )
+    expect(
+      calls.some(
+        (call) => call.path === '/api/reminders/9' && call.init?.method === 'DELETE',
+      ),
+    ).toBe(true)
   })
 })

@@ -8,30 +8,54 @@ import {
 } from 'react'
 import {
   ApiError,
+  cancelReminder,
   deleteMemory,
   getConversation,
   getGreeting,
   listMemories,
+  listReminders,
+  markConversationRead,
   sendChat,
   type ChatMessage,
   type ChatSource,
   type Greeting,
   type Memory,
+  type Reminder,
 } from '../lib/api'
 import { createSpeechRecognition, speechSupport, type SpeechRecognitionLike } from '../lib/speech'
 import { readStored, writeStored } from '../lib/storage'
 
 export const CONVERSATION_STORAGE_KEY = 'nexuscore.conversation_id'
+export const REMINDER_VOICE_STORAGE_KEY = 'nexuscore.reminder_voice'
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024
+const POLL_MS = 5000
 // The backend stores this marker so a saved conversation is honest about the
 // image. It is rendered as a label, never as body text.
 const ATTACHMENT_MARKER = '[image attached]'
 const IMAGE_ONLY_PROMPT = 'What is in this image?'
 
-type View = 'chat' | 'memory'
+type View = 'chat' | 'memory' | 'reminders'
 
 function asSource(value: string | null): ChatSource | null {
-  return value === 'mock' || value === 'model' ? value : null
+  return value === 'mock' || value === 'model' || value === 'reminder' ? value : null
+}
+
+function currentNotificationPermission(): NotificationPermission | 'unsupported' {
+  return typeof Notification === 'undefined' ? 'unsupported' : Notification.permission
+}
+
+function dueLabel(value: string): string {
+  const due = new Date(value)
+  if (Number.isNaN(due.getTime())) {
+    return value
+  }
+  return due.toLocaleString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
 }
 
 function tabClass(active: boolean): string {
@@ -60,6 +84,11 @@ function MessageBubble({ message }: { message: ChatMessage }) {
             Image attached
           </p>
         )}
+        {message.unread && message.source === 'reminder' && (
+          <p className="mt-1 text-[9px] uppercase tracking-[0.14em] text-teal/70">
+            New reminder
+          </p>
+        )}
       </div>
     </div>
   )
@@ -78,6 +107,16 @@ function NexusPanel() {
   const [loadingMemories, setLoadingMemories] = useState(false)
   const [memoryError, setMemoryError] = useState<string | null>(null)
   const [forgettingId, setForgettingId] = useState<number | null>(null)
+  const [reminders, setReminders] = useState<Reminder[]>([])
+  const [loadingReminders, setLoadingReminders] = useState(false)
+  const [reminderError, setReminderError] = useState<string | null>(null)
+  const [cancellingId, setCancellingId] = useState<number | null>(null)
+  const [reminderVoice, setReminderVoice] = useState(
+    () => readStored(REMINDER_VOICE_STORAGE_KEY) === 'on',
+  )
+  const [notificationPermission, setNotificationPermission] = useState<
+    NotificationPermission | 'unsupported'
+  >(() => currentNotificationPermission())
   const [greeting, setGreeting] = useState<Greeting | null>(null)
   const [image, setImage] = useState<string | null>(null)
   const [imageName, setImageName] = useState<string | null>(null)
@@ -91,6 +130,9 @@ function NexusPanel() {
   const recognition = useRef<SpeechRecognitionLike | null>(null)
   const transcript = useRef('')
   const ignoreTranscript = useRef(false)
+  const knownMessageIds = useRef<Set<number>>(new Set())
+  const restored = useRef(false)
+  const reminderVoiceRef = useRef(reminderVoice)
   const conversationId = useRef<string | null>(readStored(CONVERSATION_STORAGE_KEY))
   const scroller = useRef<HTMLDivElement | null>(null)
   const filePicker = useRef<HTMLInputElement | null>(null)
@@ -110,9 +152,25 @@ function NexusPanel() {
     }
   }, [])
 
+  const refreshReminders = useCallback(async () => {
+    setLoadingReminders(true)
+    setReminderError(null)
+    try {
+      const stored = await listReminders()
+      setReminders(Array.isArray(stored) ? stored : [])
+    } catch (caught) {
+      setReminderError(
+        caught instanceof ApiError ? caught.message : 'Could not load your reminders.',
+      )
+    } finally {
+      setLoadingReminders(false)
+    }
+  }, [])
+
   useEffect(() => {
     const stored = conversationId.current
     if (!stored) {
+      restored.current = true
       return
     }
 
@@ -121,6 +179,8 @@ function NexusPanel() {
     getConversation(stored)
       .then((conversation) => {
         if (cancelled) return
+        knownMessageIds.current = new Set(conversation.messages.map((message) => message.id))
+        restored.current = true
         setMessages(conversation.messages)
         const lastAssistant = [...conversation.messages]
           .reverse()
@@ -129,6 +189,8 @@ function NexusPanel() {
       })
       .catch(() => {
         if (cancelled) return
+        knownMessageIds.current = new Set()
+        restored.current = true
         conversationId.current = null
         writeStored(CONVERSATION_STORAGE_KEY, null)
       })
@@ -144,8 +206,9 @@ function NexusPanel() {
   useEffect(() => {
     if (open) {
       void refreshMemories()
+      void refreshReminders()
     }
-  }, [open, refreshMemories])
+  }, [open, refreshMemories, refreshReminders])
 
   // Nexus opens the conversation itself: the greeting is built from the clock,
   // the last conversation and stored facts, so it is never invented.
@@ -169,6 +232,100 @@ function NexusPanel() {
       node.scrollTop = node.scrollHeight
     }
   }, [messages, sending, open, view])
+
+  useEffect(() => {
+    reminderVoiceRef.current = reminderVoice
+  }, [reminderVoice])
+
+  // Polling is how Nexus speaks first. It runs while the page is open, even
+  // when the panel is closed, so a due reminder can notify and speak.
+  useEffect(() => {
+    if (sending) {
+      return
+    }
+
+    const timer = window.setInterval(() => {
+      const conversation = conversationId.current
+      if (!conversation || !restored.current) {
+        return
+      }
+
+      getConversation(conversation)
+        .then((current) => {
+          const newMessages = current.messages.filter(
+            (message) => !knownMessageIds.current.has(message.id),
+          )
+          if (newMessages.length === 0) {
+            return
+          }
+          for (const message of newMessages) {
+            knownMessageIds.current.add(message.id)
+          }
+
+          setMessages((existing) => {
+            let next = existing
+            for (const message of newMessages) {
+              if (message.role !== 'user') continue
+              const optimistic = next.findIndex(
+                (item) =>
+                  item.id < 0 && item.role === 'user' && item.content === message.content,
+              )
+              if (optimistic >= 0) {
+                next = [...next.slice(0, optimistic), ...next.slice(optimistic + 1)]
+              }
+            }
+            return [...next, ...newMessages]
+          })
+
+          let reminderArrived = false
+          for (const message of newMessages) {
+            if (message.source === 'reminder' && message.role === 'assistant' && message.unread) {
+              reminderArrived = true
+              announceReminder(message)
+            }
+          }
+          if (reminderArrived) {
+            void refreshReminders()
+          }
+        })
+        .catch(() => {
+          // The backend can be briefly unreachable; the next poll retries.
+        })
+    }, POLL_MS)
+
+    return () => window.clearInterval(timer)
+  }, [sending, refreshReminders])
+
+  // A reminder stays unread until the conversation is actually on screen.
+  useEffect(() => {
+    if (!open || view !== 'chat') {
+      return
+    }
+    const conversation = conversationId.current
+    if (!conversation) {
+      return
+    }
+
+    let cancelled = false
+    markConversationRead(conversation)
+      .then(() => {
+        if (cancelled) return
+        setMessages((current) =>
+          current.some((message) => message.unread)
+            ? current.map((message) =>
+                message.unread ? { ...message, unread: false } : message,
+              )
+            : current,
+        )
+      })
+      .catch(() => {
+        // Reading is best effort; a failed call leaves the marker in place.
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [open, view, messages.length])
 
   // A keyless rate limit is a wait, not a crash: count the real seconds down
   // and clear the message when the window ends. The conversation stays put.
@@ -265,6 +422,19 @@ function NexusPanel() {
     } catch {
       setSpeaking(false)
       setVoiceError('Could not play the spoken reply.')
+    }
+  }
+
+  function announceReminder(message: ChatMessage) {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      try {
+        new Notification('Nexus reminder', { body: message.content })
+      } catch {
+        // Some browsers only allow notifications from a service worker.
+      }
+    }
+    if (reminderVoiceRef.current) {
+      speakReply(message.content)
     }
   }
 
@@ -383,10 +553,13 @@ function NexusPanel() {
     setInput('')
     setImageError(null)
     setSending(true)
+    // A poll that overlaps a failed send can find the same user message in
+    // the database. Negative ids mark the optimistic copy so it can be removed.
+    const optimisticId = -Date.now()
     setMessages((current) => [
       ...current,
       {
-        id: Date.now(),
+        id: optimisticId,
         role: 'user',
         content: text,
         source: null,
@@ -402,10 +575,19 @@ function NexusPanel() {
       // does not make the user pick the file again.
       setImage(null)
       setImageName(null)
+      const userId = reply.user_message_id ?? optimisticId
+      knownMessageIds.current.add(userId)
+      setMessages((current) =>
+        current.map((message) =>
+          message.id === optimisticId ? { ...message, id: userId } : message,
+        ),
+      )
+      const assistantId = reply.assistant_message_id ?? Date.now() + 1
+      knownMessageIds.current.add(assistantId)
       setMessages((current) => [
         ...current,
         {
-          id: Date.now() + 1,
+          id: assistantId,
           role: 'assistant',
           content: reply.reply,
           source: reply.source,
@@ -415,6 +597,9 @@ function NexusPanel() {
       setMode(reply.source)
       if (speak) {
         speakReply(reply.reply)
+      }
+      if (reply.reminder) {
+        void refreshReminders()
       }
       // A reply may have marked a durable fact, so the list can have changed.
       void refreshMemories()
@@ -470,12 +655,46 @@ function NexusPanel() {
     }
   }
 
+  async function removeReminder(id: number) {
+    setReminderError(null)
+    setCancellingId(id)
+    try {
+      await cancelReminder(id)
+      setReminders((current) => current.filter((reminder) => reminder.id !== id))
+    } catch (caught) {
+      setReminderError(
+        caught instanceof ApiError ? caught.message : 'Could not cancel that reminder.',
+      )
+    } finally {
+      setCancellingId(null)
+    }
+  }
+
+  async function enableNotifications() {
+    if (typeof Notification === 'undefined') {
+      return
+    }
+    try {
+      setNotificationPermission(await Notification.requestPermission())
+    } catch {
+      setNotificationPermission(currentNotificationPermission())
+    }
+  }
+
+  function toggleReminderVoice() {
+    const next = !reminderVoice
+    setReminderVoice(next)
+    writeStored(REMINDER_VOICE_STORAGE_KEY, next ? 'on' : 'off')
+  }
+
   function startNewConversation() {
     cancelListening()
     stopSpeaking()
     setVoiceError(null)
     conversationId.current = null
     writeStored(CONVERSATION_STORAGE_KEY, null)
+    knownMessageIds.current = new Set()
+    restored.current = true
     setMessages([])
     setMode(null)
     setError(null)
@@ -487,7 +706,17 @@ function NexusPanel() {
     void loadGreeting()
   }
 
-  const statusLabel = mode === 'model' ? 'Model connected' : mode === 'mock' ? 'Mock mode' : 'Ready'
+  const statusLabel =
+    mode === 'model'
+      ? 'Model connected'
+      : mode === 'mock'
+        ? 'Mock mode'
+        : mode === 'reminder'
+          ? 'Reminder'
+          : 'Ready'
+  const unreadReminders = messages.filter(
+    (message) => message.unread && message.source === 'reminder',
+  ).length
   const speechNote = !speech.recognition
     ? speech.synthesis
       ? 'Voice input is not supported in this browser. Use Chrome or Edge.'
@@ -552,7 +781,7 @@ function NexusPanel() {
           </header>
 
           <div
-            className="flex items-center gap-1 border-b border-line/70 px-3 py-2"
+            className="flex flex-wrap items-center gap-1 border-b border-line/70 px-3 py-2"
             role="group"
             aria-label="Nexus views"
           >
@@ -562,7 +791,7 @@ function NexusPanel() {
               onClick={() => setView('chat')}
               type="button"
             >
-              Chat
+              Chat{unreadReminders > 0 ? ` (${unreadReminders})` : ''}
             </button>
             <button
               aria-pressed={view === 'memory'}
@@ -575,6 +804,18 @@ function NexusPanel() {
               type="button"
             >
               Remembers ({memories.length})
+            </button>
+            <button
+              aria-pressed={view === 'reminders'}
+              className={tabClass(view === 'reminders')}
+              onClick={() => {
+                cancelListening()
+                setView('reminders')
+                void refreshReminders()
+              }}
+              type="button"
+            >
+              Reminders ({reminders.length})
             </button>
           </div>
 
@@ -719,7 +960,7 @@ function NexusPanel() {
                 </button>
               </form>
             </>
-          ) : (
+          ) : view === 'memory' ? (
             <div className="flex-1 overflow-y-auto px-3 py-3">
               <p className="px-1 pb-2 text-[10px] leading-relaxed text-slate-500">
                 Facts Nexus keeps between conversations. It saves one only when the model
@@ -766,6 +1007,103 @@ function NexusPanel() {
                   role="alert"
                 >
                   {memoryError}
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="flex-1 overflow-y-auto px-3 py-3">
+              <p className="px-1 pb-2 text-[10px] leading-relaxed text-slate-500">
+                Reminders Nexus will speak first with. Set one in chat by typing
+                “remind me in 10 minutes to take the chicken out”. Times follow this
+                browser’s timezone.
+              </p>
+
+              <div className="mb-3 space-y-2 rounded-xl border border-line bg-ink/50 px-3 py-2.5">
+                {notificationPermission === 'unsupported' && (
+                  <p className="text-[10px] leading-relaxed text-slate-500">
+                    Browser notifications are not supported here. The reminder still
+                    appears in the chat.
+                  </p>
+                )}
+                {notificationPermission === 'default' && (
+                  <button
+                    className="rounded-lg border border-teal/30 bg-teal/10 px-2.5 py-1.5 text-[10px] font-medium text-teal transition hover:bg-teal/20"
+                    onClick={() => void enableNotifications()}
+                    type="button"
+                  >
+                    Enable browser notifications
+                  </button>
+                )}
+                {notificationPermission === 'granted' && (
+                  <p className="text-[10px] text-teal/80">Browser notifications are on.</p>
+                )}
+                {notificationPermission === 'denied' && (
+                  <p className="text-[10px] leading-relaxed text-amber-200">
+                    Browser notifications are blocked in this browser. Allow them in
+                    site settings to see reminders outside this tab.
+                  </p>
+                )}
+                {speech.synthesis ? (
+                  <label className="flex items-center gap-2 text-[11px] text-slate-300">
+                    <input
+                      aria-label="Speak reminders aloud"
+                      checked={reminderVoice}
+                      className="accent-teal"
+                      onChange={toggleReminderVoice}
+                      type="checkbox"
+                    />
+                    Speak reminders aloud
+                  </label>
+                ) : (
+                  <p className="text-[10px] leading-relaxed text-slate-500">
+                    Spoken reminders are not supported in this browser.
+                  </p>
+                )}
+              </div>
+
+              {loadingReminders && (
+                <p className="px-1 text-[11px] text-slate-500">Loading reminders…</p>
+              )}
+
+              {!loadingReminders && reminders.length === 0 && (
+                <p className="px-1 text-[11px] leading-relaxed text-slate-500">
+                  No reminders waiting. Try “remind me in 10 minutes to take the
+                  chicken out”, “remind me at 6pm to call Sam”, or “remind me tomorrow
+                  at 9am to send the invoice”.
+                </p>
+              )}
+
+              <ul className="space-y-2">
+                {reminders.map((reminder) => (
+                  <li
+                    className="rounded-xl border border-line bg-ink/50 px-3 py-2"
+                    key={reminder.id}
+                  >
+                    <p className="text-[11px] leading-relaxed text-slate-300">
+                      {reminder.text}
+                    </p>
+                    <div className="mt-1 flex items-center justify-between gap-2">
+                      <p className="text-[10px] text-slate-500">{dueLabel(reminder.due_at)}</p>
+                      <button
+                        aria-label={`Cancel reminder: ${reminder.text}`}
+                        className="rounded-lg border border-line px-1.5 py-0.5 text-[10px] text-slate-500 transition hover:border-rose-400/40 hover:text-rose-200 disabled:opacity-40"
+                        disabled={cancellingId === reminder.id}
+                        onClick={() => void removeReminder(reminder.id)}
+                        type="button"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+
+              {reminderError && (
+                <p
+                  className="mt-2 rounded-lg border border-rose-500/20 bg-rose-500/10 px-3 py-2 text-[11px] leading-relaxed text-rose-200"
+                  role="alert"
+                >
+                  {reminderError}
                 </p>
               )}
             </div>

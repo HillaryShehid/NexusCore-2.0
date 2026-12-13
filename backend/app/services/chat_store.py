@@ -62,6 +62,7 @@ class ChatStore:
         role: str,
         content: str,
         source: str | None = None,
+        unread: bool = False,
     ) -> dict[str, Any]:
         if role not in VALID_ROLES:
             raise ValueError(f"Unsupported message role: {role}")
@@ -69,9 +70,10 @@ class ChatStore:
         timestamp = _now()
         with closing(connect(self.path)) as connection:
             cursor = connection.execute(
-                "INSERT INTO messages (conversation_id, role, content, source, created_at)"
-                " VALUES (?, ?, ?, ?, ?)",
-                (conversation_id, role, content, source, timestamp),
+                "INSERT INTO messages"
+                " (conversation_id, role, content, source, unread, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (conversation_id, role, content, source, int(unread), timestamp),
             )
             connection.execute(
                 "UPDATE conversations SET updated_at = ? WHERE id = ?",
@@ -86,6 +88,7 @@ class ChatStore:
             "role": role,
             "content": content,
             "source": source,
+            "unread": unread,
             "created_at": timestamp,
         }
 
@@ -99,7 +102,7 @@ class ChatStore:
                 return None
 
             messages = connection.execute(
-                "SELECT id, role, content, source, created_at FROM messages"
+                "SELECT id, role, content, source, unread, created_at FROM messages"
                 " WHERE conversation_id = ? ORDER BY id",
                 (conversation_id,),
             ).fetchall()
@@ -109,8 +112,22 @@ class ChatStore:
             "title": conversation["title"],
             "created_at": conversation["created_at"],
             "updated_at": conversation["updated_at"],
-            "messages": [dict(message) for message in messages],
+            "messages": [
+                {**dict(message), "unread": bool(message["unread"])}
+                for message in messages
+            ],
         }
+
+    def mark_read(self, conversation_id: str) -> int:
+        """Clear the unread marker once the conversation is on screen."""
+        with closing(connect(self.path)) as connection:
+            cursor = connection.execute(
+                "UPDATE messages SET unread = 0"
+                " WHERE conversation_id = ? AND unread = 1",
+                (conversation_id,),
+            )
+            connection.commit()
+        return cursor.rowcount
 
     def list_conversations(self, limit: int = 20) -> list[dict[str, Any]]:
         with closing(connect(self.path)) as connection:
