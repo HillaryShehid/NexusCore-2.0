@@ -1,4 +1,4 @@
-"""Headless AI routing engine for Nexus.
+"""NexusRoute — headless AI routing engine for Nexus.
 
 One Python module does the work of a routing service:
 
@@ -902,7 +902,7 @@ class NexusRouter:
 
         if not entries and not self.keyless:
             raise RouterError(
-                "The key pool is empty. Add a provider key on the Router page "
+                "The key pool is empty. Add a provider key on the NexusRoute page "
                 "or set GROQ_API_KEY (or another provider key) in .env."
             )
 

@@ -1,4 +1,4 @@
-"""HTTP surface for the key pool shown on the Router page."""
+"""HTTP surface for the key pool shown on the NexusRoute page."""
 
 from __future__ import annotations
 

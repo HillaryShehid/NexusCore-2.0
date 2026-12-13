@@ -733,7 +733,7 @@ function NexusPanel() {
               {!loadingMemories && memories.length === 0 && (
                 <p className="px-1 text-[11px] leading-relaxed text-slate-500">
                   Nothing remembered yet. Replies only mark a fact when a real model writes one,
-                  so add a key on the Router page and tell Nexus something durable — it should
+                  so add a key on the NexusRoute page and tell Nexus something durable — it should
                   appear here.
                 </p>
               )}

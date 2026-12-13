@@ -96,7 +96,7 @@ class ModelGateway:
         self.system_prompt = system_prompt
         # When the pool has keys, it answers before the single .env gateway.
         self.key_router = key_router
-        # The router slims prompts before they spend free-tier tokens.
+        # NexusRoute slims prompts before they spend free-tier tokens.
         self.compress = compress
 
     @property

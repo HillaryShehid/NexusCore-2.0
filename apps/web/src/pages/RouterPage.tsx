@@ -190,15 +190,16 @@ export default function RouterPage() {
         <span aria-hidden="true" className="section-watermark">
           ⚡
         </span>
-        <p className="eyebrow">AI router</p>
+        <p className="eyebrow">AI routing</p>
         <div className="section-title-row">
           <h1 className="section-heading" id="router-title">
-            Router &amp; key pool
+            NexusRoute
           </h1>
           <span className="status-pill">Key pool · live</span>
         </div>
         <p className="section-lede">
-          Every message draws from the keys below. Fast mode favours Groq and Cerebras, smart mode
+          NexusRoute draws every message from the keys below. Fast mode favours Groq and Cerebras,
+          smart mode
           favours Gemini, Mistral and OpenRouter. A rate-limited key sleeps for 60 seconds, and a
           rejected key is marked invalid so Nexus stops using it.
         </p>

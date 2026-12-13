@@ -148,7 +148,7 @@ describe('Router page', () => {
 
     await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
 
-    expect(screen.getByRole('heading', { name: /router & key pool/i })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'NexusRoute' })).toBeInTheDocument()
     expect(screen.getByText('1 / 2')).toBeInTheDocument()
     expect(screen.getByText('15')).toBeInTheDocument()
     expect(screen.getByText('3,100')).toBeInTheDocument()

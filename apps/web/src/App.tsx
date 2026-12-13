@@ -27,7 +27,7 @@ const navigation: NavigationItem[] = [
     icon,
     index: `0${position + 2}`,
   })),
-  { label: 'Router', path: '/router', icon: '⚡', index: '06', ready: true },
+  { label: 'NexusRoute', path: '/router', icon: '⚡', index: '06', ready: true },
 ]
 
 const leaderboardLink: NavigationItem = { label: 'Leaderboard', path: '/leaderboard', icon: '★' }
@@ -75,7 +75,9 @@ function WorkspaceNavigation({ mobile = false }: { mobile?: boolean }) {
         <NavLink
           aria-label={item.label}
           className={({ isActive }) =>
-            `nav-item ${isActive ? 'nav-item-active' : ''} ${mobile ? 'mobile-nav-item' : ''}`
+            `nav-item ${isActive ? 'nav-item-active' : ''} ${mobile ? 'mobile-nav-item' : ''} ${
+              mobile && item.label === 'NexusRoute' ? 'mobile-nav-wide' : ''
+            }`
           }
           end={item.path === '/'}
           key={item.path}

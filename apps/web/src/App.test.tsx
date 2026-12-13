@@ -80,7 +80,7 @@ describe('NexusCore navigation', () => {
     ['Builder', 'Builder'],
     ['Research', 'Research desk'],
     ['Personal', 'Personal workspace'],
-    ['Router', 'Router & key pool'],
+    ['NexusRoute', 'NexusRoute'],
     ['Calls', 'Calls'],
     ['Finder Queue', 'Finder queue'],
     ['Leaderboard', 'Leaderboard'],

@@ -1774,7 +1774,7 @@ button:focus-visible {
   color: var(--teal);
 }
 
-/* Short laptop screens: the rail earned one extra row (Router), so tighten it
+/* Short laptop screens: the rail earned one extra row (NexusRoute), so tighten it
    instead of hiding Help under the footer or clipping it. */
 @media (max-height: 1000px) {
   .rail-body {
@@ -1864,5 +1864,23 @@ button:focus-visible {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+@media (max-width: 479px) {
+  /* NexusRoute is longer than the other rail labels; give it two columns and
+     buy the narrower columns their pixels back with tighter gaps. */
+  .mobile-navigation {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 1px;
+  }
+
+  .mobile-nav-item {
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .mobile-nav-wide {
+    grid-column: span 2;
   }
 }

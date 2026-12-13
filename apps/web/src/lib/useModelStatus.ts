@@ -16,7 +16,7 @@ function load(): Promise<ModelStatus | null> {
 
 /**
  * One owner for "is a model connected?". The header chip, the overview strip
- * and the router page all read the same answer instead of guessing.
+ * and the NexusRoute page all read the same answer instead of guessing.
  */
 export function useModelStatus(): { status: ModelStatus | null; failed: boolean } {
   const [status, setStatus] = useState<ModelStatus | null>(cached)

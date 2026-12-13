@@ -108,10 +108,11 @@ curl -s http://127.0.0.1:8000/api/research \
 
 A live run for Calgary roofing returned 8 real businesses, three with no website at all and one whose site does not load. Public Overpass mirrors rate-limit hard, so several are tried in order; if every one fails the endpoint answers 502 instead of an empty list that would look like "no leads exist". The city-name lookup is deliberately done through geocoding: querying Overpass by area name is slow enough to time out, while a bounding-box query answers in seconds. There is no panel view for leads yet.
 
-## AI routing engine
+## NexusRoute (AI routing engine)
 
-`backend/app/services/nexus_router.py` is a headless routing engine inside the
-Nexus backend. It adds no dashboard, no Node process and no database: keys live
+`backend/app/services/nexus_router.py` is NexusRoute, the headless routing engine inside the
+Nexus backend. It is NexusCore's own router, separate from the third-party OmniRoute gateway
+described above. It adds no dashboard, no Node process and no database: keys live
 in `keys.json` (gitignored, owner-only) and `.env`, and usage counters live in
 the same JSON file. Every Nexus chat already answers through it before falling
 back to the single gateway in `.env`.
@@ -156,7 +157,7 @@ back to the single gateway in `.env`.
   on a live check. Mistral keys have no prefix, so that page opens but its keys
   are not guessed. This needs the backend on the same computer as the browser.
 - **Management**: `add_key`, `remove_key`, `list_keys`, `set_mode` in Python, or
-  the Router page at `/router`. Keys pasted in `.env` appear in the pool as read
+  the NexusRoute page at `/router`. Keys pasted in `.env` appear in the pool as read
   only entries and are never written to `keys.json`. `python -m
   app.services.nexus_router sync` refreshes the catalog and `... grab` runs the
   clipboard watcher in a terminal.
@@ -176,7 +177,7 @@ NEXUS_CUSTOM_MODEL=llama3.1
 NEXUS_CUSTOM_API_KEY=ollama
 ```
 
-or add it on the Router page with the same three values.
+or add it on the NexusRoute page with the same three values.
 
 ## Configuration and secrets
 
@@ -186,7 +187,7 @@ Copy the example environment files to `.env` or `.env.local` as appropriate. The
 
 The UI is a dark command environment: a grouped rail, a command bar that reads the real model
 status, a dashboard home with the holographic Nexus core, a leaderboard with working period
-filters, a router page for free provider keys, and a page for every module in the POV. Modules
+filters, a NexusRoute page for free provider keys, and a page for every module in the POV. Modules
 without a data source say so on the page and show dashes rather than invented numbers.
 
 Working today: chat with a real model (`POST /api/chat`), conversation history, durable memory
