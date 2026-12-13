@@ -16,7 +16,8 @@ DEFAULT_ALLOWED_ORIGINS = (
 class Settings(BaseSettings):
     api_title: str = "NexusCore API"
 
-    # Local SQLite database. Used when the Turso variables are absent.
+    # Local SQLite database. Holds accounts, chats and encrypted key pools when
+    # the Turso variables are absent.
     database_path: str = str(BACKEND_ROOT / "data" / "nexuscore.db")
 
     # Remote libSQL. Both must be set together to use Turso; otherwise the
@@ -26,16 +27,17 @@ class Settings(BaseSettings):
     )
     turso_auth_token: str = Field(default="", validation_alias="TURSO_AUTH_TOKEN")
 
-    # Legacy single-person provider keys. Read once and encrypted into keys_dir.
+    # Legacy single-person provider keys. Imported once into the database.
     keys_path: str = str(BACKEND_ROOT / "keys.json")
 
-    # Per-person encrypted key files. Gitignored; never served in full.
+    # Legacy per-person encrypted key files. Imported once into the database;
+    # new keys are never written here.
     keys_dir: str = str(BACKEND_ROOT / "data" / "keys")
 
     # Public catalog shared by every pool. It contains model metadata only.
     catalog_path: str = str(BACKEND_ROOT / "free_catalog.json")
 
-    # Required. Derives the key-file encryption key. Never committed.
+    # Required. Derives the provider-key encryption key. Never committed.
     secret_key: str = Field(default="", validation_alias="NEXUS_SECRET_KEY")
 
     # Hosted installs require a session; local installs use the local owner.

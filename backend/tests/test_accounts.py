@@ -53,6 +53,7 @@ def build_hosted(tmp_path: Path):
     app.state.setup_token = "test-setup-code"
     app.state.keys_dir = str(tmp_path / "keys")
     database = tmp_path / "accounts.db"
+    app.state.database_path = str(database)
     store = ChatStore(database)
     memory = MemoryStore(database)
     app.dependency_overrides[get_store] = lambda: store
@@ -209,11 +210,17 @@ async def test_keys_are_per_person_and_encrypted_at_rest(tmp_path) -> None:
         assert alice_key not in added.text
         assert stats.json()["total_keys"] == 1
 
-        alice_file = Path(app.state.keys_dir) / f"{LOCAL_USER_ID}.json"
-        raw = alice_file.read_bytes()
+        with connect(app.state.database_path) as connection:
+            row = connection.execute(
+                "SELECT payload FROM provider_key_pools WHERE user_id = ?",
+                (LOCAL_USER_ID,),
+            ).fetchone()
+        assert row is not None
+        raw = bytes(row["payload"])
         assert raw.startswith(MAGIC)
         assert alice_key.encode() not in raw
         assert b"gsk_alice" not in raw
+        assert not (Path(app.state.keys_dir) / f"{LOCAL_USER_ID}.json").exists()
 
         async with client_for(app) as bob:
             await signup(bob, "bob@example.com")

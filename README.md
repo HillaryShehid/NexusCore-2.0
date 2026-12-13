@@ -81,7 +81,7 @@ Set `NEXUS_ALLOWED_ORIGINS` on the backend to the exact page origin, for example
 
 If the page says "Cannot reach the Nexus backend", check both variables: `VITE_API_BASE_URL` in the Pages build and `NEXUS_ALLOWED_ORIGINS` on the backend.
 
-With the two `TURSO_*` variables set, accounts, sessions, conversations, messages, memories, reminders, push subscriptions and calls use the remote database and survive a host restart. Without them, they use local SQLite inside the backend container and reset when the host restarts or redeploys unless you attach a disk and set `NEXUSCORE_DATABASE_PATH`. Provider keys are not in the database: they belong in each person's encrypted pool under `NEXUSCORE_KEYS_DIR`, so put that directory on a persistent disk if the keys must survive too.
+With the two `TURSO_*` variables set, accounts, sessions, conversations, messages, memories, reminders, push subscriptions, calls and encrypted provider key pools use the remote database and survive a host restart. Without them, they use local SQLite inside the backend container and reset when the host restarts or redeploys unless you attach a disk and set `NEXUSCORE_DATABASE_PATH`. Set Turso on a free Render service so provider keys survive too.
 
 Open the page and choose **Create account**. The first account asks for `NEXUS_SETUP_TOKEN` and then claims the chats, memories, reminders and keys that were already on that server, so an existing single-person install keeps its data. Every later account starts empty. There is no email verification, no reset mail and no third-party login; keep the password safe.
 
@@ -244,8 +244,8 @@ A live run for Calgary roofing returned 8 real businesses, three with no website
 `backend/app/services/nexus_router.py` is NexusRoute, the headless routing engine inside the
 Nexus backend. It is NexusCore's own router, separate from the third-party OmniRoute gateway
 described above. It adds no dashboard and no Node process. Each account has one
-encrypted key file under `NEXUSCORE_KEYS_DIR`; usage counters live in the same
-file. Every Nexus chat answers through that person's pool before falling back to
+encrypted key pool in the database; usage counters live in the same encrypted
+row. Every Nexus chat answers through that person's pool before falling back to
 the local owner's single gateway in `.env`.
 
 - **Providers**: Groq, Cerebras, Google Gemini, Mistral, OpenRouter and a custom
@@ -290,14 +290,17 @@ the local owner's single gateway in `.env`.
 - **Management**: `add_key`, `remove_key`, `list_keys`, `set_mode` in Python, or
   the NexusRoute page at `/router`. On a local install, keys pasted in `.env`
   appear in the local owner's pool as read-only entries. They are never written
-  to the encrypted key file and are never shared with another account.
+  to the stored pool and are never shared with another account.
   `python -m app.services.nexus_router sync` refreshes the catalog and `... grab`
   runs the clipboard watcher in a terminal.
-- The API never returns a full key, only `first4…last4`. Key files are encrypted
-  with `NEXUS_SECRET_KEY` and stored in `NEXUSCORE_KEYS_DIR` (default
-  `backend/data/keys`). An old plaintext `keys.json` is encrypted into the local
-  owner's file and removed on the first key-pool access, which the page makes
-  when it loads status or opens NexusRoute.
+- The API never returns a full key, only `first4…last4`, and the stats response
+  shows the account's key count. Key pools are encrypted with
+  `NEXUS_SECRET_KEY` and stored in the `provider_key_pools` database table, one
+  row per account. On start, old `keys.json` and `NEXUSCORE_KEYS_DIR/*.json`
+  files are imported once and deleted after the database write succeeds. If a
+  file cannot be deleted, the next start merges by key, so it cannot create
+  duplicates. A local SQLite database keeps keys across a normal restart;
+  configure Turso on a host without a persistent disk.
 
 Routes: `GET /api/router/stats`, `POST /api/router/keys`,
 `DELETE /api/router/keys/{id}`, `POST /api/router/mode`, `POST /api/router/test`,
@@ -316,7 +319,7 @@ or add it on the NexusRoute page with the same three values.
 
 ## Durable hosted database with Turso
 
-A free Render service has no persistent disk. Set both Turso variables and NexusCore stores its data in a free Turso libSQL database instead. This is optional: without the variables, local SQLite works exactly as before.
+A free Render service has no persistent disk. Set both Turso variables and NexusCore stores its data, including every person's encrypted provider key pool, in a free Turso libSQL database instead. This is optional: without the variables, local SQLite works exactly as before and keeps keys across a normal restart.
 
 1. Install the Turso CLI and sign in:
 
@@ -350,7 +353,8 @@ Without `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`, the backend uses `NEXUSCORE
 
 Known limits:
 
-- Provider key files are still per-person files under `NEXUSCORE_KEYS_DIR`; they are not moved to Turso, by design. Attach a disk or add the keys again after a restart.
+- Provider key pools are stored in the same database as accounts and chats. With Turso they survive a free Render restart; with only the local SQLite file they are wiped when a host without a disk restarts. Configure both Turso variables on that host.
+- The one-time import can only read old key files that still exist on the instance when the new version starts. If a free host already wiped them before this deploy, add those keys again once; from then on they are in Turso.
 - This build accepts a libSQL URL (`libsql://`), not a `turso://` URL. Create the database without `--tursodb`.
 - The schema uses ordinary SQLite features (rowid, `PRAGMA table_info`, date functions, `ON CONFLICT` and transactions), which libSQL supports. The local `PRAGMA foreign_keys = ON` is a per-connection setting and is not sent to Turso; libSQL's own foreign-key default applies.
 
@@ -368,9 +372,10 @@ NEXUS_SETUP_TOKEN=<another long random value>
 ```
 
 Generate each once with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Keep the
-same `NEXUS_SECRET_KEY` across restarts: it encrypts every person's key file. If it is missing, the
-app refuses to start. If it changes, existing key files cannot be decrypted, so keep the old value
-or restore the key files. The secret is never sent to the browser and never stored in a key file.
+same `NEXUS_SECRET_KEY` across restarts: it encrypts every person's stored key pool. If it is
+missing, the app refuses to start. If it changes, existing keys cannot be decrypted, so keep the old
+value or restore the original key files and let them import again. The secret is never sent to the
+browser and never stored with the keys.
 `NEXUS_SETUP_TOKEN` is used once to create the first hosted account and is not stored in the database.
 
 To create the first hosted account, set `NEXUS_AUTH_REQUIRED=1` and `NEXUS_SETUP_TOKEN`, open the
@@ -379,9 +384,10 @@ page, choose **Create account**, and enter the setup code with an email and a pa
 code the hosted signup refuses with a clear message, so no visitor can take the data. Every later
 account starts empty and gets separate conversations, memories, reminders, calls and a key pool.
 
-Provider keys are encrypted at rest and returned only masked. A person can add, test, grab and
-remove only their own keys, and their chat uses only their pool. The keyless Pollinations tier and
-per-key failover and cooldown work exactly as before, scoped to that pool.
+Provider keys are encrypted at rest in the database and returned only masked, with the key count and
+`first4…last4`. A person can add, test, grab and remove only their own keys, and their chat uses only
+their pool. The keyless Pollinations tier and per-key failover and cooldown work exactly as before,
+scoped to that pool.
 
 ## Configuration and secrets
 

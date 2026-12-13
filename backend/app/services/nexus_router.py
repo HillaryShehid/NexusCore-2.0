@@ -10,9 +10,10 @@ One Python module does the work of a routing service:
 * one interface for text, streaming text, images, audio, video and image
   generation.
 
-No dashboard, no extra server and no database: keys live in ``keys.json`` and
-``.env``, usage counters live in the same JSON file. Keys from ``.env`` are read
-only and never written back.
+No dashboard and no extra server. A file-backed pool is the default for tests
+and explicit use; signed-in accounts use an encrypted row in the shared
+database, so keys survive a restart. Keys from ``.env`` are read only and never
+written back.
 
 The public methods are ``chat``, ``vision``, ``video_or_audio``,
 ``transcribe_audio`` and ``generate_image``. Management methods are
@@ -23,6 +24,7 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import math
 import mimetypes
 import os
@@ -41,13 +43,20 @@ from app.api.auth import AuthUser, get_current_user
 from app.core.config import settings
 from app.db import LOCAL_USER_ID
 from app.services import free_catalog
+from app.services.key_store import (
+    DatabaseKeyStore,
+    FileKeyStore,
+    KeyStore,
+    migrate_user_key_files,
+)
 from app.services.key_vault import (
     EncryptedKeyCodec,
     KeyCodec,
     KeyVaultError,
     PlainKeyCodec,
-    migrate_legacy_keys,
 )
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_COOLDOWN_SECONDS = 60
 DEFAULT_TIMEOUT_SECONDS = 60
@@ -121,7 +130,7 @@ PROVIDER_WEIGHTS: dict[str, dict[str, int]] = {
 }
 
 # Where each provider keeps its key when the key comes from .env instead of
-# keys.json. These names are standard, so a key pasted for another tool works.
+# the stored pool. These names are standard, so a key pasted for another tool works.
 ENV_KEY_NAMES = {
     "groq": "GROQ_API_KEY",
     "cerebras": "CEREBRAS_API_KEY",
@@ -299,7 +308,7 @@ def _read_env_file(path: Path) -> dict[str, str]:
 class NexusRouter:
     def __init__(
         self,
-        keys_file: str | Path,
+        keys_file: str | Path | None,
         *,
         cooldown_seconds: float = DEFAULT_COOLDOWN_SECONDS,
         timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
@@ -308,9 +317,18 @@ class NexusRouter:
         keyless: bool = False,
         catalog_file: str | Path | None = None,
         codec: KeyCodec | None = None,
+        store: KeyStore | None = None,
     ) -> None:
-        self.keys_file = Path(keys_file)
-        self._codec: KeyCodec = codec or PlainKeyCodec()
+        if keys_file is None and store is None:
+            raise ValueError("A key pool needs a keys_file or a store.")
+        self.keys_file = (
+            Path(keys_file)
+            if keys_file is not None
+            else Path(settings.catalog_path).parent / "keys.json"
+        )
+        self._store: KeyStore = store or FileKeyStore(
+            self.keys_file, codec or PlainKeyCodec()
+        )
         self.catalog_file = (
             Path(catalog_file)
             if catalog_file is not None
@@ -338,39 +356,14 @@ class NexusRouter:
 
     def _read(self) -> dict[str, Any]:
         try:
-            payload = self.keys_file.read_bytes()
-            raw = self._codec.decode(payload)
-        except FileNotFoundError:
-            return {"mode": "fast", "last_provider": None, "keys": []}
+            return self._store.read()
+        except KeyVaultError as exc:
+            raise RouterError(str(exc)) from exc
         except (ValueError, OSError) as exc:
-            raise RouterError(
-                f"The key pool file {self.keys_file.name} could not be read. {exc}"
-            ) from exc
-
-        # Older layout: a plain list of keys.
-        if isinstance(raw, list):
-            return {"mode": "fast", "last_provider": None, "keys": raw}
-        if not isinstance(raw, dict) or not isinstance(raw.get("keys", []), list):
-            raise RouterError(
-                f"The key pool file {self.keys_file.name} has an unexpected shape."
-            )
-        mode = raw.get("mode")
-        return {
-            "mode": mode if mode in MODES else "fast",
-            "last_provider": raw.get("last_provider"),
-            "keys": raw["keys"],
-        }
+            raise RouterError(f"The key pool could not be read. {exc}") from exc
 
     def _write(self, state: dict[str, Any]) -> None:
-        self.keys_file.parent.mkdir(parents=True, exist_ok=True)
-        temp_path = self.keys_file.with_name(f".keys-{os.getpid()}.tmp")
-        try:
-            temp_path.write_bytes(self._codec.encode(state))
-            os.chmod(temp_path, 0o600)
-            os.replace(temp_path, self.keys_file)
-        except BaseException:
-            temp_path.unlink(missing_ok=True)
-            raise
+        self._store.write(state)
 
     def _update(self, key_id: str, **changes: Any) -> None:
         with self._lock:
@@ -1087,7 +1080,7 @@ class NexusRouter:
             runtime = self._runtime.setdefault(entry["id"], {})
             runtime.update(status="active", cooldown_until=0.0, last_error=None)
             # An .env key has no stored counters, so the last provider stays in
-            # memory instead of creating a keys.json file.
+            # memory instead of writing to the stored pool.
             self._last_provider = provider
 
     def _chat_attempts(
@@ -1451,25 +1444,38 @@ def _pool_path(app, user_id: str) -> Path:
     return root / f"{user_id}.json"
 
 
+def _database_path(app) -> str:
+    return str(getattr(app.state, "database_path", settings.database_path))
+
+
 def _build_pool(app, user: AuthUser) -> NexusRouter:
     secret = getattr(app.state, "secret_key", "")
     codec = EncryptedKeyCodec(secret)
-    target = _pool_path(app, user.id)
+    database_path = _database_path(app)
 
-    # Existing single-person keys survive the move to accounts. The first
-    # account owns the local-owner file, including on a hosted first signup.
-    if user.id == LOCAL_USER_ID:
-        migrate_legacy_keys(settings.keys_path, target, codec)
+    # Import an old per-person file and the old single-person keys.json once.
+    # A damaged old file is logged and left in place; the database pool can
+    # still be used. A valid file is deleted only after its row is committed.
+    try:
+        migrate_user_key_files(
+            database_path,
+            user.id,
+            Path(getattr(app.state, "keys_dir", settings.keys_dir)),
+            settings.keys_path,
+            codec,
+        )
+    except (KeyVaultError, OSError) as exc:
+        logger.error("Legacy provider key import failed: %s", exc)
 
     # Environment provider keys belong only to the unsigned local owner. A
     # hosted person starts empty and can only use keys they add themselves.
     hosted = bool(app.state.auth_required)
     return NexusRouter(
-        target,
+        None,
+        store=DatabaseKeyStore(database_path, user.id, codec),
         keyless=True,
         env={} if hosted else None,
         catalog_file=settings.catalog_path,
-        codec=codec,
     )
 
 
@@ -1478,7 +1484,10 @@ def get_key_pool(
 ) -> NexusRouter:
     """The signed-in person's pool. Failover, cooldown and keyless are unchanged."""
     target = _pool_path(request.app, user.id)
-    cache_key = f"{target}|hosted={bool(request.app.state.auth_required)}"
+    cache_key = (
+        f"db:{_database_path(request.app)}|{target}|"
+        f"hosted={bool(request.app.state.auth_required)}"
+    )
     with _user_pools_lock:
         pool = _user_pools.get(cache_key)
         if pool is None:
@@ -1489,14 +1498,23 @@ def get_key_pool(
 
 def local_pool_for_cli() -> NexusRouter:
     """CLI access to the local owner's encrypted pool, outside a request."""
+    from app.services.auth_store import UserStore
+
     codec = EncryptedKeyCodec(settings.secret_key)
-    target = Path(settings.keys_dir) / f"{LOCAL_USER_ID}.json"
-    migrate_legacy_keys(settings.keys_path, target, codec)
+    database_path = settings.database_path
+    UserStore(database_path)
+    migrate_user_key_files(
+        database_path,
+        LOCAL_USER_ID,
+        settings.keys_dir,
+        settings.keys_path,
+        codec,
+    )
     return NexusRouter(
-        target,
+        None,
+        store=DatabaseKeyStore(database_path, LOCAL_USER_ID, codec),
         keyless=True,
         catalog_file=settings.catalog_path,
-        codec=codec,
     )
 
 

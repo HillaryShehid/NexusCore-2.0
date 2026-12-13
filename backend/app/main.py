@@ -19,6 +19,8 @@ from app.api.router_api import router as router_api_router
 from app.api.status import router as status_router
 from app.core.config import load_allowed_origins, settings
 from app.db import database_backend, initialize
+from app.services.key_store import migrate_all_key_files
+from app.services.key_vault import EncryptedKeyCodec
 from app.services.reminders import run_reminder_scheduler
 
 logger = logging.getLogger("nexuscore.startup")
@@ -81,6 +83,21 @@ async def lifespan(_: FastAPI):
             database_backend(),
             exc,
         )
+    else:
+        try:
+            migrated = migrate_all_key_files(
+                settings.database_path,
+                settings.keys_dir,
+                settings.keys_path,
+                EncryptedKeyCodec(settings.secret_key),
+            )
+            if migrated:
+                logger.info(
+                    "Imported %s old provider key file(s) into the database.",
+                    migrated,
+                )
+        except Exception as exc:  # noqa: BLE001 - old files stay for a retry
+            logger.error("Legacy provider key import failed: %s", exc)
 
     if os.environ.get("NEXUS_SYNC_FREE_CATALOG", "1") != "0":
         threading.Thread(target=_sync_free_catalog, daemon=True).start()
@@ -113,6 +130,7 @@ def create_app(
     app.state.secret_key = secret
     app.state.setup_token = settings.setup_token or ""
     app.state.keys_dir = settings.keys_dir
+    app.state.database_path = settings.database_path
     app.state.force_secure_cookie = settings.auth_cookie_secure
     app.add_middleware(
         CORSMiddleware,

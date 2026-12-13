@@ -15,6 +15,8 @@ from app.main import app
 from app.services.auth_store import UserStore
 from app.services.business_store import BusinessStore
 from app.services.chat_store import ChatStore
+from app.services.key_store import DatabaseKeyStore
+from app.services.key_vault import MAGIC, EncryptedKeyCodec
 from app.services.memory_store import MemoryStore
 from app.services.reminders import ReminderStore
 
@@ -128,6 +130,44 @@ def test_turso_settings_store_accounts_chat_memory_reminders_and_calls(
     assert counts["calls"] == 1
 
 
+def test_provider_key_pool_blob_round_trips_through_the_remote_adapter(
+    remote_database,
+) -> None:
+    local, remote, _ = remote_database
+    initialize(local)
+    account = UserStore(local).sign_up("keys@example.com", "long-enough-password")
+    key = "gsk_remote_private_key_123456789"
+    codec = EncryptedKeyCodec(settings.secret_key)
+
+    DatabaseKeyStore(local, account.id, codec).write(
+        {
+            "mode": "smart",
+            "last_provider": "groq",
+            "keys": [
+                {
+                    "id": "key_remote",
+                    "provider": "groq",
+                    "api_key": key,
+                }
+            ],
+        }
+    )
+    reopened = DatabaseKeyStore(
+        local, account.id, EncryptedKeyCodec(settings.secret_key)
+    )
+
+    assert reopened.read()["keys"][0]["api_key"] == key
+    assert not local.exists()
+    with closing(sqlite3.connect(remote)) as connection:
+        payload = connection.execute(
+            "SELECT payload FROM provider_key_pools WHERE user_id = ?",
+            (account.id,),
+        ).fetchone()[0]
+    assert isinstance(payload, bytes)
+    assert payload.startswith(MAGIC)
+    assert key.encode() not in payload
+
+
 def test_absent_turso_settings_keep_the_local_sqlite_file(
     tmp_path, monkeypatch
 ) -> None:
@@ -167,6 +207,7 @@ def test_remote_first_start_creates_schema_and_is_safe_to_run_twice(
         "messages",
         "memories",
         "reminders",
+        "provider_key_pools",
     }
     assert expected <= _tables(remote)
 

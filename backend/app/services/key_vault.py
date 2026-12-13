@@ -1,11 +1,12 @@
-"""Encrypted per-person key files.
+"""Encrypted provider-key payloads.
 
 The pool's JSON is encrypted with Fernet. The Fernet key is derived from
 NEXUS_SECRET_KEY with SHA-256, so no extra key file is needed and the server
-secret never appears in a key file.
+secret never appears in a stored pool.
 
-A plaintext pool is never accepted as an encrypted pool. On first start the old
-single-person ``keys.json`` is encrypted into the local owner's file and removed.
+A plaintext pool is never accepted as an encrypted pool. The old single-person
+``keys.json`` and old per-person files are encrypted into the database and
+removed on the first start that can migrate them.
 """
 
 from __future__ import annotations
@@ -114,6 +115,11 @@ def _shape(raw: Any) -> dict[str, Any]:
         "last_provider": raw.get("last_provider"),
         "keys": raw["keys"],
     }
+
+
+def normalize_state(raw: Any) -> dict[str, Any]:
+    """Return the pool shape used by the router, or reject an unknown shape."""
+    return _shape(raw)
 
 
 def migrate_legacy_keys(
