@@ -30,16 +30,16 @@ npm run build
 
 ## Deploy the frontend on Cloudflare Pages
 
-The web app is a static Vite build, so Cloudflare Pages can host it. Connect this repository and use these settings:
+The web app is a static Vite build, so Cloudflare Pages can host the interface. Connect this repository and use these settings:
 
 - Root directory: `apps/web`
 - Build command: `npm run build`
 - Build output directory: `dist`
-- Node.js version: 20.19 or newer
+- Build environment variable: `NODE_VERSION=22`
 
-`apps/web/public/_redirects` sends client-side routes such as `/calls` to `index.html`, so a refresh does not return 404.
+Pages already serves `index.html` for client-side routes such as `/calls`, so no redirect file is needed. Do not add a catch-all `_redirects` rule: it also matches the built JavaScript files.
 
-Cloudflare Pages serves static files only. It cannot run the FastAPI backend in `backend/`, so the interface will load but chat, Calls, Router and memory need the backend at a public HTTPS address. Until the frontend is connected to one, those requests fail with "Cannot reach the NexusCore backend."
+Cloudflare Pages serves static files only. It cannot run the FastAPI backend in `backend/`. The interface will load, but chat, Calls, Router and memory will not work until the frontend reaches that API at a public HTTPS address. That connection is not built yet.
 
 ## Backend
 
