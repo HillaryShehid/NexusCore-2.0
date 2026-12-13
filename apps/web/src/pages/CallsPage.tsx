@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useDisplayName } from '../lib/auth'
 import {
   ApiError,
   addBusiness,
@@ -59,6 +60,7 @@ function message(cause: unknown, fallback: string): string {
 }
 
 function CallsPage() {
+  const displayName = useDisplayName()
   const [summary, setSummary] = useState<CallSummary | null>(null)
   const [businesses, setBusinesses] = useState<Business[]>([])
   const [calls, setCalls] = useState<CallRecord[]>([])
@@ -75,7 +77,7 @@ function CallsPage() {
   const [businessNotice, setBusinessNotice] = useState<string | null>(null)
 
   const [businessId, setBusinessId] = useState('')
-  const [caller, setCaller] = useState('Hilal')
+  const [caller, setCaller] = useState(displayName)
   const [outcome, setOutcome] = useState<CallOutcome>('connected')
   const [notes, setNotes] = useState('')
   const [followUp, setFollowUp] = useState('')

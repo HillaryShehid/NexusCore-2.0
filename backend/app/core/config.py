@@ -19,8 +19,29 @@ class Settings(BaseSettings):
     # SQLite database for conversation and memory persistence.
     database_path: str = str(BACKEND_ROOT / "data" / "nexuscore.db")
 
-    # Provider keys for the rotation pool. Gitignored; never served in full.
+    # Legacy single-person provider keys. Read once and encrypted into keys_dir.
     keys_path: str = str(BACKEND_ROOT / "keys.json")
+
+    # Per-person encrypted key files. Gitignored; never served in full.
+    keys_dir: str = str(BACKEND_ROOT / "data" / "keys")
+
+    # Public catalog shared by every pool. It contains model metadata only.
+    catalog_path: str = str(BACKEND_ROOT / "free_catalog.json")
+
+    # Required. Derives the key-file encryption key. Never committed.
+    secret_key: str = Field(default="", validation_alias="NEXUS_SECRET_KEY")
+
+    # Hosted installs require a session; local installs use the local owner.
+    auth_required: bool = Field(default=False, validation_alias="NEXUS_AUTH_REQUIRED")
+
+    # Required for the first hosted account. It prevents a public visitor from
+    # claiming the local owner's existing data. Never committed.
+    setup_token: str = Field(default="", validation_alias="NEXUS_SETUP_TOKEN")
+
+    # Force Secure cookies when a TLS proxy does not send X-Forwarded-Proto.
+    auth_cookie_secure: bool = Field(
+        default=False, validation_alias="NEXUS_AUTH_COOKIE_SECURE"
+    )
 
     model_config = SettingsConfigDict(
         env_prefix="NEXUSCORE_",

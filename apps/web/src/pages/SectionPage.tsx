@@ -61,14 +61,14 @@ export const sections: SectionContent[] = [
     path: '/personal',
     icon: '○',
     title: 'Personal workspace',
-    purpose: 'A future private space for individual conversations, files, and personal assistance.',
-    statusDetail: 'Accounts, private storage, conversations, and personal memory are not implemented.',
+    purpose: 'A private space for your own conversations, memories, reminders and keys.',
+    statusDetail: 'File storage, personal tasks and cross-device sync are not implemented.',
     cardTitle: 'Personal workspace',
     cardDescription: 'Private conversations and memory',
     plannedCapabilities: [
       'Private conversations and personal assistance',
       'Individual tasks and file organization',
-      'Private memory with user-controlled access',
+      'Cross-device access to the same private workspace',
     ],
   },
 ]

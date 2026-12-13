@@ -1,10 +1,13 @@
 import os
 import threading
 from contextlib import asynccontextmanager
+from urllib.parse import urlparse
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
+from app.api.auth import router as auth_router
 from app.api.briefing import router as briefing_router
 from app.api.calls import router as calls_router
 from app.api.chat import router as chat_router
@@ -15,15 +18,50 @@ from app.api.status import router as status_router
 from app.core.config import load_allowed_origins, settings
 from app.services.reminders import run_reminder_scheduler
 
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
 
 def _sync_free_catalog() -> None:
-    """Warm the free model catalog without blocking startup."""
+    """Warm the public model catalog without touching any person's keys."""
     try:
-        from app.services.nexus_router import get_key_pool
+        from app.services import free_catalog
+        from app.services.nexus_router import ENV_KEY_NAMES
 
-        get_key_pool().sync_free_catalog()
+        keys = {
+            provider: os.environ.get(variable, "")
+            for provider, variable in ENV_KEY_NAMES.items()
+        }
+        free_catalog.sync_catalog(
+            settings.catalog_path,
+            {provider: key for provider, key in keys.items() if key},
+        )
     except Exception:  # noqa: BLE001 - catalog discovery is best effort
         return
+
+
+def _is_local_origin(origin: str) -> bool:
+    try:
+        return (urlparse(origin).hostname or "") in LOCAL_HOSTS
+    except ValueError:
+        return False
+
+
+def _hosted(origins: list[str]) -> bool:
+    """A public browser origin means this is no longer a single-person install."""
+    if settings.auth_required:
+        return True
+    return any(not _is_local_origin(origin) for origin in origins)
+
+
+def _secret() -> str:
+    secret = (settings.secret_key or "").strip()
+    if not secret:
+        raise RuntimeError(
+            "NEXUS_SECRET_KEY is required. Set it to a long random value in the "
+            "server environment or .env. NexusCore will not store provider keys "
+            "unencrypted."
+        )
+    return secret
 
 
 @asynccontextmanager
@@ -46,19 +84,51 @@ async def lifespan(_: FastAPI):
         stop_reminders.set()
 
 
-def create_app(allowed_origins: list[str] | None = None) -> FastAPI:
+def create_app(
+    allowed_origins: list[str] | None = None, *, auth_required: bool | None = None
+) -> FastAPI:
     """Build the API and allow the browser origins it is given."""
     origins = load_allowed_origins() if allowed_origins is None else allowed_origins
+    secret = _secret()
+    hosted = _hosted(origins) if auth_required is None else auth_required
+
     app = FastAPI(title=settings.api_title, lifespan=lifespan)
+    app.state.auth_required = bool(hosted)
+    app.state.secret_key = secret
+    app.state.setup_token = settings.setup_token or ""
+    app.state.keys_dir = settings.keys_dir
+    app.state.force_secure_cookie = settings.auth_cookie_secure
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
-        allow_credentials=False,
+        allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
         max_age=600,
     )
+
+    @app.middleware("http")
+    async def origin_guard(request: Request, call_next):
+        """Reject cross-site writes on a hosted install.
+
+        SameSite=None is necessary for a split deployment, so CORS alone is not
+        enough for no-body POSTs. Browser unsafe requests carry Origin; curl and
+        tests without one still work. Local mode is unchanged.
+        """
+        if app.state.auth_required and request.method not in {
+            "GET",
+            "HEAD",
+            "OPTIONS",
+        }:
+            origin = request.headers.get("origin")
+            if origin and origin.rstrip("/") not in origins:
+                return JSONResponse(
+                    status_code=403, content={"detail": "Origin not allowed."}
+                )
+        return await call_next(request)
+
     app.include_router(health_router, prefix="/api")
+    app.include_router(auth_router, prefix="/api")
     app.include_router(chat_router, prefix="/api")
     app.include_router(research_router, prefix="/api")
     app.include_router(briefing_router, prefix="/api")

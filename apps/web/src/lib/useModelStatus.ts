@@ -4,6 +4,11 @@ import { getModelStatus, type ModelStatus } from './api'
 let cached: ModelStatus | null = null
 let inflight: Promise<ModelStatus | null> | null = null
 
+export function resetModelStatus(): void {
+  cached = null
+  inflight = null
+}
+
 function load(): Promise<ModelStatus | null> {
   inflight ??= getModelStatus()
     .then((status) => {

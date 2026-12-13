@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { Link } from 'react-router-dom'
+import { useDisplayName } from '../lib/auth'
 import { describeModel, useModelStatus } from '../lib/useModelStatus'
 import CoreOrb from '../components/CoreOrb'
 import { sections } from './SectionPage'
@@ -34,12 +35,13 @@ function openNexus() {
 function OverviewPage() {
   const { status, failed } = useModelStatus()
   const model = describeModel(status, failed)
+  const name = useDisplayName()
   return (
     <div className="dashboard">
       <header className="dashboard-head">
         <div className="dashboard-intro">
           <p className="eyebrow">Home</p>
-          <h1 className="dashboard-title">{currentGreeting()}, Hilal.</h1>
+          <h1 className="dashboard-title">{currentGreeting()}, {name}.</h1>
           <p className="dashboard-sub">Here's what's happening across your business.</p>
           <p className="dashboard-note">
             No business data source is connected, so every figure below is blank rather than

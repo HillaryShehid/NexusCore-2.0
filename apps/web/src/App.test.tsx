@@ -12,37 +12,47 @@ function jsonResponse(body: unknown, status = 200): Response {
   } as unknown as Response
 }
 
+const modelStatus = {
+  model_connected: false,
+  source: 'none',
+  gateway_configured: false,
+  active_keys: 0,
+  total_keys: 0,
+  last_provider: null,
+}
+
+const emptyRouter = {
+  mode: 'fast',
+  last_provider: null,
+  total_keys: 0,
+  active_keys: 0,
+  total_requests: 0,
+  total_tokens: 0,
+  keys: [],
+  providers: [],
+}
+
+const localSession = {
+  auth_required: false,
+  local: true,
+  setup_required: false,
+  user: { id: 'local-owner', email: null, display_name: 'Hilal', local: true },
+}
+
 // The shell reads the real model status; these tests keep it offline and honest.
 beforeEach(() => {
   vi.stubGlobal(
     'fetch',
     vi.fn((input: RequestInfo | URL) => {
       const path = String(input)
+      if (path === '/api/auth/session') {
+        return Promise.resolve(jsonResponse(localSession))
+      }
       if (path === '/api/status') {
-        return Promise.resolve(
-          jsonResponse({
-            model_connected: false,
-            source: 'none',
-            gateway_configured: false,
-            active_keys: 0,
-            total_keys: 0,
-            last_provider: null,
-          }),
-        )
+        return Promise.resolve(jsonResponse(modelStatus))
       }
       if (path === '/api/router/stats') {
-        return Promise.resolve(
-          jsonResponse({
-            mode: 'fast',
-            last_provider: null,
-            total_keys: 0,
-            active_keys: 0,
-            total_requests: 0,
-            total_tokens: 0,
-            keys: [],
-            providers: [],
-          }),
-        )
+        return Promise.resolve(jsonResponse(emptyRouter))
       }
       return Promise.resolve(jsonResponse({ detail: 'Not found' }, 404))
     }),
@@ -53,15 +63,16 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function renderWithRouter(initialEntry = '/') {
+async function renderWithRouter(initialEntry = '/') {
   const router = createMemoryRouter(appRoutes, { initialEntries: [initialEntry] })
   render(<RouterProvider router={router} />)
+  await screen.findByRole('navigation', { name: 'Primary navigation' })
   return router
 }
 
 describe('NexusCore navigation', () => {
   it('shows the command dashboard and labels planned capabilities honestly', async () => {
-    renderWithRouter()
+    await renderWithRouter()
 
     expect(screen.getByRole('heading', { name: /hilal/i })).toBeInTheDocument()
     expect(await screen.findByText('No model connected')).toBeInTheDocument()
@@ -85,8 +96,8 @@ describe('NexusCore navigation', () => {
     ['Finder Queue', 'Finder queue'],
     ['Leaderboard', 'Leaderboard'],
     ['Settings', 'Settings'],
-  ])('navigates to %s and marks it as the active section', (label, heading) => {
-    renderWithRouter()
+  ])('navigates to %s and marks it as the active section', async (label, heading) => {
+    await renderWithRouter()
     const navigation = screen.getByRole('navigation', { name: 'Primary navigation' })
     // Primary tabs live in the workspace nav; module pages live in the rails below.
     const link =
@@ -103,8 +114,8 @@ describe('NexusCore navigation', () => {
     ['Business workspace', 'Business workspace'],
     ['Website builder', 'Builder'],
     ['Research desk', 'Research desk'],
-  ])('opens the %s overview card and returns to Overview from the logo', (card, heading) => {
-    renderWithRouter()
+  ])('opens the %s overview card and returns to Overview from the logo', async (card, heading) => {
+    await renderWithRouter()
 
     fireEvent.click(screen.getByRole('link', { name: new RegExp(card) }))
     expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument()
@@ -113,18 +124,22 @@ describe('NexusCore navigation', () => {
     expect(screen.getByRole('heading', { name: /hilal/i })).toBeInTheDocument()
   })
 
-  it('renders each direct section route with a clear planned-feature status', () => {
+  it('renders each direct section route with a clear planned-feature status', async () => {
     const cases = [
       ['/business', 'Business workspace', 'Business records and pipeline workflows are not implemented.'],
       ['/builder', 'Builder', 'Website generation, previews, testing, and deployment are not implemented.'],
       ['/research', 'Research desk', 'Research tools and external information sources are not connected.'],
-      ['/personal', 'Personal workspace', 'Accounts, private storage, conversations, and personal memory are not implemented.'],
+      ['/personal', 'Personal workspace', 'File storage, personal tasks and cross-device sync are not implemented.'],
     ]
 
     for (const [path, heading, status] of cases) {
-      const { unmount } = render(<RouterProvider router={createMemoryRouter(appRoutes, { initialEntries: [path] })} />)
+      const { unmount } = render(
+        <RouterProvider
+          router={createMemoryRouter(appRoutes, { initialEntries: [path] })}
+        />,
+      )
 
-      expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument()
+      await screen.findByRole('heading', { name: heading })
       expect(screen.getByText('UI implemented · workflows planned')).toBeInTheDocument()
       expect(screen.getByText('Implemented:').parentElement).toHaveTextContent(
         'Responsive route, navigation, and workspace page',
@@ -136,7 +151,7 @@ describe('NexusCore navigation', () => {
   })
 
   it('changes the leaderboard period without inventing scores', async () => {
-    renderWithRouter('/leaderboard')
+    await renderWithRouter('/leaderboard')
 
     expect(screen.getByRole('heading', { name: 'Leaderboard' })).toBeInTheDocument()
     expect(screen.getAllByText('All time · no data source')).toHaveLength(3)
@@ -149,7 +164,7 @@ describe('NexusCore navigation', () => {
   })
 
   it('supports browser-style back and forward history', async () => {
-    const router = renderWithRouter()
+    const router = await renderWithRouter()
     const navigation = screen.getByRole('navigation', { name: 'Primary navigation' })
 
     fireEvent.click(within(navigation).getByRole('link', { name: 'Business' }))
@@ -167,11 +182,89 @@ describe('NexusCore navigation', () => {
     expect(screen.getByRole('heading', { name: 'Research desk' })).toBeInTheDocument()
   })
 
-  it('shows a useful not-found page for unknown paths', () => {
-    renderWithRouter('/unknown-area')
+  it('shows a useful not-found page for unknown paths', async () => {
+    await renderWithRouter('/unknown-area')
 
     expect(screen.getByRole('heading', { name: 'This page isn’t here' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('link', { name: 'Return to Overview' }))
     expect(screen.getByRole('heading', { name: /hilal/i })).toBeInTheDocument()
+  })
+
+  it('gates a hosted workspace behind account creation and signs out', async () => {
+    const account = {
+      auth_required: true,
+      local: false,
+      setup_required: false,
+      user: {
+        id: 'person-1',
+        email: 'sam@example.com',
+        display_name: 'Sam',
+        local: false,
+      },
+    }
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const path = String(input)
+      if (path === '/api/auth/session') {
+        return Promise.resolve(
+          jsonResponse({
+            auth_required: true,
+            local: false,
+            setup_required: true,
+            user: null,
+          }),
+        )
+      }
+      if (path === '/api/auth/signup') {
+        return Promise.resolve(jsonResponse(account, 201))
+      }
+      if (path === '/api/auth/signout') {
+        return Promise.resolve(jsonResponse({ ok: true }))
+      }
+      if (path === '/api/status') {
+        return Promise.resolve(jsonResponse(modelStatus))
+      }
+      if (path === '/api/router/stats') {
+        return Promise.resolve(jsonResponse(emptyRouter))
+      }
+      return Promise.resolve(jsonResponse({ detail: 'Not found' }, 404))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(
+      <RouterProvider
+        router={createMemoryRouter(appRoutes, { initialEntries: ['/'] })}
+      />,
+    )
+
+    expect(
+      await screen.findByRole('heading', { name: 'Sign in to NexusCore' }),
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
+    expect(screen.getByRole('heading', { name: 'Create your account' })).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Email'), {
+      target: { value: 'sam@example.com' },
+    })
+    fireEvent.change(screen.getByLabelText('Password'), {
+      target: { value: 'a-long-password' },
+    })
+    fireEvent.change(screen.getByLabelText('Setup code'), {
+      target: { value: 'server-setup-code' },
+    })
+    const submit = screen.getAllByRole('button', { name: 'Create account' })
+    fireEvent.click(submit[submit.length - 1])
+
+    expect(
+      await screen.findByRole('navigation', { name: 'Primary navigation' }),
+    ).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/auth/signup',
+      expect.objectContaining({ credentials: 'include', method: 'POST' }),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+    expect(
+      await screen.findByRole('heading', { name: 'Sign in to NexusCore' }),
+    ).toBeInTheDocument()
   })
 })

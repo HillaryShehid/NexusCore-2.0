@@ -1,5 +1,6 @@
 import { NavLink, Outlet, useLocation, useRoutes, type RouteObject } from 'react-router-dom'
 import NexusPanel from './components/NexusPanel'
+import { AuthGate, useAuth } from './lib/auth'
 import { describeModel, useModelStatus } from './lib/useModelStatus'
 import CallsPage from './pages/CallsPage'
 import LeaderboardPage from './pages/LeaderboardPage'
@@ -166,8 +167,10 @@ function ModuleRail() {
 function AppLayout() {
   const { pathname } = useLocation()
   const { status, failed } = useModelStatus()
+  const { session, signOut } = useAuth()
   const model = describeModel(status, failed)
   const currentPage = allDestinations.find((item) => item.path === pathname)?.label ?? 'Not found'
+  const initial = session.user?.display_name?.trim().charAt(0).toUpperCase() || 'N'
 
   return (
     <div className="app-shell">
@@ -184,7 +187,7 @@ function AppLayout() {
           </div>
 
           <div className="rail-foot">
-            <p>BUILD 0.1 · LOCAL</p>
+            <p>BUILD 0.1 · {session.auth_required ? 'HOSTED' : 'LOCAL'}</p>
             <p>{model.label.toUpperCase()}</p>
           </div>
         </aside>
@@ -207,8 +210,22 @@ function AppLayout() {
                 {model.label}
               </span>
               <span className="status-chip status-chip-quiet">Foundation 01</span>
-              <div aria-label="NexusCore workspace" className="avatar">
-                N
+              {session.auth_required && session.user && (
+                <button
+                  className="signout-button"
+                  onClick={() => void signOut()}
+                  title={`Signed in as ${session.user.email ?? session.user.display_name}`}
+                  type="button"
+                >
+                  Sign out
+                </button>
+              )}
+              <div
+                aria-label={`NexusCore workspace: ${session.user?.display_name ?? 'local owner'}`}
+                className="avatar"
+                title={session.user?.email ?? 'Local owner'}
+              >
+                {initial}
               </div>
             </div>
           </header>
@@ -220,7 +237,7 @@ function AppLayout() {
             <footer className="site-footer">
               <span>NEXUSCORE 2.0</span>
               <span>One intelligence. Many specialized roles.</span>
-              <span>Local development foundation</span>
+              <span>{session.auth_required ? 'Private account workspace' : 'Local development foundation'}</span>
             </footer>
           </div>
         </main>
@@ -233,7 +250,11 @@ function AppLayout() {
 
 export const appRoutes: RouteObject[] = [
   {
-    element: <AppLayout />,
+    element: (
+      <AuthGate>
+        <AppLayout />
+      </AuthGate>
+    ),
     children: [
       { index: true, element: <OverviewPage /> },
       { path: 'router', element: <RouterPage /> },

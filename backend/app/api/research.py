@@ -8,13 +8,14 @@ that looks like "no leads exist".
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from app.api.auth import get_current_user
 from app.services.overpass import OverpassError
 from app.services.researcher import research_leads
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 
 
 class ResearchRequest(BaseModel):

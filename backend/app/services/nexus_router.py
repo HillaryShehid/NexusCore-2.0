@@ -30,14 +30,24 @@ import re
 import threading
 import time
 from collections.abc import Iterator, Mapping, Sequence
-from functools import lru_cache
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
 import httpx
+from fastapi import Depends, Request
 
+from app.api.auth import AuthUser, get_current_user
+from app.core.config import settings
+from app.db import LOCAL_USER_ID
 from app.services import free_catalog
+from app.services.key_vault import (
+    EncryptedKeyCodec,
+    KeyCodec,
+    KeyVaultError,
+    PlainKeyCodec,
+    migrate_legacy_keys,
+)
 
 DEFAULT_COOLDOWN_SECONDS = 60
 DEFAULT_TIMEOUT_SECONDS = 60
@@ -297,8 +307,10 @@ class NexusRouter:
         env_file: str | Path | None = None,
         keyless: bool = False,
         catalog_file: str | Path | None = None,
+        codec: KeyCodec | None = None,
     ) -> None:
         self.keys_file = Path(keys_file)
+        self._codec: KeyCodec = codec or PlainKeyCodec()
         self.catalog_file = (
             Path(catalog_file)
             if catalog_file is not None
@@ -326,13 +338,13 @@ class NexusRouter:
 
     def _read(self) -> dict[str, Any]:
         try:
-            raw = json.loads(self.keys_file.read_text("utf-8"))
+            payload = self.keys_file.read_bytes()
+            raw = self._codec.decode(payload)
         except FileNotFoundError:
             return {"mode": "fast", "last_provider": None, "keys": []}
         except (ValueError, OSError) as exc:
             raise RouterError(
-                f"The key pool file {self.keys_file.name} could not be read. "
-                "Fix its JSON or delete it to start an empty pool."
+                f"The key pool file {self.keys_file.name} could not be read. {exc}"
             ) from exc
 
         # Older layout: a plain list of keys.
@@ -353,7 +365,7 @@ class NexusRouter:
         self.keys_file.parent.mkdir(parents=True, exist_ok=True)
         temp_path = self.keys_file.with_name(f".keys-{os.getpid()}.tmp")
         try:
-            temp_path.write_text(json.dumps(state, indent=2), "utf-8")
+            temp_path.write_bytes(self._codec.encode(state))
             os.chmod(temp_path, 0o600)
             os.replace(temp_path, self.keys_file)
         except BaseException:
@@ -1430,15 +1442,62 @@ def _extract_tokens(data: dict[str, Any]) -> int:
         return 0
 
 
-@lru_cache(maxsize=8)
-def _pool_for(path: str, keyless: bool = False) -> NexusRouter:
-    return NexusRouter(path, keyless=keyless)
+_user_pools: dict[str, NexusRouter] = {}
+_user_pools_lock = threading.Lock()
 
 
-def get_key_pool() -> NexusRouter:
-    from app.core.config import settings
+def _pool_path(app, user_id: str) -> Path:
+    root = Path(getattr(app.state, "keys_dir", settings.keys_dir))
+    return root / f"{user_id}.json"
 
-    return _pool_for(settings.keys_path, keyless=True)
+
+def _build_pool(app, user: AuthUser) -> NexusRouter:
+    secret = getattr(app.state, "secret_key", "")
+    codec = EncryptedKeyCodec(secret)
+    target = _pool_path(app, user.id)
+
+    # Existing single-person keys survive the move to accounts. The first
+    # account owns the local-owner file, including on a hosted first signup.
+    if user.id == LOCAL_USER_ID:
+        migrate_legacy_keys(settings.keys_path, target, codec)
+
+    # Environment provider keys belong only to the unsigned local owner. A
+    # hosted person starts empty and can only use keys they add themselves.
+    hosted = bool(app.state.auth_required)
+    return NexusRouter(
+        target,
+        keyless=True,
+        env={} if hosted else None,
+        catalog_file=settings.catalog_path,
+        codec=codec,
+    )
+
+
+def get_key_pool(
+    request: Request, user: AuthUser = Depends(get_current_user)
+) -> NexusRouter:
+    """The signed-in person's pool. Failover, cooldown and keyless are unchanged."""
+    target = _pool_path(request.app, user.id)
+    cache_key = f"{target}|hosted={bool(request.app.state.auth_required)}"
+    with _user_pools_lock:
+        pool = _user_pools.get(cache_key)
+        if pool is None:
+            pool = _build_pool(request.app, user)
+            _user_pools[cache_key] = pool
+        return pool
+
+
+def local_pool_for_cli() -> NexusRouter:
+    """CLI access to the local owner's encrypted pool, outside a request."""
+    codec = EncryptedKeyCodec(settings.secret_key)
+    target = Path(settings.keys_dir) / f"{LOCAL_USER_ID}.json"
+    migrate_legacy_keys(settings.keys_path, target, codec)
+    return NexusRouter(
+        target,
+        keyless=True,
+        catalog_file=settings.catalog_path,
+        codec=codec,
+    )
 
 
 def _cli(argv: Sequence[str] | None = None) -> int:
@@ -1472,7 +1531,11 @@ def _cli(argv: Sequence[str] | None = None) -> int:
     grab.add_argument("--seconds", type=int, default=300)
 
     args = parser.parse_args(list(argv) if argv is not None else sys.argv[1:])
-    pool = NexusRouter(settings.keys_path)
+    try:
+        pool = local_pool_for_cli()
+    except KeyVaultError as exc:
+        print(f"Cannot open the key pool: {exc}")
+        return 1
 
     if args.command == "list":
         keys = pool.list_keys()

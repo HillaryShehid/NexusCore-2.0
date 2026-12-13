@@ -70,9 +70,10 @@ def compose_greeting(
     now: datetime,
     memories: Sequence[Mapping[str, Any]] = (),
     last_conversation: Mapping[str, Any] | None = None,
+    name: str = NAME,
 ) -> Greeting:
-    """Return what Nexus would say to Hilal right now, and why."""
-    lines = [f"{part_of_day(now.hour)}, {NAME}."]
+    """Return what Nexus would say to this person right now, and why."""
+    lines = [f"{part_of_day(now.hour)}, {name}."]
     reason = "clock"
 
     recall = _recall_line(now, last_conversation) if last_conversation else None

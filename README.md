@@ -2,6 +2,8 @@
 
 NexusCore 2.0 is a clean rebuild of an intelligent business operating system. This repository contains the frontend and backend foundation plus a working chat loop with durable memory, a greeting Nexus composes before being asked, and lead research. A real model answers when an endpoint is configured (see Model gateway); with none configured Nexus replies in a clearly labelled mock mode rather than pretending.
 
+Accounts keep conversations, memories, reminders, calls and provider keys separate. A local install still opens without a sign-in; a hosted install requires one.
+
 ## Product direction
 
 [docs/ORIGINAL_NEXUS_POV.md](docs/ORIGINAL_NEXUS_POV.md) preserves the historical product vision and original philosophy. [docs/BLUEPRINT.md](docs/BLUEPRINT.md) remains the current implementation blueprint and source of truth for what to build now. Read the historical vision for context and intent, then use the blueprint to guide current implementation decisions; the historical vision does not imply that planned capabilities are already implemented.
@@ -41,12 +43,16 @@ Render:
 - Create a Web Service from this repository and choose Docker.
 - Render sets `PORT`; leave it.
 - Add `NEXUS_ALLOWED_ORIGINS` with the page origin.
+- Add `NEXUS_SECRET_KEY` with a long random value. The app refuses to start without it.
+- Add `NEXUS_AUTH_REQUIRED=1` so every API request needs an account.
+- Add `NEXUS_SETUP_TOKEN` with another long random value. The first account must enter it, so a public visitor cannot claim the existing data.
+- Add `NEXUS_AUTH_COOKIE_SECURE=1` when the page and API are on different sites, or when the TLS proxy does not send `X-Forwarded-Proto`.
 - Use `/api/health` as the health check path.
 
 Hugging Face Spaces:
 
 - Create a Docker Space and push this repository to it.
-- Add `PORT=7860` and `NEXUS_ALLOWED_ORIGINS` in the Space variables.
+- Add `PORT=7860`, `NEXUS_ALLOWED_ORIGINS`, `NEXUS_SECRET_KEY`, `NEXUS_AUTH_REQUIRED=1`, `NEXUS_SETUP_TOKEN` and `NEXUS_AUTH_COOKIE_SECURE=1` in the Space variables.
 - The Space URL is the backend host. The API is under `/api`.
 
 Add this front matter to the Space README so Hugging Face builds it as a Docker Space:
@@ -73,9 +79,13 @@ Set `NEXUS_ALLOWED_ORIGINS` on the backend to the exact page origin, for example
 
 If the page says "Cannot reach the Nexus backend", check both variables: `VITE_API_BASE_URL` in the Pages build and `NEXUS_ALLOWED_ORIGINS` on the backend.
 
-Conversation history and memory use SQLite inside the backend container. They reset when the host restarts or redeploys unless you attach a disk and set `NEXUSCORE_DATABASE_PATH`. Model provider keys belong in the backend host's environment, never in the page.
+Conversation history, accounts, memories and reminders use SQLite inside the backend container. They reset when the host restarts or redeploys unless you attach a disk and set `NEXUSCORE_DATABASE_PATH`. Provider keys belong in each person's encrypted pool under `NEXUSCORE_KEYS_DIR`; put that directory on the same persistent disk.
 
-The API has no login. The page bundle contains the backend URL in plain view, and CORS only limits browsers, not direct requests. Add authentication before sharing the app widely. The key grabber also needs the backend on your own computer because it watches that machine's clipboard.
+Open the page and choose **Create account**. The first account asks for `NEXUS_SETUP_TOKEN` and then claims the chats, memories, reminders and keys that were already on that server, so an existing single-person install keeps its data. Every later account starts empty. There is no email verification, no reset mail and no third-party login; keep the password safe.
+
+The key grabber still needs the backend on your own computer because it watches that machine's clipboard.
+
+Local mode is for a trusted machine only. If you expose the API beyond localhost, set `NEXUS_AUTH_REQUIRED=1`; otherwise anyone who can reach it is the local owner.
 
 ## Backend
 
@@ -85,8 +95,12 @@ python -m venv .venv
 source .venv/bin/activate
 python -m pip install -e ".[dev]"
 cp .env.example .env
+# Required: put a long random value in NEXUS_SECRET_KEY before starting.
+python -c "import secrets; print(secrets.token_urlsafe(48))"
 python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
+
+Local mode uses the fixed local owner and needs no account. Use `--host 127.0.0.1` unless you intentionally need the server reachable from another device; anyone who can reach an unauthenticated local server can read that owner's chats and use their keys.
 
 The health endpoint is available at `http://127.0.0.1:8000/api/health` and the interactive API documentation at `http://127.0.0.1:8000/docs`. In Codespaces, forward port `8000` to access the backend from outside the container. The frontend and backend can be started independently in separate terminals.
 
@@ -142,7 +156,7 @@ A background scheduler checks every five seconds. At the due time it writes a re
 
 While the page is open, it polls the saved conversation every five seconds. A new reminder message appears in the chat and is marked read once the chat is on screen. Open **Reminders (n)** to see pending reminders, cancel one, enable browser notifications, or turn on **Speak reminders aloud**. If permission was granted, a system notification shows the reminder text; if the toggle is on, the browser speaks the same fixed text. No model call is used for either.
 
-Limits: a closed page cannot show a notification or speak; on return a notice says the reminder reached you late and gives the due time. A sleeping backend host pauses the scheduler, and the reminder fires on wake with the late note. Reminders belong to the conversation where they were set; the page restores the last conversation, so a reminder left in an older conversation may not appear until that conversation is reopened. There is still no login: anyone who can reach the backend can list or cancel reminders.
+Limits: a closed page cannot show a notification or speak; on return a notice says the reminder reached you late and gives the due time. A sleeping backend host pauses the scheduler, and the reminder fires on wake with the late note. Reminders belong to the conversation where they were set and to the account that created them; the page restores the last conversation, so a reminder left in an older conversation may not appear until that conversation is reopened.
 
 ## Memory
 
@@ -164,10 +178,10 @@ A live run for Calgary roofing returned 8 real businesses, three with no website
 
 `backend/app/services/nexus_router.py` is NexusRoute, the headless routing engine inside the
 Nexus backend. It is NexusCore's own router, separate from the third-party OmniRoute gateway
-described above. It adds no dashboard, no Node process and no database: keys live
-in `keys.json` (gitignored, owner-only) and `.env`, and usage counters live in
-the same JSON file. Every Nexus chat already answers through it before falling
-back to the single gateway in `.env`.
+described above. It adds no dashboard and no Node process. Each account has one
+encrypted key file under `NEXUSCORE_KEYS_DIR`; usage counters live in the same
+file. Every Nexus chat answers through that person's pool before falling back to
+the local owner's single gateway in `.env`.
 
 - **Providers**: Groq, Cerebras, Google Gemini, Mistral, OpenRouter and a custom
   OpenAI-compatible endpoint (FreeLLMAPI, Ollama, LM Studio). The base URLs are
@@ -209,12 +223,16 @@ back to the single gateway in `.env`.
   on a live check. Mistral keys have no prefix, so that page opens but its keys
   are not guessed. This needs the backend on the same computer as the browser.
 - **Management**: `add_key`, `remove_key`, `list_keys`, `set_mode` in Python, or
-  the NexusRoute page at `/router`. Keys pasted in `.env` appear in the pool as read
-  only entries and are never written to `keys.json`. `python -m
-  app.services.nexus_router sync` refreshes the catalog and `... grab` runs the
-  clipboard watcher in a terminal.
-- The API never returns a full key, only `first4…last4`. Set the file location
-  with `NEXUSCORE_KEYS_PATH`.
+  the NexusRoute page at `/router`. On a local install, keys pasted in `.env`
+  appear in the local owner's pool as read-only entries. They are never written
+  to the encrypted key file and are never shared with another account.
+  `python -m app.services.nexus_router sync` refreshes the catalog and `... grab`
+  runs the clipboard watcher in a terminal.
+- The API never returns a full key, only `first4…last4`. Key files are encrypted
+  with `NEXUS_SECRET_KEY` and stored in `NEXUSCORE_KEYS_DIR` (default
+  `backend/data/keys`). An old plaintext `keys.json` is encrypted into the local
+  owner's file and removed on the first key-pool access, which the page makes
+  when it loads status or opens NexusRoute.
 
 Routes: `GET /api/router/stats`, `POST /api/router/keys`,
 `DELETE /api/router/keys/{id}`, `POST /api/router/mode`, `POST /api/router/test`,
@@ -231,9 +249,38 @@ NEXUS_CUSTOM_API_KEY=ollama
 
 or add it on the NexusRoute page with the same three values.
 
+## Accounts and per-person keys
+
+Accounts are optional locally and required when the API is hosted. The backend decides:
+`NEXUS_AUTH_REQUIRED=1`, or any non-local origin in `NEXUS_ALLOWED_ORIGINS`, turns on hosted
+mode. Otherwise requests use the fixed local owner and the app opens with no sign-in.
+
+Set the server secret in the backend environment (or `backend/.env`):
+
+```bash
+NEXUS_SECRET_KEY=<long random value>
+NEXUS_SETUP_TOKEN=<another long random value>
+```
+
+Generate each once with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Keep the
+same `NEXUS_SECRET_KEY` across restarts: it encrypts every person's key file. If it is missing, the
+app refuses to start. If it changes, existing key files cannot be decrypted, so keep the old value
+or restore the key files. The secret is never sent to the browser and never stored in a key file.
+`NEXUS_SETUP_TOKEN` is used once to create the first hosted account and is not stored in SQLite.
+
+To create the first hosted account, set `NEXUS_AUTH_REQUIRED=1` and `NEXUS_SETUP_TOKEN`, open the
+page, choose **Create account**, and enter the setup code with an email and a password of at least
+8 characters. That first account claims any existing local-owner data. Without a configured setup
+code the hosted signup refuses with a clear message, so no visitor can take the data. Every later
+account starts empty and gets separate conversations, memories, reminders, calls and a key pool.
+
+Provider keys are encrypted at rest and returned only masked. A person can add, test, grab and
+remove only their own keys, and their chat uses only their pool. The keyless Pollinations tier and
+per-key failover and cooldown work exactly as before, scoped to that pool.
+
 ## Configuration and secrets
 
-Copy the example environment files to `.env` or `.env.local` as appropriate. These local files are ignored by Git. Vite variables prefixed with `VITE_` are included in browser code and must never contain secrets. The backend example contains only non-secret application settings. Do not commit credentials or API keys.
+Copy the example environment files to `.env` or `.env.local` as appropriate. These local files are ignored by Git. Vite variables prefixed with `VITE_` are included in browser code and must never contain secrets. The backend example contains only non-secret application settings except the required `NEXUS_SECRET_KEY`. Do not commit credentials or API keys.
 
 ## Current scope
 
@@ -242,12 +289,14 @@ status, a dashboard home with the holographic Nexus core, a leaderboard with wor
 filters, a NexusRoute page for free provider keys, and a page for every module in the POV. Modules
 without a data source say so on the page and show dashes rather than invented numbers.
 
-Working today: chat with a real model (`POST /api/chat`), conversation history, durable memory
-with a Remembers view, the greeting Nexus composes from stored state (`GET /api/greeting`), lead
-research (`POST /api/research`), the key pool (`/api/router/*`), model status (`GET /api/status`),
-and **Calls** — add a business and log a call against it (`/api/businesses`, `/api/calls`). Calls
-are stored in SQLite, the business status changes with the outcome, and the page counts today's
-calls, due follow-ups and interested businesses from those tables.
+Working today: email/password accounts with 30-day sessions (`/api/auth/*`), chat with a real
+model (`POST /api/chat`), per-account conversation history, durable memory with a Remembers view,
+per-account reminders, the greeting Nexus composes from stored state (`GET /api/greeting`), lead
+research (`POST /api/research`), per-account encrypted key pools (`/api/router/*`), model status
+(`GET /api/status`), and **Calls** — add a business and log a call against it (`/api/businesses`,
+`/api/calls`). Calls are stored per account in SQLite, the business status changes with the
+outcome, and the page counts today's calls, due follow-ups and interested businesses from those
+tables.
 
-Not connected yet: Finder queue, Partners, Websites, Payments, Team accounts, Messages, Team chat,
-Settings and Help. Their pages exist as honest shells.
+Not connected yet: Finder queue, Partners, Websites, Payments, Messages, Team chat, Settings and
+Help. Their pages exist as honest shells.

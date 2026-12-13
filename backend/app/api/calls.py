@@ -12,10 +12,13 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from app.api.auth import AuthUser, get_current_user
 from app.core.config import settings
 from app.services.business_store import OUTCOMES, BusinessStore
 
-router = APIRouter(tags=["calls"])
+router = APIRouter(
+    tags=["calls"], dependencies=[Depends(get_current_user)]
+)
 
 Outcome = Literal["connected", "no_answer", "callback", "interested", "not_interested"]
 
@@ -95,13 +98,16 @@ OUTCOME_LABELS = {
 @router.get("/businesses", response_model=list[BusinessOut], tags=["calls"])
 def list_businesses(
     store: BusinessStore = Depends(get_business_store),
+    user: AuthUser = Depends(get_current_user),
 ) -> list[BusinessOut]:
-    return [BusinessOut(**row) for row in store.list_businesses()]
+    return [BusinessOut(**row) for row in store.list_businesses(user_id=user.id)]
 
 
 @router.post("/businesses", response_model=BusinessOut, status_code=201, tags=["calls"])
 def add_business(
-    payload: BusinessCreate, store: BusinessStore = Depends(get_business_store)
+    payload: BusinessCreate,
+    store: BusinessStore = Depends(get_business_store),
+    user: AuthUser = Depends(get_current_user),
 ) -> BusinessOut:
     try:
         business = store.add_business(
@@ -109,6 +115,7 @@ def add_business(
             phone=payload.phone,
             category=payload.category,
             website=payload.website,
+            user_id=user.id,
         )
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -116,13 +123,18 @@ def add_business(
 
 
 @router.get("/calls", response_model=list[CallOut], tags=["calls"])
-def list_calls(store: BusinessStore = Depends(get_business_store)) -> list[CallOut]:
-    return [CallOut(**row) for row in store.list_calls()]
+def list_calls(
+    store: BusinessStore = Depends(get_business_store),
+    user: AuthUser = Depends(get_current_user),
+) -> list[CallOut]:
+    return [CallOut(**row) for row in store.list_calls(user_id=user.id)]
 
 
 @router.post("/calls", response_model=CallOut, status_code=201, tags=["calls"])
 def log_call(
-    payload: CallCreate, store: BusinessStore = Depends(get_business_store)
+    payload: CallCreate,
+    store: BusinessStore = Depends(get_business_store),
+    user: AuthUser = Depends(get_current_user),
 ) -> CallOut:
     try:
         call = store.log_call(
@@ -131,6 +143,7 @@ def log_call(
             outcome=payload.outcome,
             notes=payload.notes,
             follow_up=payload.follow_up,
+            user_id=user.id,
         )
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -143,8 +156,9 @@ def log_call(
 def call_summary(
     offset_minutes: int = Query(default=0, ge=-840, le=840),
     store: BusinessStore = Depends(get_business_store),
+    user: AuthUser = Depends(get_current_user),
 ) -> SummaryOut:
-    return SummaryOut(**store.summary(offset_minutes))
+    return SummaryOut(**store.summary(offset_minutes, user_id=user.id))
 
 
 class FollowUpOut(BaseModel):
@@ -159,13 +173,20 @@ class FollowUpOut(BaseModel):
 def follow_ups(
     today: str = Query(pattern=r"^\d{4}-\d{2}-\d{2}$"),
     store: BusinessStore = Depends(get_business_store),
+    user: AuthUser = Depends(get_current_user),
 ) -> list[FollowUpOut]:
-    return [FollowUpOut(**row) for row in store.follow_ups(today)]
+    return [
+        FollowUpOut(**row) for row in store.follow_ups(today, user_id=user.id)
+    ]
 
 
 @router.delete("/calls/{call_id}", status_code=204, tags=["calls"])
-def delete_call(call_id: int, store: BusinessStore = Depends(get_business_store)) -> None:
-    if not store.delete_call(call_id):
+def delete_call(
+    call_id: int,
+    store: BusinessStore = Depends(get_business_store),
+    user: AuthUser = Depends(get_current_user),
+) -> None:
+    if not store.delete_call(call_id, user_id=user.id):
         raise HTTPException(status_code=404, detail="That call is not recorded.")
 
 

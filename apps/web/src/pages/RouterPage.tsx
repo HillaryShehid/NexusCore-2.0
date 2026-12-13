@@ -271,7 +271,7 @@ export default function RouterPage() {
           <form className="rounded-2xl border border-line bg-panel/55 p-5" onSubmit={submitKey}>
             <h2 className="text-sm font-medium text-slate-200">Add a key</h2>
             <p className="mt-1 text-xs text-slate-500">
-              Free-tier keys only. The key is stored on this machine and shown masked.
+              Free-tier keys only. The key is encrypted for this account and shown masked.
             </p>
 
             <div className="mt-4 space-y-3">
@@ -283,7 +283,7 @@ export default function RouterPage() {
                   className="mt-1.5 w-full rounded-xl border border-line bg-ink/70 px-3 py-2 text-sm text-slate-200 outline-none placeholder:text-slate-600 focus:border-teal/40"
                   maxLength={60}
                   onChange={(event) => setLabel(event.target.value)}
-                  placeholder="Hilal — Groq 1"
+                  placeholder="My Groq key"
                   value={label}
                 />
               </label>

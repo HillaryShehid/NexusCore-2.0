@@ -10,21 +10,26 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
+from app.api.auth import AuthUser, get_current_user
 from app.core.config import load_gateway_settings
+from app.db import LOCAL_USER_ID
 from app.services.nexus_router import NexusRouter, get_key_pool
 from app.services.model_gateway import ModelGateway
 
 router = APIRouter(tags=["status"])
 
 
-def get_status_gateway() -> ModelGateway:
+def get_status_gateway(
+    request: Request, user: AuthUser = Depends(get_current_user)
+) -> ModelGateway:
     config = load_gateway_settings()
+    local_owner = user.id == LOCAL_USER_ID and not request.app.state.auth_required
     return ModelGateway(
         base_url=config.base_url,
-        api_key=config.api_key,
+        api_key=config.api_key if local_owner else "",
         model=config.model,
         timeout_seconds=config.timeout_seconds,
     )

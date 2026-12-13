@@ -119,6 +119,20 @@ export type CallSummary = {
   total_businesses: number
 }
 
+export type AuthUser = {
+  id: string
+  email: string | null
+  display_name: string
+  local: boolean
+}
+
+export type AuthSession = {
+  auth_required: boolean
+  local: boolean
+  setup_required: boolean
+  user: AuthUser | null
+}
+
 export type ModelStatus = {
   model_connected: boolean
   source: 'key_pool' | 'gateway' | 'none'
@@ -233,11 +247,16 @@ async function readError(response: Response): Promise<ErrorDetails> {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response
   try {
-    response = await fetch(apiUrl(path), init)
+    response = await fetch(apiUrl(path), { credentials: 'include', ...init })
   } catch {
     throw new ApiError(
       'Cannot reach the Nexus backend. Check the backend address and that it is running.',
     )
+  }
+
+  if (response.status === 401 && typeof window !== 'undefined') {
+    // The cookie expired or was cleared. AuthGate reopens the sign-in screen.
+    window.dispatchEvent(new Event('nexus:unauthorized'))
   }
 
   if (!response.ok) {
@@ -267,6 +286,38 @@ function browserTimezone(): string {
   } catch {
     return 'UTC'
   }
+}
+
+export function getAuthSession(): Promise<AuthSession> {
+  return request<AuthSession>('/api/auth/session')
+}
+
+export function signUp(
+  email: string,
+  password: string,
+  setupToken?: string,
+): Promise<AuthSession> {
+  return request<AuthSession>('/api/auth/signup', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email,
+      password,
+      setup_token: setupToken?.trim() || null,
+    }),
+  })
+}
+
+export function signIn(email: string, password: string): Promise<AuthSession> {
+  return request<AuthSession>('/api/auth/signin', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  })
+}
+
+export function signOut(): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>('/api/auth/signout', { method: 'POST' })
 }
 
 export function sendChat(

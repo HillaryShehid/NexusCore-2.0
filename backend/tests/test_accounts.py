@@ -1,0 +1,385 @@
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from app.api.auth import get_user_store
+from app.api.chat import get_gateway, get_memory_store, get_store
+from app.api.status import get_status_gateway
+from app.core.config import settings
+from app.db import connect
+from app.main import create_app
+from app.services.auth_store import LOCAL_USER_ID, UserStore, verify_password
+from app.services.chat_store import ChatStore
+from app.services.key_vault import MAGIC, EncryptedKeyCodec, KeyVaultError
+from app.services.memory_store import MemoryStore
+from app.services.model_gateway import ModelGateway, ModelReply
+from app.services.reminders import ReminderStore
+
+
+class StubGateway:
+    def reply(self, history, *, context=None, image=None):
+        return ModelReply(text="Stub reply.", source="model")
+
+
+async def signup(
+    client: AsyncClient,
+    email: str,
+    password: str = "a-good-password",
+    setup_token: str = "test-setup-code",
+) -> dict:
+    response = await client.post(
+        "/api/auth/signup",
+        json={"email": email, "password": password, "setup_token": setup_token},
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+async def signin(client: AsyncClient, email: str, password: str = "a-good-password") -> dict:
+    response = await client.post(
+        "/api/auth/signin", json={"email": email, "password": password}
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def build_hosted(tmp_path: Path):
+    app = create_app([], auth_required=True)
+    app.state.setup_token = "test-setup-code"
+    app.state.keys_dir = str(tmp_path / "keys")
+    database = tmp_path / "accounts.db"
+    store = ChatStore(database)
+    memory = MemoryStore(database)
+    app.dependency_overrides[get_store] = lambda: store
+    app.dependency_overrides[get_memory_store] = lambda: memory
+    app.dependency_overrides[get_gateway] = lambda: StubGateway()
+    app.dependency_overrides[get_status_gateway] = lambda: ModelGateway(
+        base_url="", api_key="", model=""
+    )
+    app.dependency_overrides[get_user_store] = lambda: UserStore(database)
+    return app, store, memory, database
+
+
+def client_for(app) -> AsyncClient:
+    return AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
+
+
+@pytest.fixture(autouse=True)
+def _isolated_pools(tmp_path, monkeypatch):
+    from app.services import nexus_router
+
+    monkeypatch.setattr(settings, "keys_path", str(tmp_path / "legacy-keys.json"))
+    nexus_router._user_pools.clear()
+    yield
+    nexus_router._user_pools.clear()
+
+
+@pytest.mark.anyio
+async def test_a_new_hosted_request_without_a_session_is_refused(tmp_path) -> None:
+    app, _, _, _ = build_hosted(tmp_path)
+
+    async with client_for(app) as client:
+        conversations = await client.get("/api/conversations")
+        chat = await client.post("/api/chat", json={"message": "Hello"})
+        keys = await client.get("/api/router/stats")
+        research = await client.post(
+            "/api/research",
+            json={"city": "Calgary", "niche": "roofing", "limit": 1},
+        )
+        outcomes = await client.get("/api/calls/outcomes")
+        health = await client.get("/api/health")
+        session = await client.get("/api/auth/session")
+
+    assert conversations.status_code == 401
+    assert chat.status_code == 401
+    assert keys.status_code == 401
+    assert research.status_code == 401
+    assert outcomes.status_code == 401
+    assert health.status_code == 200
+    assert session.status_code == 200
+    assert session.json()["auth_required"] is True
+    assert session.json()["setup_required"] is True
+    assert session.json()["user"] is None
+
+
+@pytest.mark.anyio
+async def test_local_mode_needs_no_sign_in(tmp_path) -> None:
+    app = create_app([], auth_required=False)
+    app.state.keys_dir = str(tmp_path / "keys")
+    database = tmp_path / "local.db"
+    app.dependency_overrides[get_store] = lambda: ChatStore(database)
+    app.dependency_overrides[get_memory_store] = lambda: MemoryStore(database)
+    app.dependency_overrides[get_gateway] = lambda: StubGateway()
+    app.dependency_overrides[get_status_gateway] = lambda: ModelGateway(
+        base_url="", api_key="", model=""
+    )
+    app.dependency_overrides[get_user_store] = lambda: UserStore(database)
+
+    async with client_for(app) as client:
+        session = await client.get("/api/auth/session")
+        chat = await client.post("/api/chat", json={"message": "Hello locally"})
+
+    assert session.json()["auth_required"] is False
+    assert session.json()["local"] is True
+    assert session.json()["user"]["id"] == LOCAL_USER_ID
+    assert chat.status_code == 200
+    assert chat.json()["source"] == "model"
+
+
+@pytest.mark.anyio
+async def test_first_account_claims_the_existing_local_data(tmp_path) -> None:
+    app, store, memory, _ = build_hosted(tmp_path)
+    existing = store.create_conversation("My existing chat")
+    store.add_message(existing, "user", "This must survive")
+    memory.remember("The old local memory.")
+
+    async with client_for(app) as client:
+        account = await signup(client, "first@example.com")
+        conversations = await client.get("/api/conversations")
+        memories = await client.get("/api/memories")
+        session = await client.get("/api/auth/session")
+
+    assert account["user"]["id"] == LOCAL_USER_ID
+    assert conversations.json()[0]["id"] == existing
+    assert memories.json()[0]["fact"] == "The old local memory."
+    assert session.json()["user"]["email"] == "first@example.com"
+
+
+@pytest.mark.anyio
+async def test_people_cannot_read_each_others_chats_memories_or_reminders(tmp_path) -> None:
+    app, store, memory, _ = build_hosted(tmp_path)
+
+    async with client_for(app) as alice:
+        await signup(alice, "alice@example.com")
+        conversation = store.create_conversation("Alice only", user_id=LOCAL_USER_ID)
+        store.add_message(
+            conversation, "user", "Alice secret", user_id=LOCAL_USER_ID
+        )
+        memory.remember("Alice remembers this.", user_id=LOCAL_USER_ID)
+        reminder = ReminderStore(store.path).add(
+            conversation,
+            "Alice reminder",
+            datetime.now(timezone.utc) + timedelta(hours=2),
+            "UTC",
+            user_id=LOCAL_USER_ID,
+        )
+        memory_id = memory.all(user_id=LOCAL_USER_ID)[0]["id"]
+
+        async with client_for(app) as bob:
+            await signup(bob, "bob@example.com")
+            alice_chat = await bob.get(f"/api/conversations/{conversation}")
+            bob_list = await bob.get("/api/conversations")
+            bob_memories = await bob.get("/api/memories")
+            bob_reminders = await bob.get("/api/reminders")
+            bob_cancel = await bob.delete(f"/api/reminders/{reminder['id']}")
+            bob_forget = await bob.delete(f"/api/memories/{memory_id}")
+            bob_post = await bob.post(
+                "/api/chat",
+                json={"message": "Can I join?", "conversation_id": conversation},
+            )
+
+    assert alice_chat.status_code == 404
+    assert bob_list.json() == []
+    assert bob_memories.json() == []
+    assert bob_reminders.json() == []
+    assert bob_cancel.status_code == 404
+    assert bob_forget.status_code == 404
+    assert bob_post.status_code == 404
+
+
+@pytest.mark.anyio
+async def test_keys_are_per_person_and_encrypted_at_rest(tmp_path) -> None:
+    app, _, _, _ = build_hosted(tmp_path)
+    alice_key = "gsk_alice_private_key_123456789"
+    bob_key = "gsk_bob_private_key_123456789"
+
+    async with client_for(app) as alice:
+        await signup(alice, "alice@example.com")
+        added = await alice.post(
+            "/api/router/keys",
+            json={"label": "Alice", "provider": "groq", "api_key": alice_key},
+        )
+        stats = await alice.get("/api/router/stats")
+        assert added.status_code == 201
+        assert alice_key not in added.text
+        assert stats.json()["total_keys"] == 1
+
+        alice_file = Path(app.state.keys_dir) / f"{LOCAL_USER_ID}.json"
+        raw = alice_file.read_bytes()
+        assert raw.startswith(MAGIC)
+        assert alice_key.encode() not in raw
+        assert b"gsk_alice" not in raw
+
+        async with client_for(app) as bob:
+            await signup(bob, "bob@example.com")
+            bob_stats = await bob.get("/api/router/stats")
+            bob_added = await bob.post(
+                "/api/router/keys",
+                json={"label": "Bob", "provider": "groq", "api_key": bob_key},
+            )
+            bob_stats_after = await bob.get("/api/router/stats")
+
+    assert bob_stats.json()["total_keys"] == 0
+    assert bob_stats.json()["keys"] == []
+    assert bob_added.status_code == 201
+    assert bob_stats_after.json()["total_keys"] == 1
+    assert bob_stats_after.json()["keys"][0]["label"] == "Bob"
+
+
+@pytest.mark.anyio
+async def test_passwords_are_scrypt_hashes_and_sessions_survive_a_reload(tmp_path) -> None:
+    app, _, _, database = build_hosted(tmp_path)
+
+    async with client_for(app) as client:
+        await signup(client, "hashed@example.com", "correct horse battery")
+        with connect(database) as connection:
+            row = connection.execute(
+                "SELECT password_hash FROM users WHERE email = ?",
+                ("hashed@example.com",),
+            ).fetchone()
+        assert row is not None
+        assert row["password_hash"].startswith("scrypt$")
+        assert "correct horse battery" not in row["password_hash"]
+        assert verify_password("correct horse battery", row["password_hash"])
+        assert not verify_password("wrong password", row["password_hash"])
+
+        # A new client carrying the same cookie is the reload case.
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+            cookies=client.cookies,
+        ) as reloaded:
+            session = await reloaded.get("/api/auth/session")
+            conversations = await reloaded.get("/api/conversations")
+
+    assert session.json()["user"]["email"] == "hashed@example.com"
+    assert conversations.status_code == 200
+
+
+@pytest.mark.anyio
+async def test_sign_out_removes_the_session(tmp_path) -> None:
+    app, _, _, _ = build_hosted(tmp_path)
+
+    async with client_for(app) as client:
+        await signup(client, "out@example.com")
+        before = await client.get("/api/conversations")
+        await client.post("/api/auth/signout")
+        after = await client.get("/api/auth/session")
+        refused = await client.get("/api/conversations")
+
+    assert before.status_code == 200
+    assert after.json()["user"] is None
+    assert refused.status_code == 401
+
+
+@pytest.mark.anyio
+async def test_wrong_password_is_rejected(tmp_path) -> None:
+    app, _, _, _ = build_hosted(tmp_path)
+
+    async with client_for(app) as client:
+        await signup(client, "right@example.com", "the-right-password")
+        await client.post("/api/auth/signout")
+        wrong = await client.post(
+            "/api/auth/signin",
+            json={"email": "right@example.com", "password": "the-wrong-password"},
+        )
+
+    assert wrong.status_code == 401
+
+
+def test_a_plaintext_key_file_is_not_accepted_as_encrypted(tmp_path) -> None:
+    codec = EncryptedKeyCodec(settings.secret_key)
+    plaintext = json.dumps(
+        {"mode": "fast", "last_provider": None, "keys": [{"api_key": "gsk_plain"}]}
+    ).encode()
+
+    with pytest.raises(KeyVaultError, match="not encrypted"):
+        codec.decode(plaintext)
+
+
+@pytest.mark.anyio
+async def test_the_first_hosted_account_needs_the_server_setup_code(tmp_path) -> None:
+    app, _, _, _ = build_hosted(tmp_path)
+
+    async with client_for(app) as client:
+        session = await client.get("/api/auth/session")
+        wrong = await client.post(
+            "/api/auth/signup",
+            json={
+                "email": "first@example.com",
+                "password": "a-good-password",
+                "setup_token": "wrong-code",
+            },
+        )
+        missing = await client.post(
+            "/api/auth/signup",
+            json={"email": "first@example.com", "password": "a-good-password"},
+        )
+        accepted = await client.post(
+            "/api/auth/signup",
+            json={
+                "email": "first@example.com",
+                "password": "a-good-password",
+                "setup_token": "test-setup-code",
+            },
+        )
+
+    assert session.json()["setup_required"] is True
+    assert wrong.status_code == 403
+    assert missing.status_code == 403
+    assert accepted.status_code == 201
+    assert accepted.json()["setup_required"] is False
+
+
+@pytest.mark.anyio
+async def test_a_hosted_first_account_is_refused_without_a_configured_setup_code(
+    tmp_path,
+) -> None:
+    app, _, _, _ = build_hosted(tmp_path)
+    app.state.setup_token = ""
+
+    async with client_for(app) as client:
+        response = await client.post(
+            "/api/auth/signup",
+            json={
+                "email": "first@example.com",
+                "password": "a-good-password",
+                "setup_token": "anything",
+            },
+        )
+
+    assert response.status_code == 503
+    assert "NEXUS_SETUP_TOKEN" in response.json()["detail"]
+
+
+@pytest.mark.anyio
+async def test_a_cross_site_write_is_refused_on_hosted(tmp_path) -> None:
+    app = create_app(["https://app.example"], auth_required=True)
+    app.state.keys_dir = str(tmp_path / "keys")
+    database = tmp_path / "csrf.db"
+    app.dependency_overrides[get_user_store] = lambda: UserStore(database)
+
+    async with client_for(app) as client:
+        evil = await client.post(
+            "/api/auth/signout",
+            headers={"Origin": "https://evil.example"},
+        )
+        allowed = await client.post(
+            "/api/auth/signout",
+            headers={"Origin": "https://app.example"},
+        )
+
+    assert evil.status_code == 403
+    assert allowed.status_code == 200
+
+
+def test_the_server_refuses_to_start_without_a_secret(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "secret_key", "")
+
+    with pytest.raises(RuntimeError, match="NEXUS_SECRET_KEY"):
+        create_app([], auth_required=False)

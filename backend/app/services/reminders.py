@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from app.db import connect, initialize
+from app.db import LOCAL_USER_ID, connect, initialize
 
 logger = logging.getLogger(__name__)
 
@@ -182,16 +182,29 @@ class ReminderStore:
         text: str,
         due_at: datetime,
         timezone_name: str,
+        user_id: str = LOCAL_USER_ID,
     ) -> dict[str, Any]:
         clean_text = _clean(text)
         timestamp = _iso(_now_utc())
         due_iso = _iso(due_at)
         with closing(connect(self.path)) as connection:
+            owner = connection.execute(
+                "SELECT user_id FROM conversations WHERE id = ?", (conversation_id,)
+            ).fetchone()
+            if owner is None or owner["user_id"] != user_id:
+                raise LookupError("Conversation not found.")
             cursor = connection.execute(
                 "INSERT INTO reminders"
-                " (conversation_id, text, timezone, due_at, created_at)"
-                " VALUES (?, ?, ?, ?, ?)",
-                (conversation_id, clean_text, timezone_name, due_iso, timestamp),
+                " (user_id, conversation_id, text, timezone, due_at, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    user_id,
+                    conversation_id,
+                    clean_text,
+                    timezone_name,
+                    due_iso,
+                    timestamp,
+                ),
             )
             connection.commit()
             reminder_id = int(cursor.lastrowid or 0)
@@ -207,26 +220,31 @@ class ReminderStore:
             ).fetchone()
         return dict(row) if row else None
 
-    def list_pending(self, conversation_id: str | None = None) -> list[dict[str, Any]]:
+    def list_pending(
+        self,
+        conversation_id: str | None = None,
+        user_id: str = LOCAL_USER_ID,
+    ) -> list[dict[str, Any]]:
         query = (
             "SELECT * FROM reminders"
-            " WHERE fired_at IS NULL AND cancelled_at IS NULL"
+            " WHERE fired_at IS NULL AND cancelled_at IS NULL AND user_id = ?"
         )
-        params: tuple[Any, ...] = ()
+        params: tuple[Any, ...] = (user_id,)
         if conversation_id:
             query += " AND conversation_id = ?"
-            params = (conversation_id,)
+            params += (conversation_id,)
         query += " ORDER BY due_at, id"
         with closing(connect(self.path)) as connection:
             rows = connection.execute(query, params).fetchall()
         return [dict(row) for row in rows]
 
-    def cancel(self, reminder_id: int) -> bool:
+    def cancel(self, reminder_id: int, user_id: str = LOCAL_USER_ID) -> bool:
         with closing(connect(self.path)) as connection:
             cursor = connection.execute(
                 "UPDATE reminders SET cancelled_at = ?"
-                " WHERE id = ? AND fired_at IS NULL AND cancelled_at IS NULL",
-                (_iso(_now_utc()), reminder_id),
+                " WHERE id = ? AND user_id = ?"
+                " AND fired_at IS NULL AND cancelled_at IS NULL",
+                (_iso(_now_utc()), reminder_id, user_id),
             )
             connection.commit()
         return cursor.rowcount > 0

@@ -1,0 +1,249 @@
+"""Account and session endpoints.
+
+A browser gets one HttpOnly cookie. The database stores only a hash of the
+cookie value, so a copied SQLite file cannot be replayed as a live session.
+"""
+
+from __future__ import annotations
+
+import hmac
+from functools import lru_cache
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from pydantic import BaseModel, Field
+
+from app.core.config import settings
+from app.db import LOCAL_USER_ID
+from app.services.auth_store import (
+    SESSION_COOKIE,
+    SESSION_DAYS,
+    EmailTakenError,
+    InvalidCredentialsError,
+    UserStore,
+    WeakPasswordError,
+    validate_email,
+    validate_password,
+)
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+class AuthRequest(BaseModel):
+    email: str = Field(min_length=1, max_length=254)
+    password: str = Field(min_length=1, max_length=200)
+    # Only the first hosted account needs this. The operator sets it once.
+    setup_token: str | None = Field(default=None, max_length=200)
+
+
+class AuthUser(BaseModel):
+    id: str
+    email: str | None = None
+    display_name: str
+    local: bool = False
+
+
+class AuthSession(BaseModel):
+    auth_required: bool
+    local: bool
+    setup_required: bool = False
+    user: AuthUser | None = None
+
+
+@lru_cache(maxsize=4)
+def _store_for(path: str) -> UserStore:
+    return UserStore(path)
+
+
+def get_user_store() -> UserStore:
+    return _store_for(settings.database_path)
+
+
+def _as_user(user, *, local: bool = False) -> AuthUser:
+    return AuthUser(
+        id=user.id,
+        email=user.email,
+        display_name=user.display_name,
+        local=local,
+    )
+
+
+def _local_user() -> AuthUser:
+    return AuthUser(
+        id=LOCAL_USER_ID,
+        email=None,
+        display_name="Hilal",
+        local=True,
+    )
+
+
+def _token(request: Request) -> str:
+    return request.cookies.get(SESSION_COOKIE, "")
+
+
+def get_current_user(
+    request: Request, store: UserStore = Depends(get_user_store)
+) -> AuthUser:
+    """The signed-in person, or the local owner on a local install.
+
+    Hosted installs set auth_required. A request without a valid cookie is then
+    refused before any conversation, reminder, memory or key code runs.
+    """
+    token = _token(request)
+    if token:
+        user = store.user_for_token(token)
+        if user is not None:
+            return _as_user(user)
+
+    if request.app.state.auth_required:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Sign in to use Nexus.",
+        )
+    return _local_user()
+
+
+def _optional_user(request: Request, store: UserStore) -> AuthUser | None:
+    token = _token(request)
+    if token:
+        user = store.user_for_token(token)
+        if user is not None:
+            return _as_user(user)
+    return None
+
+
+def _is_secure(request: Request) -> bool:
+    if request.app.state.force_secure_cookie:
+        return True
+    if request.url.scheme == "https":
+        return True
+    forwarded = request.headers.get("x-forwarded-proto", "")
+    return forwarded.split(",")[0].strip().lower() == "https"
+
+
+def _set_session_cookie(response: Response, request: Request, token: str) -> None:
+    secure = _is_secure(request)
+    # A cross-site hosted frontend needs SameSite=None, which browsers accept
+    # only on Secure cookies. Plain-HTTP local tests still get a working Lax
+    # cookie; hosted production is HTTPS.
+    same_site = "none" if request.app.state.auth_required and secure else "lax"
+    response.set_cookie(
+        key=SESSION_COOKIE,
+        value=token,
+        max_age=SESSION_DAYS * 24 * 60 * 60,
+        httponly=True,
+        secure=secure,
+        samesite=same_site,
+        path="/",
+    )
+    response.headers["Cache-Control"] = "no-store"
+
+
+def _session_response(
+    app, user: AuthUser | None, *, setup_required: bool = False
+) -> AuthSession:
+    return AuthSession(
+        auth_required=bool(app.state.auth_required),
+        local=not bool(app.state.auth_required),
+        setup_required=setup_required,
+        user=user,
+    )
+
+
+def _needs_setup(app, store: UserStore) -> bool:
+    return bool(app.state.auth_required) and store.count_registered() == 0
+
+
+@router.get("/session", response_model=AuthSession)
+def session_info(
+    request: Request,
+    response: Response,
+    store: UserStore = Depends(get_user_store),
+) -> AuthSession:
+    user = _optional_user(request, store)
+    if user is None and not request.app.state.auth_required:
+        user = _local_user()
+    # Do not let a shared cache serve one person's session to another.
+    response.headers["Cache-Control"] = "no-store"
+    return _session_response(
+        request.app, user, setup_required=_needs_setup(request.app, store)
+    )
+
+
+@router.post("/signup", response_model=AuthSession, status_code=201)
+def sign_up(
+    payload: AuthRequest,
+    request: Request,
+    response: Response,
+    store: UserStore = Depends(get_user_store),
+) -> AuthSession:
+    first = store.count_registered() == 0
+    claim_local = first and not request.app.state.auth_required
+
+    if first and request.app.state.auth_required:
+        expected = (request.app.state.setup_token or "").strip()
+        if not expected:
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    "This server has no setup code. Set NEXUS_SETUP_TOKEN before "
+                    "creating the first account."
+                ),
+            )
+        if not hmac.compare_digest((payload.setup_token or "").strip(), expected):
+            raise HTTPException(
+                status_code=403,
+                detail="The setup code is incorrect.",
+            )
+        claim_local = True
+
+    try:
+        email = validate_email(payload.email)
+        validate_password(payload.password)
+        user = store.sign_up(
+            email, payload.password, claim_local=claim_local
+        )
+    except EmailTakenError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except WeakPasswordError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    token = store.create_session(user.id)
+    _set_session_cookie(response, request, token)
+    return _session_response(request.app, _as_user(user))
+
+
+@router.post("/signin", response_model=AuthSession)
+def sign_in(
+    payload: AuthRequest,
+    request: Request,
+    response: Response,
+    store: UserStore = Depends(get_user_store),
+) -> AuthSession:
+    try:
+        user = store.sign_in(payload.email, payload.password)
+    except (InvalidCredentialsError, ValueError) as exc:
+        raise HTTPException(
+            status_code=401, detail="The email or password is incorrect."
+        ) from exc
+
+    token = store.create_session(user.id)
+    _set_session_cookie(response, request, token)
+    return _session_response(
+        request.app, _as_user(user), setup_required=_needs_setup(request.app, store)
+    )
+
+
+@router.post("/signout")
+def sign_out(
+    request: Request,
+    response: Response,
+    store: UserStore = Depends(get_user_store),
+) -> dict[str, bool]:
+    token = _token(request)
+    if token:
+        store.delete_session(token)
+    response.delete_cookie(SESSION_COOKIE, path="/")
+    response.headers["Cache-Control"] = "no-store"
+    return {"ok": True}

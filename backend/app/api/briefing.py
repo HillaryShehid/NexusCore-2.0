@@ -11,6 +11,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
+from app.api.auth import AuthUser, get_current_user
 from app.api.chat import get_memory_store, get_store
 from app.services.briefing import compose_greeting
 from app.services.chat_store import ChatStore
@@ -28,11 +29,13 @@ class GreetingOut(BaseModel):
 def greeting(
     store: ChatStore = Depends(get_store),
     memory_store: MemoryStore = Depends(get_memory_store),
+    user: AuthUser = Depends(get_current_user),
 ) -> GreetingOut:
-    recent = store.list_conversations(limit=1)
+    recent = store.list_conversations(limit=1, user_id=user.id)
     result = compose_greeting(
         now=datetime.now(),
-        memories=memory_store.all(limit=5),
+        memories=memory_store.all(limit=5, user_id=user.id),
         last_conversation=recent[0] if recent else None,
+        name=user.display_name,
     )
     return GreetingOut(text=result.text, reason=result.reason)

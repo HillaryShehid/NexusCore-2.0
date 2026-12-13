@@ -11,10 +11,12 @@ from datetime import datetime, timezone
 from functools import lru_cache
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from app.api.auth import AuthUser, get_current_user
 from app.core.config import load_gateway_settings, settings
+from app.db import LOCAL_USER_ID
 from app.services.chat_store import ChatStore, title_for
 from app.services.nexus_router import NexusRouter, get_key_pool
 from app.services.memory_store import MemoryStore, extract_facts
@@ -65,14 +67,21 @@ def _reminders_for(path: str) -> ReminderStore:
     return ReminderStore(path)
 
 
-def get_gateway() -> ModelGateway:
+def get_gateway(
+    request: Request,
+    user: AuthUser = Depends(get_current_user),
+    pool: NexusRouter = Depends(get_key_pool),
+) -> ModelGateway:
     config = load_gateway_settings()
+    # The single .env gateway belongs to the local owner. A hosted person may
+    # only use keys in their own encrypted pool.
+    local_owner = user.id == LOCAL_USER_ID and not request.app.state.auth_required
     return ModelGateway(
         base_url=config.base_url,
-        api_key=config.api_key,
+        api_key=config.api_key if local_owner else "",
         model=config.model,
         timeout_seconds=config.timeout_seconds,
-        key_router=get_key_pool(),
+        key_router=pool,
     )
 
 
@@ -154,6 +163,7 @@ def send_message(
     store: ChatStore = Depends(get_store),
     memory_store: MemoryStore = Depends(get_memory_store),
     gateway: ModelGateway = Depends(get_gateway),
+    user: AuthUser = Depends(get_current_user),
 ) -> ChatResponse:
     message = payload.message.strip()
     image = (payload.image or "").strip() or None
@@ -172,12 +182,16 @@ def send_message(
 
     conversation_id = payload.conversation_id
     if conversation_id:
-        if not store.conversation_exists(conversation_id):
+        if not store.conversation_exists(conversation_id, user.id):
             raise HTTPException(status_code=404, detail="Conversation not found.")
     else:
-        conversation_id = store.create_conversation(title=title_for(prompt))
+        conversation_id = store.create_conversation(
+            title=title_for(prompt), user_id=user.id
+        )
 
-    user_message = store.add_message(conversation_id, "user", stored_text)
+    user_message = store.add_message(
+        conversation_id, "user", stored_text, user_id=user.id
+    )
 
     # Reminder sentences are a fixed, local feature: no model call, no key
     # pool, no cooldown. The parser runs only when there is no image.
@@ -190,7 +204,11 @@ def send_message(
             reminder_out = None
         else:
             saved = _reminders_for(str(store.path)).add(
-                conversation_id, parsed.text, parsed.due_at, parsed.timezone
+                conversation_id,
+                parsed.text,
+                parsed.due_at,
+                parsed.timezone,
+                user_id=user.id,
             )
             when = format_when(
                 parsed.due_at.astimezone(zone), now.astimezone(zone)
@@ -199,7 +217,11 @@ def send_message(
             reminder_out = ReminderOut(**saved)
 
         stored = store.add_message(
-            conversation_id, "assistant", reply_text, source="reminder"
+            conversation_id,
+            "assistant",
+            reply_text,
+            source="reminder",
+            user_id=user.id,
         )
         return ChatResponse(
             conversation_id=conversation_id,
@@ -211,7 +233,9 @@ def send_message(
             reminder=reminder_out,
         )
 
-    memories = memory_store.search(prompt, limit=MAX_MEMORIES_IN_CONTEXT)
+    memories = memory_store.search(
+        prompt, limit=MAX_MEMORIES_IN_CONTEXT, user_id=user.id
+    )
     try:
         reply = gateway.reply(
             store.history(conversation_id),
@@ -232,10 +256,14 @@ def send_message(
 
     text, facts = extract_facts(reply.text, limit=MAX_FACTS_PER_REPLY)
     for fact in facts:
-        memory_store.remember(fact)
+        memory_store.remember(fact, user_id=user.id)
 
     stored = store.add_message(
-        conversation_id, "assistant", text or NO_TEXT_REPLY, source=reply.source
+        conversation_id,
+        "assistant",
+        text or NO_TEXT_REPLY,
+        source=reply.source,
+        user_id=user.id,
     )
 
     return ChatResponse(
@@ -249,8 +277,14 @@ def send_message(
 
 
 @router.get("/conversations", response_model=list[ConversationSummary], tags=["chat"])
-def list_conversations(store: ChatStore = Depends(get_store)) -> list[ConversationSummary]:
-    return [ConversationSummary(**row) for row in store.list_conversations()]
+def list_conversations(
+    store: ChatStore = Depends(get_store),
+    user: AuthUser = Depends(get_current_user),
+) -> list[ConversationSummary]:
+    return [
+        ConversationSummary(**row)
+        for row in store.list_conversations(user_id=user.id)
+    ]
 
 
 @router.get(
@@ -261,8 +295,9 @@ def list_conversations(store: ChatStore = Depends(get_store)) -> list[Conversati
 def get_conversation(
     conversation_id: str,
     store: ChatStore = Depends(get_store),
+    user: AuthUser = Depends(get_current_user),
 ) -> ConversationOut:
-    conversation = store.get_conversation(conversation_id)
+    conversation = store.get_conversation(conversation_id, user.id)
     if conversation is None:
         raise HTTPException(status_code=404, detail="Conversation not found.")
     return ConversationOut(**conversation)
@@ -274,17 +309,21 @@ def get_conversation(
 def mark_conversation_read(
     conversation_id: str,
     store: ChatStore = Depends(get_store),
+    user: AuthUser = Depends(get_current_user),
 ) -> None:
-    if not store.conversation_exists(conversation_id):
+    if not store.conversation_exists(conversation_id, user.id):
         raise HTTPException(status_code=404, detail="Conversation not found.")
-    store.mark_read(conversation_id)
+    store.mark_read(conversation_id, user.id)
 
 
 @router.get("/reminders", response_model=list[ReminderOut], tags=["reminders"])
-def list_reminders(store: ChatStore = Depends(get_store)) -> list[ReminderOut]:
+def list_reminders(
+    store: ChatStore = Depends(get_store),
+    user: AuthUser = Depends(get_current_user),
+) -> list[ReminderOut]:
     return [
         ReminderOut(**reminder)
-        for reminder in _reminders_for(str(store.path)).list_pending()
+        for reminder in _reminders_for(str(store.path)).list_pending(user_id=user.id)
     ]
 
 
@@ -292,22 +331,27 @@ def list_reminders(store: ChatStore = Depends(get_store)) -> list[ReminderOut]:
 def cancel_reminder(
     reminder_id: int,
     store: ChatStore = Depends(get_store),
+    user: AuthUser = Depends(get_current_user),
 ) -> None:
-    if not _reminders_for(str(store.path)).cancel(reminder_id):
+    if not _reminders_for(str(store.path)).cancel(reminder_id, user.id):
         raise HTTPException(status_code=404, detail="Reminder not found.")
 
 
 @router.get("/memories", response_model=list[MemoryOut], tags=["memory"])
 def list_memories(
     memory_store: MemoryStore = Depends(get_memory_store),
+    user: AuthUser = Depends(get_current_user),
 ) -> list[MemoryOut]:
-    return [MemoryOut(**memory) for memory in memory_store.all()]
+    return [
+        MemoryOut(**memory) for memory in memory_store.all(user_id=user.id)
+    ]
 
 
 @router.delete("/memories/{memory_id}", status_code=204, tags=["memory"])
 def forget_memory(
     memory_id: int,
     memory_store: MemoryStore = Depends(get_memory_store),
+    user: AuthUser = Depends(get_current_user),
 ) -> None:
-    if not memory_store.forget(memory_id):
+    if not memory_store.forget(memory_id, user.id):
         raise HTTPException(status_code=404, detail="Memory not found.")

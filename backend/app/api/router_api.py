@@ -7,6 +7,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
+from app.services.key_vault import KeyVaultError
 from app.services.nexus_router import NexusRouter, RouterError, get_key_pool
 
 router = APIRouter(prefix="/router", tags=["router"])
@@ -141,7 +142,7 @@ class TestResult(BaseModel):
 def router_stats(pool: NexusRouter = Depends(get_key_pool)) -> RouterStats:
     try:
         return RouterStats(**pool.get_dashboard_stats())
-    except RouterError as exc:
+    except (RouterError, KeyVaultError) as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 

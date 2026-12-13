@@ -21,6 +21,7 @@ venv/
 # Provider key pool — never commit keys
 keys.json
 .keys-*.tmp
+backend/data/keys/
 
 # Generated free model catalog (model names only, no secrets)
 free_catalog.json

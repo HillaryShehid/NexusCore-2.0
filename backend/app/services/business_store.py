@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from app.db import connect
+from app.db import LOCAL_USER_ID, connect
 
 # The pipeline from the POV, trimmed to the stages a logged call can reach.
 STATUS_FOUND = "found"
@@ -48,6 +48,7 @@ def _status_after(current: str, outcome: str) -> str:
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS businesses (
     id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
     name TEXT NOT NULL,
     phone TEXT,
     category TEXT,
@@ -88,6 +89,18 @@ class BusinessStore:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(connect(self.path)) as connection:
             connection.executescript(SCHEMA)
+            columns = {
+                row["name"] for row in connection.execute("PRAGMA table_info(businesses)")
+            }
+            if "user_id" not in columns:
+                connection.execute(
+                    "ALTER TABLE businesses ADD COLUMN user_id TEXT NOT NULL"
+                    " DEFAULT 'local-owner'"
+                )
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS businesses_by_user"
+                " ON businesses (user_id, updated_at)"
+            )
             connection.commit()
 
     # ------------------------------------------------------------- businesses
@@ -99,6 +112,7 @@ class BusinessStore:
         phone: str | None = None,
         category: str | None = None,
         website: str | None = None,
+        user_id: str = LOCAL_USER_ID,
     ) -> dict[str, Any]:
         cleaned_name = _clean(name, 120)
         if not cleaned_name:
@@ -106,7 +120,9 @@ class BusinessStore:
 
         with closing(connect(self.path)) as connection:
             duplicate = connection.execute(
-                "SELECT id FROM businesses WHERE lower(name) = lower(?)", (cleaned_name,)
+                "SELECT id FROM businesses"
+                " WHERE user_id = ? AND lower(name) = lower(?)",
+                (user_id, cleaned_name),
             ).fetchone()
             if duplicate is not None:
                 raise ValueError(f"“{cleaned_name}” is already in the list.")
@@ -114,10 +130,12 @@ class BusinessStore:
             business_id = uuid4().hex
             timestamp = _now()
             connection.execute(
-                "INSERT INTO businesses (id, name, phone, category, website, status,"
-                " created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO businesses"
+                " (id, user_id, name, phone, category, website, status, created_at, updated_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     business_id,
+                    user_id,
                     cleaned_name,
                     _clean(phone, 40),
                     _clean(category, 60),
@@ -129,9 +147,11 @@ class BusinessStore:
             )
             connection.commit()
 
-        return self.get_business(business_id)  # type: ignore[return-value]
+        return self.get_business(business_id, user_id)  # type: ignore[return-value]
 
-    def get_business(self, business_id: str) -> dict[str, Any] | None:
+    def get_business(
+        self, business_id: str, user_id: str = LOCAL_USER_ID
+    ) -> dict[str, Any] | None:
         with closing(connect(self.path)) as connection:
             row = connection.execute(
                 "SELECT b.*,"
@@ -140,12 +160,14 @@ class BusinessStore:
                 " AS last_call_at,"
                 " (SELECT c.outcome FROM calls c WHERE c.business_id = b.id"
                 "  ORDER BY c.id DESC LIMIT 1) AS last_outcome"
-                " FROM businesses b WHERE b.id = ?",
-                (business_id,),
+                " FROM businesses b WHERE b.id = ? AND b.user_id = ?",
+                (business_id, user_id),
             ).fetchone()
         return dict(row) if row is not None else None
 
-    def list_businesses(self, limit: int = 100) -> list[dict[str, Any]]:
+    def list_businesses(
+        self, limit: int = 100, user_id: str = LOCAL_USER_ID
+    ) -> list[dict[str, Any]]:
         with closing(connect(self.path)) as connection:
             rows = connection.execute(
                 "SELECT b.*,"
@@ -154,9 +176,9 @@ class BusinessStore:
                 " AS last_call_at,"
                 " (SELECT c.outcome FROM calls c WHERE c.business_id = b.id"
                 "  ORDER BY c.id DESC LIMIT 1) AS last_outcome"
-                " FROM businesses b"
+                " FROM businesses b WHERE b.user_id = ?"
                 " ORDER BY b.updated_at DESC, b.rowid DESC LIMIT ?",
-                (max(1, min(limit, 500)),),
+                (user_id, max(1, min(limit, 500))),
             ).fetchall()
         return [dict(row) for row in rows]
 
@@ -170,6 +192,7 @@ class BusinessStore:
         outcome: str,
         notes: str | None = None,
         follow_up: str | None = None,
+        user_id: str = LOCAL_USER_ID,
     ) -> dict[str, Any]:
         cleaned_caller = _clean(caller, 60)
         if not cleaned_caller:
@@ -179,7 +202,7 @@ class BusinessStore:
                 f"Unknown outcome “{outcome}”. Use one of: {', '.join(OUTCOMES)}."
             )
 
-        business = self.get_business(business_id)
+        business = self.get_business(business_id, user_id)
         if business is None:
             raise LookupError("That business is not in the list.")
 
@@ -205,8 +228,14 @@ class BusinessStore:
                 ),
             )
             connection.execute(
-                "UPDATE businesses SET status = ?, updated_at = ? WHERE id = ?",
-                (_status_after(str(business["status"]), outcome), timestamp, business_id),
+                "UPDATE businesses SET status = ?, updated_at = ?"
+                " WHERE id = ? AND user_id = ?",
+                (
+                    _status_after(str(business["status"]), outcome),
+                    timestamp,
+                    business_id,
+                    user_id,
+                ),
             )
             connection.commit()
             call_id = int(cursor.lastrowid or 0)
@@ -222,11 +251,13 @@ class BusinessStore:
             "created_at": timestamp,
         }
 
-    def delete_call(self, call_id: int) -> bool:
+    def delete_call(self, call_id: int, user_id: str = LOCAL_USER_ID) -> bool:
         """Remove a mistyped call and rebuild the business stage from what is left."""
         with closing(connect(self.path)) as connection:
             row = connection.execute(
-                "SELECT business_id FROM calls WHERE id = ?", (call_id,)
+                "SELECT c.business_id FROM calls c JOIN businesses b"
+                " ON b.id = c.business_id WHERE c.id = ? AND b.user_id = ?",
+                (call_id, user_id),
             ).fetchone()
             if row is None:
                 return False
@@ -239,40 +270,48 @@ class BusinessStore:
             ).fetchone()
             status = OUTCOMES[latest["outcome"]] if latest is not None else STATUS_FOUND
             connection.execute(
-                "UPDATE businesses SET status = ?, updated_at = ? WHERE id = ?",
-                (status, _now(), business_id),
+                "UPDATE businesses SET status = ?, updated_at = ?"
+                " WHERE id = ? AND user_id = ?",
+                (status, _now(), business_id, user_id),
             )
             connection.commit()
         return True
 
-    def follow_ups(self, today: str) -> list[dict[str, Any]]:
+    def follow_ups(
+        self, today: str, user_id: str = LOCAL_USER_ID
+    ) -> list[dict[str, Any]]:
         """Businesses whose *latest* call set a follow-up date that has arrived."""
         with closing(connect(self.path)) as connection:
             rows = connection.execute(
                 "SELECT c.business_id, b.name AS business_name, c.caller, c.outcome,"
                 " c.follow_up FROM calls c JOIN businesses b ON b.id = c.business_id"
-                " WHERE c.id = (SELECT MAX(c2.id) FROM calls c2"
+                " WHERE b.user_id = ?"
+                " AND c.id = (SELECT MAX(c2.id) FROM calls c2"
                 "  WHERE c2.business_id = c.business_id)"
                 " AND c.follow_up IS NOT NULL AND c.follow_up <= ?"
                 " ORDER BY c.follow_up, b.name",
-                (today,),
+                (user_id, today),
             ).fetchall()
         return [dict(row) for row in rows]
 
-    def list_calls(self, limit: int = 25) -> list[dict[str, Any]]:
+    def list_calls(
+        self, limit: int = 25, user_id: str = LOCAL_USER_ID
+    ) -> list[dict[str, Any]]:
         with closing(connect(self.path)) as connection:
             rows = connection.execute(
                 "SELECT c.id, c.business_id, b.name AS business_name, c.caller,"
                 " c.outcome, c.notes, c.follow_up, c.created_at"
                 " FROM calls c JOIN businesses b ON b.id = c.business_id"
-                " ORDER BY c.id DESC LIMIT ?",
-                (max(1, min(limit, 200)),),
+                " WHERE b.user_id = ? ORDER BY c.id DESC LIMIT ?",
+                (user_id, max(1, min(limit, 200))),
             ).fetchall()
         return [dict(row) for row in rows]
 
     # ---------------------------------------------------------------- summary
 
-    def summary(self, tz_offset_minutes: int = 0) -> dict[str, int]:
+    def summary(
+        self, tz_offset_minutes: int = 0, user_id: str = LOCAL_USER_ID
+    ) -> dict[str, int]:
         """Counts in the caller's own day, not the server's UTC day.
 
         `tz_offset_minutes` is JavaScript's getTimezoneOffset(): minutes to add
@@ -284,25 +323,38 @@ class BusinessStore:
                 "SELECT date(datetime('now', ?))", (modifier,)
             ).fetchone()[0]
             calls_today = connection.execute(
-                "SELECT COUNT(*) FROM calls WHERE date(datetime(created_at, ?)) = ?",
-                (modifier, today),
+                "SELECT COUNT(*) FROM calls c JOIN businesses b"
+                " ON b.id = c.business_id"
+                " WHERE b.user_id = ? AND date(datetime(c.created_at, ?)) = ?",
+                (user_id, modifier, today),
             ).fetchone()[0]
             follow_ups = connection.execute(
-                "SELECT COUNT(*) FROM calls c WHERE c.id = (SELECT MAX(c2.id)"
+                "SELECT COUNT(*) FROM calls c JOIN businesses b"
+                " ON b.id = c.business_id"
+                " WHERE b.user_id = ? AND c.id = (SELECT MAX(c2.id)"
                 "  FROM calls c2 WHERE c2.business_id = c.business_id)"
                 " AND c.follow_up IS NOT NULL AND c.follow_up <= ?",
-                (today,),
+                (user_id, today),
             ).fetchone()[0]
             interested = connection.execute(
-                "SELECT COUNT(*) FROM businesses WHERE status = ?", (STATUS_INTERESTED,)
+                "SELECT COUNT(*) FROM businesses WHERE user_id = ? AND status = ?",
+                (user_id, STATUS_INTERESTED),
             ).fetchone()[0]
             no_answer = connection.execute(
-                "SELECT COUNT(*) FROM calls WHERE outcome = 'no_answer'"
-                " AND date(datetime(created_at, ?)) = ?",
-                (modifier, today),
+                "SELECT COUNT(*) FROM calls c JOIN businesses b"
+                " ON b.id = c.business_id"
+                " WHERE b.user_id = ? AND c.outcome = 'no_answer'"
+                " AND date(datetime(c.created_at, ?)) = ?",
+                (user_id, modifier, today),
             ).fetchone()[0]
-            total_calls = connection.execute("SELECT COUNT(*) FROM calls").fetchone()[0]
-            total_businesses = connection.execute("SELECT COUNT(*) FROM businesses").fetchone()[0]
+            total_calls = connection.execute(
+                "SELECT COUNT(*) FROM calls c JOIN businesses b"
+                " ON b.id = c.business_id WHERE b.user_id = ?",
+                (user_id,),
+            ).fetchone()[0]
+            total_businesses = connection.execute(
+                "SELECT COUNT(*) FROM businesses WHERE user_id = ?", (user_id,)
+            ).fetchone()[0]
 
         return {
             "calls_today": int(calls_today),

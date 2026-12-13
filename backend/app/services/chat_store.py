@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from app.db import connect, initialize
+from app.db import LOCAL_USER_ID, connect, initialize
 
 VALID_ROLES = ("user", "assistant")
 TITLE_LIMIT = 80
@@ -37,22 +37,33 @@ class ChatStore:
         self.path = Path(path)
         initialize(self.path)
 
-    def create_conversation(self, title: str | None = None) -> str:
+    def create_conversation(
+        self, title: str | None = None, user_id: str = LOCAL_USER_ID
+    ) -> str:
         conversation_id = uuid4().hex
         timestamp = _now()
         with closing(connect(self.path)) as connection:
             connection.execute(
-                "INSERT INTO conversations (id, title, created_at, updated_at)"
-                " VALUES (?, ?, ?, ?)",
-                (conversation_id, title or "New conversation", timestamp, timestamp),
+                "INSERT INTO conversations (id, user_id, title, created_at, updated_at)"
+                " VALUES (?, ?, ?, ?, ?)",
+                (
+                    conversation_id,
+                    user_id,
+                    title or "New conversation",
+                    timestamp,
+                    timestamp,
+                ),
             )
             connection.commit()
         return conversation_id
 
-    def conversation_exists(self, conversation_id: str) -> bool:
+    def conversation_exists(
+        self, conversation_id: str, user_id: str = LOCAL_USER_ID
+    ) -> bool:
         with closing(connect(self.path)) as connection:
             row = connection.execute(
-                "SELECT 1 FROM conversations WHERE id = ?", (conversation_id,)
+                "SELECT 1 FROM conversations WHERE id = ? AND user_id = ?",
+                (conversation_id, user_id),
             ).fetchone()
         return row is not None
 
@@ -63,12 +74,19 @@ class ChatStore:
         content: str,
         source: str | None = None,
         unread: bool = False,
+        user_id: str | None = None,
     ) -> dict[str, Any]:
         if role not in VALID_ROLES:
             raise ValueError(f"Unsupported message role: {role}")
 
         timestamp = _now()
         with closing(connect(self.path)) as connection:
+            if user_id is not None:
+                owner = connection.execute(
+                    "SELECT user_id FROM conversations WHERE id = ?", (conversation_id,)
+                ).fetchone()
+                if owner is None or owner["user_id"] != user_id:
+                    raise LookupError("Conversation not found.")
             cursor = connection.execute(
                 "INSERT INTO messages"
                 " (conversation_id, role, content, source, unread, created_at)"
@@ -92,11 +110,14 @@ class ChatStore:
             "created_at": timestamp,
         }
 
-    def get_conversation(self, conversation_id: str) -> dict[str, Any] | None:
+    def get_conversation(
+        self, conversation_id: str, user_id: str = LOCAL_USER_ID
+    ) -> dict[str, Any] | None:
         with closing(connect(self.path)) as connection:
             conversation = connection.execute(
-                "SELECT id, title, created_at, updated_at FROM conversations WHERE id = ?",
-                (conversation_id,),
+                "SELECT id, title, created_at, updated_at FROM conversations"
+                " WHERE id = ? AND user_id = ?",
+                (conversation_id, user_id),
             ).fetchone()
             if conversation is None:
                 return None
@@ -121,25 +142,30 @@ class ChatStore:
             ],
         }
 
-    def mark_read(self, conversation_id: str) -> int:
+    def mark_read(self, conversation_id: str, user_id: str = LOCAL_USER_ID) -> int:
         """Clear the unread marker once the conversation is on screen."""
         with closing(connect(self.path)) as connection:
             cursor = connection.execute(
                 "UPDATE messages SET unread = 0"
-                " WHERE conversation_id = ? AND unread = 1",
-                (conversation_id,),
+                " WHERE conversation_id = ? AND unread = 1"
+                " AND conversation_id IN"
+                " (SELECT id FROM conversations WHERE id = ? AND user_id = ?)",
+                (conversation_id, conversation_id, user_id),
             )
             connection.commit()
         return cursor.rowcount
 
-    def list_conversations(self, limit: int = 20) -> list[dict[str, Any]]:
+    def list_conversations(
+        self, limit: int = 20, user_id: str = LOCAL_USER_ID
+    ) -> list[dict[str, Any]]:
         with closing(connect(self.path)) as connection:
             rows = connection.execute(
                 "SELECT c.id, c.title, c.created_at, c.updated_at,"
                 " (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id)"
                 " AS message_count"
-                " FROM conversations c ORDER BY c.updated_at DESC, c.rowid DESC LIMIT ?",
-                (limit,),
+                " FROM conversations c WHERE c.user_id = ?"
+                " ORDER BY c.updated_at DESC, c.rowid DESC LIMIT ?",
+                (user_id, limit),
             ).fetchall()
         return [dict(row) for row in rows]
 

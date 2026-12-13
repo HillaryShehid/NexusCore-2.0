@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from app.db import connect, initialize
+from app.db import LOCAL_USER_ID, connect, initialize
 
 FACT_LIMIT = 240
 MARKER = re.compile(r"\[\[\s*remember\s*:\s*([^\[\]]{3,%d})\s*\]\]" % FACT_LIMIT, re.IGNORECASE)
@@ -62,7 +62,9 @@ class MemoryStore:
         self.path = Path(path)
         initialize(self.path)
 
-    def remember(self, fact: str) -> dict[str, Any] | None:
+    def remember(
+        self, fact: str, user_id: str = LOCAL_USER_ID
+    ) -> dict[str, Any] | None:
         text = " ".join(fact.split())[:FACT_LIMIT]
         key = normalize(text)
         if not key:
@@ -71,34 +73,42 @@ class MemoryStore:
         timestamp = _now()
         with closing(connect(self.path)) as connection:
             connection.execute(
-                "INSERT INTO memories (fact, normalized, created_at, updated_at)"
-                " VALUES (?, ?, ?, ?)"
-                " ON CONFLICT(normalized) DO UPDATE SET"
+                "INSERT INTO memories"
+                " (user_id, fact, normalized, created_at, updated_at)"
+                " VALUES (?, ?, ?, ?, ?)"
+                " ON CONFLICT(user_id, normalized) DO UPDATE SET"
                 " fact = excluded.fact, updated_at = excluded.updated_at",
-                (text, key, timestamp, timestamp),
+                (user_id, text, key, timestamp, timestamp),
             )
             connection.commit()
             row = connection.execute(
-                "SELECT id, fact, created_at, updated_at FROM memories WHERE normalized = ?",
-                (key,),
+                "SELECT id, fact, created_at, updated_at FROM memories"
+                " WHERE user_id = ? AND normalized = ?",
+                (user_id, key),
             ).fetchone()
         return dict(row) if row else None
 
-    def all(self, limit: int = 100) -> list[dict[str, Any]]:
+    def all(
+        self, limit: int = 100, user_id: str = LOCAL_USER_ID
+    ) -> list[dict[str, Any]]:
         with closing(connect(self.path)) as connection:
             rows = connection.execute(
                 "SELECT id, fact, created_at, updated_at FROM memories"
-                " ORDER BY updated_at DESC, id DESC LIMIT ?",
-                (limit,),
+                " WHERE user_id = ? ORDER BY updated_at DESC, id DESC LIMIT ?",
+                (user_id, limit),
             ).fetchall()
         return [dict(row) for row in rows]
 
-    def count(self) -> int:
+    def count(self, user_id: str = LOCAL_USER_ID) -> int:
         with closing(connect(self.path)) as connection:
-            row = connection.execute("SELECT COUNT(*) AS total FROM memories").fetchone()
+            row = connection.execute(
+                "SELECT COUNT(*) AS total FROM memories WHERE user_id = ?", (user_id,)
+            ).fetchone()
         return int(row["total"])
 
-    def search(self, query: str, limit: int = 5) -> list[dict[str, Any]]:
+    def search(
+        self, query: str, limit: int = 5, user_id: str = LOCAL_USER_ID
+    ) -> list[dict[str, Any]]:
         """Facts ranked by keyword overlap. No overlap means no recall.
 
         Spare slots are left empty on purpose: padding them with unrelated
@@ -109,7 +119,7 @@ class MemoryStore:
             return []
 
         scored = []
-        for position, memory in enumerate(self.all(limit=200)):
+        for position, memory in enumerate(self.all(limit=200, user_id=user_id)):
             overlap = len(wanted & tokens(memory["fact"]))
             if overlap:
                 scored.append((overlap, -position, memory))
@@ -117,8 +127,11 @@ class MemoryStore:
         scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
         return [item[2] for item in scored[:limit]]
 
-    def forget(self, memory_id: int) -> bool:
+    def forget(self, memory_id: int, user_id: str = LOCAL_USER_ID) -> bool:
         with closing(connect(self.path)) as connection:
-            cursor = connection.execute("DELETE FROM memories WHERE id = ?", (memory_id,))
+            cursor = connection.execute(
+                "DELETE FROM memories WHERE id = ? AND user_id = ?",
+                (memory_id, user_id),
+            )
             connection.commit()
         return cursor.rowcount > 0

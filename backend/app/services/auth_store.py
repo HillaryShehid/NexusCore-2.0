@@ -1,0 +1,288 @@
+"""Accounts, password hashes and signed-in sessions.
+
+Passwords use scrypt with a random salt. Session tokens are random, returned
+once in an HttpOnly cookie, and stored only as SHA-256 hashes in SQLite.
+
+On a hosted install, the first account claims the existing local-owner data only
+after the operator's NEXUS_SETUP_TOKEN is checked. That keeps the chats, memories,
+reminders and keys from a single-person install without letting a public visitor
+take them.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import re
+import secrets
+from contextlib import closing
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from uuid import uuid4
+
+from app.db import LOCAL_USER_ID, connect, initialize
+
+SESSION_COOKIE = "nexus_session"
+SESSION_DAYS = 30
+PASSWORD_MIN = 8
+PASSWORD_MAX = 200
+EMAIL_MAX = 254
+EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+# scrypt parameters. N=2**14 is the common interactive-login cost.
+SCRYPT_N = 2**14
+SCRYPT_R = 8
+SCRYPT_P = 1
+SCRYPT_DKLEN = 32
+
+
+class EmailTakenError(ValueError):
+    """That email already belongs to an account."""
+
+
+class InvalidCredentialsError(ValueError):
+    """The email or password did not match."""
+
+
+class WeakPasswordError(ValueError):
+    """The password does not meet the minimum rule."""
+
+
+@dataclass(frozen=True)
+class User:
+    id: str
+    email: str | None
+    created_at: str
+
+    @property
+    def display_name(self) -> str:
+        if self.email:
+            local = self.email.split("@", 1)[0].replace(".", " ").replace("_", " ")
+            words = [word for word in local.split() if word]
+            return " ".join(word[:1].upper() + word[1:] for word in words) or "there"
+        return "Hilal"
+
+
+def normalize_email(email: str) -> str:
+    return email.strip().casefold()
+
+
+def validate_email(email: str) -> str:
+    cleaned = normalize_email(email)
+    if not cleaned or len(cleaned) > EMAIL_MAX or not EMAIL_PATTERN.match(cleaned):
+        raise ValueError("Enter a valid email address.")
+    return cleaned
+
+
+def validate_password(password: str) -> str:
+    if len(password) < PASSWORD_MIN:
+        raise WeakPasswordError(
+            f"Use at least {PASSWORD_MIN} characters for the password."
+        )
+    if len(password) > PASSWORD_MAX:
+        raise WeakPasswordError(f"Keep the password under {PASSWORD_MAX} characters.")
+    return password
+
+
+def _b64(value: bytes) -> str:
+    import base64
+
+    return base64.urlsafe_b64encode(value).decode("ascii")
+
+
+def _unb64(value: str) -> bytes:
+    import base64
+
+    return base64.urlsafe_b64decode(value.encode("ascii"))
+
+
+def hash_password(password: str) -> str:
+    validate_password(password)
+    salt = secrets.token_bytes(16)
+    digest = hashlib.scrypt(
+        password.encode("utf-8"),
+        salt=salt,
+        n=SCRYPT_N,
+        r=SCRYPT_R,
+        p=SCRYPT_P,
+        dklen=SCRYPT_DKLEN,
+    )
+    return f"scrypt${SCRYPT_N}${SCRYPT_R}${SCRYPT_P}${_b64(salt)}${_b64(digest)}"
+
+
+def verify_password(password: str, encoded: str | None) -> bool:
+    if not encoded:
+        return False
+    try:
+        scheme, n, r, p, salt, digest = encoded.split("$", 5)
+        if scheme != "scrypt":
+            return False
+        expected = _unb64(digest)
+        actual = hashlib.scrypt(
+            password.encode("utf-8"),
+            salt=_unb64(salt),
+            n=int(n),
+            r=int(r),
+            p=int(p),
+            dklen=len(expected),
+        )
+    except (ValueError, TypeError):
+        return False
+    return hmac.compare_digest(actual, expected)
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+class UserStore:
+    def __init__(self, path: str | Path) -> None:
+        self.path = Path(path)
+        initialize(self.path)
+        self.ensure_local_user()
+
+    def _user(self, row) -> User | None:
+        if row is None:
+            return None
+        return User(id=row["id"], email=row["email"], created_at=row["created_at"])
+
+    def ensure_local_user(self) -> None:
+        with closing(connect(self.path)) as connection:
+            connection.execute(
+                "INSERT OR IGNORE INTO users (id, email, password_hash, created_at)"
+                " VALUES (?, NULL, NULL, ?)",
+                (LOCAL_USER_ID, _now()),
+            )
+            connection.commit()
+
+    def get_user(self, user_id: str) -> User | None:
+        with closing(connect(self.path)) as connection:
+            row = connection.execute(
+                "SELECT id, email, created_at FROM users WHERE id = ?", (user_id,)
+            ).fetchone()
+        return self._user(row)
+
+    def count_registered(self) -> int:
+        with closing(connect(self.path)) as connection:
+            row = connection.execute(
+                "SELECT COUNT(*) AS total FROM users WHERE email IS NOT NULL"
+            ).fetchone()
+        return int(row["total"])
+
+    def sign_up(
+        self, email: str, password: str, *, claim_local: bool = False
+    ) -> User:
+        normalized = validate_email(email)
+        hashed = hash_password(password)
+        timestamp = _now()
+
+        with closing(connect(self.path)) as connection:
+            try:
+                connection.execute("BEGIN IMMEDIATE")
+                if connection.execute(
+                    "SELECT 1 FROM users WHERE email = ?", (normalized,)
+                ).fetchone():
+                    raise EmailTakenError("That email already has an account.")
+
+                registered = connection.execute(
+                    "SELECT COUNT(*) AS total FROM users WHERE email IS NOT NULL"
+                ).fetchone()["total"]
+                local = connection.execute(
+                    "SELECT id, email FROM users WHERE id = ?", (LOCAL_USER_ID,)
+                ).fetchone()
+
+                if (
+                    claim_local
+                    and int(registered) == 0
+                    and local is not None
+                    and local["email"] is None
+                ):
+                    connection.execute(
+                        "UPDATE users SET email = ?, password_hash = ? WHERE id = ?",
+                        (normalized, hashed, LOCAL_USER_ID),
+                    )
+                    user_id = LOCAL_USER_ID
+                else:
+                    user_id = uuid4().hex
+                    connection.execute(
+                        "INSERT INTO users (id, email, password_hash, created_at)"
+                        " VALUES (?, ?, ?, ?)",
+                        (user_id, normalized, hashed, timestamp),
+                    )
+                connection.commit()
+            except BaseException:
+                connection.rollback()
+                raise
+
+        user = self.get_user(user_id)
+        if user is None:  # pragma: no cover - the insert just succeeded
+            raise RuntimeError("The account could not be read after saving.")
+        return user
+
+    def sign_in(self, email: str, password: str) -> User:
+        normalized = normalize_email(email)
+        with closing(connect(self.path)) as connection:
+            row = connection.execute(
+                "SELECT id, email, password_hash, created_at FROM users WHERE email = ?",
+                (normalized,),
+            ).fetchone()
+        if row is None or not verify_password(password, row["password_hash"]):
+            raise InvalidCredentialsError("The email or password is incorrect.")
+        return User(id=row["id"], email=row["email"], created_at=row["created_at"])
+
+    def create_session(self, user_id: str, days: int = SESSION_DAYS) -> str:
+        token = secrets.token_urlsafe(32)
+        now = datetime.now(timezone.utc)
+        expires = (now + timedelta(days=max(1, days))).isoformat(timespec="seconds")
+        with closing(connect(self.path)) as connection:
+            connection.execute(
+                "DELETE FROM sessions WHERE expires_at <= ?",
+                (now.isoformat(timespec="seconds"),),
+            )
+            connection.execute(
+                "INSERT INTO sessions (token_hash, user_id, created_at, expires_at)"
+                " VALUES (?, ?, ?, ?)",
+                (
+                    _token_hash(token),
+                    user_id,
+                    now.isoformat(timespec="seconds"),
+                    expires,
+                ),
+            )
+            connection.commit()
+        return token
+
+    def user_for_token(self, token: str) -> User | None:
+        if not token:
+            return None
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        with closing(connect(self.path)) as connection:
+            row = connection.execute(
+                "SELECT u.id, u.email, u.created_at, s.expires_at"
+                " FROM sessions s JOIN users u ON u.id = s.user_id"
+                " WHERE s.token_hash = ?",
+                (_token_hash(token),),
+            ).fetchone()
+            if row is None:
+                return None
+            if row["expires_at"] <= now:
+                connection.execute(
+                    "DELETE FROM sessions WHERE token_hash = ?", (_token_hash(token),)
+                )
+                connection.commit()
+                return None
+        return User(id=row["id"], email=row["email"], created_at=row["created_at"])
+
+    def delete_session(self, token: str) -> None:
+        if not token:
+            return
+        with closing(connect(self.path)) as connection:
+            connection.execute(
+                "DELETE FROM sessions WHERE token_hash = ?", (_token_hash(token),)
+            )
+            connection.commit()
