@@ -258,6 +258,41 @@ describe('Nexus panel', () => {
     expect(calls.some((call) => call.path === '/api/memories/7' && call.init?.method === 'DELETE')).toBe(true)
   })
 
+  it('shows a stored image as a label instead of raw marker text', async () => {
+    writeStored(CONVERSATION_STORAGE_KEY, 'with-image')
+    stubApi({
+      conversation: {
+        id: 'with-image',
+        title: 'Image question',
+        created_at: '2026-11-20T10:00:00Z',
+        updated_at: '2026-11-20T10:00:05Z',
+        messages: [
+          {
+            id: 1,
+            role: 'user',
+            content: 'What is this?\n\n[image attached]',
+            source: null,
+            created_at: '2026-11-20T10:00:00Z',
+          },
+          {
+            id: 2,
+            role: 'assistant',
+            content: 'A roof.',
+            source: 'model',
+            created_at: '2026-11-20T10:00:05Z',
+          },
+        ],
+      },
+    })
+
+    render(<NexusPanel />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nexus assistant' }))
+
+    expect(await screen.findByText('Image attached')).toBeInTheDocument()
+    expect(screen.getByText('What is this?')).toBeInTheDocument()
+    expect(screen.queryByText(/\[image attached\]/)).not.toBeInTheDocument()
+  })
+
   it('opens with the greeting Nexus composed on its own', async () => {
     stubApi({ greeting: { text: 'Evening, Hilal. We left off on pricing.', reason: 'conversation' } })
 
