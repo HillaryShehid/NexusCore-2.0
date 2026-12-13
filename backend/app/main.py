@@ -13,6 +13,7 @@ from app.api.briefing import router as briefing_router
 from app.api.calls import router as calls_router
 from app.api.chat import router as chat_router
 from app.api.health import router as health_router
+from app.api.push import router as push_router
 from app.api.research import router as research_router
 from app.api.router_api import router as router_api_router
 from app.api.status import router as status_router
@@ -144,6 +145,7 @@ def create_app(
 
     app.include_router(health_router, prefix="/api")
     app.include_router(auth_router, prefix="/api")
+    app.include_router(push_router, prefix="/api")
     app.include_router(chat_router, prefix="/api")
     app.include_router(research_router, prefix="/api")
     app.include_router(briefing_router, prefix="/api")

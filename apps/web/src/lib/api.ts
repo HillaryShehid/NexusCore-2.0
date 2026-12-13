@@ -50,6 +50,16 @@ export type Greeting = {
   reason: string
 }
 
+export type PushConfig = {
+  enabled: boolean
+  public_key: string | null
+}
+
+export type PushSubscriptionPayload = {
+  endpoint: string
+  keys: { p256dh: string; auth: string }
+}
+
 export type RoutingMode = 'fast' | 'smart'
 export type KeyStatus = 'active' | 'cooldown' | 'invalid'
 
@@ -366,6 +376,28 @@ export function deleteMemory(memoryId: number): Promise<void> {
 
 export function getGreeting(): Promise<Greeting> {
   return request<Greeting>('/api/greeting')
+}
+
+export function getPushConfig(): Promise<PushConfig> {
+  return request<PushConfig>('/api/push/public-key')
+}
+
+export function savePushSubscription(
+  payload: PushSubscriptionPayload,
+): Promise<void> {
+  return request<void>('/api/push/subscribe', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+}
+
+export function deletePushSubscription(endpoint: string): Promise<void> {
+  return request<void>('/api/push/subscribe', {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ endpoint }),
+  })
 }
 
 export function listBusinesses(): Promise<Business[]> {

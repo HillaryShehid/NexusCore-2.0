@@ -48,12 +48,13 @@ Render:
 - Add `NEXUS_SETUP_TOKEN` with another long random value. The first account must enter it, so a public visitor cannot claim the existing data.
 - Add `NEXUS_AUTH_COOKIE_SECURE=1` when the page and API are on different sites, or when the TLS proxy does not send `X-Forwarded-Proto`.
 - Add `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` so data survives a free Render restart. See [Durable hosted database](#durable-hosted-database-with-turso).
+- Add `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` to turn on phone ringing. See [Ring my phone with Web Push](#ring-my-phone-with-web-push).
 - Use `/api/health` as the health check path.
 
 Hugging Face Spaces:
 
 - Create a Docker Space and push this repository to it.
-- Add `PORT=7860`, `NEXUS_ALLOWED_ORIGINS`, `NEXUS_SECRET_KEY`, `NEXUS_AUTH_REQUIRED=1`, `NEXUS_SETUP_TOKEN` and `NEXUS_AUTH_COOKIE_SECURE=1` in the Space variables.
+- Add `PORT=7860`, `NEXUS_ALLOWED_ORIGINS`, `NEXUS_SECRET_KEY`, `NEXUS_AUTH_REQUIRED=1`, `NEXUS_SETUP_TOKEN` and `NEXUS_AUTH_COOKIE_SECURE=1` in the Space variables. Add the three `VAPID_*` variables too if phone ringing should work.
 - The Space URL is the backend host. The API is under `/api`.
 
 Add this front matter to the Space README so Hugging Face builds it as a Docker Space:
@@ -80,7 +81,7 @@ Set `NEXUS_ALLOWED_ORIGINS` on the backend to the exact page origin, for example
 
 If the page says "Cannot reach the Nexus backend", check both variables: `VITE_API_BASE_URL` in the Pages build and `NEXUS_ALLOWED_ORIGINS` on the backend.
 
-With the two `TURSO_*` variables set, accounts, sessions, conversations, messages, memories, reminders and calls use the remote database and survive a host restart. Without them, they use local SQLite inside the backend container and reset when the host restarts or redeploys unless you attach a disk and set `NEXUSCORE_DATABASE_PATH`. Provider keys are not in the database: they belong in each person's encrypted pool under `NEXUSCORE_KEYS_DIR`, so put that directory on a persistent disk if the keys must survive too.
+With the two `TURSO_*` variables set, accounts, sessions, conversations, messages, memories, reminders, push subscriptions and calls use the remote database and survive a host restart. Without them, they use local SQLite inside the backend container and reset when the host restarts or redeploys unless you attach a disk and set `NEXUSCORE_DATABASE_PATH`. Provider keys are not in the database: they belong in each person's encrypted pool under `NEXUSCORE_KEYS_DIR`, so put that directory on a persistent disk if the keys must survive too.
 
 Open the page and choose **Create account**. The first account asks for `NEXUS_SETUP_TOKEN` and then claims the chats, memories, reminders and keys that were already on that server, so an existing single-person install keeps its data. Every later account starts empty. There is no email verification, no reset mail and no third-party login; keep the password safe.
 
@@ -155,9 +156,72 @@ Relative reminders accept minutes or hours. Absolute reminders accept `today` or
 
 A background scheduler checks every five seconds. At the due time it writes a real assistant message into the saved conversation, marks it unread, and does not call a model. Delivery is claimed with a conditional SQLite update inside the same transaction that inserts the message, so one reminder cannot fire twice. If the backend was down, it catches up on startup; anything more than 10 seconds past due is labelled plainly, for example `This reminder is late. It was due at 1:45 PM on December 13.`
 
-While the page is open, it polls the saved conversation every five seconds. A new reminder message appears in the chat and is marked read once the chat is on screen. Open **Reminders (n)** to see pending reminders, cancel one, enable browser notifications, or turn on **Speak reminders aloud**. If permission was granted, a system notification shows the reminder text; if the toggle is on, the browser speaks the same fixed text. No model call is used for either.
+While the page is open, it polls the saved conversation every five seconds. A new reminder message appears in the chat and is marked read once the chat is on screen. Open **Reminders (n)** to see pending reminders, cancel one, enable browser notifications, turn on **Speak reminders aloud**, or turn on **Ring my phone**. If permission was granted, a system notification shows the reminder text; if the toggle is on, the browser speaks the same fixed text. No model call is used for either.
 
-Limits: a closed page cannot show a notification or speak; on return a notice says the reminder reached you late and gives the due time. A sleeping backend host pauses the scheduler, and the reminder fires on wake with the late note. Reminders belong to the conversation where they were set and to the account that created them; the page restores the last conversation, so a reminder left in an older conversation may not appear until that conversation is reopened.
+With **Ring my phone** on, the backend also sends a free Web Push to that account's installed app. The service worker shows a notification with the system sound, a vibration request and `requireInteraction`, so it stays until tapped where the browser supports it. Tapping opens Nexus and speaks the reminder when **Speak reminders aloud** is on. The in-page notification and speech still run while the page is open, so a failed push is not silent.
+
+Limits: without **Ring my phone**, a closed page cannot show a notification or speak; on return a notice says the reminder reached you late and gives the due time. With it on, a closed page can ring, but the backend must be awake at the due time. A sleeping free Render service pauses the scheduler, so the reminder fires on wake with the late note and a late push. Reminders belong to the conversation where they were set and to the account that created them; the page restores the last conversation, so a reminder left in an older conversation may not appear until that conversation is reopened.
+
+## Ring my phone with Web Push
+
+This is the free version: no phone call and no paid service. The browser vendor's push service delivers the message, and the browser shows the notification. The website cannot choose a custom ringtone; the phone uses its notification sound and vibration. Keep the phone's sound on and Do Not Disturb off. Vibration is requested and Android Chrome honours it; iPhone may not vibrate for web notifications. `requireInteraction` keeps the notification on screen where supported; iPhone may still require a tap.
+
+Web Push needs **HTTPS** (or `localhost` during development). Render and Cloudflare Pages provide HTTPS. A plain `http://` address on your local network will not work. On iPhone, push works only after the site is added to the home screen, and only on **iOS 16.4 or later**.
+
+### 1. Make the VAPID keys
+
+Run this once from `backend/` with the backend virtual environment installed:
+
+```bash
+cd backend
+.venv/bin/python scripts/generate_vapid_keys.py
+```
+
+It prints three lines:
+
+```text
+VAPID_PUBLIC_KEY=...
+VAPID_PRIVATE_KEY=...
+VAPID_SUBJECT=mailto:you@example.com
+```
+
+The public key goes to the browser. The private key signs each push; keep it secret and never commit it. Use your own email in `VAPID_SUBJECT`, or an `https://` URL you control. The script makes a fresh pair every time; if you replace the keys, turn **Ring my phone** off and on again on each device so the browser subscribes with the new public key.
+
+### 2. Add the Render variables
+
+In the Render dashboard open the service, choose **Environment**, and add exactly:
+
+- `VAPID_PUBLIC_KEY`: the public key from step 1.
+- `VAPID_PRIVATE_KEY`: the private key from step 1.
+- `VAPID_SUBJECT`: `mailto:you@example.com` (or your `https://` URL).
+
+Save and let Render redeploy. All three are needed. If any is missing, push is simply off: **Ring my phone** says it is not set up on this server, and in-page notifications and speech keep working. Nothing else changes. The backend stores subscriptions in the `push_subscriptions` table, scoped to the signed-in account, and removes an endpoint when the push service reports it expired (404 or 410).
+
+### 3. Install and enable on the phone
+
+Android (Chrome):
+
+1. Open the HTTPS site in Chrome.
+2. Tap the three-dot menu, then **Install app** or **Add to Home screen**.
+3. Open the Nexus icon from the home screen.
+4. Open the Nexus orb, choose **Reminders**, tap **Ring my phone**, then **Turn on**, and allow notifications.
+
+iPhone (Safari, iOS 16.4 or later):
+
+1. Open the HTTPS site in Safari.
+2. Tap **Share**, then **Add to Home Screen**.
+3. Open the Nexus icon from the home screen. Push does not work in a normal Safari tab.
+4. Open the Nexus orb, choose **Reminders**, tap **Ring my phone**, then **Turn on**, and allow notifications.
+
+Desktop (Chrome or Edge):
+
+1. Open the HTTPS site and use the install icon in the address bar, or the menu's **Install** item.
+2. Open the installed Nexus app.
+3. Open the Nexus orb, choose **Reminders**, tap **Ring my phone**, then **Turn on**, and allow notifications.
+
+To test it, set a reminder one minute ahead, close the page, and wait. The phone should ring and buzz with the reminder text. Tap the notification: Nexus opens and speaks the reminder when **Speak reminders aloud** is on. **Turn off** removes the subscription for this browser and account.
+
+If the browser cannot do push, the panel says so plainly instead of showing a dead button. If notifications are blocked, allow them in the site settings and try again. The service worker is `/sw.js` and the install manifest is `/manifest.webmanifest`.
 
 ## Memory
 
@@ -332,12 +396,12 @@ without a data source say so on the page and show dashes rather than invented nu
 
 Working today: email/password accounts with 30-day sessions (`/api/auth/*`), chat with a real
 model (`POST /api/chat`), per-account conversation history, durable memory with a Remembers view,
-per-account reminders, the greeting Nexus composes from stored state (`GET /api/greeting`), lead
-research (`POST /api/research`), per-account encrypted key pools (`/api/router/*`), model status
-(`GET /api/status`), and **Calls** — add a business and log a call against it (`/api/businesses`,
-`/api/calls`). Calls are stored per account in the database, the business status changes with the
-outcome, and the page counts today's calls, due follow-ups and interested businesses from those
-tables.
+per-account reminders, free Web Push phone ringing with an installable app, the greeting Nexus
+composes from stored state (`GET /api/greeting`), lead research (`POST /api/research`), per-account
+encrypted key pools (`/api/router/*`), model status (`GET /api/status`), and **Calls** — add a
+business and log a call against it (`/api/businesses`, `/api/calls`). Calls are stored per account
+in the database, the business status changes with the outcome, and the page counts today's calls,
+due follow-ups and interested businesses from those tables.
 
 Not connected yet: Finder queue, Partners, Websites, Payments, Messages, Team chat, Settings and
 Help. Their pages exist as honest shells.

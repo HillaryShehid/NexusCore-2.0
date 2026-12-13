@@ -50,6 +50,11 @@ class Settings(BaseSettings):
         default=False, validation_alias="NEXUS_AUTH_COOKIE_SECURE"
     )
 
+    # Web Push. All three are needed; without them phone ringing is off.
+    vapid_public_key: str = Field(default="", validation_alias="VAPID_PUBLIC_KEY")
+    vapid_private_key: str = Field(default="", validation_alias="VAPID_PRIVATE_KEY")
+    vapid_subject: str = Field(default="", validation_alias="VAPID_SUBJECT")
+
     model_config = SettingsConfigDict(
         env_prefix="NEXUSCORE_",
         env_file=".env",

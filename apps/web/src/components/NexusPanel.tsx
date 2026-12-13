@@ -22,6 +22,14 @@ import {
   type Memory,
   type Reminder,
 } from '../lib/api'
+import {
+  currentPushState,
+  disablePush,
+  isStandalone,
+  pushSupported,
+  subscribeToPush,
+  type PushState,
+} from '../lib/push'
 import { createSpeechRecognition, speechSupport, type SpeechRecognitionLike } from '../lib/speech'
 import { readStored, writeStored } from '../lib/storage'
 
@@ -117,6 +125,12 @@ function NexusPanel() {
   const [notificationPermission, setNotificationPermission] = useState<
     NotificationPermission | 'unsupported'
   >(() => currentNotificationPermission())
+  const [pushAvailable] = useState(() => pushSupported())
+  const [pushState, setPushState] = useState<PushState>(() =>
+    pushSupported() ? 'off' : 'unsupported',
+  )
+  const [pushBusy, setPushBusy] = useState(false)
+  const [pushError, setPushError] = useState<string | null>(null)
   const [returnedLate, setReturnedLate] = useState<{ due: string } | null>(null)
   const [greeting, setGreeting] = useState<Greeting | null>(null)
   const [image, setImage] = useState<string | null>(null)
@@ -134,6 +148,7 @@ function NexusPanel() {
   const knownMessageIds = useRef<Set<number>>(new Set())
   const restored = useRef(false)
   const reminderVoiceRef = useRef(reminderVoice)
+  const spokenReminderIds = useRef<Set<number>>(new Set())
   const conversationId = useRef<string | null>(readStored(CONVERSATION_STORAGE_KEY))
   const scroller = useRef<HTMLDivElement | null>(null)
   const filePicker = useRef<HTMLInputElement | null>(null)
@@ -169,6 +184,31 @@ function NexusPanel() {
   }, [])
 
   useEffect(() => {
+    // A notification tap opens /?reminder=1&conversation=...&message=....
+    // Use that conversation, speak the reminder if voice is on, then clean the
+    // URL so a refresh does not speak it again.
+    const params = new URLSearchParams(window.location.search)
+    let pushedMessageId: number | null = null
+    if (params.get('reminder') === '1') {
+      const pushedConversation = params.get('conversation')
+      const rawMessage = params.get('message')
+      if (pushedConversation) {
+        conversationId.current = pushedConversation
+        writeStored(CONVERSATION_STORAGE_KEY, pushedConversation)
+      }
+      if (rawMessage) {
+        const parsed = Number(rawMessage)
+        if (Number.isFinite(parsed)) {
+          pushedMessageId = parsed
+        }
+      }
+      const clean = new URL(window.location.href)
+      clean.searchParams.delete('reminder')
+      clean.searchParams.delete('conversation')
+      clean.searchParams.delete('message')
+      window.history.replaceState({}, '', `${clean.pathname}${clean.search}${clean.hash}`)
+    }
+
     const stored = conversationId.current
     if (!stored) {
       restored.current = true
@@ -203,6 +243,16 @@ function NexusPanel() {
         setReturnedLate(
           awayReminder?.reminder_due_at ? { due: awayReminder.reminder_due_at } : null,
         )
+        if (pushedMessageId !== null) {
+          setOpen(true)
+          setView('chat')
+          const pushed = conversation.messages.find(
+            (message) => message.id === pushedMessageId,
+          )
+          if (pushed) {
+            speakReminder(pushed.id, pushed.content, { force: true })
+          }
+        }
       })
       .catch(() => {
         if (cancelled) return
@@ -253,6 +303,46 @@ function NexusPanel() {
   useEffect(() => {
     reminderVoiceRef.current = reminderVoice
   }, [reminderVoice])
+
+  useEffect(() => {
+    if (!pushAvailable) {
+      return
+    }
+    let cancelled = false
+    void currentPushState()
+      .then((state) => {
+        if (!cancelled) setPushState(state)
+      })
+      .catch(() => {
+        if (!cancelled) setPushState('off')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [pushAvailable])
+
+  // A notification tap on an already-open page posts the reminder here. Speak
+  // it only when the reminder voice setting is on.
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+      return
+    }
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as {
+        type?: string
+        text?: string
+        message_id?: number | null
+      } | null
+      if (data?.type !== 'nexus:reminder' || typeof data.text !== 'string') {
+        return
+      }
+      setOpen(true)
+      setView('chat')
+      speakReminder(data.message_id, data.text, { force: true })
+    }
+    navigator.serviceWorker.addEventListener('message', onMessage)
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage)
+  }, [])
 
   // Polling is how Nexus speaks first. It runs while the page is open, even
   // when the panel is closed, so a due reminder can notify and speak.
@@ -442,17 +532,47 @@ function NexusPanel() {
     }
   }
 
+  function speakReminder(
+    id: number | null | undefined,
+    text: string,
+    options: { force?: boolean } = {},
+  ) {
+    if (!reminderVoiceRef.current) {
+      return
+    }
+    if (typeof id === 'number') {
+      if (!options.force && spokenReminderIds.current.has(id)) {
+        return
+      }
+      spokenReminderIds.current.add(id)
+    }
+    speakReply(text)
+  }
+
   function announceReminder(message: ChatMessage) {
+    // This is the open-page fallback, so it runs even when phone ringing is on.
+    // A same-tag notification replaces the push copy if both arrive.
     if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
       try {
-        new Notification('Nexus reminder', { body: message.content })
+        const options: NotificationOptions & { vibrate?: number[] } = {
+          body: message.content,
+          tag: `nexus-reminder-${message.id}`,
+          requireInteraction: true,
+          vibrate: [500, 250, 500, 250, 500],
+          silent: false,
+        }
+        const notification = new Notification('Nexus reminder', options)
+        notification.onclick = () => {
+          window.focus()
+          setOpen(true)
+          setView('chat')
+          speakReminder(message.id, message.content, { force: true })
+        }
       } catch {
         // Some browsers only allow notifications from a service worker.
       }
     }
-    if (reminderVoiceRef.current) {
-      speakReply(message.content)
-    }
+    speakReminder(message.id, message.content)
   }
 
   function stopListening() {
@@ -695,6 +815,47 @@ function NexusPanel() {
       setNotificationPermission(await Notification.requestPermission())
     } catch {
       setNotificationPermission(currentNotificationPermission())
+    }
+  }
+
+  async function enablePush() {
+    if (pushBusy || !pushAvailable) {
+      return
+    }
+    setPushBusy(true)
+    setPushError(null)
+    setPushState('asking')
+    try {
+      const next = await subscribeToPush()
+      setPushState(next)
+      setNotificationPermission(currentNotificationPermission())
+      if (next === 'off') {
+        setPushError('Phone ringing is off. Allow notifications to turn it on.')
+      }
+    } catch (caught) {
+      setPushState('off')
+      setPushError(
+        caught instanceof ApiError ? caught.message : 'Could not turn on phone ringing.',
+      )
+    } finally {
+      setPushBusy(false)
+    }
+  }
+
+  async function turnOffPush() {
+    if (pushBusy || !pushAvailable) {
+      return
+    }
+    setPushBusy(true)
+    setPushError(null)
+    try {
+      setPushState(await disablePush())
+    } catch (caught) {
+      setPushError(
+        caught instanceof ApiError ? caught.message : 'Could not turn off phone ringing.',
+      )
+    } finally {
+      setPushBusy(false)
     }
   }
 
@@ -1091,6 +1252,81 @@ function NexusPanel() {
                     Spoken reminders are not supported in this browser.
                   </p>
                 )}
+
+                <div className="mt-2 border-t border-line/70 pt-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] font-medium text-slate-300">Ring my phone</p>
+                    {pushState === 'on' ? (
+                      <button
+                        className="rounded-lg border border-line px-2 py-1 text-[10px] text-slate-400 transition hover:border-rose-400/40 hover:text-rose-200 disabled:opacity-40"
+                        disabled={pushBusy}
+                        onClick={() => void turnOffPush()}
+                        type="button"
+                      >
+                        Turn off
+                      </button>
+                    ) : pushState === 'off' || pushState === 'blocked' ? (
+                      <button
+                        className="rounded-lg border border-teal/30 bg-teal/10 px-2.5 py-1.5 text-[10px] font-medium text-teal transition hover:bg-teal/20 disabled:cursor-not-allowed disabled:opacity-40"
+                        disabled={pushBusy}
+                        onClick={() => void enablePush()}
+                        type="button"
+                      >
+                        {pushState === 'blocked' ? 'Try again' : 'Turn on'}
+                      </button>
+                    ) : pushState === 'asking' ? (
+                      <button
+                        className="rounded-lg border border-line px-2.5 py-1.5 text-[10px] text-slate-500"
+                        disabled
+                        type="button"
+                      >
+                        Asking…
+                      </button>
+                    ) : null}
+                  </div>
+                  {pushState === 'on' && (
+                    <p className="mt-1 text-[10px] leading-relaxed text-teal/80">
+                      On. A due reminder rings this phone even when Nexus is closed.
+                    </p>
+                  )}
+                  {pushState === 'off' && (
+                    <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
+                      Off. Turn it on to let a due reminder ring this phone.
+                    </p>
+                  )}
+                  {pushState === 'asking' && (
+                    <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
+                      Asking this browser for notification permission…
+                    </p>
+                  )}
+                  {pushState === 'unsupported' && (
+                    <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
+                      This browser cannot ring your phone yet. On iPhone, add Nexus to
+                      your home screen first. Reminders still appear in the chat.
+                    </p>
+                  )}
+                  {pushState === 'unavailable' && (
+                    <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
+                      Phone ringing is not set up on this server.
+                    </p>
+                  )}
+                  {pushState === 'blocked' && (
+                    <p className="mt-1 text-[10px] leading-relaxed text-amber-200">
+                      Notifications are blocked. Allow them in site settings, then try
+                      again.
+                    </p>
+                  )}
+                  {pushError && (
+                    <p className="mt-1 text-[10px] leading-relaxed text-amber-200" role="alert">
+                      {pushError}
+                    </p>
+                  )}
+                  {!isStandalone() && (
+                    <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
+                      Add Nexus to your home screen to let it ring your phone.
+                    </p>
+                  )}
+                </div>
               </div>
 
               {loadingReminders && (

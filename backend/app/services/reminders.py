@@ -25,6 +25,7 @@ from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.db import LOCAL_USER_ID, connect, initialize
+from app.services.push_service import PushService
 
 logger = logging.getLogger(__name__)
 
@@ -331,6 +332,24 @@ class ReminderStore:
         return delivered
 
 
+def deliver_due_reminders(
+    store: ReminderStore,
+    push: PushService,
+    now: datetime | None = None,
+) -> list[dict[str, Any]]:
+    """Fire due reminders and send each one to the owner's phone."""
+    delivered = store.fire_due(now)
+    for reminder in delivered:
+        try:
+            push.send_reminder(reminder)
+        except Exception:  # noqa: BLE001 - the reminder is already delivered
+            logger.exception(
+                "Push delivery failed for reminder %s; the in-page fallback still applies.",
+                reminder.get("id"),
+            )
+    return delivered
+
+
 def run_reminder_scheduler(
     stop: threading.Event,
     path: str | Path,
@@ -338,10 +357,11 @@ def run_reminder_scheduler(
 ) -> None:
     """Fire due reminders until told to stop. Startup catches up on sleep."""
     store = ReminderStore(path)
+    push = PushService(path)
     logger.info("Reminder scheduler started.")
     while not stop.is_set():
         try:
-            for reminder in store.fire_due():
+            for reminder in deliver_due_reminders(store, push):
                 logger.info(
                     "Reminder %s delivered to conversation %s (late=%s).",
                     reminder["id"],

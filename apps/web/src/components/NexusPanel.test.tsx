@@ -676,4 +676,17 @@ describe('Nexus panel', () => {
       ),
     ).toBe(true)
   })
+
+  it('says plainly when the browser cannot ring the phone', async () => {
+    stubApi({})
+
+    render(<NexusPanel />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nexus assistant' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Reminders (0)' }))
+
+    expect(
+      await screen.findByText(/This browser cannot ring your phone/),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Turn on' })).not.toBeInTheDocument()
+  })
 })
