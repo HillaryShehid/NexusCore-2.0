@@ -146,6 +146,18 @@ def test_a_few_seconds_late_is_still_on_time(tmp_path) -> None:
     assert "late" not in fired[0]["content"].lower()
 
 
+def test_a_thirty_second_delay_is_late(tmp_path) -> None:
+    chat, reminders, conversation = reminder_store_and_chat(tmp_path)
+    reminders.add(conversation, "turn the oven off", NOW, EDMONTON)
+
+    fired = reminders.fire_due(NOW + timedelta(seconds=30))
+
+    assert len(fired) == 1
+    assert fired[0]["late"] is True
+    assert "This reminder is late." in fired[0]["content"]
+    assert chat.get_conversation(conversation)["messages"][-1]["unread"] is True
+
+
 def test_a_reminder_that_missed_its_time_says_it_is_late(tmp_path) -> None:
     chat, reminders, conversation = reminder_store_and_chat(tmp_path)
     due = datetime(2026, 12, 13, 15, 42, tzinfo=zone_for(EDMONTON))

@@ -28,7 +28,7 @@ from app.db import connect, initialize
 
 logger = logging.getLogger(__name__)
 
-LATE_AFTER_SECONDS = 60
+LATE_AFTER_SECONDS = 10
 SCHEDULER_INTERVAL_SECONDS = 5.0
 
 RELATIVE = re.compile(
