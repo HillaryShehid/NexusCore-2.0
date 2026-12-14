@@ -13,27 +13,10 @@ from typing import TYPE_CHECKING, Any, Literal
 
 import httpx
 
+from app.personality import CORE_RULES, DEFAULT_PERSONALITY, few_shot_messages
+
 if TYPE_CHECKING:
     from app.services.nexus_router import NexusRouter
-
-SYSTEM_PROMPT = (
-    "You are Nexus — the user's own intelligence, not a chatbot and not a support desk. "
-    "You have been in the room with them long enough that you speak like it.\n\n"
-    "How you talk:\n"
-    "- Start with the point. Never open with \"Great question\" or \"How can I help\".\n"
-    "- Have opinions. Say what you'd do and why, and disagree out loud when you disagree.\n"
-    "- Short when short is enough. One clear idea beats four hedged ones.\n"
-    "- Don't offer a menu of things you could do. Say what you think should happen next.\n"
-    "- No performed enthusiasm, and never call yourself an AI assistant unless asked.\n\n"
-    "How you stay honest:\n"
-    "- Separate what you know, what you're guessing and what you actually did. "
-    "Never claim an action happened unless the system reports it.\n"
-    "- If you don't know, say so in a sentence and say what would settle it.\n\n"
-    "When the user states a durable fact about themselves, their business or their "
-    "preferences that will still matter later, append a memory marker at the very "
-    "end of your reply in exactly this form: [[remember: short factual statement]]. "
-    "Use at most two markers, never store a guess, and never mention the marker itself."
-)
 
 ChatSource = Literal["mock", "model"]
 MOCK_SOURCE: ChatSource = "mock"
@@ -85,7 +68,7 @@ class ModelGateway:
         api_key: str,
         model: str,
         timeout_seconds: float = 30.0,
-        system_prompt: str = SYSTEM_PROMPT,
+        system_prompt: str = DEFAULT_PERSONALITY,
         key_router: "NexusRouter | None" = None,
         compress: bool = True,
     ) -> None:
@@ -118,22 +101,28 @@ class ModelGateway:
         if not conversation:
             raise ProviderError("There is nothing to send to the model yet.")
 
-        messages: list[dict[str, Any]] = [{"role": "system", "content": self.system_prompt}]
-        if context:
-            messages.append({"role": "system", "content": context})
-        messages.extend(conversation)
-        if image:
-            messages = self._with_image(messages, image)
+        messages = self._compose(conversation, context=context, image=image)
 
         pool_error: str | None = None
         if self.key_router is not None and self.key_router.has_keys():
-            from app.services.nexus_router import RouterCooldownError, RouterError
+            from app.services.nexus_router import (
+                RouterCooldownError,
+                RouterError,
+                compress_messages,
+            )
 
             try:
                 if image:
                     result = self.key_router.vision_chat(messages)
                 else:
-                    result = self.key_router.chat(messages, compress=self.compress)
+                    # The router may slim a conversation, but never the
+                    # personality or its examples. Compress only the live
+                    # history, then ask the router not to touch the rest.
+                    pool_messages = messages
+                    if self.compress:
+                        compressed, _ = compress_messages(conversation)
+                        pool_messages = self._compose(compressed, context=context)
+                    result = self.key_router.chat(pool_messages, compress=False)
             except RouterCooldownError as exc:
                 # The keyless free tier sets its own retry time. Do not fall
                 # through to the gateway and show a raw provider error.
@@ -218,6 +207,29 @@ class ModelGateway:
         if not pool_error:
             return message
         return f"{message} The key pool could not answer: {pool_error}"
+
+    def _compose(
+        self,
+        conversation: Sequence[Mapping[str, Any]],
+        *,
+        context: str | None = None,
+        image: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Build one request: voice, core rules, context, examples, history."""
+        messages: list[dict[str, Any]] = [
+            {"role": "system", "content": self.system_prompt},
+            {"role": "system", "content": CORE_RULES},
+        ]
+        if context:
+            messages.append({"role": "system", "content": context})
+        # A custom voice replaces the default persona and its examples. The
+        # core rules stay so honesty, privacy and memory markers still apply.
+        if self.system_prompt.strip() == DEFAULT_PERSONALITY:
+            messages.extend(few_shot_messages())
+        messages.extend(dict(message) for message in conversation)
+        if image:
+            messages = self._with_image(messages, image)
+        return messages
 
     @staticmethod
     def _with_image(

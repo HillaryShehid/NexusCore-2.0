@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from app.api.auth import AuthUser, get_current_user
 from app.core.config import load_gateway_settings, settings
 from app.db import LOCAL_USER_ID
+from app.personality import system_prompt
 from app.services.chat_store import ChatStore, title_for
 from app.services.nexus_router import NexusRouter, get_key_pool
 from app.services.memory_store import MemoryStore, extract_facts
@@ -81,6 +82,7 @@ def get_gateway(
         api_key=config.api_key if local_owner else "",
         model=config.model,
         timeout_seconds=config.timeout_seconds,
+        system_prompt=system_prompt(user.personality),
         key_router=pool,
     )
 

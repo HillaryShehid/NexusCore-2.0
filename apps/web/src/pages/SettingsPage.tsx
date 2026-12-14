@@ -17,8 +17,9 @@ function SettingsPage() {
           <span className="status-pill">Live · your account</span>
         </div>
         <p className="section-lede">
-          Change the name shown in NexusCore. The owner view reads every account and its
-          chats. Provider keys and reminders stay on the pages built for them.
+          Change the name shown in NexusCore and the personality Nexus uses in chat. The
+          owner view reads every account and its chats. Provider keys and reminders stay
+          on the pages built for them.
         </p>
       </header>
 

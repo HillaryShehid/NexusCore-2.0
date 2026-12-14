@@ -29,6 +29,7 @@ from app.db import (
     initialize,
     name_from_email,
 )
+from app.personality import PERSONALITY_MAX
 
 SESSION_COOKIE = "nexus_session"
 SESSION_DAYS = 30
@@ -63,6 +64,7 @@ class User:
     name: str | None
     created_at: str
     is_admin: int = 0
+    personality: str = ""
 
     @property
     def display_name(self) -> str:
@@ -88,6 +90,16 @@ def validate_name(name: str) -> str:
         raise ValueError(f"Enter a name between 1 and {USER_NAME_MAX} characters.")
     if len(cleaned) > USER_NAME_MAX:
         raise ValueError(f"Keep the name under {USER_NAME_MAX} characters.")
+    return cleaned
+
+
+def validate_personality(personality: str) -> str:
+    """Trim a custom prompt. Empty is valid and means the default."""
+    cleaned = personality.strip()
+    if len(cleaned) > PERSONALITY_MAX:
+        raise ValueError(
+            f"Keep the personality under {PERSONALITY_MAX} characters."
+        )
     return cleaned
 
 
@@ -170,6 +182,7 @@ class UserStore:
             name=row["name"],
             created_at=row["created_at"],
             is_admin=int(row["is_admin"]),
+            personality=str(row["personality"] or ""),
         )
 
     def ensure_local_user(self) -> None:
@@ -187,7 +200,8 @@ class UserStore:
     def get_user(self, user_id: str) -> User | None:
         with closing(connect(self.path)) as connection:
             row = connection.execute(
-                "SELECT id, email, name, created_at, is_admin FROM users WHERE id = ?",
+                "SELECT id, email, name, personality, created_at, is_admin"
+                " FROM users WHERE id = ?",
                 (user_id,),
             ).fetchone()
         return self._user(row) if row is not None else None
@@ -198,6 +212,20 @@ class UserStore:
         with closing(connect(self.path)) as connection:
             connection.execute(
                 "UPDATE users SET name = ? WHERE id = ?", (cleaned, user_id)
+            )
+            connection.commit()
+        user = self.get_user(user_id)
+        if user is None:
+            raise LookupError("The account could not be found.")
+        return user
+
+    def set_personality(self, user_id: str, personality: str) -> User:
+        """Store a custom prompt. An empty value means the default."""
+        cleaned = validate_personality(personality)
+        with closing(connect(self.path)) as connection:
+            connection.execute(
+                "UPDATE users SET personality = ? WHERE id = ?",
+                (cleaned, user_id),
             )
             connection.commit()
         user = self.get_user(user_id)
@@ -272,7 +300,7 @@ class UserStore:
         normalized = normalize_email(email)
         with closing(connect(self.path)) as connection:
             row = connection.execute(
-                "SELECT id, email, password_hash, name, created_at, is_admin"
+                "SELECT id, email, password_hash, name, personality, created_at, is_admin"
                 " FROM users WHERE email = ?",
                 (normalized,),
             ).fetchone()
@@ -308,7 +336,8 @@ class UserStore:
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
         with closing(connect(self.path)) as connection:
             row = connection.execute(
-                "SELECT u.id, u.email, u.name, u.is_admin, u.created_at, s.expires_at"
+                "SELECT u.id, u.email, u.name, u.personality, u.is_admin, u.created_at,"
+                " s.expires_at"
                 " FROM sessions s JOIN users u ON u.id = s.user_id"
                 " WHERE s.token_hash = ?",
                 (_token_hash(token),),

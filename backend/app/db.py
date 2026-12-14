@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS users (
     email TEXT UNIQUE,
     password_hash TEXT,
     name TEXT,
+    personality TEXT NOT NULL DEFAULT '',
     is_admin INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
@@ -328,6 +329,10 @@ def _initialize(path: str | Path) -> None:
 
         # The owner view needs one admin. Older databases get the flag here;
         # the earliest account (normally local-owner) takes it.
+        if "personality" not in _columns(connection, "users"):
+            connection.execute(
+                "ALTER TABLE users ADD COLUMN personality TEXT NOT NULL DEFAULT ''"
+            )
         if "is_admin" not in _columns(connection, "users"):
             connection.execute(
                 "ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0"

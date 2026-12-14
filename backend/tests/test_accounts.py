@@ -382,17 +382,32 @@ def test_an_older_database_gets_a_name_without_resetting_a_later_edit(tmp_path) 
             row["id"]: row["name"]
             for row in connection.execute("SELECT id, name FROM users")
         }
+        personalities = {
+            row["id"]: row["personality"]
+            for row in connection.execute("SELECT id, personality FROM users")
+        }
     assert names == {"local-owner": "Hilal", "other": "Jane Doe"}
+    assert personalities == {"local-owner": "", "other": ""}
 
-    # A name edited later must survive every later startup.
-    UserStore(database).set_name("other", "Janet")
+    # A name and personality edited later must survive every later startup.
+    store = UserStore(database)
+    store.set_name("other", "Janet")
+    store.set_personality("other", "You are Nova. You are terse.")
     initialize(database)
     with connect(database) as connection:
         names = {
             row["id"]: row["name"]
             for row in connection.execute("SELECT id, name FROM users")
         }
+        personalities = {
+            row["id"]: row["personality"]
+            for row in connection.execute("SELECT id, personality FROM users")
+        }
     assert names == {"local-owner": "Hilal", "other": "Janet"}
+    assert personalities == {
+        "local-owner": "",
+        "other": "You are Nova. You are terse.",
+    }
 
 
 def test_a_plaintext_key_file_is_not_accepted_as_encrypted(tmp_path) -> None:

@@ -80,6 +80,8 @@ def test_turso_settings_store_accounts_chat_memory_reminders_and_calls(
 
     users = UserStore(local)
     account = users.sign_up("remote@example.com", "long-enough-password")
+    users.set_personality(account.id, "You are Nova. You are terse.")
+    assert users.get_user(account.id).personality == "You are Nova. You are terse."
     session = users.create_session(account.id)
     assert users.user_for_token(session) is not None
 
@@ -146,6 +148,11 @@ def test_turso_settings_store_accounts_chat_memory_reminders_and_calls(
     assert counts["team_threads"] == 1
     assert counts["team_thread_members"] == 1
     assert counts["team_messages"] == 1
+    with closing(sqlite3.connect(remote)) as connection:
+        personality = connection.execute(
+            "SELECT personality FROM users WHERE id = ?", (account.id,)
+        ).fetchone()
+    assert personality == ("You are Nova. You are terse.",)
 
 
 def test_an_older_remote_database_gets_names_once(remote_database) -> None:
@@ -180,16 +187,30 @@ def test_an_older_remote_database_gets_names_once(remote_database) -> None:
                 for row in connection.execute("SELECT id, is_admin FROM users")
             }
 
+    def personalities() -> dict[str, str]:
+        with closing(sqlite3.connect(remote)) as connection:
+            return {
+                row[0]: row[1]
+                for row in connection.execute("SELECT id, personality FROM users")
+            }
+
     assert names() == {"local-owner": "Hilal", "other": "Jane Doe"}
     assert flags() == {"local-owner": 1, "other": 0}
+    assert personalities() == {"local-owner": "", "other": ""}
 
     # A later edit must survive the next process start, which migrates again.
-    UserStore(local).set_name("other", "Janet")
+    store = UserStore(local)
+    store.set_name("other", "Janet")
+    store.set_personality("other", "You are Nova. You are terse.")
     db._INITIALIZED.clear()
     initialize(local)
 
     assert names() == {"local-owner": "Hilal", "other": "Janet"}
     assert flags() == {"local-owner": 1, "other": 0}
+    assert personalities() == {
+        "local-owner": "",
+        "other": "You are Nova. You are terse.",
+    }
 
 
 def test_provider_key_pool_blob_round_trips_through_the_remote_adapter(

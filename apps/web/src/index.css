@@ -388,7 +388,8 @@ button:focus-visible {
   text-transform: uppercase;
 }
 
-.account-field input {
+.account-field input,
+.account-field textarea {
   width: 100%;
   padding: 10px 12px;
   border: 1px solid var(--line);
@@ -400,9 +401,34 @@ button:focus-visible {
   font-size: 13px;
 }
 
-.account-field input:focus {
+.account-field textarea {
+  min-height: 92px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.account-field input:focus,
+.account-field textarea:focus {
   border-color: rgb(95 240 211 / 45%);
   box-shadow: 0 0 0 3px rgb(95 240 211 / 8%);
+}
+
+.account-field-wide {
+  max-width: 640px;
+}
+
+.account-form-personality {
+  align-items: flex-end;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.account-help {
+  margin: 0 0 4px;
+  color: #799094;
+  font-size: 11px;
+  line-height: 1.5;
 }
 
 .account-save {

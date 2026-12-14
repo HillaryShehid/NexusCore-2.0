@@ -161,6 +161,12 @@ Opening the Nexus panel calls `GET /api/greeting`, which composes something to s
 
 This is the smallest piece of the original Nexus's autonomy — a durable event backbone plus a scheduled "what needs attention right now?" reconciliation — not a claim to have built that. Reminders are the first event-driven form: Nexus speaks because a stored time arrived, not because it was prompted. Other events (a call outcome, a lead found, a provider failure) are still ahead.
 
+## Nexus personality
+
+The default voice lives in `backend/app/personality.py`: one system prompt and six short example exchanges. Every model call sends that prompt as the first system message, the examples as normal user/assistant turns, and a separate core-rules message for honesty, privacy, formatting and memory markers. The browser speech-to-speech path uses the same chat endpoint, so it gets the same voice.
+
+Settings → Your account has an optional **Nexus personality** field. It is stored per account in `users.personality`; an empty value uses the default voice and examples. A custom prompt replaces both the default voice and its examples, but not the core rules. The backend must redeploy to pick up a changed file, and the frontend must rebuild to show a changed field.
+
 ## Reminders
 
 Say one of these in normal chat:

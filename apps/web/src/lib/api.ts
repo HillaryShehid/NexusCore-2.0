@@ -153,6 +153,7 @@ export type AuthUser = {
   id: string
   email: string | null
   display_name: string
+  personality?: string
   local: boolean
   is_admin: boolean
 }
@@ -547,6 +548,14 @@ export function updateAccountName(name: string): Promise<AuthUser> {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name }),
+  })
+}
+
+export function updateAccountPersonality(personality: string): Promise<AuthUser> {
+  return request<AuthUser>('/api/auth/me', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ personality }),
   })
 }
 

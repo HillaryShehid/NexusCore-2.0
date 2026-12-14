@@ -453,6 +453,81 @@ describe('NexusCore navigation', () => {
     ).toBeInTheDocument()
   })
 
+  it('saves a custom personality and can return to the default', async () => {
+    const account = {
+      auth_required: true,
+      local: false,
+      setup_required: false,
+      user: {
+        id: 'person-1',
+        email: 'sam@example.com',
+        display_name: 'Sam',
+        personality: '',
+        local: false,
+        is_admin: false,
+      },
+    }
+    const fetchMock = vi.fn(
+      (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input)
+        if (path === '/api/auth/session') {
+          return Promise.resolve(jsonResponse(account))
+        }
+        if (path === '/api/auth/me') {
+          const body = JSON.parse(String(init?.body)) as { personality?: string }
+          return Promise.resolve(
+            jsonResponse({
+              ...account.user,
+              personality: body.personality ?? '',
+            }),
+          )
+        }
+        if (path === '/api/status') {
+          return Promise.resolve(jsonResponse(modelStatus))
+        }
+        if (path === '/api/router/stats') {
+          return Promise.resolve(jsonResponse(emptyRouter))
+        }
+        return Promise.resolve(jsonResponse({ detail: 'Not found' }, 404))
+      },
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(
+      <RouterProvider
+        router={createMemoryRouter(appRoutes, { initialEntries: ['/settings'] })}
+      />,
+    )
+
+    expect(
+      await screen.findByText('Using the default Nexus personality.'),
+    ).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Nexus personality'), {
+      target: { value: 'You are Nova. You are terse.' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save personality' }))
+
+    expect(await screen.findByText('Personality saved.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Nexus personality')).toHaveValue(
+      'You are Nova. You are terse.',
+    )
+    const savedCall = fetchMock.mock.calls.find(([path]) => path === '/api/auth/me')
+    expect(savedCall).toBeDefined()
+    expect(JSON.parse(String(savedCall?.[1]?.body))).toEqual({
+      personality: 'You are Nova. You are terse.',
+    })
+
+    fireEvent.change(screen.getByLabelText('Nexus personality'), {
+      target: { value: '' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save personality' }))
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Nexus personality')).toHaveValue(''),
+    )
+    expect(screen.getByText('Personality saved.')).toBeInTheDocument()
+  })
+
   it('lets the owner read every account and its chats', async () => {
     const session = {
       auth_required: true,

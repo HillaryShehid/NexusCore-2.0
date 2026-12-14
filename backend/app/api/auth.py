@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 from app.core.config import settings
 from app.db import LOCAL_OWNER_NAME, LOCAL_USER_ID
+from app.personality import PERSONALITY_MAX
 from app.services.auth_store import (
     SESSION_COOKIE,
     SESSION_DAYS,
@@ -35,15 +36,17 @@ class AuthRequest(BaseModel):
     setup_token: str | None = Field(default=None, max_length=200)
 
 
-class NameRequest(BaseModel):
-    # The store trims and checks the 1-60 rule, so the message is clear.
-    name: str = Field(min_length=1, max_length=120)
+class AccountUpdate(BaseModel):
+    # The store trims and checks both fields, so the messages are clear.
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    personality: str | None = Field(default=None, max_length=PERSONALITY_MAX)
 
 
 class AuthUser(BaseModel):
     id: str
     email: str | None = None
     display_name: str
+    personality: str = ""
     local: bool = False
     is_admin: bool = False
 
@@ -69,6 +72,7 @@ def _as_user(user, *, local: bool = False) -> AuthUser:
         id=user.id,
         email=user.email,
         display_name=user.display_name,
+        personality=user.personality,
         local=local,
         is_admin=bool(user.is_admin),
     )
@@ -81,6 +85,7 @@ def _local_user(store: UserStore) -> AuthUser:
         id=LOCAL_USER_ID,
         email=None,
         display_name=stored.display_name if stored else LOCAL_OWNER_NAME,
+        personality=stored.personality if stored else "",
         local=True,
         is_admin=bool(stored.is_admin) if stored else False,
     )
@@ -260,21 +265,41 @@ def sign_in(
     )
 
 
+@router.get("/me", response_model=AuthUser)
+def read_account(
+    response: Response,
+    user: AuthUser = Depends(get_current_user),
+) -> AuthUser:
+    """Read the signed-in account, including its custom personality."""
+    response.headers["Cache-Control"] = "no-store"
+    return user
+
+
 @router.patch("/me", response_model=AuthUser)
-def rename_account(
-    payload: NameRequest,
-    request: Request,
+def update_account(
+    payload: AccountUpdate,
     response: Response,
     store: UserStore = Depends(get_user_store),
     user: AuthUser = Depends(get_current_user),
 ) -> AuthUser:
-    """Change the name shown in the workspace. It is not the sign-in email."""
+    """Change the name or personality shown in the workspace."""
+    if payload.name is None and payload.personality is None:
+        raise HTTPException(
+            status_code=422,
+            detail="Send a display name or a personality prompt.",
+        )
     try:
-        updated = store.set_name(user.id, payload.name)
+        updated = None
+        if payload.name is not None:
+            updated = store.set_name(user.id, payload.name)
+        if payload.personality is not None:
+            updated = store.set_personality(user.id, payload.personality)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if updated is None:  # pragma: no cover - the payload check guarantees a branch
+        raise HTTPException(status_code=500, detail="The account was not updated.")
     response.headers["Cache-Control"] = "no-store"
     return _as_user(updated, local=user.local)
 
