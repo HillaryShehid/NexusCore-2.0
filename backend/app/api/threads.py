@@ -8,7 +8,7 @@ private, so it carries ``Cache-Control: no-store``.
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import Literal
+from typing import Literal, NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
@@ -91,7 +91,7 @@ class ThreadMemberCreate(BaseModel):
     email: str = Field(min_length=1, max_length=254)
 
 
-def _raise(exc: Exception) -> None:
+def _raise(exc: Exception) -> NoReturn:
     if isinstance(exc, PermissionError):
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     if isinstance(exc, LookupError):

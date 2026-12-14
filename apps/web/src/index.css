@@ -954,10 +954,6 @@ button:focus-visible {
   background: #63757b;
 }
 
-.dot-planned {
-  background: #7d939a;
-}
-
 .dot-live {
   background: var(--teal);
   box-shadow: 0 0 9px rgb(95 240 211 / 70%);
@@ -1626,12 +1622,11 @@ button:focus-visible {
 }
 
 @media (max-width: 767px) {
-  /* Six destinations have to fit a 320px phone, so the bar is a fixed grid of
-     icon-over-label tabs rather than a strip that scrolls sideways and hides
-     the Nexus control off the right edge. */
+  /* Every real destination must stay reachable, so phones get a 4-column grid
+     with short rows instead of one cramped strip. */
   .mobile-navigation {
     display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 3px;
     overflow: visible;
     padding: 8px;
@@ -1751,20 +1746,9 @@ button:focus-visible {
     padding: 30px 22px;
   }
 
-  /* NexusRoute is longer than the other rail labels; give it two columns and
-     buy the narrower columns their pixels back with tighter gaps. */
-  .mobile-navigation {
-    grid-template-columns: repeat(8, minmax(0, 1fr));
-    gap: 1px;
-  }
-
   .mobile-nav-item {
     padding-left: 0;
     padding-right: 0;
-  }
-
-  .mobile-nav-wide {
-    grid-column: span 2;
   }
 }
 
@@ -2030,6 +2014,10 @@ button:focus-visible {
   place-items: center;
 }
 
+.leader-list {
+  display: grid;
+}
+
 .leader-head,
 .leader-row {
   display: grid;
@@ -2163,6 +2151,26 @@ button:focus-visible {
 .data-table-leaderboard td:not(:nth-child(2)),
 .data-table-leaderboard thead th:not(:nth-child(2)) {
   text-align: right;
+}
+
+.leaderboard-table-scroll {
+  margin-top: 4px;
+  overflow-x: auto;
+}
+
+.leaderboard-table-scroll .data-table {
+  min-width: 620px;
+  margin-top: 0;
+}
+
+.leaderboard-scroll-note {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .leaderboard-scroll-note {
+    display: block;
+  }
 }
 
 .data-table-empty {
@@ -2347,28 +2355,6 @@ button:focus-visible {
     padding-top: 5px;
     padding-bottom: 5px;
   }
-}
-
-.nav-item-planned {
-  color: #4b5e65;
-  cursor: default;
-}
-
-.nav-item-planned:hover {
-  color: #4b5e65;
-  background: transparent;
-}
-
-.nav-item-planned .nav-icon {
-  color: #394b52;
-}
-
-.nav-plan {
-  margin-left: auto;
-  font-family: var(--mono);
-  font-size: 6.5px;
-  letter-spacing: 0.12em;
-  color: #394b52;
 }
 
 @media (max-width: 1180px) {
@@ -2602,6 +2588,17 @@ button:focus-visible {
 .leaderboard-window {
   margin: 0 0 12px;
   font-size: 9px;
+}
+
+.inline-link {
+  color: var(--teal);
+  text-decoration: underline;
+  text-decoration-color: rgb(95 240 211 / 35%);
+  text-underline-offset: 3px;
+}
+
+.inline-link:hover {
+  text-decoration-color: var(--teal);
 }
 
 @media (max-width: 1000px) {

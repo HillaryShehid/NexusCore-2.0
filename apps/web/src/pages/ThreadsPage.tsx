@@ -97,6 +97,7 @@ function ThreadsPage({ kind }: ThreadsPageProps) {
         const next = await getThread(selectedId)
         if (cancelled) return
         setDetail(next)
+        setLoadError(null)
         if (next.is_member && next.unread_count > 0) {
           await markThreadRead(selectedId)
           if (!cancelled) {

@@ -144,35 +144,40 @@ function LeaderboardPage() {
             No accounts exist yet, so there is nothing to count.
           </p>
         ) : (
-          <table className="data-table data-table-leaderboard">
-            <caption className="visually-hidden">
-              Team activity for {data?.window_label.toLowerCase()}. Every number is
-              counted from stored records.
-            </caption>
-            <thead>
-              <tr>
-                {columns.map((column) => (
-                  <th key={column} scope="col">
-                    {column}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {data?.rows.map((row, index) => (
-                <tr key={row.user_id}>
-                  <td>{index + 1}</td>
-                  <th scope="row">{row.display_name}</th>
-                  <td>{row.chat_messages}</td>
-                  <td>{row.team_messages}</td>
-                  <td>{row.chats}</td>
-                  <td>{row.reminders}</td>
-                  <td>{row.total}</td>
+          <div className="leaderboard-table-scroll">
+            <table className="data-table data-table-leaderboard">
+              <caption className="visually-hidden">
+                Team activity for {data?.window_label.toLowerCase()}. Every number is
+                counted from stored records.
+              </caption>
+              <thead>
+                <tr>
+                  {columns.map((column) => (
+                    <th key={column} scope="col">
+                      {column}
+                    </th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {data?.rows.map((row, index) => (
+                  <tr key={row.user_id}>
+                    <td>{index + 1}</td>
+                    <th scope="row">{row.display_name}</th>
+                    <td>{row.chat_messages}</td>
+                    <td>{row.team_messages}</td>
+                    <td>{row.chats}</td>
+                    <td>{row.reminders}</td>
+                    <td>{row.total}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
+        <p className="panel-note leaderboard-scroll-note">
+          Swipe the table sideways to see every count.
+        </p>
         <p className="panel-note">
           Ranked by total activity. A tie is ordered by account name. Accounts with no
           activity stay at zero, not hidden.

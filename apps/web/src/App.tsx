@@ -1,52 +1,21 @@
 import { NavLink, Outlet, useLocation, useRoutes, type RouteObject } from 'react-router-dom'
 import NexusPanel from './components/NexusPanel'
-import { AuthGate, useAuth } from './lib/auth'
+import { useAuth, AuthGate } from './lib/auth'
 import { describeModel, useModelStatus } from './lib/useModelStatus'
 import CallsPage from './pages/CallsPage'
+import HelpPage from './pages/HelpPage'
 import LeaderboardPage from './pages/LeaderboardPage'
-import ModulePage from './pages/ModulePage'
 import NotFoundPage from './pages/NotFoundPage'
 import OverviewPage from './pages/OverviewPage'
 import RouterPage from './pages/RouterPage'
-import SectionPage, { sections } from './pages/SectionPage'
+import SettingsPage from './pages/SettingsPage'
 import ThreadsPage from './pages/ThreadsPage'
-import { moduleGroups, modules } from './pages/modules'
+import { livePages, railGroups, workspacePages, type PageDef } from './pages/destinations'
 
-type NavigationItem = {
-  label: string
-  path: string
-  icon: string
-  index?: string
-  ready?: boolean
+function pageIndex(path: string): string {
+  const position = livePages.findIndex((page) => page.path === path)
+  return String(position + 1).padStart(2, '0')
 }
-
-/** The six primary destinations. Phones show only these plus Nexus. */
-const navigation: NavigationItem[] = [
-  { label: 'Overview', path: '/', icon: '◈', index: '01' },
-  ...sections.map(({ label, path, icon }, position) => ({
-    label,
-    path,
-    icon,
-    index: `0${position + 2}`,
-  })),
-  { label: 'NexusRoute', path: '/router', icon: '⚡', index: '06', ready: true },
-]
-
-const leaderboardLink: NavigationItem = { label: 'Leaderboard', path: '/leaderboard', icon: '★' }
-
-/** Everything the rail can reach, used for the breadcrumb label. */
-const allDestinations: NavigationItem[] = [
-  ...navigation,
-  ...modules.map(({ label, path, icon }) => ({ label, path, icon })),
-  leaderboardLink,
-]
-
-const railGroups: { label: string; items: NavigationItem[] }[] = [
-  { label: 'Operations', items: [...moduleGroups[0].items, leaderboardLink] },
-  { label: 'Communication', items: moduleGroups[1].items },
-  { label: 'Intelligence', items: [] },
-  { label: 'System', items: moduleGroups[2].items },
-]
 
 function Logo({ compact = false }: { compact?: boolean }) {
   return (
@@ -68,35 +37,29 @@ function Logo({ compact = false }: { compact?: boolean }) {
 }
 
 function WorkspaceNavigation({ mobile = false }: { mobile?: boolean }) {
+  const items = mobile ? livePages : workspacePages
   return (
     <nav
       aria-label={mobile ? 'Mobile navigation' : 'Primary navigation'}
       className={mobile ? 'mobile-navigation' : 'rail-navigation'}
     >
-      {navigation.map((item) => (
+      {items.map((item) => (
         <NavLink
           aria-label={item.label}
           className={({ isActive }) =>
-            `nav-item ${isActive ? 'nav-item-active' : ''} ${mobile ? 'mobile-nav-item' : ''} ${
-              mobile && item.path === '/router' ? 'mobile-nav-wide' : ''
-            }`
+            `nav-item ${isActive ? 'nav-item-active' : ''} ${mobile ? 'mobile-nav-item' : ''}`
           }
           end={item.path === '/'}
           key={item.path}
           to={item.path}
         >
           <span aria-hidden="true" className="nav-index">
-            {item.index}
+            {pageIndex(item.path)}
           </span>
           <span aria-hidden="true" className="nav-icon">
             {item.icon}
           </span>
           <span className="nav-label">{item.label}</span>
-          {item.path !== '/' && !item.ready && (
-            <span aria-hidden="true" className="nav-tag">
-              PLANNED
-            </span>
-          )}
         </NavLink>
       ))}
       {/* The rail holds the Nexus control on desktop; below 1024px the rail is
@@ -135,32 +98,40 @@ function NexusButton() {
   )
 }
 
+function RailGroup({ label, items }: { label: string; items: PageDef[] }) {
+  return (
+    <div className="rail-group">
+      <p className="rail-label rail-label-gap">{label}</p>
+      {items.map((item) => (
+        <NavLink
+          aria-label={item.label}
+          className={({ isActive }) => `nav-item ${isActive ? 'nav-item-active' : ''}`}
+          key={item.path}
+          to={item.path}
+        >
+          <span aria-hidden="true" className="nav-icon">
+            {item.icon}
+          </span>
+          <span className="nav-label">{item.label}</span>
+        </NavLink>
+      ))}
+    </div>
+  )
+}
+
 function ModuleRail() {
   return (
     <>
-      {railGroups.map((group) => (
-        <div className="rail-group" key={group.label}>
-          <p className="rail-label rail-label-gap">{group.label}</p>
-          {group.label === 'Intelligence' ? (
+      {railGroups.map((group) =>
+        group.label === 'Intelligence' ? (
+          <div className="rail-group" key={group.label}>
+            <p className="rail-label rail-label-gap">Intelligence</p>
             <NexusButton />
-          ) : (
-            group.items.map((item) => (
-              <NavLink
-                aria-label={item.label}
-                className={({ isActive }) => `nav-item ${isActive ? 'nav-item-active' : ''}`}
-                key={item.path}
-                to={item.path}
-              >
-                <span aria-hidden="true" className="nav-icon">
-                  {item.icon}
-                </span>
-                <span className="nav-label">{item.label}</span>
-                <span className="nav-plan">{item.path === '/calls' ? 'LIVE' : 'NO DATA'}</span>
-              </NavLink>
-            ))
-          )}
-        </div>
-      ))}
+          </div>
+        ) : (
+          <RailGroup items={group.items} key={group.label} label={group.label} />
+        ),
+      )}
     </>
   )
 }
@@ -170,7 +141,7 @@ function AppLayout() {
   const { status, failed } = useModelStatus()
   const { session, signOut } = useAuth()
   const model = describeModel(status, failed)
-  const currentPage = allDestinations.find((item) => item.path === pathname)?.label ?? 'Not found'
+  const currentPage = livePages.find((item) => item.path === pathname)?.label ?? 'Not found'
   const initial = session.user?.display_name?.trim().charAt(0).toUpperCase() || 'N'
 
   return (
@@ -266,21 +237,11 @@ export const appRoutes: RouteObject[] = [
       { index: true, element: <OverviewPage /> },
       { path: 'router', element: <RouterPage /> },
       { path: 'calls', element: <CallsPage /> },
-      { path: 'leaderboard', element: <LeaderboardPage /> },
       { path: 'messages', element: <ThreadsPage kind="direct" /> },
       { path: 'team-chat', element: <ThreadsPage kind="shared" /> },
-      ...sections.map((section) => ({
-        path: section.path.slice(1),
-        element: <SectionPage section={section} />,
-      })),
-      ...modules
-        .filter(
-          (module) => !['/calls', '/messages', '/team-chat'].includes(module.path),
-        )
-        .map((module) => ({
-          path: module.path.slice(1),
-          element: <ModulePage module={module} />,
-        })),
+      { path: 'leaderboard', element: <LeaderboardPage /> },
+      { path: 'settings', element: <SettingsPage /> },
+      { path: 'help', element: <HelpPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

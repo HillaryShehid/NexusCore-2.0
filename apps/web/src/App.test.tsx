@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { appRoutes } from './App'
@@ -32,6 +32,83 @@ const emptyRouter = {
   providers: [],
 }
 
+const callSummary = {
+  calls_today: 2,
+  follow_ups_due: 1,
+  interested: 1,
+  no_answer: 1,
+  total_calls: 4,
+  total_businesses: 2,
+}
+
+const recentCalls = [
+  {
+    id: 1,
+    business_id: 'b1',
+    business_name: 'Maple Roofing',
+    caller: 'Hilal',
+    outcome: 'interested',
+    notes: null,
+    follow_up: '2026-12-20',
+    created_at: '2026-12-14T10:00:00+00:00',
+  },
+]
+
+const weeklyBoard = {
+  period: 'weekly',
+  window_label: 'Last 7 days',
+  window_start: '2026-12-08',
+  window_end: '2026-12-14',
+  totals: { chat_messages: 1, team_messages: 2, chats: 1, reminders: 1, total: 5, accounts: 1 },
+  rows: [
+    {
+      user_id: 'local-owner',
+      display_name: 'Hilal',
+      chat_messages: 1,
+      team_messages: 2,
+      chats: 1,
+      reminders: 1,
+      total: 5,
+    },
+  ],
+}
+
+const conversations = [
+  {
+    id: 'conv-1',
+    title: 'First chat',
+    created_at: '2026-12-14T10:00:00+00:00',
+    updated_at: '2026-12-14T10:05:00+00:00',
+    message_count: 2,
+  },
+]
+
+const reminders = [
+  {
+    id: 1,
+    conversation_id: 'conv-1',
+    text: 'Call Sam',
+    due_at: '2026-12-14T12:00:00+00:00',
+    timezone: 'UTC',
+    created_at: '2026-12-14T10:00:00+00:00',
+  },
+]
+
+const memories = [
+  {
+    id: 1,
+    fact: 'The launch is on Friday.',
+    created_at: '2026-12-14T10:00:00+00:00',
+    updated_at: '2026-12-14T10:00:00+00:00',
+  },
+]
+
+const health = {
+  status: 'ok',
+  database: { backend: 'local', connected: true },
+  accounts: 2,
+}
+
 const localSession = {
   auth_required: false,
   local: true,
@@ -63,6 +140,30 @@ beforeEach(() => {
       if (path === '/api/admin/accounts') {
         return Promise.resolve(jsonResponse([]))
       }
+      if (path.startsWith('/api/calls/summary')) {
+        return Promise.resolve(jsonResponse(callSummary))
+      }
+      if (path === '/api/calls') {
+        return Promise.resolve(jsonResponse(recentCalls))
+      }
+      if (path.startsWith('/api/leaderboard')) {
+        return Promise.resolve(jsonResponse(weeklyBoard))
+      }
+      if (path === '/api/conversations') {
+        return Promise.resolve(jsonResponse(conversations))
+      }
+      if (path === '/api/reminders') {
+        return Promise.resolve(jsonResponse(reminders))
+      }
+      if (path === '/api/memories') {
+        return Promise.resolve(jsonResponse(memories))
+      }
+      if (path === '/api/health') {
+        return Promise.resolve(jsonResponse(health))
+      }
+      if (path.startsWith('/api/threads')) {
+        return Promise.resolve(jsonResponse([]))
+      }
       return Promise.resolve(jsonResponse({ detail: 'Not found' }, 404))
     }),
   )
@@ -80,38 +181,32 @@ async function renderWithRouter(initialEntry = '/') {
 }
 
 describe('NexusCore navigation', () => {
-  it('shows the command dashboard and labels planned capabilities honestly', async () => {
+  it('shows the command dashboard with stored numbers and no placeholder claims', async () => {
     await renderWithRouter()
 
     expect(screen.getByRole('heading', { name: /hilal/i })).toBeInTheDocument()
     expect(await screen.findByText('No model connected')).toBeInTheDocument()
-    expect(screen.getByText('Capabilities shown are planned, not yet available')).toBeInTheDocument()
-    expect(screen.getByText(/every figure below is blank rather than invented/i)).toBeInTheDocument()
-    const capabilities = screen.getByRole('region', { name: 'A dependable core, first' })
-    expect(within(capabilities).getAllByText('Planned')).toHaveLength(4)
-    expect(
-      within(capabilities).getByRole('link', { name: /Personal workspace/ }),
-    ).toBeInTheDocument()
+    expect(screen.getByText(/every number below is counted from records/i)).toBeInTheDocument()
+    expect(screen.getByText('Maple Roofing')).toBeInTheDocument()
+    expect(screen.getByText('Calls today').parentElement).toHaveTextContent('2')
+    expect(screen.getByText('Every page is live')).toBeInTheDocument()
+    expect(screen.queryByText(/no data source/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/planned/i)).not.toBeInTheDocument()
   })
 
   it.each([
     ['Overview', /hilal/i],
-    ['Business', 'Business workspace'],
-    ['Builder', 'Builder'],
-    ['Research', 'Research desk'],
-    ['Personal', 'Personal workspace'],
-    ['NexusRoute', 'NexusRoute'],
     ['Calls', 'Calls'],
-    ['Finder Queue', 'Finder queue'],
+    ['Messages', 'Messages'],
+    ['Team Chat', 'Team Chat'],
     ['Leaderboard', 'Leaderboard'],
+    ['NexusRoute', 'NexusRoute'],
     ['Settings', 'Settings'],
+    ['Help', 'Help'],
   ])('navigates to %s and marks it as the active section', async (label, heading) => {
     await renderWithRouter()
-    const navigation = screen.getByRole('navigation', { name: 'Primary navigation' })
-    // Primary tabs live in the workspace nav; module pages live in the rails below.
-    const link =
-      within(navigation).queryByRole('link', { name: label }) ??
-      screen.getByRole('link', { name: label })
+    const railLinks = screen.getAllByRole('link', { name: label })
+    const link = railLinks[0]
 
     fireEvent.click(link)
 
@@ -119,44 +214,26 @@ describe('NexusCore navigation', () => {
     expect(link).toHaveAttribute('aria-current', 'page')
   })
 
-  it.each([
-    ['Business workspace', 'Business workspace'],
-    ['Website builder', 'Builder'],
-    ['Research desk', 'Research desk'],
-  ])('opens the %s overview card and returns to Overview from the logo', async (card, heading) => {
+  it('lists every real page and leaves no placeholder route in the rail', async () => {
     await renderWithRouter()
 
-    fireEvent.click(screen.getByRole('link', { name: new RegExp(card) }))
-    expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument()
+    for (const label of ['Calls', 'Messages', 'Team Chat', 'Leaderboard', 'Settings', 'Help']) {
+      expect(screen.getAllByRole('link', { name: label }).length).toBeGreaterThan(0)
+    }
 
-    fireEvent.click(screen.getAllByRole('link', { name: 'NexusCore overview' })[0])
-    expect(screen.getByRole('heading', { name: /hilal/i })).toBeInTheDocument()
+    expect(screen.queryByText('NO DATA')).not.toBeInTheDocument()
+    expect(screen.queryByText('PLANNED')).not.toBeInTheDocument()
   })
 
-  it('renders each direct section route with a clear planned-feature status', async () => {
-    const cases = [
-      ['/business', 'Business workspace', 'Business records and pipeline workflows are not implemented.'],
-      ['/builder', 'Builder', 'Website generation, previews, testing, and deployment are not implemented.'],
-      ['/research', 'Research desk', 'Research tools and external information sources are not connected.'],
-      ['/personal', 'Personal workspace', 'File storage, personal tasks and cross-device sync are not implemented.'],
-    ]
+  it('shows real help content and live system status', async () => {
+    await renderWithRouter('/help')
 
-    for (const [path, heading, status] of cases) {
-      const { unmount } = render(
-        <RouterProvider
-          router={createMemoryRouter(appRoutes, { initialEntries: [path] })}
-        />,
-      )
-
-      await screen.findByRole('heading', { name: heading })
-      expect(screen.getByText('UI implemented · workflows planned')).toBeInTheDocument()
-      expect(screen.getByText('Implemented:').parentElement).toHaveTextContent(
-        'Responsive route, navigation, and workspace page',
-      )
-      expect(screen.getByText(status)).toBeInTheDocument()
-
-      unmount()
-    }
+    expect(await screen.findByText('What works now')).toBeInTheDocument()
+    expect(screen.getByText('Known limits')).toBeInTheDocument()
+    expect(screen.getByText('System status')).toBeInTheDocument()
+    expect(await screen.findByText(/Local SQLite · connected/i)).toBeInTheDocument()
+    expect(screen.getByText('2')).toBeInTheDocument()
+    expect(screen.queryByText(/planned/i)).not.toBeInTheDocument()
   })
 
   it('shows real leaderboard counts and reloads for a new period', async () => {
@@ -211,21 +288,20 @@ describe('NexusCore navigation', () => {
 
   it('supports browser-style back and forward history', async () => {
     const router = await renderWithRouter()
-    const navigation = screen.getByRole('navigation', { name: 'Primary navigation' })
 
-    fireEvent.click(within(navigation).getByRole('link', { name: 'Business' }))
-    fireEvent.click(within(navigation).getByRole('link', { name: 'Research' }))
-    expect(screen.getByRole('heading', { name: 'Research desk' })).toBeInTheDocument()
+    fireEvent.click(screen.getAllByRole('link', { name: 'Calls' })[0])
+    fireEvent.click(screen.getAllByRole('link', { name: 'Messages' })[0])
+    expect(screen.getByRole('heading', { name: 'Messages' })).toBeInTheDocument()
 
     await act(async () => {
       await router.navigate(-1)
     })
-    expect(screen.getByRole('heading', { name: 'Business workspace' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Calls' })).toBeInTheDocument()
 
     await act(async () => {
       await router.navigate(1)
     })
-    expect(screen.getByRole('heading', { name: 'Research desk' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Messages' })).toBeInTheDocument()
   })
 
   it('shows a useful not-found page for unknown paths', async () => {

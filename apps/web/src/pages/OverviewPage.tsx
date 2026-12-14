@@ -1,25 +1,35 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useDisplayName } from '../lib/auth'
+import {
+  ApiError,
+  getCallSummary,
+  getLeaderboard,
+  listCalls,
+  listConversations,
+  listMemories,
+  listReminders,
+  type CallRecord,
+  type CallSummary,
+  type ConversationSummary,
+  type LeaderboardData,
+  type Memory,
+  type Reminder,
+} from '../lib/api'
 import { describeModel, useModelStatus } from '../lib/useModelStatus'
 import CoreOrb from '../components/CoreOrb'
-import { sections } from './SectionPage'
-import { modules } from './modules'
+import { livePages } from './destinations'
 
 // Three.js stays in its own chunk; the CSS orb covers first paint.
 const HoloCore = lazy(() => import('../components/HoloCore'))
 
-const statCards = [
-  { label: 'Businesses', foot: 'No data source' },
-  { label: 'Called', foot: 'No data source' },
-  { label: 'Interested', foot: 'No data source' },
-  { label: 'Sold', foot: 'No data source' },
-]
-
-const pipelineRows = [
-  ['Found', 'Assigned', 'Called', 'Follow-up'],
-  ['Interested', 'Sold', 'Payment', 'Deployed'],
-]
+const OUTCOME_LABELS: Record<string, string> = {
+  connected: 'Connected',
+  no_answer: 'No answer',
+  callback: 'Call back later',
+  interested: 'Interested',
+  not_interested: 'Not interested',
+}
 
 function currentGreeting(): string {
   const hour = new Date().getHours()
@@ -32,20 +42,86 @@ function openNexus() {
   window.dispatchEvent(new Event('nexus:toggle'))
 }
 
+function when(value: string): string {
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime())) return value
+  return parsed.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
 function OverviewPage() {
   const { status, failed } = useModelStatus()
   const model = describeModel(status, failed)
   const name = useDisplayName()
+  const [summary, setSummary] = useState<CallSummary | null>(null)
+  const [calls, setCalls] = useState<CallRecord[]>([])
+  const [board, setBoard] = useState<LeaderboardData | null>(null)
+  const [conversations, setConversations] = useState<ConversationSummary[]>([])
+  const [reminders, setReminders] = useState<Reminder[]>([])
+  const [memories, setMemories] = useState<Memory[]>([])
+  const [loadError, setLoadError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      try {
+        const [
+          nextSummary,
+          nextCalls,
+          nextBoard,
+          nextConversations,
+          nextReminders,
+          nextMemories,
+        ] = await Promise.all([
+          getCallSummary(),
+          listCalls(),
+          getLeaderboard('weekly'),
+          listConversations(),
+          listReminders(),
+          listMemories(),
+        ])
+        if (cancelled) return
+        setSummary(nextSummary)
+        setCalls(nextCalls)
+        setBoard(nextBoard)
+        setConversations(nextConversations)
+        setReminders(nextReminders)
+        setMemories(nextMemories)
+        setLoadError(null)
+      } catch (cause) {
+        if (!cancelled) {
+          setLoadError(
+            cause instanceof ApiError
+              ? cause.message
+              : 'Could not read the stored activity.',
+          )
+        }
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const recentCalls = calls.slice(0, 5)
+  const topRows = board?.rows.filter((row) => row.total > 0).slice(0, 3) ?? []
+
   return (
     <div className="dashboard">
       <header className="dashboard-head">
         <div className="dashboard-intro">
           <p className="eyebrow">Home</p>
-          <h1 className="dashboard-title">{currentGreeting()}, {name}.</h1>
-          <p className="dashboard-sub">Here's what's happening across your business.</p>
+          <h1 className="dashboard-title">
+            {currentGreeting()}, {name}.
+          </h1>
+          <p className="dashboard-sub">Here is what is stored across your workspace.</p>
           <p className="dashboard-note">
-            No business data source is connected, so every figure below is blank rather than
-            invented.
+            Every number below is counted from records in the database. A failed read shows
+            a dash, never an invented figure.
           </p>
         </div>
 
@@ -69,93 +145,166 @@ function OverviewPage() {
         </div>
       </header>
 
-      <section aria-label="Business overview" className="stat-row">
-        {statCards.map((card) => (
-          <article className="stat-card" key={card.label}>
-            <p className="stat-label">{card.label}</p>
-            <p className="stat-value">—</p>
-            <p className="stat-foot">{card.foot}</p>
-          </article>
-        ))}
-      </section>
+      {loadError && (
+        <p className="error-banner" role="alert">
+          {loadError}
+        </p>
+      )}
 
-      <section className="panel">
-        <div className="panel-head">
-          <h2 className="panel-title">Business pipeline</h2>
-          <span className="panel-tag">Not implemented</span>
-        </div>
-        <div className="pipeline-rows">
-          {pipelineRows.map((row) => (
-            <div className="pipeline-track" key={row[0]}>
-              {row.map((stage) => (
-                <div className="pipeline-stage" key={stage}>
-                  <span>{stage}</span>
-                  <strong>—</strong>
-                </div>
-              ))}
-            </div>
-          ))}
-        </div>
+      <section aria-label="Call overview" className="stat-row">
+        <article className="stat-card">
+          <p className="stat-label">Calls today</p>
+          <p className="stat-value">{summary ? summary.calls_today : '—'}</p>
+          <p className="stat-foot">
+            {summary ? `${summary.total_calls} recorded in total` : 'Reading records'}
+          </p>
+        </article>
+        <article className="stat-card">
+          <p className="stat-label">Follow-ups due</p>
+          <p className="stat-value">{summary ? summary.follow_ups_due : '—'}</p>
+          <p className="stat-foot">Date reached or passed</p>
+        </article>
+        <article className="stat-card">
+          <p className="stat-label">Interested</p>
+          <p className="stat-value">{summary ? summary.interested : '—'}</p>
+          <p className="stat-foot">
+            {summary ? `of ${summary.total_businesses} businesses` : 'Reading records'}
+          </p>
+        </article>
+        <article className="stat-card">
+          <p className="stat-label">Total calls</p>
+          <p className="stat-value">{summary ? summary.total_calls : '—'}</p>
+          <p className="stat-foot">Stored call records</p>
+        </article>
       </section>
 
       <div className="dash-grid">
-        <section className="panel">
+        <section className="panel" aria-labelledby="recent-calls">
           <div className="panel-head">
-            <h2 className="panel-title">Revenue overview</h2>
-            <span className="panel-tag">Not connected</span>
+            <h2 className="panel-title" id="recent-calls">
+              Recent calls
+            </h2>
+            <span className="panel-tag">Stored records</span>
           </div>
-          <div className="revenue-row">
-            <span>Revenue</span>
-            <span>CAD $—</span>
-          </div>
-          <div className="revenue-row">
-            <span>Pending</span>
-            <span>CAD $—</span>
-          </div>
-          <div className="revenue-row">
-            <span>Maintenance</span>
-            <span>$—</span>
-          </div>
-          <div className="chart-placeholder">No revenue data</div>
+          {recentCalls.length === 0 ? (
+            <p className="empty-state">
+              No calls are recorded yet.{' '}
+              <Link className="inline-link" to="/calls">
+                Add a business and log a call.
+              </Link>
+            </p>
+          ) : (
+            <table className="data-table">
+              <caption className="visually-hidden">The latest stored calls</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Business</th>
+                  <th scope="col">Caller</th>
+                  <th scope="col">Outcome</th>
+                  <th scope="col">When</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recentCalls.map((call) => (
+                  <tr key={call.id}>
+                    <th scope="row">{call.business_name}</th>
+                    <td>{call.caller}</td>
+                    <td>{OUTCOME_LABELS[call.outcome] ?? call.outcome}</td>
+                    <td>{when(call.created_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </section>
 
-        <section className="panel">
+        <section className="panel" aria-labelledby="team-activity">
           <div className="panel-head">
-            <h2 className="panel-title">Team leaderboard</h2>
-            <span className="panel-tag">Not implemented</span>
+            <h2 className="panel-title" id="team-activity">
+              Team activity
+            </h2>
+            <span className="panel-tag">{board?.window_label ?? 'Reading'}</span>
           </div>
-          <div className="leader-head">
-            <span>#</span>
-            <span>Member</span>
-            <span>Sales</span>
-          </div>
-          {[1, 2, 3].map((rank) => (
-            <div className="leader-row" key={rank}>
-              <span>{rank}</span>
-              <span>—</span>
-              <span>—</span>
+          {topRows.length === 0 ? (
+            <p className="empty-state">
+              No activity is stored for this week. Chat, send a thread message or set a
+              reminder, then check the leaderboard.
+            </p>
+          ) : (
+            <div className="leader-list">
+              {topRows.map((row, index) => (
+                <div className="leader-row" key={row.user_id}>
+                  <span>{index + 1}</span>
+                  <span>{row.display_name}</span>
+                  <span>{row.total}</span>
+                </div>
+              ))}
             </div>
-          ))}
-          <p className="panel-note">Team accounts and recorded performance are not implemented.</p>
+          )}
+          <p className="panel-note">
+            <Link className="inline-link" to="/leaderboard">
+              Open the leaderboard
+            </Link>{' '}
+            for every account and every period.
+          </p>
         </section>
       </div>
 
       <div className="dash-grid">
-        <section className="panel">
+        <section className="panel" aria-labelledby="your-workspace">
           <div className="panel-head">
-            <h2 className="panel-title">Recent activity</h2>
+            <h2 className="panel-title" id="your-workspace">
+              Your workspace
+            </h2>
+            <span className="panel-tag">Counted now</span>
           </div>
-          <p className="empty-state">
-            No business activity has been recorded. Conversation storage and durable memory are
-            working; business records are not connected.
+          <ul className="plain-list">
+            <li>
+              <strong>{conversations.length}</strong>{' '}
+              {conversations.length === 1 ? 'Nexus chat' : 'Nexus chats'}
+            </li>
+            <li>
+              <strong>{reminders.length}</strong> pending{' '}
+              {reminders.length === 1 ? 'reminder' : 'reminders'}
+            </li>
+            <li>
+              <strong>{memories.length}</strong> saved{' '}
+              {memories.length === 1 ? 'memory' : 'memories'}
+            </li>
+            <li>
+              <strong>{summary?.total_businesses ?? '—'}</strong> recorded{' '}
+              {summary?.total_businesses === 1 ? 'business' : 'businesses'}
+            </li>
+          </ul>
+          <p className="panel-note">
+            Open the Nexus panel for a chat, a reminder or a saved fact.
           </p>
         </section>
 
-        <section className="panel">
+        <section className="panel" aria-labelledby="live-pages">
           <div className="panel-head">
-            <h2 className="panel-title">Active website projects</h2>
+            <h2 className="panel-title" id="live-pages">
+              Pages that work now
+            </h2>
+            <span className="panel-tag">{livePages.length} pages</span>
           </div>
-          <p className="empty-state">No website projects. Builder is not implemented.</p>
+          <ul className="plain-list">
+            {livePages
+              .filter((page) => page.path !== '/')
+              .slice(0, 4)
+              .map((page) => (
+                <li key={page.path}>
+                  <Link className="inline-link" to={page.path}>
+                    {page.label}
+                  </Link>
+                  : {page.description}
+                </li>
+              ))}
+          </ul>
+          <p className="panel-note">
+            Help lists the known limits. Settings holds the account name and the owner
+            view.
+          </p>
         </section>
       </div>
 
@@ -174,64 +323,33 @@ function OverviewPage() {
         <div className="roles-intro">
           <p className="eyebrow">Full workspace</p>
           <h2 className="section-title" id="modules-heading">
-            Every module, in one place
+            Every page is live
           </h2>
           <p className="roles-lede">
-            Each destination on the rail has a page now. None has a data source, so every figure
-            stays blank until records exist.
+            Each destination on the rail opens a page with stored data or real system
+            status. There are no empty shells.
           </p>
         </div>
 
         <div className="role-list">
-          {modules.map((module, index) => (
-            <Link className="role-row" key={module.path} to={module.path}>
-              <span className="role-index">{String(index + 1).padStart(2, '0')}</span>
-              <span aria-hidden="true" className="role-icon">
-                {module.icon}
-              </span>
-              <span className="role-body">
-                <span className="role-title">{module.title}</span>
-                <span className="role-desc">{module.purpose}</span>
-              </span>
-              <span className="role-state">{module.live ? 'Live' : 'No data'}</span>
-              <span aria-hidden="true" className="role-arrow">
-                →
-              </span>
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      <section aria-labelledby="capabilities-heading" className="roles" id="capabilities">
-        <div className="roles-intro">
-          <p className="eyebrow">Built with intention</p>
-          <h2 className="section-title" id="capabilities-heading">
-            A dependable core, first
-          </h2>
-          <p className="roles-lede">
-            Nexus coordinates four specialized roles. Their interfaces exist so the shape of the
-            system is visible; their workflows are not switched on yet.
-          </p>
-          <p className="roles-note">Capabilities shown are planned, not yet available</p>
-        </div>
-
-        <div className="role-list">
-          {sections.map((section, index) => (
-            <Link className="role-row" key={section.path} to={section.path}>
-              <span className="role-index">0{index + 1}</span>
-              <span aria-hidden="true" className="role-icon">
-                {section.icon}
-              </span>
-              <span className="role-body">
-                <span className="role-title">{section.cardTitle}</span>
-                <span className="role-desc">{section.cardDescription}</span>
-              </span>
-              <span className="role-state">Planned</span>
-              <span aria-hidden="true" className="role-arrow">
-                →
-              </span>
-            </Link>
-          ))}
+          {livePages
+            .filter((page) => page.path !== '/')
+            .map((page, index) => (
+              <Link className="role-row" key={page.path} to={page.path}>
+                <span className="role-index">{String(index + 1).padStart(2, '0')}</span>
+                <span aria-hidden="true" className="role-icon">
+                  {page.icon}
+                </span>
+                <span className="role-body">
+                  <span className="role-title">{page.label}</span>
+                  <span className="role-desc">{page.description}</span>
+                </span>
+                <span className="role-state">Live</span>
+                <span aria-hidden="true" className="role-arrow">
+                  →
+                </span>
+              </Link>
+            ))}
         </div>
       </section>
     </div>

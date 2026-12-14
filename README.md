@@ -1,6 +1,6 @@
 # NexusCore 2.0
 
-NexusCore 2.0 is a clean rebuild of an intelligent business operating system. This repository contains the frontend and backend foundation plus a working chat loop with durable memory, a greeting Nexus composes before being asked, and lead research. A real model answers when an endpoint is configured (see Model gateway); with none configured Nexus replies in a clearly labelled mock mode rather than pretending.
+NexusCore 2.0 is a clean rebuild of an intelligent business operating system. This repository contains the frontend and backend foundation plus a working chat loop with durable memory, a greeting Nexus composes before being asked, lead research, stored call records, internal threads and a leaderboard counted from stored activity. A real model answers when an endpoint is configured (see Model gateway); with none configured Nexus replies in a clearly labelled mock mode rather than pretending.
 
 Accounts keep conversations, memories, reminders, calls and provider keys separate. A local install still opens without a sign-in; a hosted install requires one.
 
@@ -314,6 +314,12 @@ the local owner's single gateway in `.env`.
   is **not tested**, so Nexus does not route to it until its **Test** button
   succeeds. A failed test marks it invalid instead of working. Use **Make
   primary** only when you want Nexus to try that provider first.
+- **FreeLLMAPI presets**: the quick presets fill the form so only the key is left.
+  **FreeLLMAPI (hosted)** uses `https://api.freellmapi.ai/v1` and a key that starts
+  with `sk_live`. **FreeLLMAPI (local)** uses `http://localhost:3001/v1` and any
+  key; it works only when the backend runs on the same computer. Both are normal
+  OpenAI-compatible chat providers, and the model name is editable and can be
+  `auto`.
 - **Management**: `add_key`, `remove_key`, `list_keys`, `set_mode` in Python, or
   the NexusRoute page at `/router`. On a local install, keys pasted in `.env`
   appear in the local owner's pool as read-only entries. They are never written
@@ -338,24 +344,20 @@ Routes: `GET /api/router/stats`, `POST /api/router/keys`,
 `POST /api/router/test`, `POST /api/router/vision`, `POST /api/router/image`,
 `POST /api/router/grab`, `POST /api/router/catalog/sync`.
 
-### Local FreeLLMAPI example
+### FreeLLMAPI presets
 
-Open the NexusRoute page, then use **Custom providers**:
+Open the NexusRoute page, then use **Custom providers**. Choose one preset, paste
+the key and click **Add custom provider**:
 
-- **Provider name**: `My FreeLLMAPI`
-- **Custom base URL**: `http://localhost:3001/v1`
-- **Custom provider key**: the key shown by your FreeLLMAPI instance
-- **Models**: the model names it serves, separated by commas, for example
-  `model-one, model-two`
+- **FreeLLMAPI (hosted)**: base URL `https://api.freellmapi.ai/v1`, key that
+  starts with `sk_live`, model `auto` (editable).
+- **FreeLLMAPI (local)**: base URL `http://localhost:3001/v1`, any key, model
+  `auto` (editable). This preset works only when Nexus and FreeLLMAPI run on the
+  same computer. A hosted Nexus server cannot reach a `localhost` or private
+  address; its stats page shows the provider as unreachable.
 
-Click **Add custom provider**, then click **Test** on its card. A successful test
-shows the reply and makes it available to Nexus. A failed test leaves it invalid
-and Nexus does not use it.
-
-This local URL works only when Nexus and FreeLLMAPI run on the same computer. A
-hosted Nexus server cannot reach a `localhost` or private address; its stats page
-shows the provider as unreachable. Use a public URL, or run Nexus on the same
-machine.
+Click **Test** on the saved card. A successful test shows the reply and makes it
+available to Nexus. A failed test leaves it invalid and Nexus does not use it.
 
 Custom endpoint example:
 
@@ -468,21 +470,52 @@ scoped to that pool.
 
 Copy the example environment files to `.env` or `.env.local` as appropriate. These local files are ignored by Git. Vite variables prefixed with `VITE_` are included in browser code and must never contain secrets. Every value in the backend example is optional; the backend generates and stores a secret when `NEXUS_SECRET_KEY` is empty. Do not commit credentials or API keys.
 
+## Messages, Team Chat and Leaderboard
+
+Messages and Team Chat share three tables: `team_threads` (name, kind, creator and
+timestamps), `team_thread_members` (members and each person's last-read message) and
+`team_messages` (author, body and timestamp). They use the same database as the rest of
+the app: Turso when `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` are set, otherwise local
+SQLite. The store creates the tables on first use, so no manual SQL is needed.
+
+- A **direct** thread has exactly two members. Only those members can list or read it.
+  Anyone else gets 403.
+- A **shared** thread is readable by every signed-in account. Only members can post or
+  invite; a non-member who posts gets 403.
+- An invite adds an existing account by email. The app does not send email. An unknown
+  email gets 422.
+- Unread counts messages after that member's last-read marker that the member did not
+  write. Opening a thread marks it read.
+
+Routes: `GET /api/threads?kind=direct|shared`, `POST /api/threads`,
+`GET /api/threads/{id}`, `POST /api/threads/{id}/messages`,
+`POST /api/threads/{id}/members`, `POST /api/threads/{id}/read`.
+
+`GET /api/leaderboard?period=daily|weekly|monthly|all&offset_minutes=…` counts only
+stored rows: chat messages sent to Nexus, team messages, Nexus chats started and
+reminders created. The total is their sum; there is no weighted score. Daily is today,
+Weekly is the last 7 days, Monthly is the last 30 days, and All time has no start. The
+browser's time-zone offset sets the day boundaries, and the page prints the exact range.
+Accounts with no activity stay visible at zero.
+
 ## Current scope
 
-The UI is a dark command environment: a grouped rail, a command bar that reads the real model
-status, a dashboard home with the holographic Nexus core, a leaderboard with working period
-filters, a NexusRoute page for free provider keys, and a page for every module in the POV. Modules
-without a data source say so on the page and show dashes rather than invented numbers.
+The UI is a dark command environment: a grouped rail, a command bar that reads the real
+model status, a dashboard home with the holographic Nexus core, and only pages with a real
+data source. The rail is Overview, Calls, Messages, Team Chat, Leaderboard, NexusRoute,
+Settings and Help. Overview counts stored calls, chats, reminders, memories and weekly
+team activity. Help reads live health and model status and lists the known limits.
 
 Working today: email/password accounts with 30-day sessions (`/api/auth/*`), chat with a real
 model (`POST /api/chat`), per-account conversation history, durable memory with a Remembers view,
 per-account reminders, free Web Push phone ringing with an installable app, the greeting Nexus
 composes from stored state (`GET /api/greeting`), lead research (`POST /api/research`), per-account
-encrypted key pools (`/api/router/*`), model status (`GET /api/status`), and **Calls** — add a
-business and log a call against it (`/api/businesses`, `/api/calls`). Calls are stored per account
-in the database, the business status changes with the outcome, and the page counts today's calls,
-due follow-ups and interested businesses from those tables.
+encrypted key pools (`/api/router/*`), model status (`GET /api/status`), **Calls** (`/api/businesses`,
+`/api/calls`), **Messages and Team Chat** (`/api/threads`), and a counted **Leaderboard**
+(`/api/leaderboard`). Calls are stored per account, the business status changes with the
+outcome, and the page counts today's calls, due follow-ups and interested businesses from
+those tables.
 
-Not connected yet: Finder queue, Partners, Websites, Payments, Messages, Team chat, Settings and
-Help. Their pages exist as honest shells.
+The rail no longer carries pages without a data source. Finder queue, Partners, Websites,
+Payments, Team and the four workspace shells were removed instead of shown as empty pages.
+Accounts are read in Settings → Owner view.

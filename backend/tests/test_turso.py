@@ -16,6 +16,7 @@ from app.services.auth_store import UserStore
 from app.services.business_store import BusinessStore
 from app.services.chat_store import ChatStore
 from app.services.key_store import DatabaseKeyStore
+from app.services.leaderboard_store import LeaderboardStore
 from app.services.key_vault import MAGIC, EncryptedKeyCodec
 from app.services.memory_store import MemoryStore
 from app.services.reminders import ReminderStore
@@ -113,6 +114,8 @@ def test_turso_settings_store_accounts_chat_memory_reminders_and_calls(
         creator_id=account.id,
     )
     threads.send_message(shared["id"], account.id, "This thread is remote too.")
+    board = LeaderboardStore(local).rows("all", 0)
+    assert any(row["team_messages"] == 1 for row in board["rows"])
 
     assert not local.exists()
     with closing(sqlite3.connect(remote)) as connection:
