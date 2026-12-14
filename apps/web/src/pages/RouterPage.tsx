@@ -22,6 +22,8 @@ import {
   type RoutingMode,
 } from '../lib/api'
 import ModelListDialog, { type ModelListKind } from '../components/ModelListDialog'
+import KeyPageLink from '../components/KeyPageLink'
+import { ADD_KEY_STEPS, PROVIDER_KEY_PAGES } from '../lib/providerLinks'
 
 const REFRESH_MS = 5000
 
@@ -395,6 +397,7 @@ export default function RouterPage() {
   const lastProviderName = stats?.last_provider
     ? providers.find((item) => item.id === stats.last_provider)?.name ?? stats.last_provider
     : null
+  const selectedKeyPage = PROVIDER_KEY_PAGES[provider] ?? null
 
   return (
     <section aria-labelledby="router-title" className="section-page">
@@ -486,6 +489,17 @@ export default function RouterPage() {
               Free-tier keys only. The key is encrypted for this account and shown masked.
             </p>
 
+            <div className="mt-4 rounded-xl border border-line bg-ink/35 px-4 py-3">
+              <h3 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+                How to add a key
+              </h3>
+              <ol className="mt-2 list-decimal space-y-1 pl-4 text-[11px] leading-relaxed text-slate-500 marker:text-slate-600">
+                {ADD_KEY_STEPS.map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ol>
+            </div>
+
             <div className="mt-4 space-y-3">
               <label className="block">
                 <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
@@ -516,6 +530,24 @@ export default function RouterPage() {
                   ))}
                 </select>
               </label>
+
+              {selectedKeyPage ? (
+                <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+                  <span>Get a key from {selectedKeyPage.name}:</span>
+                  <KeyPageLink href={selectedKeyPage.keyUrl}>
+                    {selectedKeyPage.keyLabel}
+                  </KeyPageLink>
+                  {selectedKeyPage.signupUrl && selectedKeyPage.signupLabel ? (
+                    <KeyPageLink href={selectedKeyPage.signupUrl}>
+                      {selectedKeyPage.signupLabel}
+                    </KeyPageLink>
+                  ) : null}
+                </p>
+              ) : provider === 'custom' ? (
+                <p className="text-[11px] text-slate-600">
+                  Get the key from your gateway's own dashboard, then paste it here.
+                </p>
+              ) : null}
 
               {provider === 'custom' && (
                 <>

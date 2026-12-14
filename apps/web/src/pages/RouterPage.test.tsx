@@ -152,10 +152,22 @@ function modelListsPayload() {
           automatic: true,
         },
         {
+          provider: 'cerebras',
+          name: 'Cerebras',
+          url: 'https://cloud.cerebras.ai/',
+          automatic: true,
+        },
+        {
           provider: 'mistral',
           name: 'Mistral',
           url: 'https://console.mistral.ai/api-keys',
           automatic: false,
+        },
+        {
+          provider: 'openrouter',
+          name: 'OpenRouter',
+          url: 'https://openrouter.ai/keys',
+          automatic: true,
         },
       ],
       last_result: {
@@ -494,6 +506,46 @@ describe('Router page', () => {
     expect(post?.body).toEqual({ model: 'model-b' })
   })
 
+  it('links every built-in provider to its real key page and lists the four steps', async () => {
+    installFetch(state)
+    render(<RouterPage />)
+    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+
+    const help = screen.getByRole('heading', { name: /how to add a key/i }).parentElement
+    expect(help).not.toBeNull()
+    expect(within(help as HTMLElement).getAllByRole('listitem')).toHaveLength(4)
+    expect(
+      within(help as HTMLElement).getByText(/open the provider page from this form/i),
+    ).toBeInTheDocument()
+    expect(
+      within(help as HTMLElement).getByText(/paste it in the API key field under Add a key/i),
+    ).toBeInTheDocument()
+    expect(
+      within(help as HTMLElement).getByText(/press Add to pool/i),
+    ).toBeInTheDocument()
+
+    const pages = [
+      ['groq', 'Open Groq Console', 'https://console.groq.com/keys'],
+      ['cerebras', 'Open the Cerebras console', 'https://cloud.cerebras.ai/'],
+      ['gemini', 'Open Google AI Studio', 'https://aistudio.google.com/apikey'],
+      ['mistral', 'Open Mistral API keys', 'https://console.mistral.ai/api-keys'],
+      ['openrouter', 'Open OpenRouter keys', 'https://openrouter.ai/keys'],
+    ] as const
+
+    for (const [id, label, url] of pages) {
+      fireEvent.change(screen.getByLabelText(/^provider$/i), { target: { value: id } })
+      const link = screen.getByRole('link', { name: label })
+      expect(link).toHaveAttribute('href', url)
+      expect(link).toHaveAttribute('target', '_blank')
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    }
+
+    const signup = screen.getByRole('link', { name: 'Create a free OpenRouter account' })
+    expect(signup).toHaveAttribute('href', 'https://openrouter.ai/sign-up')
+    expect(signup).toHaveAttribute('target', '_blank')
+    expect(signup).toHaveAttribute('rel', 'noopener noreferrer')
+  })
+
   it('opens the OpenRouter pill and lists the models behind the count', async () => {
     const requests = installFetch(state)
     render(<RouterPage />)
@@ -518,6 +570,14 @@ describe('Router page', () => {
     ).toBeInTheDocument()
     expect(within(dialog).getAllByRole('row')).toHaveLength(4)
     expect(within(dialog).getAllByText('OpenRouter')).toHaveLength(3)
+    const keysLink = within(dialog).getByRole('link', { name: 'Open OpenRouter keys' })
+    expect(keysLink).toHaveAttribute('href', 'https://openrouter.ai/keys')
+    expect(keysLink).toHaveAttribute('target', '_blank')
+    expect(keysLink).toHaveAttribute('rel', 'noopener noreferrer')
+    const signupLink = within(dialog).getByRole('link', {
+      name: 'Create a free OpenRouter account',
+    })
+    expect(signupLink).toHaveAttribute('href', 'https://openrouter.ai/sign-up')
     expect(
       requests.some((item) => item.url.endsWith('/api/router/models')),
     ).toBe(true)
@@ -540,6 +600,8 @@ describe('Router page', () => {
     expect(
       within(dialog).getByText(/Free, no account. One reply every 45 seconds/i),
     ).toBeInTheDocument()
+    expect(within(dialog).getByText(/this tier needs no key/i)).toBeInTheDocument()
+    expect(within(dialog).queryByRole('link')).not.toBeInTheDocument()
 
     fireEvent.click(within(dialog).getByRole('button', { name: /close model list/i }))
     fireEvent.click(screen.getByRole('button', { name: /key grabber: 1 captured/i }))
@@ -552,6 +614,20 @@ describe('Router page', () => {
     expect(
       within(dialog).getByText(/Open the page; add the key with the form/i),
     ).toBeInTheDocument()
+
+    const portals = [
+      'https://aistudio.google.com/apikey',
+      'https://console.groq.com/keys',
+      'https://cloud.cerebras.ai/',
+      'https://console.mistral.ai/api-keys',
+      'https://openrouter.ai/keys',
+    ]
+    for (const url of portals) {
+      const link = within(dialog).getByRole('link', { name: url })
+      expect(link).toHaveAttribute('href', url)
+      expect(link).toHaveAttribute('target', '_blank')
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    }
   })
 
   it('deletes a key from the pool', async () => {

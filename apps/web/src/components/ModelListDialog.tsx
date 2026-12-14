@@ -5,6 +5,8 @@ import type {
   RouterModelLists,
   RouterModelRow,
 } from '../lib/api'
+import { PROVIDER_KEY_PAGES } from '../lib/providerLinks'
+import KeyPageLink from './KeyPageLink'
 
 export type ModelListKind = 'keyless' | 'openrouter' | 'grab'
 
@@ -261,6 +263,10 @@ export default function ModelListDialog({
                 {data.keyless.models[0]?.note ??
                   'The keyless tier is off for this account. Nexus uses a key from the pool instead.'}
               </p>
+              <p className="mt-3 rounded-xl border border-teal/20 bg-teal/[0.06] px-3 py-2 text-[11px] leading-relaxed text-slate-400">
+                This tier needs no key. Nexus calls Pollinations without an account,
+                so there is no key page to open.
+              </p>
               <ModelTable
                 empty="The keyless tier is off. Nexus uses a key from the pool instead."
                 models={data.keyless.models}
@@ -273,6 +279,18 @@ export default function ModelListDialog({
               <p className="text-[11px] leading-relaxed text-slate-500">
                 These are the chat models in the saved catalog where prompt and completion
                 cost nothing. Nexus uses this same list to route OpenRouter requests.
+              </p>
+              <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+                <span>Get your own free key:</span>
+                <KeyPageLink href={PROVIDER_KEY_PAGES.openrouter.keyUrl}>
+                  {PROVIDER_KEY_PAGES.openrouter.keyLabel}
+                </KeyPageLink>
+                {PROVIDER_KEY_PAGES.openrouter.signupUrl &&
+                PROVIDER_KEY_PAGES.openrouter.signupLabel ? (
+                  <KeyPageLink href={PROVIDER_KEY_PAGES.openrouter.signupUrl}>
+                    {PROVIDER_KEY_PAGES.openrouter.signupLabel}
+                  </KeyPageLink>
+                ) : null}
               </p>
               {data.openrouter ? (
                 <ModelTable
@@ -292,7 +310,8 @@ export default function ModelListDialog({
             <>
               <p className="text-[11px] leading-relaxed text-slate-500">
                 The grabber opens these pages and accepts a copied key only after the
-                provider checks it. It never saves a key before that check.
+                provider checks it. It never saves a key before that check. Each page
+                below opens in a new tab.
               </p>
 
               <h3 className="mt-4 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
@@ -307,9 +326,12 @@ export default function ModelListDialog({
                     >
                       <div className="min-w-0">
                         <p className="text-xs text-slate-300">{portal.name}</p>
-                        <p className="mt-0.5 break-all font-mono text-[10px] text-slate-600">
+                        <KeyPageLink
+                          className="mt-0.5 block break-all font-mono text-[10px]"
+                          href={portal.url}
+                        >
                           {portal.url}
-                        </p>
+                        </KeyPageLink>
                       </div>
                       <span className="text-[10px] text-slate-500">
                         {portal.automatic
