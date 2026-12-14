@@ -253,11 +253,12 @@ def test_unreachable_remote_is_clear_in_health_and_never_falls_back(
         response = asyncio.run(ask_health())
 
     assert not local.exists()
-    assert response.status_code == 503
+    assert response.status_code == 200
     body = response.json()
-    assert body["status"] == "error"
+    assert body["status"] == "degraded"
     assert body["database"]["backend"] == "turso"
     assert body["database"]["connected"] is False
+    assert body["accounts"] is None
     assert "not reachable" in body["database"]["detail"]
     assert "test-remote-token" not in response.text
     assert any("Turso" in record.getMessage() for record in caplog.records)

@@ -18,6 +18,12 @@ from app.api.research import router as research_router
 from app.api.router_api import router as router_api_router
 from app.api.status import router as status_router
 from app.core.config import load_allowed_origins, settings
+from app.core.secret_key import (
+    SOURCE_DATABASE,
+    SOURCE_ENVIRONMENT,
+    SOURCE_FILE,
+    resolve_secret_key,
+)
 from app.db import database_backend, initialize
 from app.services.key_store import migrate_all_key_files
 from app.services.key_vault import EncryptedKeyCodec
@@ -25,6 +31,30 @@ from app.services.reminders import run_reminder_scheduler
 
 logger = logging.getLogger("nexuscore.startup")
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+# A public host sets one of these. They are hints, never requirements.
+HOSTED_MARKERS = (
+    "RENDER",
+    "RENDER_EXTERNAL_URL",
+    "FLY_APP_NAME",
+    "RAILWAY_ENVIRONMENT",
+    "K_SERVICE",
+    "DYNO",
+    "WEBSITE_SITE_NAME",
+    "SPACE_ID",
+    "CONTAINER_APP_NAME",
+)
+
+
+def _ensure_logging() -> None:
+    """Make the startup choices visible in the host log without a config file."""
+    parent = logging.getLogger("nexuscore")
+    if not parent.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(
+            logging.Formatter("%(levelname)s:     %(name)s - %(message)s")
+        )
+        parent.addHandler(handler)
+    parent.setLevel(logging.INFO)
 
 
 def _sync_free_catalog() -> None:
@@ -52,26 +82,80 @@ def _is_local_origin(origin: str) -> bool:
         return False
 
 
-def _hosted(origins: list[str]) -> bool:
-    """A public browser origin means this is no longer a single-person install."""
+def _hosted_environment() -> str | None:
+    """Name a host variable that means this process is publicly reachable."""
+    for name in HOSTED_MARKERS:
+        if (os.environ.get(name) or "").strip():
+            return name
+    return None
+
+
+def _auth_choice(
+    origins: list[str], auth_required: bool | None
+) -> tuple[bool, str]:
+    """Choose sign-in mode and say why. A missing setting never stops startup."""
+    if auth_required is not None:
+        return auth_required, "set by the caller"
     if settings.auth_required:
-        return True
-    return any(not _is_local_origin(origin) for origin in origins)
+        return True, "NEXUS_AUTH_REQUIRED is on"
+    if any(not _is_local_origin(origin) for origin in origins):
+        return True, "a public browser origin is allowed"
+    marker = _hosted_environment()
+    if marker:
+        return True, f"the host variable {marker} is set"
+    return False, "no hosted setting; local owner mode"
 
 
-def _secret() -> str:
-    secret = (settings.secret_key or "").strip()
-    if not secret:
-        raise RuntimeError(
-            "NEXUS_SECRET_KEY is required. Set it to a long random value in the "
-            "server environment or .env. NexusCore will not store provider keys "
-            "unencrypted."
+def _log_startup_choices(app: FastAPI) -> None:
+    """One line per default, so a live boot can be checked from the log."""
+    secret_where = {
+        SOURCE_ENVIRONMENT: "from NEXUS_SECRET_KEY",
+        SOURCE_DATABASE: "stored in the database",
+        SOURCE_FILE: f"stored at {settings.secret_key_path}",
+    }.get(getattr(app.state, "secret_source", ""), "ready")
+    logger.info("Encryption key: %s.", secret_where)
+    logger.info(
+        "Auth: %s (%s).",
+        "sign-in required" if app.state.auth_required else "local owner, no sign-in",
+        getattr(app.state, "auth_reason", "default"),
+    )
+    logger.info(
+        "Allowed browser origins: %s.",
+        ", ".join(getattr(app.state, "allowed_origins", [])) or "none",
+    )
+    logger.info(
+        "Session cookie: %s.",
+        "always Secure (NEXUS_AUTH_COOKIE_SECURE is on)"
+        if settings.auth_cookie_secure
+        else "Secure when the request is HTTPS",
+    )
+    if (settings.setup_token or "").strip():
+        logger.info("Setup code: set. The first account must enter it.")
+    else:
+        logger.info("Setup code: not set. The first account needs no code.")
+    logger.info("Database backend: %s.", database_backend())
+    try:
+        from app.services.push_service import push_enabled
+
+        values = (
+            settings.vapid_public_key,
+            settings.vapid_private_key,
+            settings.vapid_subject,
         )
-    return secret
+        if push_enabled():
+            state = "on"
+        elif any((value or "").strip() for value in values):
+            state = "off (VAPID settings are incomplete)"
+        else:
+            state = "off (VAPID settings are not set)"
+    except Exception:  # noqa: BLE001 - a log line must never stop startup
+        state = "off"
+    logger.info("Phone ringing (Web Push): %s.", state)
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI):
+async def lifespan(app: FastAPI):
+    _log_startup_choices(app)
     # Remote schema creation must happen before the first request. A failure is
     # logged and surfaced by /api/health; it never falls back to local SQLite.
     try:
@@ -89,7 +173,7 @@ async def lifespan(_: FastAPI):
                 settings.database_path,
                 settings.keys_dir,
                 settings.keys_path,
-                EncryptedKeyCodec(settings.secret_key),
+                EncryptedKeyCodec(app.state.secret_key),
             )
             if migrated:
                 logger.info(
@@ -121,13 +205,17 @@ def create_app(
     allowed_origins: list[str] | None = None, *, auth_required: bool | None = None
 ) -> FastAPI:
     """Build the API and allow the browser origins it is given."""
+    _ensure_logging()
     origins = load_allowed_origins() if allowed_origins is None else allowed_origins
-    secret = _secret()
-    hosted = _hosted(origins) if auth_required is None else auth_required
+    secret, secret_source = resolve_secret_key()
+    hosted, auth_reason = _auth_choice(origins, auth_required)
 
     app = FastAPI(title=settings.api_title, lifespan=lifespan)
     app.state.auth_required = bool(hosted)
+    app.state.auth_reason = auth_reason
+    app.state.allowed_origins = origins
     app.state.secret_key = secret
+    app.state.secret_source = secret_source
     app.state.setup_token = settings.setup_token or ""
     app.state.keys_dir = settings.keys_dir
     app.state.database_path = settings.database_path

@@ -3,10 +3,9 @@
 Passwords use scrypt with a random salt. Session tokens are random, returned
 once in an HttpOnly cookie, and stored only as SHA-256 hashes in SQLite.
 
-On a hosted install, the first account claims the existing local-owner data only
-after the operator's NEXUS_SETUP_TOKEN is checked. That keeps the chats, memories,
-reminders and keys from a single-person install without letting a public visitor
-take them.
+On a hosted install, the first account claims the existing local-owner data. The
+operator's NEXUS_SETUP_TOKEN is checked only when one is configured; with no code
+set the first account is created directly, so a bare deploy works.
 """
 
 from __future__ import annotations

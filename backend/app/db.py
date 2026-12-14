@@ -105,6 +105,12 @@ CREATE TABLE IF NOT EXISTS provider_key_pools (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS app_settings (
+    name TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 """
 
 
@@ -136,6 +142,15 @@ def _safe_detail(exc: BaseException, token: str) -> str:
 
 def database_backend() -> str:
     return "turso" if _remote_configured() else "local"
+
+
+def registered_account_count() -> int:
+    """How many people have created an account. The local-owner row is not one."""
+    with closing(connect(settings.database_path)) as connection:
+        row = connection.execute(
+            "SELECT COUNT(*) AS total FROM users WHERE email IS NOT NULL"
+        ).fetchone()
+    return int(row["total"])
 
 
 def _remote_connection() -> Any:

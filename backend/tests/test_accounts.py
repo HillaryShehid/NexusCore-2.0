@@ -371,24 +371,23 @@ async def test_the_first_hosted_account_needs_the_server_setup_code(tmp_path) ->
 
 
 @pytest.mark.anyio
-async def test_a_hosted_first_account_is_refused_without_a_configured_setup_code(
+async def test_a_hosted_first_account_needs_no_setup_code_when_none_is_configured(
     tmp_path,
 ) -> None:
-    app, _, _, _ = build_hosted(tmp_path)
+    app, _, _, database = build_hosted(tmp_path)
     app.state.setup_token = ""
 
     async with client_for(app) as client:
+        session = await client.get("/api/auth/session")
         response = await client.post(
             "/api/auth/signup",
-            json={
-                "email": "first@example.com",
-                "password": "a-good-password",
-                "setup_token": "anything",
-            },
+            json={"email": "first@example.com", "password": "a-good-password"},
         )
 
-    assert response.status_code == 503
-    assert "NEXUS_SETUP_TOKEN" in response.json()["detail"]
+    assert session.json()["setup_required"] is False
+    assert response.status_code == 201, response.text
+    assert response.json()["user"]["email"] == "first@example.com"
+    assert UserStore(database).count_registered() == 1
 
 
 @pytest.mark.anyio
@@ -411,9 +410,3 @@ async def test_a_cross_site_write_is_refused_on_hosted(tmp_path) -> None:
     assert evil.status_code == 403
     assert allowed.status_code == 200
 
-
-def test_the_server_refuses_to_start_without_a_secret(monkeypatch) -> None:
-    monkeypatch.setattr(settings, "secret_key", "")
-
-    with pytest.raises(RuntimeError, match="NEXUS_SECRET_KEY"):
-        create_app([], auth_required=False)

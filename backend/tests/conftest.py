@@ -1,8 +1,8 @@
 """Test-only environment.
 
-The app refuses to start without an encryption secret. Tests supply a fixed
-local secret before any application module is imported; it is never used by a
-real deployment.
+Tests pin a fixed local encryption secret before any application module is
+imported, so no test writes a generated key into the repository. It is never
+used by a real deployment.
 """
 
 import os

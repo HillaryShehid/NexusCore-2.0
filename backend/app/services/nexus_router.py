@@ -1921,7 +1921,9 @@ def local_pool_for_cli() -> NexusRouter:
     """CLI access to the local owner's encrypted pool, outside a request."""
     from app.services.auth_store import UserStore
 
-    codec = EncryptedKeyCodec(settings.secret_key)
+    from app.core.secret_key import resolve_secret_key
+
+    codec = EncryptedKeyCodec(resolve_secret_key()[0])
     database_path = settings.database_path
     UserStore(database_path)
     migrate_user_key_files(

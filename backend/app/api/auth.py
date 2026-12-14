@@ -150,7 +150,12 @@ def _session_response(
 
 
 def _needs_setup(app, store: UserStore) -> bool:
-    return bool(app.state.auth_required) and store.count_registered() == 0
+    """A setup code is asked for only when the operator configured one."""
+    return (
+        bool(app.state.auth_required)
+        and bool((app.state.setup_token or "").strip())
+        and store.count_registered() == 0
+    )
 
 
 @router.get("/session", response_model=AuthSession)
@@ -180,16 +185,12 @@ def sign_up(
     claim_local = first and not request.app.state.auth_required
 
     if first and request.app.state.auth_required:
+        # No configured code means the first visitor may create the owner
+        # account. A bare deploy has no secrets, so this must not refuse.
         expected = (request.app.state.setup_token or "").strip()
-        if not expected:
-            raise HTTPException(
-                status_code=503,
-                detail=(
-                    "This server has no setup code. Set NEXUS_SETUP_TOKEN before "
-                    "creating the first account."
-                ),
-            )
-        if not hmac.compare_digest((payload.setup_token or "").strip(), expected):
+        if expected and not hmac.compare_digest(
+            (payload.setup_token or "").strip(), expected
+        ):
             raise HTTPException(
                 status_code=403,
                 detail="The setup code is incorrect.",

@@ -34,6 +34,22 @@ npm run build
 
 The page and the API can run on different hosts. With no `VITE_API_BASE_URL`, the page calls `/api` on its own origin, so local development and the preview keep working.
 
+### Deploy with no secrets
+
+The backend starts with no environment variables set. Each missing setting falls back to a safe default and logs its choice:
+
+- `NEXUS_SECRET_KEY`: generated once and stored. With Turso it is an `app_settings` row; without Turso it is a file at `NEXUSCORE_SECRET_KEY_PATH` (default `backend/data/secret_key`). A set value wins. The log says where the key lives, never the key.
+- `NEXUS_SETUP_TOKEN`: not needed. With no account yet, the first person to open the page creates the owner account without a code. Set it to require a code on that first account.
+- `NEXUS_AUTH_REQUIRED`: on for a known hosting variable (Render, Fly.io, Railway, Hugging Face Spaces, Cloud Run, Heroku, Azure App Service) or a public origin, off for local development.
+- `NEXUS_ALLOWED_ORIGINS`: the four local development origins.
+- `NEXUS_AUTH_COOKIE_SECURE`: off, but the cookie is Secure whenever the request is HTTPS.
+- `VAPID_*`: phone ringing stays off; in-page reminders still work.
+- `TURSO_*`: off, so the container uses local SQLite. Without Turso a free host loses accounts, chats and the generated key file on each restart. Set both variables to keep them.
+
+Set `NEXUS_SECRET_KEY` later only to the value that was generated. Read it from the `app_settings` row where `name = 'nexus_secret_key'`, or from the key file. A different value cannot decrypt the saved provider keys, so those keys must be added again.
+
+`GET /api/health` shows `"accounts"` in its JSON. An older build does not, so that field confirms the new deploy is live.
+
 ### 1. Put the backend online
 
 The root `Dockerfile` builds the API from `backend/pyproject.toml` and starts `uvicorn` on `$PORT` (default 8000). It copies no `.env`, keys or local data.
@@ -42,19 +58,20 @@ Render:
 
 - Create a Web Service from this repository and choose Docker.
 - Render sets `PORT`; leave it.
-- Add `NEXUS_ALLOWED_ORIGINS` with the page origin.
-- Add `NEXUS_SECRET_KEY` with a long random value. The app refuses to start without it.
-- Add `NEXUS_AUTH_REQUIRED=1` so every API request needs an account.
-- Add `NEXUS_SETUP_TOKEN` with another long random value. The first account must enter it, so a public visitor cannot claim the existing data.
-- Add `NEXUS_AUTH_COOKIE_SECURE=1` when the page and API are on different sites, or when the TLS proxy does not send `X-Forwarded-Proto`.
-- Add `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` so data survives a free Render restart. See [Durable hosted database](#durable-hosted-database-with-turso).
-- Add `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` to turn on phone ringing. See [Ring my phone with Web Push](#ring-my-phone-with-web-push).
+- The service starts with no environment variables. Sign-in turns on because Render sets a host variable, and the first account needs no setup code.
+- For a stable public install, add:
+  - `NEXUS_ALLOWED_ORIGINS` with the page origin, so the browser can call the API.
+  - `NEXUS_SECRET_KEY` with a long random value, or keep the generated one stable as described in [Deploy with no secrets](#deploy-with-no-secrets).
+  - `NEXUS_SETUP_TOKEN` if the first account must enter a code. Without it, the first visitor claims the install.
+  - `NEXUS_AUTH_COOKIE_SECURE=1` when the page and API are on different sites, or when the TLS proxy does not send `X-Forwarded-Proto`.
+  - `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` so data survives a free Render restart. See [Durable hosted database](#durable-hosted-database-with-turso).
+  - `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` to turn on phone ringing. See [Ring my phone with Web Push](#ring-my-phone-with-web-push).
 - Use `/api/health` as the health check path.
 
 Hugging Face Spaces:
 
 - Create a Docker Space and push this repository to it.
-- Add `PORT=7860`, `NEXUS_ALLOWED_ORIGINS`, `NEXUS_SECRET_KEY`, `NEXUS_AUTH_REQUIRED=1`, `NEXUS_SETUP_TOKEN` and `NEXUS_AUTH_COOKIE_SECURE=1` in the Space variables. Add the three `VAPID_*` variables too if phone ringing should work.
+- Add `PORT=7860`. The rest are optional: add `NEXUS_ALLOWED_ORIGINS` for the page origin, the three `VAPID_*` variables for phone ringing, and both `TURSO_*` variables to keep data across restarts.
 - The Space URL is the backend host. The API is under `/api`.
 
 Add this front matter to the Space README so Hugging Face builds it as a Docker Space:
@@ -83,7 +100,7 @@ If the page says "Cannot reach the Nexus backend", check both variables: `VITE_A
 
 With the two `TURSO_*` variables set, accounts, sessions, conversations, messages, memories, reminders, push subscriptions, calls and encrypted provider key pools use the remote database and survive a host restart. Without them, they use local SQLite inside the backend container and reset when the host restarts or redeploys unless you attach a disk and set `NEXUSCORE_DATABASE_PATH`. Set Turso on a free Render service so provider keys survive too.
 
-Open the page and choose **Create account**. The first account asks for `NEXUS_SETUP_TOKEN` and then claims the chats, memories, reminders and keys that were already on that server, so an existing single-person install keeps its data. Every later account starts empty. There is no email verification, no reset mail and no third-party login; keep the password safe.
+Open the page and choose **Create account**. The first account claims the chats, memories, reminders and keys that were already on that server, so an existing single-person install keeps its data. It asks for `NEXUS_SETUP_TOKEN` only when you set one. Every later account starts empty. There is no email verification, no reset mail and no third-party login; keep the password safe.
 
 The key grabber still needs the backend on your own computer because it watches that machine's clipboard.
 
@@ -97,8 +114,8 @@ python -m venv .venv
 source .venv/bin/activate
 python -m pip install -e ".[dev]"
 cp .env.example .env
-# Required: put a long random value in NEXUS_SECRET_KEY before starting.
-python -c "import secrets; print(secrets.token_urlsafe(48))"
+# Optional: set NEXUS_SECRET_KEY to a long random value here. When it is empty,
+# one is generated and saved in backend/data/secret_key.
 python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
@@ -380,7 +397,7 @@ Save the changes. Render redeploys automatically; use **Manual Deploy** if it do
 
 On the first start the backend creates every table in the fresh Turso database. No manual SQL is needed, and running it again is safe. A new Turso database starts empty; this change does not copy an existing local SQLite file into it.
 
-`GET /api/health` reports the selected backend. With Turso it returns `database.backend` as `turso` and `database.connected` as `true` when reachable. If the URL or token is wrong, or the database cannot be reached, it returns HTTP 503 with a `database.detail` message, and the startup/health logs say so. It never falls back to a local file: that would look like data loss. Setting only one of the two variables is also an error.
+`GET /api/health` always answers HTTP 200, so a host probe and a quick browser check can tell builds apart. It returns `status` (`ok` or `degraded`), `database.backend` (`turso` or `local`), `database.connected` (true or false), `accounts` (how many accounts exist, or `null` when the database cannot be read), and a `database.detail` message on failure. It never returns a secret. An older build has no `accounts` field. With Turso it reports `database.backend` as `turso`; if the URL or token is wrong, or the database cannot be reached, it reports `connected: false` and the startup/health logs say so. It never falls back to a local file: that would look like data loss. Setting only one of the two variables is reported the same way, and the process still boots.
 
 Without `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`, the backend uses `NEXUSCORE_DATABASE_PATH` (default `backend/data/nexuscore.db`). This is the right setup for your own machine and the preview. On a free Render service that local file is wiped on restart.
 
@@ -394,28 +411,33 @@ Known limits:
 ## Accounts and per-person keys
 
 Accounts are optional locally and required when the API is hosted. The backend decides:
-`NEXUS_AUTH_REQUIRED=1`, or any non-local origin in `NEXUS_ALLOWED_ORIGINS`, turns on hosted
-mode. Otherwise requests use the fixed local owner and the app opens with no sign-in.
+`NEXUS_AUTH_REQUIRED=1`, a known hosting variable (Render, Fly.io, Railway, Hugging Face Spaces,
+Cloud Run, Heroku or Azure App Service), or any non-local origin in `NEXUS_ALLOWED_ORIGINS` turns on
+hosted mode. Otherwise requests use the fixed local owner and the app opens with no sign-in.
 
-Set the server secret in the backend environment (or `backend/.env`):
+The backend works with no secret environment variables. Set them when you want control:
 
 ```bash
 NEXUS_SECRET_KEY=<long random value>
 NEXUS_SETUP_TOKEN=<another long random value>
 ```
 
-Generate each once with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Keep the
-same `NEXUS_SECRET_KEY` across restarts: it encrypts every person's stored key pool. If it is
-missing, the app refuses to start. If it changes, existing keys cannot be decrypted, so keep the old
-value or restore the original key files and let them import again. The secret is never sent to the
-browser and never stored with the keys.
-`NEXUS_SETUP_TOKEN` is used once to create the first hosted account and is not stored in the database.
+Generate each once with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. When
+`NEXUS_SECRET_KEY` is empty, one strong value is generated on the first start and stored in the
+database with Turso, or in `NEXUSCORE_SECRET_KEY_PATH` (default `backend/data/secret_key`) without
+it. The startup log says where it lives and never prints the value. A set environment value wins.
+Keep the same `NEXUS_SECRET_KEY` across restarts: it encrypts every person's stored key pool. If it
+changes, existing keys cannot be decrypted, so keep the old value or restore the original key files
+and let them import again. The secret is never sent to the browser and is not stored inside a key
+pool. With Turso it is an `app_settings` row in the same database, so treat a database dump as a
+secret too.
+`NEXUS_SETUP_TOKEN` is optional and is not stored in the database.
 
-To create the first hosted account, set `NEXUS_AUTH_REQUIRED=1` and `NEXUS_SETUP_TOKEN`, open the
-page, choose **Create account**, and enter the setup code with an email and a password of at least
-8 characters. That first account claims any existing local-owner data. Without a configured setup
-code the hosted signup refuses with a clear message, so no visitor can take the data. Every later
-account starts empty and gets separate conversations, memories, reminders, calls and a key pool.
+Without a setup code, the first account is created directly, so a bare deploy can be claimed. Set
+`NEXUS_SETUP_TOKEN` to require a code on that first account. Open the page, choose **Create
+account**, and enter an email and a password of at least 8 characters. That first account claims any
+existing local-owner data. Every later account starts empty and gets separate conversations,
+memories, reminders, calls and a key pool.
 
 Provider keys are encrypted at rest in the database and returned only masked, with the key count and
 `first4…last4`. A person can add, test, grab and remove only their own keys, and their chat uses only
@@ -424,7 +446,7 @@ scoped to that pool.
 
 ## Configuration and secrets
 
-Copy the example environment files to `.env` or `.env.local` as appropriate. These local files are ignored by Git. Vite variables prefixed with `VITE_` are included in browser code and must never contain secrets. The backend example contains only non-secret application settings except the required `NEXUS_SECRET_KEY`. Do not commit credentials or API keys.
+Copy the example environment files to `.env` or `.env.local` as appropriate. These local files are ignored by Git. Vite variables prefixed with `VITE_` are included in browser code and must never contain secrets. Every value in the backend example is optional; the backend generates and stores a secret when `NEXUS_SECRET_KEY` is empty. Do not commit credentials or API keys.
 
 ## Current scope
 

@@ -1,9 +1,10 @@
 from pathlib import Path
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_SECRET_KEY_PATH = str(BACKEND_ROOT / "data" / "secret_key")
 DEFAULT_GATEWAY_URL = "http://127.0.0.1:20128/v1"
 DEFAULT_ALLOWED_ORIGINS = (
     "http://localhost:3000,"
@@ -37,14 +38,24 @@ class Settings(BaseSettings):
     # Public catalog shared by every pool. It contains model metadata only.
     catalog_path: str = str(BACKEND_ROOT / "free_catalog.json")
 
-    # Required. Derives the provider-key encryption key. Never committed.
+    # Optional. Derives the provider-key encryption key. When unset, a strong
+    # value is generated once and stored in the database or secret_key_path.
+    # Never committed.
     secret_key: str = Field(default="", validation_alias="NEXUS_SECRET_KEY")
 
+    # Where a generated secret is kept when NEXUS_SECRET_KEY is unset and Turso
+    # is not configured. Never commit this file.
+    secret_key_path: str = Field(
+        default=DEFAULT_SECRET_KEY_PATH,
+        validation_alias="NEXUSCORE_SECRET_KEY_PATH",
+    )
+
     # Hosted installs require a session; local installs use the local owner.
+    # A known hosting variable or a public origin also turns it on.
     auth_required: bool = Field(default=False, validation_alias="NEXUS_AUTH_REQUIRED")
 
-    # Required for the first hosted account. It prevents a public visitor from
-    # claiming the local owner's existing data. Never committed.
+    # Optional. When set, the first hosted account must enter it. When unset,
+    # the first account is created without a code, so a bare deploy works.
     setup_token: str = Field(default="", validation_alias="NEXUS_SETUP_TOKEN")
 
     # Force Secure cookies when a TLS proxy does not send X-Forwarded-Proto.
@@ -56,6 +67,21 @@ class Settings(BaseSettings):
     vapid_public_key: str = Field(default="", validation_alias="VAPID_PUBLIC_KEY")
     vapid_private_key: str = Field(default="", validation_alias="VAPID_PRIVATE_KEY")
     vapid_subject: str = Field(default="", validation_alias="VAPID_SUBJECT")
+
+    @field_validator("auth_required", "auth_cookie_secure", mode="before")
+    @classmethod
+    def _blank_flag_is_off(cls, value: object) -> object:
+        """An empty dashboard value means unset, not invalid."""
+        if isinstance(value, str) and not value.strip():
+            return False
+        return value
+
+    @field_validator("secret_key_path", mode="before")
+    @classmethod
+    def _blank_path_is_default(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return DEFAULT_SECRET_KEY_PATH
+        return value
 
     model_config = SettingsConfigDict(
         env_prefix="NEXUSCORE_",

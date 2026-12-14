@@ -22,6 +22,7 @@ venv/
 keys.json
 .keys-*.tmp
 backend/data/keys/
+backend/data/secret_key
 
 # Generated free model catalog (model names only, no secrets)
 free_catalog.json
