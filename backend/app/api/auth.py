@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hmac
 from functools import lru_cache
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
@@ -45,6 +46,12 @@ class AccountUpdate(BaseModel):
     personality: str | None = Field(default=None, max_length=PERSONALITY_MAX)
 
 
+class TourUpdate(BaseModel):
+    # The app saves the place after every step, including a skip.
+    status: Literal["not_started", "in_progress", "done"] = "in_progress"
+    step: int = Field(default=0, ge=0, le=100)
+
+
 class AuthUser(BaseModel):
     id: str
     email: str | None = None
@@ -52,6 +59,8 @@ class AuthUser(BaseModel):
     personality: str = ""
     local: bool = False
     is_admin: bool = False
+    tour_status: str = "not_started"
+    tour_step: int = 0
 
 
 class AuthSession(BaseModel):
@@ -80,6 +89,8 @@ def _as_user(user, *, local: bool = False) -> AuthUser:
         personality=user.personality,
         local=local,
         is_admin=bool(user.is_admin),
+        tour_status=user.tour_status,
+        tour_step=user.tour_step,
     )
 
 
@@ -93,6 +104,8 @@ def _local_user(store: UserStore) -> AuthUser:
         personality=stored.personality if stored else "",
         local=True,
         is_admin=bool(stored.is_admin) if stored else False,
+        tour_status=stored.tour_status if stored else "not_started",
+        tour_step=stored.tour_step if stored else 0,
     )
 
 
@@ -337,6 +350,24 @@ def update_account(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     if updated is None:  # pragma: no cover - the payload check guarantees a branch
         raise HTTPException(status_code=500, detail="The account was not updated.")
+    response.headers["Cache-Control"] = "no-store"
+    return _as_user(updated, local=user.local)
+
+
+@router.post("/tour", response_model=AuthUser)
+def save_tour(
+    payload: TourUpdate,
+    response: Response,
+    store: UserStore = Depends(get_user_store),
+    user: AuthUser = Depends(get_current_user),
+) -> AuthUser:
+    """Save the guided-tour place for the signed-in account only."""
+    try:
+        updated = store.set_tour(user.id, payload.status, payload.step)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     response.headers["Cache-Control"] = "no-store"
     return _as_user(updated, local=user.local)
 

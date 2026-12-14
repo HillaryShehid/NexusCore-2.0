@@ -66,7 +66,7 @@ function LeaderboardPage() {
 
   return (
     <section aria-labelledby="leaderboard-title" className="section-page">
-      <header className="section-hero">
+      <header className="section-hero" data-tour="leaderboard">
         <span aria-hidden="true" className="section-watermark">
           ★
         </span>

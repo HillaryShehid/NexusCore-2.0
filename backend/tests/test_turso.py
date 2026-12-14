@@ -162,6 +162,16 @@ def test_turso_settings_store_accounts_chat_memory_reminders_and_calls(
             "SELECT personality FROM users WHERE id = ?", (account.id,)
         ).fetchone()
     assert personality == ("You are Nova. You are terse.",)
+    users.set_tour(account.id, "in_progress", 5)
+    saved = users.get_user(account.id)
+    assert saved is not None
+    assert saved.tour_status == "in_progress"
+    assert saved.tour_step == 5
+    with closing(sqlite3.connect(remote)) as connection:
+        tour = connection.execute(
+            "SELECT tour_status, tour_step FROM users WHERE id = ?", (account.id,)
+        ).fetchone()
+    assert tour == ("in_progress", 5)
 
 
 def test_an_older_remote_database_gets_names_once(remote_database) -> None:
@@ -206,6 +216,20 @@ def test_an_older_remote_database_gets_names_once(remote_database) -> None:
     assert names() == {"local-owner": "Hilal", "other": "Jane Doe"}
     assert flags() == {"local-owner": 1, "other": 0}
     assert personalities() == {"local-owner": "", "other": ""}
+
+    def tours() -> dict[str, tuple[str, int]]:
+        with closing(sqlite3.connect(remote)) as connection:
+            return {
+                row[0]: (row[1], int(row[2]))
+                for row in connection.execute(
+                    "SELECT id, tour_status, tour_step FROM users"
+                )
+            }
+
+    assert tours() == {
+        "local-owner": ("not_started", 0),
+        "other": ("not_started", 0),
+    }
 
     # A later edit must survive the next process start, which migrates again.
     store = UserStore(local)

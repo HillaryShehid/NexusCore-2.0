@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { NavLink, Outlet, useLocation, useRoutes, type RouteObject } from 'react-router-dom'
 import NexusPanel from './components/NexusPanel'
+import { TourProvider } from './components/AppTour'
 import { useAuth, AuthGate } from './lib/auth'
 import { describeModel, useModelStatus } from './lib/useModelStatus'
 import BuilderPage from './pages/BuilderPage'
@@ -80,6 +81,7 @@ function WorkspaceNavigation({ mobile = false }: { mobile?: boolean }) {
         <button
           aria-label="Open Nexus assistant"
           className="nav-item mobile-nav-item mobile-nav-nexus"
+          data-tour="nexus"
           onClick={() => window.dispatchEvent(new Event('nexus:toggle'))}
           type="button"
         >
@@ -97,6 +99,7 @@ function NexusButton() {
   return (
     <button
       className="nav-item nav-item-button"
+      data-tour="nexus"
       onClick={() => window.dispatchEvent(new Event('nexus:toggle'))}
       type="button"
     >
@@ -158,9 +161,10 @@ function AppLayout() {
   }, [pathname])
 
   return (
-    <div className="app-shell">
-      <div className="app-frame">
-        <aside className="system-rail">
+    <TourProvider>
+      <div className="app-shell">
+        <div className="app-frame">
+          <aside className="system-rail" data-tour="rail">
           <div className="rail-head">
             <Logo />
           </div>
@@ -235,8 +239,9 @@ function AppLayout() {
         </main>
       </div>
 
-      <NexusPanel />
-    </div>
+        <NexusPanel />
+      </div>
+    </TourProvider>
   )
 }
 

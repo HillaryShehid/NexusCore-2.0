@@ -36,6 +36,10 @@ SESSION_COOKIE = "nexus_session"
 SESSION_DAYS = 30
 PASSWORD_MIN = 8
 PASSWORD_MAX = 200
+
+# The guided tour lives on the account. Zero means the first step has not run.
+TOUR_STATUSES = ("not_started", "in_progress", "done")
+TOUR_MAX_STEP = 100
 EMAIL_MAX = 254
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -66,6 +70,8 @@ class User:
     created_at: str
     is_admin: int = 0
     personality: str = ""
+    tour_status: str = "not_started"
+    tour_step: int = 0
 
     @property
     def display_name(self) -> str:
@@ -184,6 +190,8 @@ class UserStore:
             created_at=row["created_at"],
             is_admin=int(row["is_admin"]),
             personality=str(row["personality"] or ""),
+            tour_status=str(row["tour_status"] or "not_started"),
+            tour_step=int(row["tour_step"] or 0),
         )
 
     def ensure_local_user(self) -> None:
@@ -201,8 +209,8 @@ class UserStore:
     def get_user(self, user_id: str) -> User | None:
         with closing(connect(self.path)) as connection:
             row = connection.execute(
-                "SELECT id, email, name, personality, created_at, is_admin"
-                " FROM users WHERE id = ?",
+                "SELECT id, email, name, personality, created_at, is_admin,"
+                " tour_status, tour_step FROM users WHERE id = ?",
                 (user_id,),
             ).fetchone()
         return self._user(row) if row is not None else None
@@ -227,6 +235,24 @@ class UserStore:
             connection.execute(
                 "UPDATE users SET personality = ? WHERE id = ?",
                 (cleaned, user_id),
+            )
+            connection.commit()
+        user = self.get_user(user_id)
+        if user is None:
+            raise LookupError("The account could not be found.")
+        return user
+
+    def set_tour(self, user_id: str, status: str, step: int) -> User:
+        """Save the guided-tour place for one account. The step is 1-based."""
+        if status not in TOUR_STATUSES:
+            raise ValueError("The tour status is not valid.")
+        cleaned = int(step)
+        if cleaned < 0 or cleaned > TOUR_MAX_STEP:
+            raise ValueError(f"Keep the tour step between 0 and {TOUR_MAX_STEP}.")
+        with closing(connect(self.path)) as connection:
+            connection.execute(
+                "UPDATE users SET tour_status = ?, tour_step = ? WHERE id = ?",
+                (status, cleaned, user_id),
             )
             connection.commit()
         user = self.get_user(user_id)
@@ -301,8 +327,8 @@ class UserStore:
         normalized = normalize_email(email)
         with closing(connect(self.path)) as connection:
             row = connection.execute(
-                "SELECT id, email, password_hash, name, personality, created_at, is_admin"
-                " FROM users WHERE email = ?",
+                "SELECT id, email, password_hash, name, personality, created_at, is_admin,"
+                " tour_status, tour_step FROM users WHERE email = ?",
                 (normalized,),
             ).fetchone()
         if row is None or not verify_password(password, row["password_hash"]):
@@ -364,7 +390,7 @@ class UserStore:
         with closing(connect(self.path)) as connection:
             row = connection.execute(
                 "SELECT u.id, u.email, u.name, u.personality, u.is_admin, u.created_at,"
-                " s.expires_at"
+                " u.tour_status, u.tour_step, s.expires_at"
                 " FROM sessions s JOIN users u ON u.id = s.user_id"
                 " WHERE s.token_hash = ?",
                 (_token_hash(token),),

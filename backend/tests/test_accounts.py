@@ -645,3 +645,110 @@ async def test_a_cross_site_write_is_refused_on_hosted(tmp_path) -> None:
     assert evil.status_code == 403
     assert allowed.status_code == 200
 
+
+
+@pytest.mark.anyio
+async def test_the_guided_tour_is_saved_for_the_signed_in_account_only(
+    tmp_path,
+) -> None:
+    app, _, _, _ = build_hosted(tmp_path)
+
+    async with client_for(app) as first:
+        owner = await signup(first, "owner@example.com")
+    async with client_for(app) as second:
+        other = await signup(second, "other@example.com")
+
+    owner_token = owner["token"]
+    other_token = other["token"]
+    assert owner_token and other_token
+
+    async with client_for(app) as owner_client:
+        me = await owner_client.get(
+            "/api/auth/me", headers={"Authorization": f"Bearer {owner_token}"}
+        )
+    assert me.status_code == 200
+    assert me.json()["tour_status"] == "not_started"
+    assert me.json()["tour_step"] == 0
+
+    async with client_for(app) as owner_client:
+        saved = await owner_client.post(
+            "/api/auth/tour",
+            json={"status": "in_progress", "step": 4},
+            headers={"Authorization": f"Bearer {owner_token}"},
+        )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["tour_status"] == "in_progress"
+    assert saved.json()["tour_step"] == 4
+
+    # The other account keeps its own place. The route never takes a user id.
+    async with client_for(app) as other_client:
+        other_me = await other_client.get(
+            "/api/auth/me", headers={"Authorization": f"Bearer {other_token}"}
+        )
+    assert other_me.json()["tour_status"] == "not_started"
+    assert other_me.json()["tour_step"] == 0
+
+    async with client_for(app) as other_client:
+        other_saved = await other_client.post(
+            "/api/auth/tour",
+            json={"status": "done", "step": 8},
+            headers={"Authorization": f"Bearer {other_token}"},
+        )
+    assert other_saved.status_code == 200, other_saved.text
+
+    async with client_for(app) as owner_client:
+        after = await owner_client.get(
+            "/api/auth/me", headers={"Authorization": f"Bearer {owner_token}"}
+        )
+    assert after.json()["tour_status"] == "in_progress"
+    assert after.json()["tour_step"] == 4
+
+    async with client_for(app) as anonymous:
+        refused = await anonymous.post(
+            "/api/auth/tour", json={"status": "done", "step": 8}
+        )
+    assert refused.status_code == 401
+
+    async with client_for(app) as owner_client:
+        bad_status = await owner_client.post(
+            "/api/auth/tour",
+            json={"status": "watched", "step": 2},
+            headers={"Authorization": f"Bearer {owner_token}"},
+        )
+        bad_step = await owner_client.post(
+            "/api/auth/tour",
+            json={"status": "done", "step": -1},
+            headers={"Authorization": f"Bearer {owner_token}"},
+        )
+    assert bad_status.status_code == 422
+    assert bad_step.status_code == 422
+
+
+def test_an_older_database_gains_the_tour_columns(tmp_path) -> None:
+    database = tmp_path / "older-tour.db"
+    with closing(sqlite3.connect(database)) as connection:
+        connection.execute(
+            "CREATE TABLE users ("
+            " id TEXT PRIMARY KEY,"
+            " email TEXT UNIQUE,"
+            " password_hash TEXT,"
+            " name TEXT,"
+            " created_at TEXT NOT NULL"
+            ")"
+        )
+        connection.execute(
+            "INSERT INTO users (id, name, created_at)"
+            " VALUES ('local-owner', 'Hilal', '2026-01-01')"
+        )
+        connection.commit()
+
+    initialize(database)
+
+    with closing(connect(database)) as connection:
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(users)")}
+        row = connection.execute(
+            "SELECT tour_status, tour_step FROM users WHERE id = 'local-owner'"
+        ).fetchone()
+
+    assert {"tour_status", "tour_step"} <= columns
+    assert (row["tour_status"], row["tour_step"]) == ("not_started", 0)

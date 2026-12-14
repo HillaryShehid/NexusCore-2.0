@@ -5,7 +5,7 @@ import SettingsSections from '../components/SettingsSections'
 function SettingsPage() {
   return (
     <section aria-labelledby="settings-title" className="section-page">
-      <header className="section-hero">
+      <header className="section-hero" data-tour="settings">
         <span aria-hidden="true" className="section-watermark">
           ⚙
         </span>

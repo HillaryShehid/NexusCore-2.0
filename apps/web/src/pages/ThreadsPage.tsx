@@ -195,7 +195,7 @@ function ThreadsPage({ kind }: ThreadsPageProps) {
 
   return (
     <section aria-labelledby="threads-title" className="section-page">
-      <header className="section-hero">
+      <header className="section-hero" data-tour="messages">
         <span aria-hidden="true" className="section-watermark">
           {isTeam ? '▤' : '✉'}
         </span>

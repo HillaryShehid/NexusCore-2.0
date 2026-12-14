@@ -36,6 +36,8 @@ CREATE TABLE IF NOT EXISTS users (
     name TEXT,
     personality TEXT NOT NULL DEFAULT '',
     is_admin INTEGER NOT NULL DEFAULT 0,
+    tour_status TEXT NOT NULL DEFAULT 'not_started',
+    tour_step INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
 
@@ -465,6 +467,17 @@ def _initialize(path: str | Path) -> None:
         if "is_admin" not in _columns(connection, "users"):
             connection.execute(
                 "ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0"
+            )
+        # The guided tour keeps its place on the account, so it resumes after
+        # a reload on any device. Existing accounts start at the first step.
+        if "tour_status" not in _columns(connection, "users"):
+            connection.execute(
+                "ALTER TABLE users ADD COLUMN tour_status TEXT NOT NULL"
+                " DEFAULT 'not_started'"
+            )
+        if "tour_step" not in _columns(connection, "users"):
+            connection.execute(
+                "ALTER TABLE users ADD COLUMN tour_step INTEGER NOT NULL DEFAULT 0"
             )
         assign_first_admin(connection)
 

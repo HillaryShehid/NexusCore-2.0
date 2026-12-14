@@ -763,3 +763,245 @@ describe('NexusCore navigation', () => {
     )
   })
 })
+
+type TourUser = {
+  id: string
+  email: string
+  display_name: string
+  local: boolean
+  is_admin: boolean
+  tour_status: 'not_started' | 'in_progress' | 'done'
+  tour_step: number
+}
+
+function installTourFetch(initial: {
+  user?: Partial<TourUser>
+  conversations?: unknown[]
+  failSave?: boolean
+} = {}) {
+  const state: {
+    session: {
+      auth_required: boolean
+      local: boolean
+      setup_required: boolean
+      user: TourUser
+    }
+    saves: { status: string; step: number }[]
+  } = {
+    session: {
+      auth_required: true,
+      local: false,
+      setup_required: false,
+      user: {
+        id: 'new-person',
+        email: 'new@example.com',
+        display_name: 'New Person',
+        local: false,
+        is_admin: false,
+        tour_status: 'not_started',
+        tour_step: 0,
+        ...initial.user,
+      },
+    },
+    saves: [],
+  }
+
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = String(input)
+    if (path === '/api/auth/session') {
+      return jsonResponse(state.session)
+    }
+    if (path === '/api/conversations') {
+      return jsonResponse(initial.conversations ?? [])
+    }
+    if (path === '/api/auth/tour') {
+      if (initial.failSave) {
+        return jsonResponse({ detail: 'The tour save failed.' }, 500)
+      }
+      const body = JSON.parse(String(init?.body)) as {
+        status: TourUser['tour_status']
+        step: number
+      }
+      state.saves.push(body)
+      state.session.user = {
+        ...state.session.user,
+        tour_status: body.status,
+        tour_step: body.step,
+      }
+      return jsonResponse(state.session.user)
+    }
+    if (path === '/api/status') {
+      return jsonResponse(modelStatus)
+    }
+    if (path === '/api/router/stats') {
+      return jsonResponse(emptyRouter)
+    }
+    if (path.startsWith('/api/calls/summary')) {
+      return jsonResponse(callSummary)
+    }
+    if (path === '/api/calls') {
+      return jsonResponse(recentCalls)
+    }
+    if (path.startsWith('/api/leaderboard')) {
+      return jsonResponse(weeklyBoard)
+    }
+    if (path === '/api/reminders') {
+      return jsonResponse([])
+    }
+    if (path === '/api/memories') {
+      return jsonResponse([])
+    }
+    if (path === '/api/health') {
+      return jsonResponse(health)
+    }
+    if (path.startsWith('/api/threads')) {
+      return jsonResponse([])
+    }
+    return jsonResponse({ detail: 'Not found' }, 404)
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return { fetchMock, state }
+}
+
+function renderTour(initialEntry = '/') {
+  const router = createMemoryRouter(appRoutes, { initialEntries: [initialEntry] })
+  return render(<RouterProvider router={router} />)
+}
+
+describe('Guided tour', () => {
+  it('starts with a welcome card for a new account with no chats', async () => {
+    const { state } = installTourFetch()
+
+    renderTour('/')
+
+    expect(
+      await screen.findByRole('dialog', { name: /welcome to nexus/i }),
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Start tour' }))
+
+    expect(await screen.findByText('Everything lives here')).toBeInTheDocument()
+    expect(screen.getByText(/step 1 of 8/i)).toBeInTheDocument()
+    await waitFor(() =>
+      expect(state.saves.at(-1)).toEqual({ status: 'in_progress', step: 1 }),
+    )
+  })
+
+  it('does not interrupt an existing account with chats', async () => {
+    installTourFetch({ conversations })
+
+    renderTour('/')
+
+    expect(await screen.findByText(/every number below/i)).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    )
+  })
+
+  it('steps forward and back, and Escape ends the tour as done', async () => {
+    const { state } = installTourFetch()
+
+    renderTour('/')
+    fireEvent.click(await screen.findByRole('button', { name: 'Start tour' }))
+    expect(await screen.findByText('Everything lives here')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(await screen.findByText('Talk to Nexus')).toBeInTheDocument()
+    expect(screen.getByText(/step 2 of 8/i)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect(await screen.findByText('Everything lives here')).toBeInTheDocument()
+
+    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(await screen.findByText('Talk to Nexus')).toBeInTheDocument()
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    )
+    expect(state.saves.at(-1)).toEqual({ status: 'done', step: 2 })
+  })
+
+  it('resumes an unfinished tour at the saved step', async () => {
+    installTourFetch({
+      user: { tour_status: 'in_progress', tour_step: 4 },
+    })
+
+    renderTour('/')
+
+    expect(await screen.findByText('Bring your own brain')).toBeInTheDocument()
+    expect(screen.getByText(/step 4 of 8/i)).toBeInTheDocument()
+  })
+
+  it('finishes on the last step and saves the tour as done', async () => {
+    const { state } = installTourFetch({
+      user: { tour_status: 'in_progress', tour_step: 8 },
+    })
+
+    renderTour('/')
+
+    expect(await screen.findByText('No fake features')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Finish' }))
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    )
+    expect(state.saves.at(-1)).toEqual({ status: 'done', step: 8 })
+  })
+
+  it('dismisses the welcome card and does not show it again', async () => {
+    const { state } = installTourFetch()
+
+    const first = renderTour('/')
+    fireEvent.click(await screen.findByRole('button', { name: 'Not now' }))
+    await waitFor(() =>
+      expect(state.saves.at(-1)).toEqual({ status: 'done', step: 1 }),
+    )
+    first.unmount()
+
+    renderTour('/')
+    expect(await screen.findByText(/every number below/i)).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('restarts from Help at the first step and keeps the Help content', async () => {
+    const { state } = installTourFetch({
+      user: { tour_status: 'done', tour_step: 8 },
+    })
+
+    renderTour('/help')
+
+    expect(await screen.findByRole('heading', { name: 'Take the tour' })).toBeInTheDocument()
+    expect(await screen.findByText('What works now')).toBeInTheDocument()
+    const start = screen.getByRole('button', { name: 'Start the tour' })
+    start.focus()
+    fireEvent.click(start)
+
+    expect(await screen.findByText('Everything lives here')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveFocus())
+    await waitFor(() =>
+      expect(state.saves.at(-1)).toEqual({ status: 'in_progress', step: 1 }),
+    )
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() =>
+      expect(
+        screen.getByRole('heading', { name: /good evening, new person/i }),
+      ).toHaveFocus(),
+    )
+  })
+
+  it('keeps moving when the account save fails', async () => {
+    installTourFetch({ failSave: true })
+
+    renderTour('/')
+    fireEvent.click(await screen.findByRole('button', { name: 'Start tour' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Next' }))
+
+    expect(await screen.findByText('Talk to Nexus')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Skip tour' }))
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    )
+    expect(screen.getByRole('navigation', { name: 'Primary navigation' })).toBeInTheDocument()
+  })
+})

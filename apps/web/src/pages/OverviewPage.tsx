@@ -17,6 +17,7 @@ import {
   type Reminder,
 } from '../lib/api'
 import { describeModel, useModelStatus } from '../lib/useModelStatus'
+import { useTour } from '../components/AppTour'
 import CoreOrb from '../components/CoreOrb'
 import { livePages } from './destinations'
 
@@ -54,6 +55,7 @@ function when(value: string): string {
 }
 
 function OverviewPage() {
+  const { startTour } = useTour()
   const { status, failed } = useModelStatus()
   const model = describeModel(status, failed)
   const name = useDisplayName()
@@ -122,6 +124,13 @@ function OverviewPage() {
           <p className="dashboard-note">
             Every number below is counted from records in the database. A failed read shows
             a dash, never an invented figure.
+          </p>
+          <p className="dashboard-note">
+            New here?{' '}
+            <button className="inline-link" onClick={startTour} type="button">
+              Replay the tour
+            </button>
+            .
           </p>
         </div>
 
@@ -251,7 +260,7 @@ function OverviewPage() {
       </div>
 
       <div className="dash-grid">
-        <section className="panel" aria-labelledby="your-workspace">
+        <section className="panel" aria-labelledby="your-workspace" data-tour="reminders">
           <div className="panel-head">
             <h2 className="panel-title" id="your-workspace">
               Your workspace

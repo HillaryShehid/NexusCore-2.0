@@ -151,6 +151,8 @@ export type CallSummary = {
   total_businesses: number
 }
 
+export type TourStatus = 'not_started' | 'in_progress' | 'done'
+
 export type AuthUser = {
   id: string
   email: string | null
@@ -158,6 +160,8 @@ export type AuthUser = {
   personality?: string
   local: boolean
   is_admin: boolean
+  tour_status?: TourStatus
+  tour_step?: number
 }
 
 export type AdminAccount = {
@@ -872,6 +876,17 @@ export function updateAccountPersonality(personality: string): Promise<AuthUser>
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ personality }),
+  })
+}
+
+export function saveTourProgress(
+  status: TourStatus,
+  step: number,
+): Promise<AuthUser> {
+  return request<AuthUser>('/api/auth/tour', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status, step }),
   })
 }
 

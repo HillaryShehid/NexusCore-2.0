@@ -7,6 +7,7 @@ import {
   type HealthStatus,
   type ModelStatus,
 } from '../lib/api'
+import { TOUR_STEPS, useTour } from '../components/AppTour'
 import { livePages } from './destinations'
 
 function HealthPanel({
@@ -53,6 +54,7 @@ function HealthPanel({
 }
 
 function HelpPage() {
+  const { startTour } = useTour()
   const [health, setHealth] = useState<HealthStatus | null>(null)
   const [model, setModel] = useState<ModelStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -100,6 +102,22 @@ function HelpPage() {
           system. Every item on this page comes from the app you are using.
         </p>
       </header>
+
+      <section className="panel" aria-labelledby="help-tour" data-tour="help">
+        <div className="panel-head">
+          <h2 className="panel-title" id="help-tour">
+            Take the tour
+          </h2>
+          <span className="panel-tag">{TOUR_STEPS.length} stops</span>
+        </div>
+        <p className="panel-note">
+          {TOUR_STEPS.length} short stops over the real screens. Nexus points at the
+          actual controls. You can leave at any time and start again from here.
+        </p>
+        <button className="button button-primary" onClick={startTour} type="button">
+          Start the tour
+        </button>
+      </section>
 
       <section aria-label="Help summary" className="stat-row">
         <article className="stat-card">

@@ -483,7 +483,11 @@ export default function RouterPage() {
             </div>
           </article>
 
-          <form className="rounded-2xl border border-line bg-panel/55 p-5" onSubmit={submitKey}>
+          <form
+            className="rounded-2xl border border-line bg-panel/55 p-5"
+            data-tour="router-add-key"
+            onSubmit={submitKey}
+          >
             <h2 className="text-sm font-medium text-slate-200">Add a key</h2>
             <p className="mt-1 text-xs text-slate-500">
               Free-tier keys only. The key is encrypted for this account and shown masked.
