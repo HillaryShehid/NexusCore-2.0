@@ -36,7 +36,13 @@ const localSession = {
   auth_required: false,
   local: true,
   setup_required: false,
-  user: { id: 'local-owner', email: null, display_name: 'Hilal', local: true },
+  user: {
+    id: 'local-owner',
+    email: null,
+    display_name: 'Hilal',
+    local: true,
+    is_admin: true,
+  },
 }
 
 // The shell reads the real model status; these tests keep it offline and honest.
@@ -53,6 +59,9 @@ beforeEach(() => {
       }
       if (path === '/api/router/stats') {
         return Promise.resolve(jsonResponse(emptyRouter))
+      }
+      if (path === '/api/admin/accounts') {
+        return Promise.resolve(jsonResponse([]))
       }
       return Promise.resolve(jsonResponse({ detail: 'Not found' }, 404))
     }),
@@ -200,6 +209,7 @@ describe('NexusCore navigation', () => {
         email: 'sam@example.com',
         display_name: 'Sam',
         local: false,
+        is_admin: true,
       },
     }
     const fetchMock = vi.fn((input: RequestInfo | URL) => {
@@ -278,6 +288,7 @@ describe('NexusCore navigation', () => {
         email: 'mohammedhilal.shahid@gmail.com',
         display_name: 'Mohammedhilal Shahid',
         local: false,
+        is_admin: false,
       },
     }
     const fetchMock = vi.fn(
@@ -327,5 +338,158 @@ describe('NexusCore navigation', () => {
     expect(
       await screen.findByRole('heading', { name: /,\s*Hilal\.$/ }),
     ).toBeInTheDocument()
+  })
+
+  it('lets the owner read every account and its chats', async () => {
+    const session = {
+      auth_required: true,
+      local: false,
+      setup_required: false,
+      user: {
+        id: 'local-owner',
+        email: 'owner@example.com',
+        display_name: 'Hilal',
+        local: false,
+        is_admin: true,
+      },
+    }
+    const accounts = [
+      {
+        id: 'local-owner',
+        name: 'Hilal',
+        email: 'owner@example.com',
+        created_at: '2026-01-02T10:00:00+00:00',
+        conversations: 1,
+        messages: 2,
+        reminders: 0,
+        memories: 1,
+      },
+      {
+        id: 'person-2',
+        name: 'Jane Doe',
+        email: 'jane@example.com',
+        created_at: '2026-01-01T10:00:00+00:00',
+        conversations: 0,
+        messages: 0,
+        reminders: 0,
+        memories: 0,
+      },
+    ]
+    const conversations = [
+      {
+        id: 'conv-1',
+        title: 'First chat',
+        created_at: '2026-01-02T11:00:00+00:00',
+        message_count: 2,
+      },
+    ]
+    const messages = [
+      {
+        id: 1,
+        role: 'user',
+        content: 'Hello from the owner',
+        created_at: '2026-01-02T11:00:00+00:00',
+      },
+      {
+        id: 2,
+        role: 'assistant',
+        content: 'A private reply',
+        created_at: '2026-01-02T11:01:00+00:00',
+      },
+    ]
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const path = String(input)
+      if (path === '/api/auth/session') {
+        return Promise.resolve(jsonResponse(session))
+      }
+      if (path === '/api/admin/accounts') {
+        return Promise.resolve(jsonResponse(accounts))
+      }
+      if (path === '/api/admin/accounts/local-owner/conversations') {
+        return Promise.resolve(jsonResponse(conversations))
+      }
+      if (path === '/api/admin/conversations/conv-1/messages') {
+        return Promise.resolve(jsonResponse(messages))
+      }
+      if (path === '/api/status') {
+        return Promise.resolve(jsonResponse(modelStatus))
+      }
+      if (path === '/api/router/stats') {
+        return Promise.resolve(jsonResponse(emptyRouter))
+      }
+      return Promise.resolve(jsonResponse({ detail: 'Not found' }, 404))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(
+      <RouterProvider
+        router={createMemoryRouter(appRoutes, { initialEntries: ['/settings'] })}
+      />,
+    )
+
+    expect(
+      await screen.findByRole('heading', { name: 'Owner view' }),
+    ).toBeInTheDocument()
+    expect(await screen.findByText('Jane Doe')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Hilal/ }))
+    expect(await screen.findByText('First chat')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /First chat/ }))
+    expect(await screen.findByText('Hello from the owner')).toBeInTheDocument()
+    expect(screen.getByText('A private reply')).toBeInTheDocument()
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/admin/accounts/local-owner/conversations',
+      expect.objectContaining({ credentials: 'include' }),
+    )
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/admin/conversations/conv-1/messages',
+      expect.objectContaining({ credentials: 'include' }),
+    )
+  })
+
+  it('hides the owner view from a normal account', async () => {
+    const session = {
+      auth_required: true,
+      local: false,
+      setup_required: false,
+      user: {
+        id: 'person-2',
+        email: 'jane@example.com',
+        display_name: 'Jane Doe',
+        local: false,
+        is_admin: false,
+      },
+    }
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const path = String(input)
+      if (path === '/api/auth/session') {
+        return Promise.resolve(jsonResponse(session))
+      }
+      if (path === '/api/status') {
+        return Promise.resolve(jsonResponse(modelStatus))
+      }
+      if (path === '/api/router/stats') {
+        return Promise.resolve(jsonResponse(emptyRouter))
+      }
+      return Promise.resolve(jsonResponse({ detail: 'Not found' }, 404))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(
+      <RouterProvider
+        router={createMemoryRouter(appRoutes, { initialEntries: ['/settings'] })}
+      />,
+    )
+
+    expect(await screen.findByText('Your account')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'Owner view' }),
+    ).not.toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      '/api/admin/accounts',
+      expect.anything(),
+    )
   })
 })

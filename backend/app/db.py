@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS users (
     email TEXT UNIQUE,
     password_hash TEXT,
     name TEXT,
+    is_admin INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
 
@@ -202,6 +203,26 @@ def name_from_email(email: str | None) -> str | None:
     return " ".join(word[:1].upper() + word[1:] for word in words)[:USER_NAME_MAX]
 
 
+def assign_first_admin(connection: Any) -> None:
+    """The earliest account owns the install. Set it once, never reassigned.
+
+    Runs only while no account is an admin, so a later start cannot move the
+    flag. The local-owner row is normally the earliest row.
+    """
+    connection.execute(
+        """
+        UPDATE users
+        SET is_admin = 1
+        WHERE NOT EXISTS (SELECT 1 FROM users WHERE is_admin = 1)
+          AND id = (
+              SELECT id FROM users
+              ORDER BY created_at ASC, id ASC
+              LIMIT 1
+          )
+        """
+    )
+
+
 def _fill_user_names(connection: Any) -> None:
     """Give older accounts a name once. A name set later is never reset.
 
@@ -304,6 +325,14 @@ def _initialize(path: str | Path) -> None:
         if "name" not in _columns(connection, "users"):
             connection.execute("ALTER TABLE users ADD COLUMN name TEXT")
         _fill_user_names(connection)
+
+        # The owner view needs one admin. Older databases get the flag here;
+        # the earliest account (normally local-owner) takes it.
+        if "is_admin" not in _columns(connection, "users"):
+            connection.execute(
+                "ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0"
+            )
+        assign_first_admin(connection)
 
         # The CREATE TABLE above leaves an older memories table untouched, and
         # its UNIQUE(normalized) would be cross-user. Rebuild only that case.

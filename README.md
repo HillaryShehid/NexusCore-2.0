@@ -447,6 +447,18 @@ older install lacks it, names any row that has no name yet, and names the existi
 is trimmed and must be 1 to 60 characters. The signed-in name appears in `GET /api/auth/session`.
 It is separate from the sign-in email and the password.
 
+The earliest account is the owner. On the first start with this build, the database adds
+`users.is_admin` and marks the earliest-created account as admin once. Later starts never move the
+flag, and the existing `local-owner` account is normally that row. Only an admin sees **Settings →
+Owner view**, a read-only list of every account with its conversation, message, reminder and memory
+counts. Open an account to list its conversations, then a conversation to read its messages.
+
+That view uses three read-only routes: `GET /api/admin/accounts`,
+`GET /api/admin/accounts/{user_id}/conversations` and
+`GET /api/admin/conversations/{conversation_id}/messages`. Every caller who is not the admin gets
+403, including a request with no session. No response includes a password hash or a provider key,
+and all three set `Cache-Control: no-store`.
+
 Provider keys are encrypted at rest in the database and returned only masked, with the key count and
 `first4…last4`. A person can add, test, grab and remove only their own keys, and their chat uses only
 their pool. The keyless Pollinations tier and per-key failover and cooldown work exactly as before,

@@ -1,4 +1,4 @@
-import AccountPanel from '../components/AccountPanel'
+import SettingsSections from '../components/SettingsSections'
 import type { ModuleDef } from './modules'
 
 function ModulePage({ module }: { module: ModuleDef }) {
@@ -18,7 +18,7 @@ function ModulePage({ module }: { module: ModuleDef }) {
         <p className="section-lede">{module.purpose}</p>
       </header>
 
-      {module.path === '/settings' && <AccountPanel />}
+      {module.path === '/settings' && <SettingsSections />}
 
       <section aria-label={`${module.label} summary`} className="stat-row">
         {module.kpis.map((kpi) => (

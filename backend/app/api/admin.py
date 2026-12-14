@@ -1,0 +1,168 @@
+"""Owner-only account and chat review.
+
+Every route is read only, and the admin check runs before any query. No query
+selects a password hash or a provider key payload, so neither can be returned.
+"""
+
+from __future__ import annotations
+
+from contextlib import closing
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from pydantic import BaseModel
+
+from app.api.auth import AuthUser, current_user_or_none, get_user_store
+from app.db import LOCAL_OWNER_NAME, connect, name_from_email
+from app.services.auth_store import UserStore
+
+
+def _no_store(response: Response) -> None:
+    """These responses hold every account's email and chat text."""
+    response.headers["Cache-Control"] = "no-store"
+
+
+router = APIRouter(
+    prefix="/admin", tags=["admin"], dependencies=[Depends(_no_store)]
+)
+
+ACCOUNTS_SQL = """
+SELECT u.id, u.name, u.email, u.created_at,
+       (SELECT COUNT(*) FROM conversations c WHERE c.user_id = u.id)
+           AS conversations,
+       (SELECT COUNT(*) FROM messages m
+            JOIN conversations c ON c.id = m.conversation_id
+            WHERE c.user_id = u.id) AS messages,
+       (SELECT COUNT(*) FROM reminders r WHERE r.user_id = u.id) AS reminders,
+       (SELECT COUNT(*) FROM memories m WHERE m.user_id = u.id) AS memories
+FROM users u
+ORDER BY u.created_at DESC, u.id DESC
+"""
+
+CONVERSATIONS_SQL = """
+SELECT c.id, c.title, c.created_at,
+       (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id)
+           AS message_count
+FROM conversations c
+WHERE c.user_id = ?
+ORDER BY c.updated_at DESC, c.id DESC
+"""
+
+MESSAGES_SQL = """
+SELECT id, role, content, created_at
+FROM messages
+WHERE conversation_id = ?
+ORDER BY id ASC
+"""
+
+
+class AdminAccount(BaseModel):
+    id: str
+    name: str
+    email: str | None = None
+    created_at: str
+    conversations: int
+    messages: int
+    reminders: int
+    memories: int
+
+
+class AdminConversation(BaseModel):
+    id: str
+    title: str
+    created_at: str
+    message_count: int
+
+
+class AdminMessage(BaseModel):
+    id: int
+    role: str
+    content: str
+    created_at: str
+
+
+def get_admin_user(
+    user: AuthUser | None = Depends(current_user_or_none),
+) -> AuthUser:
+    """Refuse the owner view to everyone except the admin, even without a session."""
+    if user is None or not user.is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the owner can open this view.",
+        )
+    return user
+
+
+@router.get("/accounts", response_model=list[AdminAccount])
+def list_accounts(
+    admin: AuthUser = Depends(get_admin_user),
+    store: UserStore = Depends(get_user_store),
+) -> list[AdminAccount]:
+    with closing(connect(store.path)) as connection:
+        rows = connection.execute(ACCOUNTS_SQL).fetchall()
+    return [
+        AdminAccount(
+            id=row["id"],
+            name=row["name"] or name_from_email(row["email"]) or LOCAL_OWNER_NAME,
+            email=row["email"],
+            created_at=row["created_at"],
+            conversations=int(row["conversations"]),
+            messages=int(row["messages"]),
+            reminders=int(row["reminders"]),
+            memories=int(row["memories"]),
+        )
+        for row in rows
+    ]
+
+
+@router.get(
+    "/accounts/{user_id}/conversations",
+    response_model=list[AdminConversation],
+)
+def list_account_conversations(
+    user_id: str,
+    admin: AuthUser = Depends(get_admin_user),
+    store: UserStore = Depends(get_user_store),
+) -> list[AdminConversation]:
+    with closing(connect(store.path)) as connection:
+        if connection.execute(
+            "SELECT 1 FROM users WHERE id = ?", (user_id,)
+        ).fetchone() is None:
+            raise HTTPException(status_code=404, detail="Account not found.")
+        rows = connection.execute(CONVERSATIONS_SQL, (user_id,)).fetchall()
+    return [
+        AdminConversation(
+            id=row["id"],
+            title=row["title"],
+            created_at=row["created_at"],
+            message_count=int(row["message_count"]),
+        )
+        for row in rows
+    ]
+
+
+@router.get(
+    "/conversations/{conversation_id}/messages",
+    response_model=list[AdminMessage],
+)
+def list_conversation_messages(
+    conversation_id: str,
+    admin: AuthUser = Depends(get_admin_user),
+    store: UserStore = Depends(get_user_store),
+) -> list[AdminMessage]:
+    with closing(connect(store.path)) as connection:
+        if connection.execute(
+            "SELECT 1 FROM conversations WHERE id = ?", (conversation_id,)
+        ).fetchone() is None:
+            raise HTTPException(status_code=404, detail="Conversation not found.")
+        rows = connection.execute(
+            MESSAGES_SQL, (conversation_id,)
+        ).fetchall()
+    return [
+        AdminMessage(
+            id=int(row["id"]),
+            role=row["role"],
+            content=row["content"],
+            created_at=row["created_at"],
+        )
+        for row in rows
+    ]

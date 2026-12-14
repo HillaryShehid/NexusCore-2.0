@@ -155,7 +155,15 @@ def test_an_older_remote_database_gets_names_once(remote_database) -> None:
                 for row in connection.execute("SELECT id, name FROM users")
             }
 
+    def flags() -> dict[str, int]:
+        with closing(sqlite3.connect(remote)) as connection:
+            return {
+                row[0]: int(row[1])
+                for row in connection.execute("SELECT id, is_admin FROM users")
+            }
+
     assert names() == {"local-owner": "Hilal", "other": "Jane Doe"}
+    assert flags() == {"local-owner": 1, "other": 0}
 
     # A later edit must survive the next process start, which migrates again.
     UserStore(local).set_name("other", "Janet")
@@ -163,6 +171,7 @@ def test_an_older_remote_database_gets_names_once(remote_database) -> None:
     initialize(local)
 
     assert names() == {"local-owner": "Hilal", "other": "Janet"}
+    assert flags() == {"local-owner": 1, "other": 0}
 
 
 def test_provider_key_pool_blob_round_trips_through_the_remote_adapter(

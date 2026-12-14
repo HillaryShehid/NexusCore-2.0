@@ -146,6 +146,32 @@ export type AuthUser = {
   email: string | null
   display_name: string
   local: boolean
+  is_admin: boolean
+}
+
+export type AdminAccount = {
+  id: string
+  name: string
+  email: string | null
+  created_at: string
+  conversations: number
+  messages: number
+  reminders: number
+  memories: number
+}
+
+export type AdminConversation = {
+  id: string
+  title: string
+  created_at: string
+  message_count: number
+}
+
+export type AdminMessage = {
+  id: number
+  role: ChatRole
+  content: string
+  created_at: string
 }
 
 export type AuthSession = {
@@ -313,6 +339,26 @@ function browserTimezone(): string {
 
 export function getAuthSession(): Promise<AuthSession> {
   return request<AuthSession>('/api/auth/session')
+}
+
+export function listAdminAccounts(): Promise<AdminAccount[]> {
+  return request<AdminAccount[]>('/api/admin/accounts')
+}
+
+export function listAdminConversations(
+  userId: string,
+): Promise<AdminConversation[]> {
+  return request<AdminConversation[]>(
+    `/api/admin/accounts/${encodeURIComponent(userId)}/conversations`,
+  )
+}
+
+export function listAdminMessages(
+  conversationId: string,
+): Promise<AdminMessage[]> {
+  return request<AdminMessage[]>(
+    `/api/admin/conversations/${encodeURIComponent(conversationId)}/messages`,
+  )
 }
 
 export function signUp(

@@ -45,6 +45,7 @@ class AuthUser(BaseModel):
     email: str | None = None
     display_name: str
     local: bool = False
+    is_admin: bool = False
 
 
 class AuthSession(BaseModel):
@@ -69,6 +70,7 @@ def _as_user(user, *, local: bool = False) -> AuthUser:
         email=user.email,
         display_name=user.display_name,
         local=local,
+        is_admin=bool(user.is_admin),
     )
 
 
@@ -80,11 +82,24 @@ def _local_user(store: UserStore) -> AuthUser:
         email=None,
         display_name=stored.display_name if stored else LOCAL_OWNER_NAME,
         local=True,
+        is_admin=bool(stored.is_admin) if stored else False,
     )
 
 
 def _token(request: Request) -> str:
     return request.cookies.get(SESSION_COOKIE, "")
+
+
+def _viewer(request: Request, store: UserStore) -> AuthUser | None:
+    """The signed-in person, the local owner, or None on a hosted install."""
+    token = _token(request)
+    if token:
+        user = store.user_for_token(token)
+        if user is not None:
+            return _as_user(user)
+    if request.app.state.auth_required:
+        return None
+    return _local_user(store)
 
 
 def get_current_user(
@@ -95,18 +110,20 @@ def get_current_user(
     Hosted installs set auth_required. A request without a valid cookie is then
     refused before any conversation, reminder, memory or key code runs.
     """
-    token = _token(request)
-    if token:
-        user = store.user_for_token(token)
-        if user is not None:
-            return _as_user(user)
-
-    if request.app.state.auth_required:
+    user = _viewer(request, store)
+    if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Sign in to use Nexus.",
         )
-    return _local_user(store)
+    return user
+
+
+def current_user_or_none(
+    request: Request, store: UserStore = Depends(get_user_store)
+) -> AuthUser | None:
+    """For a route that refuses with 403 instead of asking for sign-in."""
+    return _viewer(request, store)
 
 
 def _optional_user(request: Request, store: UserStore) -> AuthUser | None:

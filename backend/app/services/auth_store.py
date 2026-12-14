@@ -24,6 +24,7 @@ from app.db import (
     LOCAL_OWNER_NAME,
     LOCAL_USER_ID,
     USER_NAME_MAX,
+    assign_first_admin,
     connect,
     initialize,
     name_from_email,
@@ -61,6 +62,7 @@ class User:
     email: str | None
     name: str | None
     created_at: str
+    is_admin: int = 0
 
     @property
     def display_name(self) -> str:
@@ -167,6 +169,7 @@ class UserStore:
             email=row["email"],
             name=row["name"],
             created_at=row["created_at"],
+            is_admin=int(row["is_admin"]),
         )
 
     def ensure_local_user(self) -> None:
@@ -176,12 +179,16 @@ class UserStore:
                 " VALUES (?, NULL, NULL, ?, ?)",
                 (LOCAL_USER_ID, LOCAL_OWNER_NAME, _now()),
             )
+            # A brand-new database has no account at schema time. The earliest
+            # row (this one) takes the owner flag, and later starts keep it.
+            assign_first_admin(connection)
             connection.commit()
 
     def get_user(self, user_id: str) -> User | None:
         with closing(connect(self.path)) as connection:
             row = connection.execute(
-                "SELECT id, email, name, created_at FROM users WHERE id = ?", (user_id,)
+                "SELECT id, email, name, created_at, is_admin FROM users WHERE id = ?",
+                (user_id,),
             ).fetchone()
         return self._user(row) if row is not None else None
 
@@ -265,7 +272,7 @@ class UserStore:
         normalized = normalize_email(email)
         with closing(connect(self.path)) as connection:
             row = connection.execute(
-                "SELECT id, email, password_hash, name, created_at"
+                "SELECT id, email, password_hash, name, created_at, is_admin"
                 " FROM users WHERE email = ?",
                 (normalized,),
             ).fetchone()
@@ -301,7 +308,7 @@ class UserStore:
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
         with closing(connect(self.path)) as connection:
             row = connection.execute(
-                "SELECT u.id, u.email, u.name, u.created_at, s.expires_at"
+                "SELECT u.id, u.email, u.name, u.is_admin, u.created_at, s.expires_at"
                 " FROM sessions s JOIN users u ON u.id = s.user_id"
                 " WHERE s.token_hash = ?",
                 (_token_hash(token),),
