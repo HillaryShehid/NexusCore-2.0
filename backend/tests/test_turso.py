@@ -130,6 +130,41 @@ def test_turso_settings_store_accounts_chat_memory_reminders_and_calls(
     assert counts["calls"] == 1
 
 
+def test_an_older_remote_database_gets_names_once(remote_database) -> None:
+    local, remote, _ = remote_database
+    with closing(sqlite3.connect(remote)) as connection:
+        connection.executescript(
+            "CREATE TABLE users ("
+            " id TEXT PRIMARY KEY,"
+            " email TEXT UNIQUE,"
+            " password_hash TEXT,"
+            " created_at TEXT NOT NULL"
+            ");"
+            "INSERT INTO users (id, email, password_hash, created_at) VALUES"
+            " ('local-owner', 'mohammedhilal.shahid@gmail.com', NULL, '2026-01-01'),"
+            " ('other', 'jane.doe@example.com', NULL, '2026-01-01');"
+        )
+        connection.commit()
+
+    initialize(local)
+
+    def names() -> dict[str, str | None]:
+        with closing(sqlite3.connect(remote)) as connection:
+            return {
+                row[0]: row[1]
+                for row in connection.execute("SELECT id, name FROM users")
+            }
+
+    assert names() == {"local-owner": "Hilal", "other": "Jane Doe"}
+
+    # A later edit must survive the next process start, which migrates again.
+    UserStore(local).set_name("other", "Janet")
+    db._INITIALIZED.clear()
+    initialize(local)
+
+    assert names() == {"local-owner": "Hilal", "other": "Janet"}
+
+
 def test_provider_key_pool_blob_round_trips_through_the_remote_adapter(
     remote_database,
 ) -> None:

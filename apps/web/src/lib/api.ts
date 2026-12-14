@@ -343,6 +343,14 @@ export function signOut(): Promise<{ ok: boolean }> {
   return request<{ ok: boolean }>('/api/auth/signout', { method: 'POST' })
 }
 
+export function updateAccountName(name: string): Promise<AuthUser> {
+  return request<AuthUser>('/api/auth/me', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name }),
+  })
+}
+
 export function sendChat(
   message: string,
   conversationId?: string | null,

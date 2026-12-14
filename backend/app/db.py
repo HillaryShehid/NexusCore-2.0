@@ -11,6 +11,7 @@ local owner, and the first account claims that owner.
 
 from __future__ import annotations
 
+import re
 import sqlite3
 import threading
 from contextlib import closing
@@ -22,6 +23,8 @@ from app.core.config import settings
 from app.libsql_adapter import DatabaseUnavailable, connect_remote
 
 LOCAL_USER_ID = "local-owner"
+LOCAL_OWNER_NAME = "Hilal"
+USER_NAME_MAX = 60
 _INIT_LOCK = threading.RLock()
 _INITIALIZED: set[str] = set()
 
@@ -30,6 +33,7 @@ CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY,
     email TEXT UNIQUE,
     password_hash TEXT,
+    name TEXT,
     created_at TEXT NOT NULL
 );
 
@@ -183,6 +187,43 @@ def _columns(connection: Any, table: str) -> set[str]:
     return {row["name"] for row in connection.execute(f"PRAGMA table_info({table})")}
 
 
+def name_from_email(email: str | None) -> str | None:
+    """A readable name from an email local part, or None when there is none.
+
+    "mohammedhilal.shahid@example.com" becomes "Mohammedhilal Shahid". This is
+    only a fallback for rows that have no stored name yet.
+    """
+    if not email:
+        return None
+    local = email.split("@", 1)[0]
+    words = [word for word in re.split(r"[._+-]+", local) if word]
+    if not words:
+        return None
+    return " ".join(word[:1].upper() + word[1:] for word in words)[:USER_NAME_MAX]
+
+
+def _fill_user_names(connection: Any) -> None:
+    """Give older accounts a name once. A name set later is never reset.
+
+    The owner's existing row is named "Hilal" rather than built from the email.
+    Both steps touch only blank names, so they are safe on every startup.
+    """
+    connection.execute(
+        "UPDATE users SET name = ? WHERE id = ?"
+        " AND (name IS NULL OR TRIM(name) = '')",
+        (LOCAL_OWNER_NAME, LOCAL_USER_ID),
+    )
+    missing = connection.execute(
+        "SELECT id, email FROM users WHERE name IS NULL OR TRIM(name) = ''"
+    ).fetchall()
+    for row in missing:
+        fallback = name_from_email(row["email"])
+        if fallback:
+            connection.execute(
+                "UPDATE users SET name = ? WHERE id = ?", (fallback, row["id"])
+            )
+
+
 def _rebuild_memories(connection: Any) -> None:
     """Give every older memory a user and a per-user uniqueness rule.
 
@@ -257,6 +298,12 @@ def _initialize(path: str | Path) -> None:
                 "ALTER TABLE reminders ADD COLUMN user_id TEXT NOT NULL"
                 f" DEFAULT '{LOCAL_USER_ID}'"
             )
+
+        # Older accounts were created before a display name existed. Add the
+        # column and give those rows a name without changing a later edit.
+        if "name" not in _columns(connection, "users"):
+            connection.execute("ALTER TABLE users ADD COLUMN name TEXT")
+        _fill_user_names(connection)
 
         # The CREATE TABLE above leaves an older memories table untouched, and
         # its UNIQUE(normalized) would be cross-user. Rebuild only that case.

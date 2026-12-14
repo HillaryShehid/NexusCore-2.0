@@ -352,6 +352,98 @@ button:focus-visible {
   color: var(--text);
 }
 
+/* ---------------------------------------------------------------- account */
+
+.account-panel {
+  margin: 14px 0;
+}
+
+.account-lede {
+  max-width: 62ch;
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.account-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.account-field {
+  display: grid;
+  flex: 1;
+  gap: 7px;
+  max-width: 360px;
+}
+
+.account-field span {
+  color: #799094;
+  font-family: var(--mono);
+  font-size: 8.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.account-field input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  outline: none;
+  background: rgb(4 9 11 / 68%);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.account-field input:focus {
+  border-color: rgb(95 240 211 / 45%);
+  box-shadow: 0 0 0 3px rgb(95 240 211 / 8%);
+}
+
+.account-save {
+  white-space: nowrap;
+}
+
+.account-save:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.account-status {
+  min-height: 1.4em;
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.account-status-saved {
+  color: var(--teal);
+}
+
+.account-status-error {
+  color: #fda4af;
+}
+
+@media (max-width: 560px) {
+  .account-form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .account-field {
+    max-width: none;
+  }
+
+  .account-save {
+    justify-content: center;
+  }
+}
+
 @media (max-width: 860px) {
   .auth-grid {
     grid-template-columns: minmax(0, 1fr);

@@ -439,6 +439,14 @@ account**, and enter an email and a password of at least 8 characters. That firs
 existing local-owner data. Every later account starts empty and gets separate conversations,
 memories, reminders, calls and a key pool.
 
+Each account has a display name. Later accounts get one from the email local part (for example
+`jane.doe@example.com` becomes `Jane Doe`). On startup the database adds the `name` column if an
+older install lacks it, names any row that has no name yet, and names the existing `local-owner` row
+`Hilal` once, so the first account keeps that name. A name changed later is never reset. Change the name on the **Settings** page under
+**Your account**, or with `PATCH /api/auth/me` and a JSON body such as `{"name": "Hilal"}`. The name
+is trimmed and must be 1 to 60 characters. The signed-in name appears in `GET /api/auth/session`.
+It is separate from the sign-in email and the password.
+
 Provider keys are encrypted at rest in the database and returned only masked, with the key count and
 `first4…last4`. A person can add, test, grab and remove only their own keys, and their chat uses only
 their pool. The keyless Pollinations tier and per-key failover and cooldown work exactly as before,

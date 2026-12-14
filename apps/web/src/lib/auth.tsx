@@ -13,6 +13,7 @@ import {
   signIn as signInRequest,
   signOut as signOutRequest,
   signUp as signUpRequest,
+  updateAccountName,
   type AuthSession,
 } from './api'
 import { resetModelStatus } from './useModelStatus'
@@ -20,6 +21,7 @@ import { resetModelStatus } from './useModelStatus'
 type AuthContextValue = {
   session: AuthSession
   signOut: () => Promise<void>
+  updateName: (name: string) => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -293,6 +295,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
     )
   }, [])
 
+  const updateName = useCallback(async (name: string) => {
+    const user = await updateAccountName(name)
+    setSession((current) =>
+      current ? { ...current, user } : current,
+    )
+  }, [])
+
   if (loading) {
     return <AuthLoading />
   }
@@ -312,7 +321,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ session, signOut }}>
+    <AuthContext.Provider value={{ session, signOut, updateName }}>
       {children}
     </AuthContext.Provider>
   )

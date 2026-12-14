@@ -214,7 +214,9 @@ function AppLayout() {
                 <button
                   className="signout-button"
                   onClick={() => void signOut()}
-                  title={`Signed in as ${session.user.email ?? session.user.display_name}`}
+                  title={`Signed in as ${session.user.display_name}${
+                    session.user.email ? ` (${session.user.email})` : ''
+                  }`}
                   type="button"
                 >
                   Sign out
@@ -223,7 +225,11 @@ function AppLayout() {
               <div
                 aria-label={`NexusCore workspace: ${session.user?.display_name ?? 'local owner'}`}
                 className="avatar"
-                title={session.user?.email ?? 'Local owner'}
+                title={
+                  session.user
+                    ? `${session.user.display_name}${session.user.email ? ` · ${session.user.email}` : ''}`
+                    : 'Local owner'
+                }
               >
                 {initial}
               </div>

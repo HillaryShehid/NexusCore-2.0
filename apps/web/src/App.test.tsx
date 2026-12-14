@@ -267,4 +267,65 @@ describe('NexusCore navigation', () => {
       await screen.findByRole('heading', { name: 'Sign in to NexusCore' }),
     ).toBeInTheDocument()
   })
+
+  it('saves a new account name and shows it in the greeting', async () => {
+    const account = {
+      auth_required: true,
+      local: false,
+      setup_required: false,
+      user: {
+        id: 'person-1',
+        email: 'mohammedhilal.shahid@gmail.com',
+        display_name: 'Mohammedhilal Shahid',
+        local: false,
+      },
+    }
+    const fetchMock = vi.fn(
+      (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input)
+        if (path === '/api/auth/session') {
+          return Promise.resolve(jsonResponse(account))
+        }
+        if (path === '/api/auth/me') {
+          const body = JSON.parse(String(init?.body)) as { name: string }
+          return Promise.resolve(
+            jsonResponse({ ...account.user, display_name: body.name }),
+          )
+        }
+        if (path === '/api/status') {
+          return Promise.resolve(jsonResponse(modelStatus))
+        }
+        if (path === '/api/router/stats') {
+          return Promise.resolve(jsonResponse(emptyRouter))
+        }
+        return Promise.resolve(jsonResponse({ detail: 'Not found' }, 404))
+      },
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(
+      <RouterProvider
+        router={createMemoryRouter(appRoutes, { initialEntries: ['/settings'] })}
+      />,
+    )
+
+    expect(
+      await screen.findByRole('heading', { name: 'Settings' }),
+    ).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Display name'), {
+      target: { value: 'Hilal' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save name' }))
+
+    expect(await screen.findByText('Name saved.')).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/auth/me',
+      expect.objectContaining({ credentials: 'include', method: 'PATCH' }),
+    )
+
+    fireEvent.click(screen.getAllByRole('link', { name: 'NexusCore overview' })[0])
+    expect(
+      await screen.findByRole('heading', { name: /,\s*Hilal\.$/ }),
+    ).toBeInTheDocument()
+  })
 })

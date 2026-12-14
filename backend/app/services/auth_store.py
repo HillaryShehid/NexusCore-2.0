@@ -20,7 +20,14 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from app.db import LOCAL_USER_ID, connect, initialize
+from app.db import (
+    LOCAL_OWNER_NAME,
+    LOCAL_USER_ID,
+    USER_NAME_MAX,
+    connect,
+    initialize,
+    name_from_email,
+)
 
 SESSION_COOKIE = "nexus_session"
 SESSION_DAYS = 30
@@ -52,15 +59,13 @@ class WeakPasswordError(ValueError):
 class User:
     id: str
     email: str | None
+    name: str | None
     created_at: str
 
     @property
     def display_name(self) -> str:
-        if self.email:
-            local = self.email.split("@", 1)[0].replace(".", " ").replace("_", " ")
-            words = [word for word in local.split() if word]
-            return " ".join(word[:1].upper() + word[1:] for word in words) or "there"
-        return "Hilal"
+        stored = (self.name or "").strip()
+        return stored or name_from_email(self.email) or LOCAL_OWNER_NAME
 
 
 def normalize_email(email: str) -> str:
@@ -71,6 +76,16 @@ def validate_email(email: str) -> str:
     cleaned = normalize_email(email)
     if not cleaned or len(cleaned) > EMAIL_MAX or not EMAIL_PATTERN.match(cleaned):
         raise ValueError("Enter a valid email address.")
+    return cleaned
+
+
+def validate_name(name: str) -> str:
+    """Trim and check a displayed name. Internal spaces are collapsed."""
+    cleaned = " ".join(name.split())
+    if not cleaned:
+        raise ValueError(f"Enter a name between 1 and {USER_NAME_MAX} characters.")
+    if len(cleaned) > USER_NAME_MAX:
+        raise ValueError(f"Keep the name under {USER_NAME_MAX} characters.")
     return cleaned
 
 
@@ -145,26 +160,43 @@ class UserStore:
         initialize(self.path)
         self.ensure_local_user()
 
-    def _user(self, row) -> User | None:
-        if row is None:
-            return None
-        return User(id=row["id"], email=row["email"], created_at=row["created_at"])
+    def _user(self, row) -> User:
+        """Map a users row to one account. Callers check for a missing row."""
+        return User(
+            id=row["id"],
+            email=row["email"],
+            name=row["name"],
+            created_at=row["created_at"],
+        )
 
     def ensure_local_user(self) -> None:
         with closing(connect(self.path)) as connection:
             connection.execute(
-                "INSERT OR IGNORE INTO users (id, email, password_hash, created_at)"
-                " VALUES (?, NULL, NULL, ?)",
-                (LOCAL_USER_ID, _now()),
+                "INSERT OR IGNORE INTO users (id, email, password_hash, name, created_at)"
+                " VALUES (?, NULL, NULL, ?, ?)",
+                (LOCAL_USER_ID, LOCAL_OWNER_NAME, _now()),
             )
             connection.commit()
 
     def get_user(self, user_id: str) -> User | None:
         with closing(connect(self.path)) as connection:
             row = connection.execute(
-                "SELECT id, email, created_at FROM users WHERE id = ?", (user_id,)
+                "SELECT id, email, name, created_at FROM users WHERE id = ?", (user_id,)
             ).fetchone()
-        return self._user(row)
+        return self._user(row) if row is not None else None
+
+    def set_name(self, user_id: str, name: str) -> User:
+        """Store a new display name and return the updated account."""
+        cleaned = validate_name(name)
+        with closing(connect(self.path)) as connection:
+            connection.execute(
+                "UPDATE users SET name = ? WHERE id = ?", (cleaned, user_id)
+            )
+            connection.commit()
+        user = self.get_user(user_id)
+        if user is None:
+            raise LookupError("The account could not be found.")
+        return user
 
     def count_registered(self) -> int:
         with closing(connect(self.path)) as connection:
@@ -209,9 +241,15 @@ class UserStore:
                 else:
                     user_id = uuid4().hex
                     connection.execute(
-                        "INSERT INTO users (id, email, password_hash, created_at)"
-                        " VALUES (?, ?, ?, ?)",
-                        (user_id, normalized, hashed, timestamp),
+                        "INSERT INTO users (id, email, password_hash, name, created_at)"
+                        " VALUES (?, ?, ?, ?, ?)",
+                        (
+                            user_id,
+                            normalized,
+                            hashed,
+                            name_from_email(normalized),
+                            timestamp,
+                        ),
                     )
                 connection.commit()
             except BaseException:
@@ -227,12 +265,13 @@ class UserStore:
         normalized = normalize_email(email)
         with closing(connect(self.path)) as connection:
             row = connection.execute(
-                "SELECT id, email, password_hash, created_at FROM users WHERE email = ?",
+                "SELECT id, email, password_hash, name, created_at"
+                " FROM users WHERE email = ?",
                 (normalized,),
             ).fetchone()
         if row is None or not verify_password(password, row["password_hash"]):
             raise InvalidCredentialsError("The email or password is incorrect.")
-        return User(id=row["id"], email=row["email"], created_at=row["created_at"])
+        return self._user(row)
 
     def create_session(self, user_id: str, days: int = SESSION_DAYS) -> str:
         token = secrets.token_urlsafe(32)
@@ -262,7 +301,7 @@ class UserStore:
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
         with closing(connect(self.path)) as connection:
             row = connection.execute(
-                "SELECT u.id, u.email, u.created_at, s.expires_at"
+                "SELECT u.id, u.email, u.name, u.created_at, s.expires_at"
                 " FROM sessions s JOIN users u ON u.id = s.user_id"
                 " WHERE s.token_hash = ?",
                 (_token_hash(token),),
@@ -275,7 +314,7 @@ class UserStore:
                 )
                 connection.commit()
                 return None
-        return User(id=row["id"], email=row["email"], created_at=row["created_at"])
+        return self._user(row)
 
     def delete_session(self, token: str) -> None:
         if not token:

@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 
 from app.core.config import settings
-from app.db import LOCAL_USER_ID
+from app.db import LOCAL_OWNER_NAME, LOCAL_USER_ID
 from app.services.auth_store import (
     SESSION_COOKIE,
     SESSION_DAYS,
@@ -33,6 +33,11 @@ class AuthRequest(BaseModel):
     password: str = Field(min_length=1, max_length=200)
     # Only the first hosted account needs this. The operator sets it once.
     setup_token: str | None = Field(default=None, max_length=200)
+
+
+class NameRequest(BaseModel):
+    # The store trims and checks the 1-60 rule, so the message is clear.
+    name: str = Field(min_length=1, max_length=120)
 
 
 class AuthUser(BaseModel):
@@ -67,11 +72,13 @@ def _as_user(user, *, local: bool = False) -> AuthUser:
     )
 
 
-def _local_user() -> AuthUser:
+def _local_user(store: UserStore) -> AuthUser:
+    """The open local owner. Only the stored name is shown, never an email."""
+    stored = store.get_user(LOCAL_USER_ID)
     return AuthUser(
         id=LOCAL_USER_ID,
         email=None,
-        display_name="Hilal",
+        display_name=stored.display_name if stored else LOCAL_OWNER_NAME,
         local=True,
     )
 
@@ -99,7 +106,7 @@ def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Sign in to use Nexus.",
         )
-    return _local_user()
+    return _local_user(store)
 
 
 def _optional_user(request: Request, store: UserStore) -> AuthUser | None:
@@ -166,7 +173,7 @@ def session_info(
 ) -> AuthSession:
     user = _optional_user(request, store)
     if user is None and not request.app.state.auth_required:
-        user = _local_user()
+        user = _local_user(store)
     # Do not let a shared cache serve one person's session to another.
     response.headers["Cache-Control"] = "no-store"
     return _session_response(
@@ -234,6 +241,25 @@ def sign_in(
     return _session_response(
         request.app, _as_user(user), setup_required=_needs_setup(request.app, store)
     )
+
+
+@router.patch("/me", response_model=AuthUser)
+def rename_account(
+    payload: NameRequest,
+    request: Request,
+    response: Response,
+    store: UserStore = Depends(get_user_store),
+    user: AuthUser = Depends(get_current_user),
+) -> AuthUser:
+    """Change the name shown in the workspace. It is not the sign-in email."""
+    try:
+        updated = store.set_name(user.id, payload.name)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    response.headers["Cache-Control"] = "no-store"
+    return _as_user(updated, local=user.local)
 
 
 @router.post("/signout")

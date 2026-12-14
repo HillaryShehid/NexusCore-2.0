@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import sqlite3
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -11,7 +13,7 @@ from app.api.auth import get_user_store
 from app.api.chat import get_gateway, get_memory_store, get_store
 from app.api.status import get_status_gateway
 from app.core.config import settings
-from app.db import connect
+from app.db import connect, initialize
 from app.main import create_app
 from app.services.auth_store import LOCAL_USER_ID, UserStore, verify_password
 from app.services.chat_store import ChatStore
@@ -124,12 +126,16 @@ async def test_local_mode_needs_no_sign_in(tmp_path) -> None:
     async with client_for(app) as client:
         session = await client.get("/api/auth/session")
         chat = await client.post("/api/chat", json={"message": "Hello locally"})
+        renamed = await client.patch("/api/auth/me", json={"name": "Owner"})
+        after = await client.get("/api/auth/session")
 
     assert session.json()["auth_required"] is False
     assert session.json()["local"] is True
     assert session.json()["user"]["id"] == LOCAL_USER_ID
     assert chat.status_code == 200
     assert chat.json()["source"] == "model"
+    assert renamed.json()["display_name"] == "Owner"
+    assert after.json()["user"]["display_name"] == "Owner"
 
 
 @pytest.mark.anyio
@@ -324,6 +330,69 @@ async def test_wrong_password_is_rejected(tmp_path) -> None:
         )
 
     assert wrong.status_code == 401
+
+
+@pytest.mark.anyio
+async def test_the_account_name_is_readable_and_editable(tmp_path) -> None:
+    app, _, _, database = build_hosted(tmp_path)
+
+    async with client_for(app) as owner:
+        created = await signup(owner, "mohammedhilal.shahid@gmail.com")
+
+    async with client_for(app) as other:
+        second = await signup(other, "jane.doe@example.com")
+        renamed = await other.patch("/api/auth/me", json={"name": "  Janet  "})
+        session = await other.get("/api/auth/session")
+        blank = await other.patch("/api/auth/me", json={"name": "   "})
+        too_long = await other.patch("/api/auth/me", json={"name": "x" * 61})
+
+    # The first account claims the local owner row, which the data fix names Hilal.
+    assert created["user"]["id"] == LOCAL_USER_ID
+    assert created["user"]["display_name"] == "Hilal"
+    assert second["user"]["display_name"] == "Jane Doe"
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["display_name"] == "Janet"
+    assert renamed.json()["email"] == "jane.doe@example.com"
+    assert session.json()["user"]["display_name"] == "Janet"
+    assert blank.status_code == 422
+    assert too_long.status_code == 422
+    assert UserStore(database).get_user(second["user"]["id"]).display_name == "Janet"
+
+
+def test_an_older_database_gets_a_name_without_resetting_a_later_edit(tmp_path) -> None:
+    database = tmp_path / "older.db"
+    with closing(sqlite3.connect(database)) as connection:
+        connection.executescript(
+            "CREATE TABLE users ("
+            " id TEXT PRIMARY KEY,"
+            " email TEXT UNIQUE,"
+            " password_hash TEXT,"
+            " created_at TEXT NOT NULL"
+            ");"
+            "INSERT INTO users (id, email, password_hash, created_at) VALUES"
+            " ('local-owner', 'mohammedhilal.shahid@gmail.com', NULL, '2026-01-01'),"
+            " ('other', 'jane.doe@example.com', NULL, '2026-01-01');"
+        )
+        connection.commit()
+
+    initialize(database)
+
+    with connect(database) as connection:
+        names = {
+            row["id"]: row["name"]
+            for row in connection.execute("SELECT id, name FROM users")
+        }
+    assert names == {"local-owner": "Hilal", "other": "Jane Doe"}
+
+    # A name edited later must survive every later startup.
+    UserStore(database).set_name("other", "Janet")
+    initialize(database)
+    with connect(database) as connection:
+        names = {
+            row["id"]: row["name"]
+            for row in connection.execute("SELECT id, name FROM users")
+        }
+    assert names == {"local-owner": "Hilal", "other": "Janet"}
 
 
 def test_a_plaintext_key_file_is_not_accepted_as_encrypted(tmp_path) -> None:
