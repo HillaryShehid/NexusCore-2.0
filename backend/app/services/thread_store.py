@@ -87,10 +87,13 @@ def _display_name(name: str | None, email: str | None) -> str:
     return stored or name_from_email(email) or LOCAL_OWNER_NAME
 
 
-def _member(row: Any) -> dict[str, str]:
+def _member(row: Any, creator_id: str) -> dict[str, Any]:
     return {
         "id": row["id"],
         "display_name": _display_name(row["name"], row["email"]),
+        "email": row["email"],
+        "role": "owner" if row["id"] == creator_id else "member",
+        "joined_at": row["joined_at"],
     }
 
 
@@ -230,12 +233,12 @@ class ThreadStore:
         self, connection: Any, row: Any, viewer_id: str
     ) -> dict[str, Any]:
         members_rows = connection.execute(
-            "SELECT u.id, u.name, u.email FROM team_thread_members tm"
+            "SELECT u.id, u.name, u.email, tm.joined_at FROM team_thread_members tm"
             " JOIN users u ON u.id = tm.user_id"
             " WHERE tm.thread_id = ? ORDER BY tm.joined_at, u.id",
             (row["id"],),
         ).fetchall()
-        members = [_member(member) for member in members_rows]
+        members = [_member(member, row["created_by"]) for member in members_rows]
         members.sort(
             key=lambda member: (
                 member["id"] != row["created_by"],
@@ -351,7 +354,8 @@ class ThreadStore:
 
         with closing(connect(self.path)) as connection:
             thread = connection.execute(
-                "SELECT id, kind FROM team_threads WHERE id = ?", (thread_id,)
+                "SELECT id, kind, created_by FROM team_threads WHERE id = ?",
+                (thread_id,),
             ).fetchone()
             if thread is None:
                 raise LookupError("Thread not found.")
@@ -380,14 +384,21 @@ class ThreadStore:
             ).fetchone()[0] >= 2:
                 raise ValueError("A direct message can have only two members.")
 
+            joined_at = _now()
             connection.execute(
                 "INSERT INTO team_thread_members"
                 " (thread_id, user_id, last_read_message_id, joined_at)"
                 " VALUES (?, ?, 0, ?)",
-                (thread_id, account["id"], _now()),
+                (thread_id, account["id"], joined_at),
             )
             connection.commit()
-        return _member(account)
+        return {
+            "id": account["id"],
+            "display_name": _display_name(account["name"], account["email"]),
+            "email": account["email"],
+            "role": "owner" if account["id"] == thread["created_by"] else "member",
+            "joined_at": joined_at,
+        }
 
     def mark_read(self, thread_id: str, viewer_id: str) -> int:
         with closing(connect(self.path)) as connection:
@@ -412,10 +423,49 @@ class ThreadStore:
 
     def members(self, thread_id: str) -> list[dict[str, str]]:
         with closing(connect(self.path)) as connection:
+            thread = connection.execute(
+                "SELECT created_by FROM team_threads WHERE id = ?", (thread_id,)
+            ).fetchone()
+            if thread is None:
+                raise LookupError("Thread not found.")
             rows = connection.execute(
-                "SELECT u.id, u.name, u.email FROM team_thread_members tm"
+                "SELECT u.id, u.name, u.email, tm.joined_at FROM team_thread_members tm"
                 " JOIN users u ON u.id = tm.user_id"
                 " WHERE tm.thread_id = ? ORDER BY tm.joined_at, u.id",
                 (thread_id,),
             ).fetchall()
-        return [_member(row) for row in rows]
+        return [_member(row, thread["created_by"]) for row in rows]
+
+    def remove_member(
+        self, thread_id: str, actor_id: str, member_id: str
+    ) -> None:
+        """Remove a member. The creator stays; anyone else may leave."""
+        with closing(connect(self.path)) as connection:
+            thread = connection.execute(
+                "SELECT created_by FROM team_threads WHERE id = ?", (thread_id,)
+            ).fetchone()
+            if thread is None:
+                raise LookupError("Thread not found.")
+            membership = connection.execute(
+                "SELECT 1 FROM team_thread_members"
+                " WHERE thread_id = ? AND user_id = ?",
+                (thread_id, actor_id),
+            ).fetchone()
+            if membership is None:
+                raise PermissionError("You are not a member of this thread.")
+            target = connection.execute(
+                "SELECT 1 FROM team_thread_members"
+                " WHERE thread_id = ? AND user_id = ?",
+                (thread_id, member_id),
+            ).fetchone()
+            if target is None:
+                raise LookupError("That account is not a member of this thread.")
+            if member_id == thread["created_by"]:
+                raise ValueError("The thread creator cannot be removed.")
+
+            connection.execute(
+                "DELETE FROM team_thread_members"
+                " WHERE thread_id = ? AND user_id = ?",
+                (thread_id, member_id),
+            )
+            connection.commit()

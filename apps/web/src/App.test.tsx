@@ -199,8 +199,17 @@ describe('NexusCore navigation', () => {
     ['Calls', 'Calls'],
     ['Messages', 'Messages'],
     ['Team Chat', 'Team Chat'],
+    ['Team', 'Team'],
     ['Leaderboard', 'Leaderboard'],
     ['NexusRoute', 'NexusRoute'],
+    ['Builder', 'Builder'],
+    ['Research', 'Research'],
+    ['Websites', 'Websites'],
+    ['Business', 'Business'],
+    ['Payments', 'Payments'],
+    ['Partners', 'Partners'],
+    ['Personal', 'Personal'],
+    ['Finder', 'Finder'],
     ['Settings', 'Settings'],
     ['Help', 'Help'],
   ])('navigates to %s and marks it as the active section', async (label, heading) => {
@@ -217,7 +226,23 @@ describe('NexusCore navigation', () => {
   it('lists every real page and leaves no placeholder route in the rail', async () => {
     await renderWithRouter()
 
-    for (const label of ['Calls', 'Messages', 'Team Chat', 'Leaderboard', 'Settings', 'Help']) {
+    for (const label of [
+      'Calls',
+      'Messages',
+      'Team Chat',
+      'Team',
+      'Leaderboard',
+      'Builder',
+      'Research',
+      'Websites',
+      'Business',
+      'Payments',
+      'Partners',
+      'Personal',
+      'Finder',
+      'Settings',
+      'Help',
+    ]) {
       expect(screen.getAllByRole('link', { name: label }).length).toBeGreaterThan(0)
     }
 

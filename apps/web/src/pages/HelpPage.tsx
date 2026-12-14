@@ -151,8 +151,8 @@ function HelpPage() {
           <ul className="plain-list">
             <li>
               <strong>Accounts</strong>: create an account, sign in, change your display
-              name and sign out. The owner can read every account and its chats in
-              Settings.
+              name and Nexus personality and sign out. The owner can read every account
+              and its chats in Settings.
             </li>
             <li>
               <strong>Nexus chat</strong>: conversations, durable memories and reminders.
@@ -169,16 +169,64 @@ function HelpPage() {
             </li>
             <li>
               <strong>
-                <Link className="inline-link" to="/messages">
-                  Messages
+                <Link className="inline-link" to="/business">
+                  Business
                 </Link>{' '}
                 and{' '}
+                <Link className="inline-link" to="/payments">
+                  Payments
+                </Link>
+              </strong>
+              : keep revenue, cost and payment entries you enter, with real monthly
+              totals. Nothing is imported from a bank.
+            </li>
+            <li>
+              <strong>
+                <Link className="inline-link" to="/builder">
+                  Builder
+                </Link>
+                ,{' '}
+                <Link className="inline-link" to="/research">
+                  Research
+                </Link>
+                ,{' '}
+                <Link className="inline-link" to="/partners">
+                  Partners
+                </Link>
+                ,{' '}
+                <Link className="inline-link" to="/websites">
+                  Websites
+                </Link>
+                ,{' '}
+                <Link className="inline-link" to="/personal">
+                  Personal
+                </Link>
+                {' '}and{' '}
+                <Link className="inline-link" to="/finder">
+                  Finder
+                </Link>
+              </strong>
+              : saved app specs, research notes, partner logs, site checks, personal
+              notes and goals, and one private search over them.
+            </li>
+            <li>
+              <strong>
+                <Link className="inline-link" to="/messages">
+                  Messages
+                </Link>
+                ,{' '}
                 <Link className="inline-link" to="/team-chat">
                   Team Chat
+                </Link>{' '}
+                and{' '}
+                <Link className="inline-link" to="/team">
+                  Team
                 </Link>
               </strong>
               : start a thread, invite an account by email, send a message and see who
-              wrote it and when. Unread counts mark new messages.
+              wrote it and when. Team lists each shared-thread member with their email,
+              role and join date, and can remove a member. Unread counts mark new
+              messages.
             </li>
             <li>
               <strong>
@@ -212,8 +260,15 @@ function HelpPage() {
             <li>Messages are internal. There is no email or social inbox.</li>
             <li>Nexus does not draft or send replies for you.</li>
             <li>
-              There is no website builder, payment or invoice record, partner record or
-              file storage.
+              Business and Payments only hold what you type. There is no bank sync, tax
+              report, invoice document, currency conversion or upload. Builder makes a
+              starter plan; it does not generate or deploy an app. Websites check whether
+              a URL answers over HTTP; there is no uptime history or deploy action.
+            </li>
+            <li>
+              Research needs a connected model. Sources are only the URLs that model
+              returned in its answer; the app never adds or verifies one. Finder searches
+              saved text and records, not the open web.
             </li>
             <li>There is no email verification and no password reset.</li>
             <li>
@@ -222,7 +277,8 @@ function HelpPage() {
             </li>
             <li>
               A direct thread has exactly two members. A thread cannot be renamed, and a
-              message cannot be edited or deleted.
+              message cannot be edited or deleted. Team roles are thread owner or member;
+              there are no org-wide roles or permissions.
             </li>
             <li>
               New thread messages appear when you open the page or send a message. There
@@ -259,7 +315,13 @@ function HelpPage() {
               the email on that person’s account.
             </li>
             <li>
-              Open Leaderboard to see stored activity, and Settings to change your name.
+              Open Leaderboard to see stored activity, and Settings to change your name
+              or Nexus personality.
+            </li>
+            <li>
+              Use Business and Payments for money you enter, and Builder, Research,
+              Personal, Partners and Websites for work you want to keep. Finder searches
+              all of it from one box.
             </li>
           </ol>
         </section>

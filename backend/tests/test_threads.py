@@ -72,7 +72,12 @@ async def test_shared_threads_are_readable_to_all_and_writable_by_members(
             "Hilal",
             "Jane Doe",
         ]
-        assert "jane.doe@example.com" not in created.text
+        jane_member = next(
+            member for member in thread["members"] if member["email"] == "jane.doe@example.com"
+        )
+        assert jane_member["role"] == "member"
+        assert jane_member["joined_at"]
+        assert thread["members"][0]["role"] == "owner"
         assert "password_hash" not in created.text
 
         jane_list = await jane.get("/api/threads?kind=shared")
@@ -210,3 +215,87 @@ async def test_invites_and_validation_are_clear(tmp_path) -> None:
     # The same tables survive a new store instance.
     reopened = ThreadStore(threads.path)
     assert reopened.list_threads("local-owner")[0]["name"] == "Team room"
+
+
+@pytest.mark.anyio
+async def test_member_details_and_removal_are_scoped(tmp_path) -> None:
+    app, _, _, _ = build_hosted(tmp_path)
+
+    async with (
+        client_for(app) as owner,
+        client_for(app) as jane,
+        client_for(app) as sam,
+    ):
+        await signup(owner, "owner@example.com")
+        await signup(jane, "jane.doe@example.com")
+        await signup(sam, "sam@example.com")
+
+        created = await owner.post(
+            "/api/threads",
+            json={
+                "name": "Partner room",
+                "kind": "shared",
+                "member_emails": ["jane.doe@example.com"],
+            },
+        )
+        assert created.status_code == 201, created.text
+        thread = created.json()
+        thread_id = thread["id"]
+        owner_member = next(
+            member for member in thread["members"] if member["role"] == "owner"
+        )
+        jane_member = next(
+            member for member in thread["members"] if member["email"] == "jane.doe@example.com"
+        )
+        assert owner_member["joined_at"]
+        assert jane_member["joined_at"]
+
+        # An outsider cannot remove anyone.
+        refused = await sam.delete(
+            f"/api/threads/{thread_id}/members/{jane_member['id']}"
+        )
+        assert refused.status_code == 403
+
+        # A missing member is not a silent success.
+        missing = await owner.delete(
+            f"/api/threads/{thread_id}/members/not-a-member"
+        )
+        assert missing.status_code == 404
+
+        # The creator stays, even if the creator asks.
+        creator = await owner.delete(
+            f"/api/threads/{thread_id}/members/{owner_member['id']}"
+        )
+        assert creator.status_code == 422
+        assert "creator cannot be removed" in creator.text
+
+        # A member removes the other member.
+        removed = await owner.delete(
+            f"/api/threads/{thread_id}/members/{jane_member['id']}"
+        )
+        assert removed.status_code == 204
+
+        detail = await owner.get(f"/api/threads/{thread_id}")
+        assert [member["id"] for member in detail.json()["members"]] == [
+            owner_member["id"]
+        ]
+
+        # A removed account can read a shared thread, but cannot remove anyone.
+        jane_view = await jane.get(f"/api/threads/{thread_id}")
+        assert jane_view.status_code == 200
+        assert jane_view.json()["is_member"] is False
+        after = await jane.delete(
+            f"/api/threads/{thread_id}/members/{owner_member['id']}"
+        )
+        assert after.status_code == 403
+
+        # A member may leave when they are not the creator.
+        again = await owner.post(
+            f"/api/threads/{thread_id}/members",
+            json={"email": "jane.doe@example.com"},
+        )
+        assert again.status_code == 201
+        left = await jane.delete(
+            f"/api/threads/{thread_id}/members/{jane_member['id']}"
+        )
+        assert left.status_code == 204

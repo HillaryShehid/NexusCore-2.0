@@ -1648,43 +1648,43 @@ button:focus-visible {
 }
 
 @media (max-width: 767px) {
-  /* Every real destination must stay reachable, so phones get a 4-column grid
-     with short rows instead of one cramped strip. */
+  /* With 17 destinations a grid would take five rows. Keep one short strip and
+     let the active item bring itself into view instead. */
   .mobile-navigation {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 3px;
-    overflow: visible;
-    padding: 8px;
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 4px;
+    overflow-x: auto;
+    padding: 8px 10px;
   }
 
   .mobile-nav-item {
-    flex-direction: column;
+    flex: 0 0 auto;
+    flex-direction: row;
     justify-content: center;
-    gap: 2px;
-    min-width: 0;
-    min-height: 44px;
-    padding: 8px 2px 7px;
-    font-size: 9.5px;
+    gap: 6px;
+    min-height: 38px;
+    padding: 8px 10px;
+    font-size: 11px;
   }
 
   .mobile-nav-item .nav-icon {
-    width: auto;
-    font-size: 14px;
+    width: 14px;
+    font-size: 13px;
     line-height: 1;
   }
 
   .mobile-nav-item .nav-label {
-    max-width: 100%;
-    overflow: hidden;
-    font-size: 9.5px;
+    max-width: none;
+    overflow: visible;
+    font-size: 11px;
     line-height: 1.15;
-    text-overflow: ellipsis;
+    text-overflow: clip;
     white-space: nowrap;
   }
 
   .mobile-nav-nexus {
-    font-size: 9.5px;
+    font-size: 11px;
   }
 
   .command-bar {
@@ -2006,6 +2006,37 @@ button:focus-visible {
   gap: 12px;
 }
 
+.dash-grid > * {
+  min-width: 0;
+}
+
+.plain-list li {
+  overflow-wrap: anywhere;
+}
+
+/* Wide records and their monthly total read better in one column. */
+.panel-stack {
+  display: grid;
+  gap: 12px;
+}
+
+/* Finder opens a saved record by its hash. Keep it clear of the header and
+   mark the row so the eye lands on the right item after the list loads. */
+.panel [id^="note-"],
+.panel [id^="goal-"],
+.panel [id^="spec-"],
+.panel [id^="research-"],
+.panel [id^="payment-"],
+.panel [id^="ledger-"] {
+  scroll-margin-top: 96px;
+}
+
+.panel tr:target,
+.panel article:target {
+  outline: 1px solid rgb(95 240 211 / 55%);
+  outline-offset: -1px;
+}
+
 .revenue-row {
   display: flex;
   align-items: baseline;
@@ -2325,6 +2356,19 @@ button:focus-visible {
 @media (max-width: 640px) {
   .form-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  /* A six-column record table cannot shrink to a phone. Let the panel scroll
+     sideways instead of hiding its edit and remove controls. */
+  .panel {
+    overflow-x: auto;
+  }
+
+  .panel > .data-table,
+  .leaderboard-table-scroll .data-table {
+    min-width: 560px;
   }
 }
 

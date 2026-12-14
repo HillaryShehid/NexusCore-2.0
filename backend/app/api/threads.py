@@ -41,6 +41,9 @@ def get_thread_store() -> ThreadStore:
 class ThreadMember(BaseModel):
     id: str
     display_name: str
+    email: str | None = None
+    role: Literal["owner", "member"]
+    joined_at: str
 
 
 class ThreadMessage(BaseModel):
@@ -169,6 +172,20 @@ def invite_thread_member(
     except (ValueError, PermissionError, LookupError) as exc:
         _raise(exc)
     return ThreadMember(**member)
+
+
+@router.delete("/{thread_id}/members/{member_id}", status_code=204)
+def remove_thread_member(
+    thread_id: str,
+    member_id: str,
+    store: ThreadStore = Depends(get_thread_store),
+    user: AuthUser = Depends(get_current_user),
+) -> None:
+    """Remove another member, or leave. The creator cannot be removed."""
+    try:
+        store.remove_member(thread_id, user.id, member_id)
+    except (ValueError, PermissionError, LookupError) as exc:
+        _raise(exc)
 
 
 @router.post("/{thread_id}/read", status_code=204)

@@ -195,6 +195,9 @@ export type ThreadKind = 'direct' | 'shared'
 export type ThreadMember = {
   id: string
   display_name: string
+  email?: string | null
+  role?: 'owner' | 'member'
+  joined_at?: string
 }
 
 export type ThreadMessage = {
@@ -315,6 +318,195 @@ export type RouterTestResult = {
   mode: string
   latency_ms: number
   tokens: number
+}
+
+export type LedgerKind = 'revenue' | 'cost'
+
+export type LedgerEntry = {
+  id: string
+  entry_date: string
+  label: string
+  amount_cents: number
+  kind: LedgerKind
+  note: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type LedgerMonth = {
+  month: string
+  revenue_cents: number
+  cost_cents: number
+  net_cents: number
+  entry_count: number
+}
+
+export type LedgerSummary = {
+  current_month: string
+  current: LedgerMonth
+  months: LedgerMonth[]
+}
+
+export type LedgerEntryInput = {
+  entry_date: string
+  label: string
+  amount_cents: number
+  kind: LedgerKind
+  note?: string | null
+}
+
+export type PaymentDirection = 'in' | 'out'
+export type PaymentStatus = 'pending' | 'paid' | 'failed'
+
+export type PaymentEntry = {
+  id: string
+  entry_date: string
+  counterparty: string
+  direction: PaymentDirection
+  amount_cents: number
+  currency: string
+  status: PaymentStatus
+  created_at: string
+  updated_at: string
+}
+
+export type PaymentMonthTotal = {
+  currency: string
+  in_cents: number
+  out_cents: number
+  net_cents: number
+  count: number
+}
+
+export type PaymentSummary = {
+  current_month: string
+  totals: PaymentMonthTotal[]
+}
+
+export type PaymentInput = {
+  entry_date: string
+  counterparty: string
+  direction: PaymentDirection
+  amount_cents: number
+  currency: string
+  status: PaymentStatus
+}
+
+export type AppSpecPlan = {
+  pages: string[]
+  data: string[]
+  steps: string[]
+}
+
+export type AppSpecStatus = 'draft' | 'ready' | 'archived'
+
+export type AppSpec = {
+  id: string
+  title: string
+  prompt: string
+  plan: AppSpecPlan
+  status: AppSpecStatus
+  created_at: string
+  updated_at: string
+}
+
+export type ResearchSource = { title: string; url: string }
+
+export type ResearchNote = {
+  id: string
+  question: string
+  answer: string
+  sources: ResearchSource[]
+  created_at: string
+  updated_at: string
+}
+
+export type PersonalNote = {
+  id: string
+  title: string
+  body: string
+  created_at: string
+  updated_at: string
+}
+
+export type Goal = {
+  id: string
+  title: string
+  target_date: string | null
+  done: boolean
+  created_at: string
+  updated_at: string
+}
+
+export type PartnerStatus = 'active' | 'paused' | 'ended'
+
+export type Partner = {
+  id: string
+  name: string
+  role: string
+  contact: string
+  status: PartnerStatus
+  interaction_count: number
+  last_interaction_on: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type PartnerInteraction = {
+  id: string
+  partner_id: string
+  occurred_on: string
+  summary: string
+  created_at: string
+}
+
+export type PartnerDetail = Partner & { interactions: PartnerInteraction[] }
+
+export type PartnerInput = {
+  name: string
+  role: string
+  contact: string
+  status: PartnerStatus
+}
+
+export type WebsiteStatus = 'not_checked' | 'up' | 'down'
+
+export type Website = {
+  id: string
+  name: string
+  url: string
+  status: WebsiteStatus
+  status_code: number | null
+  last_checked_at: string | null
+  last_error: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type FinderResultType =
+  | 'conversation'
+  | 'note'
+  | 'goal'
+  | 'spec'
+  | 'research'
+  | 'payment'
+
+export type FinderItem = {
+  id: string
+  title: string
+  detail: string
+  path: string
+}
+
+export type FinderGroup = {
+  type: FinderResultType
+  label: string
+  items: FinderItem[]
+}
+
+export type FinderResult = {
+  query: string
+  groups: FinderGroup[]
 }
 
 // Same-origin by default: the Vite dev server proxies /api to the FastAPI
@@ -676,6 +868,247 @@ export function listFollowUps(today: string): Promise<FollowUp[]> {
 
 export function deleteCall(callId: number): Promise<void> {
   return request<void>(`/api/calls/${callId}`, { method: 'DELETE' })
+}
+
+function jsonPost<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+function jsonPatch<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+export function listLedgerEntries(): Promise<LedgerEntry[]> {
+  return request<LedgerEntry[]>('/api/business/entries')
+}
+
+export function createLedgerEntry(input: LedgerEntryInput): Promise<LedgerEntry> {
+  return jsonPost<LedgerEntry>('/api/business/entries', input)
+}
+
+export function updateLedgerEntry(
+  entryId: string,
+  input: Partial<LedgerEntryInput>,
+): Promise<LedgerEntry> {
+  return jsonPatch<LedgerEntry>(
+    `/api/business/entries/${encodeURIComponent(entryId)}`,
+    input,
+  )
+}
+
+export function deleteLedgerEntry(entryId: string): Promise<void> {
+  return request<void>(`/api/business/entries/${encodeURIComponent(entryId)}`, {
+    method: 'DELETE',
+  })
+}
+
+export function getLedgerSummary(month?: string): Promise<LedgerSummary> {
+  const query = month ? `?month=${encodeURIComponent(month)}` : ''
+  return request<LedgerSummary>(`/api/business/summary${query}`)
+}
+
+export function listPayments(): Promise<PaymentEntry[]> {
+  return request<PaymentEntry[]>('/api/payments')
+}
+
+export function createPayment(input: PaymentInput): Promise<PaymentEntry> {
+  return jsonPost<PaymentEntry>('/api/payments', input)
+}
+
+export function updatePayment(
+  paymentId: string,
+  input: Partial<PaymentInput>,
+): Promise<PaymentEntry> {
+  return jsonPatch<PaymentEntry>(
+    `/api/payments/${encodeURIComponent(paymentId)}`,
+    input,
+  )
+}
+
+export function deletePayment(paymentId: string): Promise<void> {
+  return request<void>(`/api/payments/${encodeURIComponent(paymentId)}`, {
+    method: 'DELETE',
+  })
+}
+
+export function getPaymentSummary(month?: string): Promise<PaymentSummary> {
+  const query = month ? `?month=${encodeURIComponent(month)}` : ''
+  return request<PaymentSummary>(`/api/payments/summary${query}`)
+}
+
+export function listAppSpecs(): Promise<AppSpec[]> {
+  return request<AppSpec[]>('/api/builder/specs')
+}
+
+export function createAppSpec(prompt: string): Promise<AppSpec> {
+  return jsonPost<AppSpec>('/api/builder/specs', { prompt })
+}
+
+export function updateAppSpec(
+  specId: string,
+  input: { title?: string; status?: AppSpecStatus },
+): Promise<AppSpec> {
+  return jsonPatch<AppSpec>(`/api/builder/specs/${encodeURIComponent(specId)}`, input)
+}
+
+export function deleteAppSpec(specId: string): Promise<void> {
+  return request<void>(`/api/builder/specs/${encodeURIComponent(specId)}`, {
+    method: 'DELETE',
+  })
+}
+
+export function listResearchNotes(query = ''): Promise<ResearchNote[]> {
+  const suffix = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ''
+  return request<ResearchNote[]>(`/api/research/notes${suffix}`)
+}
+
+export function askResearchNote(question: string): Promise<ResearchNote> {
+  return jsonPost<ResearchNote>('/api/research/notes', { question })
+}
+
+export function deleteResearchNote(noteId: string): Promise<void> {
+  return request<void>(`/api/research/notes/${encodeURIComponent(noteId)}`, {
+    method: 'DELETE',
+  })
+}
+
+export function listPersonalNotes(): Promise<PersonalNote[]> {
+  return request<PersonalNote[]>('/api/personal/notes')
+}
+
+export function createPersonalNote(input: {
+  title: string
+  body: string
+}): Promise<PersonalNote> {
+  return jsonPost<PersonalNote>('/api/personal/notes', input)
+}
+
+export function updatePersonalNote(
+  noteId: string,
+  input: { title?: string; body?: string },
+): Promise<PersonalNote> {
+  return jsonPatch<PersonalNote>(
+    `/api/personal/notes/${encodeURIComponent(noteId)}`,
+    input,
+  )
+}
+
+export function deletePersonalNote(noteId: string): Promise<void> {
+  return request<void>(`/api/personal/notes/${encodeURIComponent(noteId)}`, {
+    method: 'DELETE',
+  })
+}
+
+export function listGoals(): Promise<Goal[]> {
+  return request<Goal[]>('/api/personal/goals')
+}
+
+export function createGoal(input: {
+  title: string
+  target_date?: string | null
+}): Promise<Goal> {
+  return jsonPost<Goal>('/api/personal/goals', input)
+}
+
+export function updateGoal(
+  goalId: string,
+  input: { title?: string; target_date?: string | null; done?: boolean },
+): Promise<Goal> {
+  return jsonPatch<Goal>(`/api/personal/goals/${encodeURIComponent(goalId)}`, input)
+}
+
+export function deleteGoal(goalId: string): Promise<void> {
+  return request<void>(`/api/personal/goals/${encodeURIComponent(goalId)}`, {
+    method: 'DELETE',
+  })
+}
+
+export function listPartners(): Promise<Partner[]> {
+  return request<Partner[]>('/api/partners')
+}
+
+export function createPartner(input: PartnerInput): Promise<Partner> {
+  return jsonPost<Partner>('/api/partners', input)
+}
+
+export function getPartner(partnerId: string): Promise<PartnerDetail> {
+  return request<PartnerDetail>(`/api/partners/${encodeURIComponent(partnerId)}`)
+}
+
+export function updatePartner(
+  partnerId: string,
+  input: Partial<PartnerInput>,
+): Promise<Partner> {
+  return jsonPatch<Partner>(`/api/partners/${encodeURIComponent(partnerId)}`, input)
+}
+
+export function addPartnerInteraction(
+  partnerId: string,
+  input: { occurred_on: string; summary: string },
+): Promise<PartnerInteraction> {
+  return jsonPost<PartnerInteraction>(
+    `/api/partners/${encodeURIComponent(partnerId)}/interactions`,
+    input,
+  )
+}
+
+export function deletePartner(partnerId: string): Promise<void> {
+  return request<void>(`/api/partners/${encodeURIComponent(partnerId)}`, {
+    method: 'DELETE',
+  })
+}
+
+export function listWebsites(): Promise<Website[]> {
+  return request<Website[]>('/api/websites')
+}
+
+export function createWebsite(input: {
+  name: string
+  url: string
+}): Promise<Website> {
+  return jsonPost<Website>('/api/websites', input)
+}
+
+export function updateWebsite(
+  websiteId: string,
+  input: { name?: string; url?: string },
+): Promise<Website> {
+  return jsonPatch<Website>(`/api/websites/${encodeURIComponent(websiteId)}`, input)
+}
+
+export function deleteWebsite(websiteId: string): Promise<void> {
+  return request<void>(`/api/websites/${encodeURIComponent(websiteId)}`, {
+    method: 'DELETE',
+  })
+}
+
+export function checkWebsite(websiteId: string): Promise<Website> {
+  return jsonPost<Website>(
+    `/api/websites/${encodeURIComponent(websiteId)}/check`,
+    {},
+  )
+}
+
+export function findAcrossWorkspace(query: string): Promise<FinderResult> {
+  return request<FinderResult>(`/api/finder?q=${encodeURIComponent(query.trim())}`)
+}
+
+export function removeThreadMember(
+  threadId: string,
+  memberId: string,
+): Promise<void> {
+  return request<void>(
+    `/api/threads/${encodeURIComponent(threadId)}/members/${encodeURIComponent(memberId)}`,
+    { method: 'DELETE' },
+  )
 }
 
 export function getModelStatus(): Promise<ModelStatus> {

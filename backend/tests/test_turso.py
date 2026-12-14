@@ -14,7 +14,14 @@ from app.libsql_adapter import RemoteConnection
 from app.main import app
 from app.services.auth_store import UserStore
 from app.services.business_store import BusinessStore
+from app.services.builder_store import BuilderStore
 from app.services.chat_store import ChatStore
+from app.services.finder_store import FinderStore
+from app.services.ledger_store import LedgerStore
+from app.services.partner_store import PartnerStore
+from app.services.personal_store import PersonalStore
+from app.services.research_notes_store import ResearchNoteStore
+from app.services.website_store import WebsiteStore
 from app.services.key_store import DatabaseKeyStore
 from app.services.leaderboard_store import LeaderboardStore
 from app.services.key_vault import MAGIC, EncryptedKeyCodec
@@ -249,6 +256,109 @@ def test_provider_key_pool_blob_round_trips_through_the_remote_adapter(
     assert isinstance(payload, bytes)
     assert payload.startswith(MAGIC)
     assert key.encode() not in payload
+
+
+def test_workspace_sections_persist_and_stay_private_on_the_remote_adapter(
+    remote_database,
+) -> None:
+    local, remote, _ = remote_database
+    initialize(local)
+    users = UserStore(local)
+    alice = users.sign_up("sections-owner@example.com", "long-enough-password")
+    bob = users.sign_up("sections-other@example.com", "long-enough-password")
+
+    ledger = LedgerStore(local)
+    entry = ledger.create_entry(
+        entry_date="2026-12-14",
+        label="Alpha retainer",
+        amount_cents=125_000,
+        kind="revenue",
+        user_id=alice.id,
+    )
+    assert ledger.get_entry(entry["id"], bob.id) is None
+    ledger.create_payment(
+        entry_date="2026-12-14",
+        counterparty="Alpha Ltd",
+        direction="in",
+        amount_cents=50_000,
+        currency="USD",
+        status="paid",
+        user_id=alice.id,
+    )
+
+    spec = BuilderStore(local).create_spec("alpha app for jobs", alice.id)
+    assert BuilderStore(local).get_spec(spec["id"], bob.id) is None
+
+    research = ResearchNoteStore(local).add_note(
+        alice.id, "alpha question", "alpha answer", []
+    )
+    assert ResearchNoteStore(local).list_notes(bob.id) == []
+
+    personal = PersonalStore(local)
+    personal.create_note(title="Alpha note", body="alpha body", user_id=alice.id)
+    personal.create_goal(title="Alpha goal", user_id=alice.id)
+    assert personal.list_notes(bob.id) == []
+    assert personal.list_goals(bob.id) == []
+
+    partners = PartnerStore(local)
+    partner = partners.create_partner(
+        name="Alpha Ltd",
+        role="referral",
+        contact="alpha@example.com",
+        user_id=alice.id,
+    )
+    partners.add_interaction(
+        partner["id"],
+        occurred_on="2026-12-14",
+        summary="alpha intro call",
+        user_id=alice.id,
+    )
+    assert partners.list_partners(bob.id) == []
+
+    website = WebsiteStore(local).create(
+        name="Alpha site", url="https://example.com", user_id=alice.id
+    )
+    assert website["status"] == "not_checked"
+    assert WebsiteStore(local).list(bob.id) == []
+
+    chat = ChatStore(local)
+    conversation = chat.create_conversation("Alpha chat", alice.id)
+    chat.add_message(conversation, "user", "alpha message", user_id=alice.id)
+
+    finder = FinderStore(local)
+    alice_found = finder.search("alpha", alice.id)
+    assert {group["type"] for group in alice_found["groups"]} == {
+        "conversation",
+        "note",
+        "goal",
+        "spec",
+        "research",
+        "payment",
+    }
+    assert finder.search("alpha", bob.id)["groups"] == []
+    assert research["question"] == "alpha question"
+
+    assert not local.exists()
+    with closing(sqlite3.connect(remote)) as connection:
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        }
+        assert {
+            "ledger_entries",
+            "payment_entries",
+            "app_specs",
+            "research_notes",
+            "personal_notes",
+            "goals",
+            "partners",
+            "partner_interactions",
+            "websites",
+        } <= tables
+        assert connection.execute("SELECT COUNT(*) FROM ledger_entries").fetchone()[0] == 1
+        assert connection.execute("SELECT COUNT(*) FROM partner_interactions").fetchone()[0] == 1
 
 
 def test_absent_turso_settings_keep_the_local_sqlite_file(

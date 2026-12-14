@@ -8,14 +8,19 @@ access is injectable so the rules can be tested without the internet.
 
 from __future__ import annotations
 
+import ipaddress
 import re
+import socket
 from dataclasses import dataclass
 from typing import Callable
+from urllib.parse import urljoin, urlparse
 
 import httpx
 
 REQUEST_TIMEOUT = 10.0
 MAX_HTML_CHARS = 200_000
+MAX_REDIRECTS = 5
+REDIRECT_CODES = {301, 302, 303, 307, 308}
 USER_AGENT = "NexusCore/0.1 (local lead research)"
 
 VIEWPORT = re.compile(r"<meta[^>]+name\s*=\s*[\"']viewport[\"']", re.IGNORECASE)
@@ -47,14 +52,62 @@ def is_stale(last_year: int | None, current_year: int) -> bool:
     return last_year is not None and last_year < current_year - 1
 
 
+def validate_public_url(url: str, *, resolve: bool = True) -> None:
+    """Refuse URLs that point at this machine or a private network.
+
+    A hostname is resolved before the request, and every resolved address must be
+    public. Callers with an injected transport can skip DNS with ``resolve=False``;
+    literal private hosts are still refused.
+    """
+    parsed = urlparse((url or "").strip())
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise ValueError("Only http and https URLs can be checked.")
+    if parsed.username or parsed.password:
+        raise ValueError("URLs with a username or password cannot be checked.")
+
+    host = parsed.hostname.strip("[]").rstrip(".").casefold()
+    if (
+        host in {"localhost", "0.0.0.0"}
+        or host.endswith(".local")
+        or host.endswith(".localhost")
+    ):
+        raise ValueError("The check cannot reach a local or private address.")
+
+    try:
+        address = ipaddress.ip_address(host.split("%", 1)[0])
+    except ValueError:
+        if not resolve:
+            return
+        try:
+            port = parsed.port or (443 if parsed.scheme == "https" else 80)
+            answers = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        except (socket.gaierror, ValueError) as exc:
+            raise ValueError("The host name could not be resolved.") from exc
+        addresses = {ipaddress.ip_address(item[4][0].split("%", 1)[0]) for item in answers}
+        if not addresses or any(not item.is_global for item in addresses):
+            raise ValueError("The check cannot reach a local or private address.")
+        return
+
+    if not address.is_global:
+        raise ValueError("The check cannot reach a local or private address.")
+
+
 def _http_get(url: str, timeout: float) -> tuple[int, str]:
-    response = httpx.get(
-        url,
-        timeout=timeout,
-        follow_redirects=True,
-        headers={"User-Agent": USER_AGENT},
-    )
-    return response.status_code, response.text[:MAX_HTML_CHARS]
+    current = url
+    for _ in range(MAX_REDIRECTS + 1):
+        validate_public_url(current)
+        response = httpx.get(
+            current,
+            timeout=timeout,
+            follow_redirects=False,
+            headers={"User-Agent": USER_AGENT},
+        )
+        location = response.headers.get("location")
+        if response.status_code in REDIRECT_CODES and location:
+            current = urljoin(current, location)
+            continue
+        return response.status_code, response.text[:MAX_HTML_CHARS]
+    raise ValueError("Too many redirects.")
 
 
 def check_site(
@@ -67,7 +120,11 @@ def check_site(
     get = fetch or _http_get
 
     try:
-        status_code, html = get(url, timeout)
+        if fetch is None:
+            status_code, html = get(url, timeout)
+        else:
+            validate_public_url(url, resolve=False)
+            status_code, html = get(url, timeout)
     except Exception as exc:  # noqa: BLE001 - any transport failure means "does not load"
         return SiteReport(
             url=url,

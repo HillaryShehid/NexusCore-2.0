@@ -20,8 +20,20 @@ const directThread: ThreadSummary = {
   created_at: '2026-12-14T10:00:00+00:00',
   updated_at: '2026-12-14T10:05:00+00:00',
   members: [
-    { id: 'local-owner', display_name: 'Hilal' },
-    { id: 'person-2', display_name: 'Jane Doe' },
+    {
+      id: 'local-owner',
+      display_name: 'Hilal',
+      email: null,
+      role: 'owner',
+      joined_at: '2026-12-01T09:00:00+00:00',
+    },
+    {
+      id: 'person-2',
+      display_name: 'Jane Doe',
+      email: 'jane@example.com',
+      role: 'member',
+      joined_at: '2026-12-02T09:00:00+00:00',
+    },
   ],
   message_count: 1,
   unread_count: 1,

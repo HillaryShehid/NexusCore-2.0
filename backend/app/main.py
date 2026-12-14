@@ -11,7 +11,13 @@ from fastapi.responses import JSONResponse
 from app.api.admin import router as admin_router
 from app.api.auth import router as auth_router
 from app.api.briefing import router as briefing_router
+from app.api.builder import router as builder_router
 from app.api.calls import router as calls_router
+from app.api.finder import router as finder_router
+from app.api.ledger import router as ledger_router
+from app.api.partners import router as partners_router
+from app.api.personal import router as personal_router
+from app.api.websites import router as websites_router
 from app.api.chat import router as chat_router
 from app.api.health import router as health_router
 from app.api.leaderboard import router as leaderboard_router
@@ -264,6 +270,12 @@ def create_app(
     app.include_router(router_api_router, prefix="/api")
     app.include_router(status_router, prefix="/api")
     app.include_router(calls_router, prefix="/api")
+    app.include_router(ledger_router, prefix="/api")
+    app.include_router(builder_router, prefix="/api")
+    app.include_router(personal_router, prefix="/api")
+    app.include_router(partners_router, prefix="/api")
+    app.include_router(websites_router, prefix="/api")
+    app.include_router(finder_router, prefix="/api")
     return app
 
 

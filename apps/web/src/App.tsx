@@ -1,15 +1,26 @@
+import { useEffect } from 'react'
 import { NavLink, Outlet, useLocation, useRoutes, type RouteObject } from 'react-router-dom'
 import NexusPanel from './components/NexusPanel'
 import { useAuth, AuthGate } from './lib/auth'
 import { describeModel, useModelStatus } from './lib/useModelStatus'
+import BuilderPage from './pages/BuilderPage'
+import BusinessPage from './pages/BusinessPage'
 import CallsPage from './pages/CallsPage'
+import ConversationPage from './pages/ConversationPage'
+import FinderPage from './pages/FinderPage'
 import HelpPage from './pages/HelpPage'
 import LeaderboardPage from './pages/LeaderboardPage'
 import NotFoundPage from './pages/NotFoundPage'
 import OverviewPage from './pages/OverviewPage'
+import PartnersPage from './pages/PartnersPage'
+import PaymentsPage from './pages/PaymentsPage'
+import PersonalPage from './pages/PersonalPage'
+import ResearchPage from './pages/ResearchPage'
 import RouterPage from './pages/RouterPage'
 import SettingsPage from './pages/SettingsPage'
+import TeamPage from './pages/TeamPage'
 import ThreadsPage from './pages/ThreadsPage'
+import WebsitesPage from './pages/WebsitesPage'
 import { livePages, railGroups, workspacePages, type PageDef } from './pages/destinations'
 
 function pageIndex(path: string): string {
@@ -122,16 +133,9 @@ function RailGroup({ label, items }: { label: string; items: PageDef[] }) {
 function ModuleRail() {
   return (
     <>
-      {railGroups.map((group) =>
-        group.label === 'Intelligence' ? (
-          <div className="rail-group" key={group.label}>
-            <p className="rail-label rail-label-gap">Intelligence</p>
-            <NexusButton />
-          </div>
-        ) : (
-          <RailGroup items={group.items} key={group.label} label={group.label} />
-        ),
-      )}
+      {railGroups.map((group) => (
+        <RailGroup items={group.items} key={group.label} label={group.label} />
+      ))}
     </>
   )
 }
@@ -141,8 +145,17 @@ function AppLayout() {
   const { status, failed } = useModelStatus()
   const { session, signOut } = useAuth()
   const model = describeModel(status, failed)
-  const currentPage = livePages.find((item) => item.path === pathname)?.label ?? 'Not found'
+  const currentPage =
+    livePages.find((item) => item.path === pathname)?.label ??
+    (pathname.startsWith('/conversations/') ? 'Conversation' : 'Not found')
   const initial = session.user?.display_name?.trim().charAt(0).toUpperCase() || 'N'
+
+  useEffect(() => {
+    // With 17 destinations the phone strip can start scrolled away from the
+    // current page. Bring its active item back into view.
+    const active = document.querySelector('.mobile-nav-item[aria-current="page"]')
+    active?.scrollIntoView?.({ block: 'nearest', inline: 'center' })
+  }, [pathname])
 
   return (
     <div className="app-shell">
@@ -155,6 +168,7 @@ function AppLayout() {
           <div className="rail-body">
             <p className="rail-label">Workspace</p>
             <WorkspaceNavigation />
+            <NexusButton />
             <ModuleRail />
           </div>
 
@@ -239,7 +253,17 @@ export const appRoutes: RouteObject[] = [
       { path: 'calls', element: <CallsPage /> },
       { path: 'messages', element: <ThreadsPage kind="direct" /> },
       { path: 'team-chat', element: <ThreadsPage kind="shared" /> },
+      { path: 'team', element: <TeamPage /> },
       { path: 'leaderboard', element: <LeaderboardPage /> },
+      { path: 'builder', element: <BuilderPage /> },
+      { path: 'research', element: <ResearchPage /> },
+      { path: 'websites', element: <WebsitesPage /> },
+      { path: 'business', element: <BusinessPage /> },
+      { path: 'payments', element: <PaymentsPage /> },
+      { path: 'partners', element: <PartnersPage /> },
+      { path: 'personal', element: <PersonalPage /> },
+      { path: 'finder', element: <FinderPage /> },
+      { path: 'conversations/:conversationId', element: <ConversationPage /> },
       { path: 'settings', element: <SettingsPage /> },
       { path: 'help', element: <HelpPage /> },
       { path: '*', element: <NotFoundPage /> },

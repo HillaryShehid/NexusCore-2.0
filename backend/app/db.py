@@ -117,6 +117,135 @@ CREATE TABLE IF NOT EXISTS app_settings (
     value TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+
+-- The nine workspace sections keep user-entered data, not placeholders.
+CREATE TABLE IF NOT EXISTS ledger_entries (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    entry_date TEXT NOT NULL,
+    label TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL CHECK (amount_cents >= 0),
+    kind TEXT NOT NULL CHECK (kind IN ('revenue', 'cost')),
+    note TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_ledger_entries_user_date
+    ON ledger_entries (user_id, entry_date DESC);
+
+CREATE TABLE IF NOT EXISTS payment_entries (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    entry_date TEXT NOT NULL,
+    counterparty TEXT NOT NULL,
+    direction TEXT NOT NULL CHECK (direction IN ('in', 'out')),
+    amount_cents INTEGER NOT NULL CHECK (amount_cents >= 0),
+    currency TEXT NOT NULL DEFAULT 'USD',
+    status TEXT NOT NULL CHECK (status IN ('pending', 'paid', 'failed')),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_payment_entries_user_date
+    ON payment_entries (user_id, entry_date DESC);
+
+CREATE TABLE IF NOT EXISTS app_specs (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    title TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    plan_json TEXT NOT NULL DEFAULT '{}',
+    status TEXT NOT NULL DEFAULT 'draft'
+        CHECK (status IN ('draft', 'ready', 'archived')),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_app_specs_user_created
+    ON app_specs (user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS research_notes (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    question TEXT NOT NULL,
+    answer TEXT NOT NULL,
+    sources_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_research_notes_user_created
+    ON research_notes (user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS personal_notes (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_personal_notes_user_updated
+    ON personal_notes (user_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS goals (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    title TEXT NOT NULL,
+    target_date TEXT,
+    done INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_goals_user_updated
+    ON goals (user_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS partners (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    name TEXT NOT NULL,
+    role TEXT NOT NULL,
+    contact TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'active'
+        CHECK (status IN ('active', 'paused', 'ended')),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_partners_user_updated
+    ON partners (user_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS partner_interactions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    partner_id TEXT NOT NULL REFERENCES partners(id) ON DELETE CASCADE,
+    occurred_on TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_partner_interactions_partner
+    ON partner_interactions (partner_id, occurred_on DESC);
+
+CREATE TABLE IF NOT EXISTS websites (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    name TEXT NOT NULL,
+    url TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'not_checked'
+        CHECK (status IN ('not_checked', 'up', 'down')),
+    status_code INTEGER,
+    last_checked_at TEXT,
+    last_error TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_websites_user_updated
+    ON websites (user_id, updated_at DESC);
 """
 
 

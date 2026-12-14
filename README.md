@@ -495,7 +495,10 @@ SQLite. The store creates the tables on first use, so no manual SQL is needed.
 
 Routes: `GET /api/threads?kind=direct|shared`, `POST /api/threads`,
 `GET /api/threads/{id}`, `POST /api/threads/{id}/messages`,
-`POST /api/threads/{id}/members`, `POST /api/threads/{id}/read`.
+`POST /api/threads/{id}/members`, `DELETE /api/threads/{id}/members/{member_id}`,
+`POST /api/threads/{id}/read`. Every member response carries the display name, email,
+thread role (`owner` or `member`) and join date. The creator cannot be removed; any other
+member can be removed by a member.
 
 `GET /api/leaderboard?period=daily|weekly|monthly|all&offset_minutes=…` counts only
 stored rows: chat messages sent to Nexus, team messages, Nexus chats started and
@@ -504,24 +507,61 @@ Weekly is the last 7 days, Monthly is the last 30 days, and All time has no star
 browser's time-zone offset sets the day boundaries, and the page prints the exact range.
 Accounts with no activity stay visible at zero.
 
+## The nine workspace sections
+
+All nine sections are real pages backed by account-scoped rows. Their tables are created by
+the same `initialize()` schema on local SQLite and Turso, so an existing database gains them
+without manual SQL. No figure is generated: a page shows what its table holds, and an empty
+table shows an honest empty state.
+
+- **Business** — `ledger_entries`, routes `/api/business/entries` and
+  `/api/business/summary`. Revenue and cost entries are stored in integer cents. The summary
+  covers this month and the previous three months.
+- **Builder** — `app_specs`, routes `/api/builder/specs`. A prompt becomes a saved starter
+  plan (pages, data, steps) that works without a model key. Status is draft, ready or
+  archived.
+- **Research** — `research_notes`, routes `/api/research/notes`. A question is answered by
+  the connected model. Only full URLs that appear in that answer are saved as sources;
+  Nexus labels them as model-supplied and does not verify them. A mock reply gets 503
+  instead of a fake note.
+- **Personal** — `personal_notes` and `goals`, routes `/api/personal/notes` and
+  `/api/personal/goals`. Notes are title and text. Goals have an optional target date and a
+  done flag.
+- **Finder** — reads the account's conversations, personal notes, goals, app specs,
+  research notes and payments from `GET /api/finder?q=`. Each result links to its page.
+- **Partners** — `partners` and `partner_interactions`, routes `/api/partners`. A partner has
+  a name, role, contact and status. Each interaction has a date and a summary.
+- **Websites** — `websites`, routes `/api/websites`. A new site is `not_checked` until
+  `POST /api/websites/{id}/check` fetches the URL server side and records up or down, the
+  HTTP code, the time and any error. Local and private network targets are refused.
+- **Payments** — `payment_entries`, routes `/api/payments`. Money in and out is separate
+  from Business. Each entry has a date, payer or payee, amount, currency and status. The
+  current-month total counts paid charges only and is grouped by currency.
+- **Team** — the existing thread tables. The Team page lists shared-thread members with
+  email, role and join date, and can remove a member. Messages stay in Team Chat.
+
+Every new route requires the signed-in account. A row that belongs to another account is
+not readable, changeable or deletable by ID. Tests cover each route and cross-account access.
+
 ## Current scope
 
 The UI is a dark command environment: a grouped rail, a command bar that reads the real
 model status, a dashboard home with the holographic Nexus core, and only pages with a real
-data source. The rail is Overview, Calls, Messages, Team Chat, Leaderboard, NexusRoute,
-Settings and Help. Overview counts stored calls, chats, reminders, memories and weekly
-team activity. Help reads live health and model status and lists the known limits.
+data source. The rail is Workspace (Overview, NexusRoute, Nexus), Operations (Calls,
+Messages, Team Chat, Team, Leaderboard), Build (Builder, Research, Websites, Business),
+Money (Payments, Partners), Personal (Personal, Finder) and System (Settings, Help).
+Overview counts stored calls, chats, reminders, memories and weekly team activity, and lists
+every real page. Help reads live health and model status and lists the known limits.
 
 Working today: email/password accounts with 30-day sessions (`/api/auth/*`), chat with a real
 model (`POST /api/chat`), per-account conversation history, durable memory with a Remembers view,
 per-account reminders, free Web Push phone ringing with an installable app, the greeting Nexus
 composes from stored state (`GET /api/greeting`), lead research (`POST /api/research`), per-account
 encrypted key pools (`/api/router/*`), model status (`GET /api/status`), **Calls** (`/api/businesses`,
-`/api/calls`), **Messages and Team Chat** (`/api/threads`), and a counted **Leaderboard**
-(`/api/leaderboard`). Calls are stored per account, the business status changes with the
-outcome, and the page counts today's calls, due follow-ups and interested businesses from
-those tables.
+`/api/calls`), **Messages and Team Chat** (`/api/threads`), a counted **Leaderboard**
+(`/api/leaderboard`), and the nine sections above. Calls are stored per account, the business
+status changes with the outcome, and the page counts today's calls, due follow-ups and
+interested businesses from those tables.
 
-The rail no longer carries pages without a data source. Finder queue, Partners, Websites,
-Payments, Team and the four workspace shells were removed instead of shown as empty pages.
-Accounts are read in Settings → Owner view.
+Accounts are read in Settings → Owner view. The owner flag is not an org-wide permission
+system: team roles are per thread.
