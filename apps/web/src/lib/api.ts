@@ -283,11 +283,18 @@ export type RouterCatalogSummary = {
   providers: number
 }
 
+export type RouterGrabCapturedKey = {
+  provider: string
+  name: string
+  masked_key: string
+}
+
 export type RouterGrabState = {
   started: boolean
   finished: boolean
   seconds: number
   captured: number
+  captured_keys?: RouterGrabCapturedKey[]
   errors: string[]
   portals_opened?: boolean | null
 }
@@ -305,6 +312,59 @@ export type RouterStats = {
   keyless?: RouterKeylessTier[]
   catalog?: RouterCatalogSummary | null
   grab?: RouterGrabState | null
+}
+
+export type RouterModelRow = {
+  id: string
+  name: string
+  provider: string
+  provider_name: string
+  free: boolean
+  context_length: number | null
+  vision: boolean
+  note: string | null
+}
+
+export type RouterKeylessModels = {
+  provider: string
+  provider_name: string
+  state: 'ready' | 'off'
+  models: RouterModelRow[]
+}
+
+export type RouterOpenRouterModels = {
+  count: number
+  synced_at: string | null
+  source: string | null
+  models: RouterModelRow[]
+}
+
+export type RouterGrabPortal = {
+  provider: string
+  name: string
+  url: string
+  automatic: boolean
+}
+
+export type RouterGrabLastResult = {
+  finished: boolean
+  seconds: number
+  captured: number
+  captured_keys: RouterGrabCapturedKey[]
+  portals_opened: boolean | null
+  errors: string[]
+}
+
+export type RouterGrabberModels = {
+  state: 'idle' | 'watching' | 'finished'
+  watching_for: RouterGrabPortal[]
+  last_result: RouterGrabLastResult | null
+}
+
+export type RouterModelLists = {
+  keyless: RouterKeylessModels
+  openrouter: RouterOpenRouterModels | null
+  grab: RouterGrabberModels
 }
 
 export type KeyGrabStart = { started: boolean; seconds: number; message: string }
@@ -1117,6 +1177,10 @@ export function getModelStatus(): Promise<ModelStatus> {
 
 export function getRouterStats(): Promise<RouterStats> {
   return request<RouterStats>('/api/router/stats')
+}
+
+export function getRouterModelLists(): Promise<RouterModelLists> {
+  return request<RouterModelLists>('/api/router/models')
 }
 
 export function addRouterKey(

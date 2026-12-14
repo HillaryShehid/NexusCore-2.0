@@ -5,6 +5,7 @@ import {
   addRouterKey,
   deleteCustomProvider,
   deleteRouterKey,
+  getRouterModelLists,
   getRouterStats,
   grabFreeKeys,
   setCustomProviderModel,
@@ -14,11 +15,13 @@ import {
   testRouter,
   type KeyStatus,
   type RouterKey,
+  type RouterModelLists,
   type RouterProvider,
   type RouterStats,
   type RouterTestResult,
   type RoutingMode,
 } from '../lib/api'
+import ModelListDialog, { type ModelListKind } from '../components/ModelListDialog'
 
 const REFRESH_MS = 5000
 
@@ -112,6 +115,11 @@ export default function RouterPage() {
   const [grabbing, setGrabbing] = useState(false)
   const [testResult, setTestResult] = useState<RouterTestResult | null>(null)
   const [testError, setTestError] = useState<string | null>(null)
+  const [modelListKind, setModelListKind] = useState<ModelListKind | null>(null)
+  const [modelLists, setModelLists] = useState<RouterModelLists | null>(null)
+  const [modelListLoading, setModelListLoading] = useState(false)
+  const [modelListError, setModelListError] = useState<string | null>(null)
+  const closeModelList = useCallback(() => setModelListKind(null), [])
 
   const [customName, setCustomName] = useState('')
   const [customBaseUrl, setCustomBaseUrl] = useState('')
@@ -359,6 +367,21 @@ export default function RouterPage() {
     }
   }
 
+  async function openModelList(kind: ModelListKind) {
+    setModelListKind(kind)
+    setModelListLoading(true)
+    setModelListError(null)
+    try {
+      setModelLists(await getRouterModelLists())
+    } catch (cause) {
+      setModelListError(
+        message(cause, 'Could not read the model lists. Is the backend running?'),
+      )
+    } finally {
+      setModelListLoading(false)
+    }
+  }
+
   const keys = stats?.keys ?? []
   const providers = stats?.providers?.length ? stats.providers : FALLBACK_PROVIDERS
   const customProviders = stats?.custom_providers?.length
@@ -598,19 +621,34 @@ export default function RouterPage() {
 
           <div className="mt-2 flex flex-wrap gap-2 text-[10px] text-slate-500">
             {stats?.keyless?.length ? (
-              <span className="rounded-md border border-teal/20 bg-teal/[0.06] px-2 py-0.5 text-teal/80">
+              <button
+                aria-haspopup="dialog"
+                className="rounded-md border border-teal/20 bg-teal/[0.06] px-2 py-0.5 text-teal/80 transition hover:border-teal/40 hover:text-teal"
+                onClick={() => void openModelList('keyless')}
+                type="button"
+              >
                 Keyless tier ready · {stats.keyless[0].name}
-              </span>
+              </button>
             ) : null}
             {stats?.catalog ? (
-              <span className="rounded-md border border-line bg-ink/50 px-2 py-0.5">
+              <button
+                aria-haspopup="dialog"
+                className="rounded-md border border-line bg-ink/50 px-2 py-0.5 transition hover:border-teal/30 hover:text-slate-300"
+                onClick={() => void openModelList('openrouter')}
+                type="button"
+              >
                 {stats.catalog.openrouter_free} free OpenRouter models found
-              </span>
+              </button>
             ) : null}
             {stats?.grab ? (
-              <span className="rounded-md border border-amber-400/20 bg-amber-400/[0.06] px-2 py-0.5 text-amber-200/80">
+              <button
+                aria-haspopup="dialog"
+                className="rounded-md border border-amber-400/20 bg-amber-400/[0.06] px-2 py-0.5 text-amber-200/80 transition hover:border-amber-400/40 hover:text-amber-200"
+                onClick={() => void openModelList('grab')}
+                type="button"
+              >
                 Key grabber: {stats.grab.finished ? `${stats.grab.captured} captured` : 'watching…'}
-              </span>
+              </button>
             ) : null}
           </div>
 
@@ -935,6 +973,17 @@ export default function RouterPage() {
           )}
         </div>
       </article>
+
+      {modelListKind && (
+        <ModelListDialog
+          data={modelLists}
+          error={modelListError}
+          kind={modelListKind}
+          liveGrab={stats?.grab ?? null}
+          loading={modelListLoading}
+          onClose={closeModelList}
+        />
+      )}
     </section>
   )
 }

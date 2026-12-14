@@ -90,6 +90,7 @@ async def test_a_new_hosted_request_without_a_session_is_refused(tmp_path) -> No
         conversations = await client.get("/api/conversations")
         chat = await client.post("/api/chat", json={"message": "Hello"})
         keys = await client.get("/api/router/stats")
+        model_lists = await client.get("/api/router/models")
         research = await client.post(
             "/api/research",
             json={"city": "Calgary", "niche": "roofing", "limit": 1},
@@ -101,6 +102,7 @@ async def test_a_new_hosted_request_without_a_session_is_refused(tmp_path) -> No
     assert conversations.status_code == 401
     assert chat.status_code == 401
     assert keys.status_code == 401
+    assert model_lists.status_code == 401
     assert research.status_code == 401
     assert outcomes.status_code == 401
     assert health.status_code == 200

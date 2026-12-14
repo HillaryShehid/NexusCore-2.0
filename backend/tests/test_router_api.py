@@ -136,6 +136,96 @@ async def test_grabber_and_catalog_sync_are_available(pool, monkeypatch) -> None
 
 
 @pytest.mark.anyio
+async def test_model_lists_return_the_saved_catalog_and_grab_state(pool) -> None:
+    import json
+
+    pool.keyless = True
+    catalog = {
+        "synced_at": "2026-12-13T10:00:00+00:00",
+        "openrouter_free": [
+            {
+                "id": "meta-llama/llama-3.3-70b-instruct:free",
+                "name": "Llama 3.3 70B",
+                "context_length": 131072,
+                "vision": False,
+            },
+            {
+                "id": "qwen/qwen3-coder:free",
+                "name": "Qwen3 Coder",
+                "context_length": 262144,
+                "vision": False,
+            },
+        ],
+        "openrouter_free_count": 2,
+        "providers": {"openrouter": {"source": "live"}},
+        "keyless": [],
+    }
+    pool.catalog_file.write_text(json.dumps(catalog), encoding="utf-8")
+    pool._grab_status = {
+        "started": True,
+        "finished": True,
+        "seconds": 300,
+        "captured": 1,
+        "captured_keys": [
+            {"provider": "groq", "name": "Groq", "masked_key": "gsk_…3456"}
+        ],
+        "portals_opened": False,
+        "errors": ["No browser opened on this machine."],
+    }
+
+    async with make_client() as client:
+        response = await client.get("/api/router/models")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["keyless"]["provider"] == "pollinations"
+    assert body["keyless"]["state"] == "ready"
+    assert [model["id"] for model in body["keyless"]["models"]] == ["openai"]
+    assert body["keyless"]["models"][0]["free"] is True
+    assert body["openrouter"]["count"] == 2
+    assert body["openrouter"]["source"] == "live"
+    assert [model["id"] for model in body["openrouter"]["models"]] == [
+        "meta-llama/llama-3.3-70b-instruct:free",
+        "qwen/qwen3-coder:free",
+    ]
+    assert body["openrouter"]["models"][0]["provider_name"] == "OpenRouter"
+    assert all(model["free"] for model in body["openrouter"]["models"])
+    assert body["grab"]["state"] == "finished"
+    assert {portal["provider"] for portal in body["grab"]["watching_for"]} >= {
+        "gemini",
+        "groq",
+        "mistral",
+    }
+    mistral = next(
+        portal for portal in body["grab"]["watching_for"] if portal["provider"] == "mistral"
+    )
+    assert mistral["automatic"] is False
+    assert body["grab"]["last_result"]["captured"] == 1
+    assert body["grab"]["last_result"]["captured_keys"] == [
+        {"provider": "groq", "name": "Groq", "masked_key": "gsk_…3456"}
+    ]
+    assert body["grab"]["last_result"]["portals_opened"] is False
+    assert body["grab"]["last_result"]["errors"] == [
+        "No browser opened on this machine."
+    ]
+
+
+@pytest.mark.anyio
+async def test_model_lists_stay_empty_without_a_catalog_or_a_grab(pool) -> None:
+    async with make_client() as client:
+        response = await client.get("/api/router/models")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["keyless"]["state"] == "off"
+    assert body["keyless"]["models"] == []
+    assert body["openrouter"] is None
+    assert body["grab"]["state"] == "idle"
+    assert body["grab"]["last_result"] is None
+    assert len(body["grab"]["watching_for"]) == 5
+
+
+@pytest.mark.anyio
 async def test_vision_endpoint_returns_the_reply(pool, monkeypatch) -> None:
     def fake_vision(prompt, images, mode="smart", compress=True):
         assert prompt == "What is this?"

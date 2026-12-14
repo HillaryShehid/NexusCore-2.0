@@ -60,13 +60,73 @@ class CatalogOut(BaseModel):
     providers: int = 0
 
 
+class GrabCapturedKeyOut(BaseModel):
+    provider: str
+    name: str
+    masked_key: str
+
+
 class GrabStateOut(BaseModel):
     started: bool
     finished: bool
     seconds: int
     captured: int = 0
+    captured_keys: list[GrabCapturedKeyOut] = []
     errors: list[str] = []
     portals_opened: bool | None = None
+
+
+class ModelRowOut(BaseModel):
+    id: str
+    name: str
+    provider: str
+    provider_name: str
+    free: bool = True
+    context_length: int | None = None
+    vision: bool = False
+    note: str | None = None
+
+
+class KeylessModelsOut(BaseModel):
+    provider: str
+    provider_name: str
+    state: Literal["ready", "off"]
+    models: list[ModelRowOut]
+
+
+class OpenRouterModelsOut(BaseModel):
+    count: int
+    synced_at: str | None = None
+    source: str | None = None
+    models: list[ModelRowOut]
+
+
+class GrabPortalOut(BaseModel):
+    provider: str
+    name: str
+    url: str
+    automatic: bool
+
+
+class GrabLastResultOut(BaseModel):
+    finished: bool
+    seconds: int
+    captured: int
+    captured_keys: list[GrabCapturedKeyOut] = []
+    portals_opened: bool | None = None
+    errors: list[str] = []
+
+
+class GrabberModelsOut(BaseModel):
+    state: Literal["idle", "watching", "finished"]
+    watching_for: list[GrabPortalOut]
+    last_result: GrabLastResultOut | None = None
+
+
+class RouterModelLists(BaseModel):
+    keyless: KeylessModelsOut
+    openrouter: OpenRouterModelsOut | None = None
+    grab: GrabberModelsOut
 
 
 class RouterStats(BaseModel):
@@ -176,6 +236,15 @@ class TestResult(BaseModel):
 def router_stats(pool: NexusRouter = Depends(get_key_pool)) -> RouterStats:
     try:
         return RouterStats(**pool.get_dashboard_stats())
+    except (RouterError, KeyVaultError) as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.get("/models", response_model=RouterModelLists)
+def router_models(pool: NexusRouter = Depends(get_key_pool)) -> RouterModelLists:
+    """Read-only lists behind the key-pool pills. Needs the same account sign-in."""
+    try:
+        return RouterModelLists(**pool.get_model_lists())
     except (RouterError, KeyVaultError) as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 

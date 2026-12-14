@@ -917,6 +917,7 @@ class NexusRouter:
                 "finished": False,
                 "seconds": int(duration_seconds),
                 "captured": 0,
+                "captured_keys": [],
                 "errors": [],
             }
 
@@ -927,6 +928,15 @@ class NexusRouter:
                     "finished": True,
                     "seconds": int(duration_seconds),
                     "captured": len(outcome["captured"]),
+                    "captured_keys": [
+                        {
+                            "provider": str(item.get("provider", "")),
+                            "name": str(item.get("name", "")),
+                            "masked_key": str(item.get("masked_key", "")),
+                        }
+                        for item in outcome.get("captured") or []
+                        if isinstance(item, dict)
+                    ],
                     "portals_opened": any(
                         portal.get("opened") for portal in outcome["portals"]
                     ),
@@ -979,6 +989,117 @@ class NexusRouter:
                 else None
             ),
             "grab": self._grab_status,
+        }
+
+    def get_model_lists(self) -> dict[str, Any]:
+        """Read-only model lists behind the key-pool dashboard pills.
+
+        The dashboard count and this list come from the same saved catalog,
+        so a count can never open into an invented list. A missing catalog or
+        a missing grab run is reported as empty, not filled with examples.
+        """
+        from app.services import key_grabber
+
+        catalog = free_catalog.read_catalog(self.catalog_file) or {}
+        openrouter_models: list[dict[str, Any]] = []
+        for model in catalog.get("openrouter_free") or []:
+            if not isinstance(model, dict) or not model.get("id"):
+                continue
+            context = model.get("context_length")
+            openrouter_models.append(
+                {
+                    "id": str(model["id"]),
+                    "name": str(model.get("name") or model["id"]),
+                    "provider": "openrouter",
+                    "provider_name": PROVIDER_CONFIGS["openrouter"]["name"],
+                    "free": True,
+                    "context_length": context if isinstance(context, int) else None,
+                    "vision": bool(model.get("vision")),
+                    "note": None,
+                }
+            )
+
+        providers = catalog.get("providers") or {}
+        openrouter_state = providers.get("openrouter") or {}
+        keyless_config = PROVIDER_CONFIGS["pollinations"]
+        keyless_models = (
+            [
+                {
+                    "id": keyless_config["fast_model"],
+                    "name": free_catalog.KEYLESS_TEXT["name"],
+                    "provider": "pollinations",
+                    "provider_name": keyless_config["name"],
+                    "free": True,
+                    "context_length": None,
+                    "vision": False,
+                    "note": free_catalog.KEYLESS_TEXT["note"],
+                }
+            ]
+            if self.keyless
+            else []
+        )
+
+        grab = self._grab_status
+        automatic = {provider for provider, _ in key_grabber.KEY_PATTERNS}
+        return {
+            "keyless": {
+                "provider": "pollinations",
+                "provider_name": keyless_config["name"],
+                "state": "ready" if self.keyless else "off",
+                "models": keyless_models,
+            },
+            "openrouter": (
+                {
+                    "count": len(openrouter_models),
+                    "synced_at": catalog.get("synced_at"),
+                    "source": (
+                        openrouter_state.get("source")
+                        if isinstance(openrouter_state, dict)
+                        else None
+                    ),
+                    "models": openrouter_models,
+                }
+                if catalog
+                else None
+            ),
+            "grab": {
+                "state": (
+                    "idle"
+                    if not grab
+                    else "finished"
+                    if grab.get("finished")
+                    else "watching"
+                ),
+                "watching_for": [
+                    {
+                        "provider": provider,
+                        "name": name,
+                        "url": url,
+                        "automatic": provider in automatic,
+                    }
+                    for provider, name, url in key_grabber.KEY_PORTALS
+                ],
+                "last_result": (
+                    {
+                        "finished": bool(grab.get("finished")),
+                        "seconds": int(grab.get("seconds", 0) or 0),
+                        "captured": int(grab.get("captured", 0) or 0),
+                        "captured_keys": [
+                            {
+                                "provider": str(item.get("provider", "")),
+                                "name": str(item.get("name", "")),
+                                "masked_key": str(item.get("masked_key", "")),
+                            }
+                            for item in grab.get("captured_keys") or []
+                            if isinstance(item, dict)
+                        ],
+                        "portals_opened": grab.get("portals_opened"),
+                        "errors": [str(error) for error in grab.get("errors") or []],
+                    }
+                    if grab
+                    else None
+                ),
+            },
         }
 
     # ------------------------------------------------------------- completion

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import RouterPage from './RouterPage'
 import type { RouterKey, RouterStats } from '../lib/api'
@@ -62,6 +62,113 @@ function statsPayload(state: State): RouterStats {
       { id: 'mistral', name: 'Mistral' },
       { id: 'openrouter', name: 'OpenRouter' },
     ],
+    keyless: [{ provider: 'pollinations', name: 'Pollinations (keyless)', model: 'openai' }],
+    catalog: {
+      synced_at: '2026-12-13T10:00:00+00:00',
+      openrouter_free: 3,
+      providers: 5,
+    },
+    grab: {
+      started: true,
+      finished: true,
+      seconds: 300,
+      captured: 1,
+      captured_keys: [{ provider: 'groq', name: 'Groq', masked_key: 'gsk_…3456' }],
+      errors: [],
+      portals_opened: true,
+    },
+  }
+}
+
+function modelListsPayload() {
+  return {
+    keyless: {
+      provider: 'pollinations',
+      provider_name: 'Pollinations (keyless)',
+      state: 'ready',
+      models: [
+        {
+          id: 'openai',
+          name: 'Pollinations text (keyless)',
+          provider: 'pollinations',
+          provider_name: 'Pollinations (keyless)',
+          free: true,
+          context_length: null,
+          vision: false,
+          note: 'Free, no account. One reply every 45 seconds per IP.',
+        },
+      ],
+    },
+    openrouter: {
+      count: 3,
+      synced_at: '2026-12-13T10:00:00+00:00',
+      source: 'live',
+      models: [
+        {
+          id: 'meta-llama/llama-3.3-70b-instruct:free',
+          name: 'Llama 3.3 70B Instruct',
+          provider: 'openrouter',
+          provider_name: 'OpenRouter',
+          free: true,
+          context_length: 131072,
+          vision: false,
+          note: null,
+        },
+        {
+          id: 'qwen/qwen3-coder:free',
+          name: 'Qwen3 Coder',
+          provider: 'openrouter',
+          provider_name: 'OpenRouter',
+          free: true,
+          context_length: 262144,
+          vision: false,
+          note: null,
+        },
+        {
+          id: 'qwen/qwen2.5-vl-72b-instruct:free',
+          name: 'Qwen2.5 VL 72B',
+          provider: 'openrouter',
+          provider_name: 'OpenRouter',
+          free: true,
+          context_length: 32768,
+          vision: true,
+          note: null,
+        },
+      ],
+    },
+    grab: {
+      state: 'finished',
+      watching_for: [
+        {
+          provider: 'gemini',
+          name: 'Google AI Studio',
+          url: 'https://aistudio.google.com/apikey',
+          automatic: true,
+        },
+        {
+          provider: 'groq',
+          name: 'Groq',
+          url: 'https://console.groq.com/keys',
+          automatic: true,
+        },
+        {
+          provider: 'mistral',
+          name: 'Mistral',
+          url: 'https://console.mistral.ai/api-keys',
+          automatic: false,
+        },
+      ],
+      last_result: {
+        finished: true,
+        seconds: 300,
+        captured: 1,
+        captured_keys: [
+          { provider: 'groq', name: 'Groq', masked_key: 'gsk_…3456' },
+        ],
+        portals_opened: true,
+        errors: [],
+      },
+    },
   }
 }
 
@@ -85,6 +192,9 @@ function installFetch(state: State) {
 
     if (url.endsWith('/api/router/stats')) {
       return jsonResponse(statsPayload(state))
+    }
+    if (url.endsWith('/api/router/models')) {
+      return jsonResponse(modelListsPayload())
     }
     if (url.endsWith('/api/router/custom-providers') && method === 'POST') {
       const created = customKey({
@@ -382,6 +492,66 @@ describe('Router page', () => {
       (item) => item.method === 'POST' && item.url.endsWith('/test'),
     )
     expect(post?.body).toEqual({ model: 'model-b' })
+  })
+
+  it('opens the OpenRouter pill and lists the models behind the count', async () => {
+    const requests = installFetch(state)
+    render(<RouterPage />)
+    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+
+    const trigger = screen.getByRole('button', {
+      name: /3 free OpenRouter models found/i,
+    })
+    trigger.focus()
+    fireEvent.click(trigger)
+
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('Free OpenRouter models')
+    expect(within(dialog).getByRole('button', { name: /close model list/i })).toHaveFocus()
+    expect(await within(dialog).findByText(/3 models/)).toBeInTheDocument()
+    expect(
+      within(dialog).getByText('meta-llama/llama-3.3-70b-instruct:free'),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByText('qwen/qwen3-coder:free')).toBeInTheDocument()
+    expect(
+      within(dialog).getByText('qwen/qwen2.5-vl-72b-instruct:free'),
+    ).toBeInTheDocument()
+    expect(within(dialog).getAllByRole('row')).toHaveLength(4)
+    expect(within(dialog).getAllByText('OpenRouter')).toHaveLength(3)
+    expect(
+      requests.some((item) => item.url.endsWith('/api/router/models')),
+    ).toBe(true)
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(trigger).toHaveFocus()
+  })
+
+  it('opens the keyless pill and the key grabber pill with their real state', async () => {
+    installFetch(state)
+    render(<RouterPage />)
+    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { name: /keyless tier ready/i }))
+    let dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByText('openai')).toBeInTheDocument()
+    expect(within(dialog).getByText(/1 model/)).toBeInTheDocument()
+    expect(within(dialog).getAllByText('Pollinations (keyless)').length).toBeGreaterThan(0)
+    expect(
+      within(dialog).getByText(/Free, no account. One reply every 45 seconds/i),
+    ).toBeInTheDocument()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /close model list/i }))
+    fireEvent.click(screen.getByRole('button', { name: /key grabber: 1 captured/i }))
+
+    dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('Key grabber')
+    expect(await within(dialog).findByText('Google AI Studio')).toBeInTheDocument()
+    expect(within(dialog).getByText(/1 key captured/)).toBeInTheDocument()
+    expect(within(dialog).getByText('gsk_…3456')).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(/Open the page; add the key with the form/i),
+    ).toBeInTheDocument()
   })
 
   it('deletes a key from the pool', async () => {
