@@ -19,6 +19,14 @@ export type Conversation = {
   messages: ChatMessage[]
 }
 
+export type ConversationSummary = {
+  id: string
+  title: string
+  created_at: string
+  updated_at: string
+  message_count: number
+}
+
 export type Reminder = {
   id: number
   conversation_id: string
@@ -181,6 +189,79 @@ export type AuthSession = {
   user: AuthUser | null
 }
 
+export type ThreadKind = 'direct' | 'shared'
+
+export type ThreadMember = {
+  id: string
+  display_name: string
+}
+
+export type ThreadMessage = {
+  id: number
+  author_id: string
+  author_name: string
+  body: string
+  created_at: string
+}
+
+export type ThreadSummary = {
+  id: string
+  name: string
+  kind: ThreadKind
+  created_by: string
+  created_at: string
+  updated_at: string
+  members: ThreadMember[]
+  message_count: number
+  unread_count: number
+  is_member: boolean
+  last_message: ThreadMessage | null
+}
+
+export type ThreadDetail = ThreadSummary & {
+  messages: ThreadMessage[]
+}
+
+export type LeaderboardPeriod = 'daily' | 'weekly' | 'monthly' | 'all'
+
+export type LeaderboardRow = {
+  user_id: string
+  display_name: string
+  chat_messages: number
+  team_messages: number
+  chats: number
+  reminders: number
+  total: number
+}
+
+export type LeaderboardTotals = {
+  chat_messages: number
+  team_messages: number
+  chats: number
+  reminders: number
+  total: number
+  accounts: number
+}
+
+export type LeaderboardData = {
+  period: LeaderboardPeriod
+  window_label: string
+  window_start: string | null
+  window_end: string
+  rows: LeaderboardRow[]
+  totals: LeaderboardTotals
+}
+
+export type HealthStatus = {
+  status: 'ok' | 'degraded'
+  database: {
+    backend: 'local' | 'turso'
+    connected: boolean
+    detail?: string
+  }
+  accounts: number | null
+}
+
 export type ModelStatus = {
   model_connected: boolean
   source: 'key_pool' | 'gateway' | 'none'
@@ -339,6 +420,78 @@ function browserTimezone(): string {
 
 export function getAuthSession(): Promise<AuthSession> {
   return request<AuthSession>('/api/auth/session')
+}
+
+export function listConversations(): Promise<ConversationSummary[]> {
+  return request<ConversationSummary[]>('/api/conversations')
+}
+
+export function getHealth(): Promise<HealthStatus> {
+  return request<HealthStatus>('/api/health')
+}
+
+export function listThreads(kind?: ThreadKind): Promise<ThreadSummary[]> {
+  const query = kind ? `?kind=${kind}` : ''
+  return request<ThreadSummary[]>(`/api/threads${query}`)
+}
+
+export function createThread(input: {
+  name: string
+  kind: ThreadKind
+  member_emails: string[]
+}): Promise<ThreadSummary> {
+  return request<ThreadSummary>('/api/threads', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+}
+
+export function getThread(threadId: string): Promise<ThreadDetail> {
+  return request<ThreadDetail>(`/api/threads/${encodeURIComponent(threadId)}`)
+}
+
+export function sendThreadMessage(
+  threadId: string,
+  body: string,
+): Promise<ThreadMessage> {
+  return request<ThreadMessage>(
+    `/api/threads/${encodeURIComponent(threadId)}/messages`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ body }),
+    },
+  )
+}
+
+export function inviteThreadMember(
+  threadId: string,
+  email: string,
+): Promise<ThreadMember> {
+  return request<ThreadMember>(
+    `/api/threads/${encodeURIComponent(threadId)}/members`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    },
+  )
+}
+
+export function markThreadRead(threadId: string): Promise<void> {
+  return request<void>(`/api/threads/${encodeURIComponent(threadId)}/read`, {
+    method: 'POST',
+  })
+}
+
+export function getLeaderboard(
+  period: LeaderboardPeriod = 'all',
+  offsetMinutes = new Date().getTimezoneOffset(),
+): Promise<LeaderboardData> {
+  return request<LeaderboardData>(
+    `/api/leaderboard?period=${period}&offset_minutes=${offsetMinutes}`,
+  )
 }
 
 export function listAdminAccounts(): Promise<AdminAccount[]> {

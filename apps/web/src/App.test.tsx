@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { appRoutes } from './App'
@@ -159,17 +159,54 @@ describe('NexusCore navigation', () => {
     }
   })
 
-  it('changes the leaderboard period without inventing scores', async () => {
+  it('shows real leaderboard counts and reloads for a new period', async () => {
+    const board = {
+      period: 'all',
+      window_label: 'All time',
+      window_start: null,
+      window_end: '2026-12-14',
+      totals: { chat_messages: 3, team_messages: 1, chats: 2, reminders: 1, total: 7, accounts: 2 },
+      rows: [
+        { user_id: 'local-owner', display_name: 'Hilal', chat_messages: 2, team_messages: 1, chats: 1, reminders: 1, total: 5 },
+        { user_id: 'person-2', display_name: 'Jane Doe', chat_messages: 1, team_messages: 0, chats: 1, reminders: 0, total: 2 },
+      ],
+    }
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const path = String(input)
+      if (path === '/api/auth/session') return Promise.resolve(jsonResponse(localSession))
+      if (path === '/api/status') return Promise.resolve(jsonResponse(modelStatus))
+      if (path === '/api/router/stats') return Promise.resolve(jsonResponse(emptyRouter))
+      if (path.startsWith('/api/leaderboard')) {
+        const weekly = path.includes('period=weekly')
+        return Promise.resolve(
+          jsonResponse(
+            weekly
+              ? { ...board, period: 'weekly', window_label: 'Last 7 days', window_start: '2026-12-08', totals: { ...board.totals, total: 4 } }
+              : board,
+          ),
+        )
+      }
+      return Promise.resolve(jsonResponse({ detail: 'Not found' }, 404))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
     await renderWithRouter('/leaderboard')
 
     expect(screen.getByRole('heading', { name: 'Leaderboard' })).toBeInTheDocument()
-    expect(screen.getAllByText('All time · no data source')).toHaveLength(3)
+    expect(await screen.findByText('Hilal')).toBeInTheDocument()
+    expect(screen.getByText('Jane Doe')).toBeInTheDocument()
+    expect(screen.getByText('7')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Weekly' }))
 
-    expect(screen.getAllByText('Weekly · no data source')).toHaveLength(3)
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining('period=weekly'),
+        expect.anything(),
+      ),
+    )
     expect(screen.getByRole('button', { name: 'Weekly' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByText(/No activity has been\s+recorded yet, so no one is ranked/i)).toBeInTheDocument()
+    expect(screen.queryByText(/no data source/i)).not.toBeInTheDocument()
   })
 
   it('supports browser-style back and forward history', async () => {

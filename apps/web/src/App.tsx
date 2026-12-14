@@ -9,6 +9,7 @@ import NotFoundPage from './pages/NotFoundPage'
 import OverviewPage from './pages/OverviewPage'
 import RouterPage from './pages/RouterPage'
 import SectionPage, { sections } from './pages/SectionPage'
+import ThreadsPage from './pages/ThreadsPage'
 import { moduleGroups, modules } from './pages/modules'
 
 type NavigationItem = {
@@ -266,12 +267,16 @@ export const appRoutes: RouteObject[] = [
       { path: 'router', element: <RouterPage /> },
       { path: 'calls', element: <CallsPage /> },
       { path: 'leaderboard', element: <LeaderboardPage /> },
+      { path: 'messages', element: <ThreadsPage kind="direct" /> },
+      { path: 'team-chat', element: <ThreadsPage kind="shared" /> },
       ...sections.map((section) => ({
         path: section.path.slice(1),
         element: <SectionPage section={section} />,
       })),
       ...modules
-        .filter((module) => module.path !== '/calls')
+        .filter(
+          (module) => !['/calls', '/messages', '/team-chat'].includes(module.path),
+        )
         .map((module) => ({
           path: module.path.slice(1),
           element: <ModulePage module={module} />,

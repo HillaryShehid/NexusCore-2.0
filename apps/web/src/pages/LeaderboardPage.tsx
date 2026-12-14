@@ -1,18 +1,68 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import {
+  ApiError,
+  getLeaderboard,
+  type LeaderboardData,
+  type LeaderboardPeriod,
+} from '../lib/api'
 
-const periods = ['Daily', 'Weekly', 'Monthly', 'All time'] as const
-type Period = (typeof periods)[number]
+const periods: { id: LeaderboardPeriod; label: string }[] = [
+  { id: 'daily', label: 'Daily' },
+  { id: 'weekly', label: 'Weekly' },
+  { id: 'monthly', label: 'Monthly' },
+  { id: 'all', label: 'All time' },
+]
 
-const team = ['Hilal', 'Hamza', 'Talha', 'Zachariah', 'Mustafa']
+const columns = [
+  'Rank',
+  'Member',
+  'Chat messages',
+  'Team messages',
+  'Chats',
+  'Reminders',
+  'Total',
+]
 
-const columns = ['Rank', 'Member', 'Calls', 'Leads', 'Sales', 'Revenue', 'Score']
-
-/**
- * The leaderboard reads recorded activity only. No activity exists yet, so the
- * table is real in shape and empty in content: every score is a dash.
- */
 function LeaderboardPage() {
-  const [period, setPeriod] = useState<Period>('All time')
+  const [period, setPeriod] = useState<LeaderboardPeriod>('all')
+  const [data, setData] = useState<LeaderboardData | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    void (async () => {
+      try {
+        const next = await getLeaderboard(period)
+        if (!cancelled) {
+          setData(next)
+          setError(null)
+        }
+      } catch (cause) {
+        if (!cancelled) {
+          setError(
+            cause instanceof ApiError
+              ? cause.message
+              : 'Could not read the leaderboard.',
+          )
+        }
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [period])
+
+  const totals = data?.totals
+  const activeAccounts = data?.rows.filter((row) => row.total > 0).length ?? 0
+  const windowText = !data
+    ? 'Loading'
+    : data.window_start
+      ? `${data.window_label} · ${data.window_start} to ${data.window_end}`
+      : `${data.window_label} · through ${data.window_end}`
 
   return (
     <section aria-labelledby="leaderboard-title" className="section-page">
@@ -25,48 +75,56 @@ function LeaderboardPage() {
           <h1 className="section-heading" id="leaderboard-title">
             Leaderboard
           </h1>
-          <span className="status-pill">Owner view · no records</span>
+          <span className="status-pill">Live · stored activity only</span>
         </div>
         <p className="section-lede">
-          Team performance across the whole business. Every score is calculated from recorded
-          activity, so this table stays blank until that activity exists.
+          Every number is counted from records in the database. The total is the sum of
+          the four columns, with no separate score and no sample data.
         </p>
       </header>
+
+      {error && (
+        <p className="error-banner" role="alert">
+          {error}
+        </p>
+      )}
 
       <div className="period-bar" role="group" aria-label="Leaderboard period">
         {periods.map((option) => (
           <button
-            aria-pressed={period === option}
-            className={`period-button ${period === option ? 'period-button-active' : ''}`}
-            key={option}
-            onClick={() => setPeriod(option)}
+            aria-pressed={period === option.id}
+            className={`period-button ${period === option.id ? 'period-button-active' : ''}`}
+            key={option.id}
+            onClick={() => setPeriod(option.id)}
             type="button"
           >
-            {option}
+            {option.label}
           </button>
         ))}
       </div>
 
+      <p className="panel-note leaderboard-window">{windowText}</p>
+
       <section aria-label="Team totals" className="stat-row">
         <article className="stat-card">
-          <p className="stat-label">Total calls</p>
-          <p className="stat-value">—</p>
-          <p className="stat-foot">{period} · no data source</p>
+          <p className="stat-label">Total activity</p>
+          <p className="stat-value">{totals ? totals.total : '—'}</p>
+          <p className="stat-foot">Sum of all four columns</p>
         </article>
         <article className="stat-card">
-          <p className="stat-label">Total sales</p>
-          <p className="stat-value">—</p>
-          <p className="stat-foot">{period} · no data source</p>
+          <p className="stat-label">Chat messages</p>
+          <p className="stat-value">{totals ? totals.chat_messages : '—'}</p>
+          <p className="stat-foot">Messages sent to Nexus</p>
         </article>
         <article className="stat-card">
-          <p className="stat-label">Total revenue</p>
-          <p className="stat-value">—</p>
-          <p className="stat-foot">{period} · no data source</p>
+          <p className="stat-label">Team messages</p>
+          <p className="stat-value">{totals ? totals.team_messages : '—'}</p>
+          <p className="stat-foot">Messages and Team Chat</p>
         </article>
         <article className="stat-card">
-          <p className="stat-label">Top performer</p>
-          <p className="stat-value">—</p>
-          <p className="stat-foot">{period} · not ranked</p>
+          <p className="stat-label">Active accounts</p>
+          <p className="stat-value">{data ? activeAccounts : '—'}</p>
+          <p className="stat-foot">At least one action</p>
         </article>
       </section>
 
@@ -75,61 +133,90 @@ function LeaderboardPage() {
           <h2 className="panel-title" id="team-performance">
             Team performance
           </h2>
-          <span className="panel-tag">Not implemented</span>
+          <span className="panel-tag">
+            {data ? `${data.rows.length} accounts` : 'Loading'}
+          </span>
         </div>
-        <table className="data-table data-table-leaderboard">
-          <caption className="visually-hidden">
-            Team performance for {period.toLowerCase()}. No activity has been recorded.
-          </caption>
-          <thead>
-            <tr>
-              {columns.map((column) => (
-                <th key={column} scope="col">
-                  {column}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {team.map((member, index) => (
-              <tr key={member}>
-                <td>{index + 1}</td>
-                <th scope="row">{member}</th>
-                <td>—</td>
-                <td>—</td>
-                <td>—</td>
-                <td>—</td>
-                <td>—</td>
+        {loading && !data ? (
+          <p className="empty-state">Loading leaderboard…</p>
+        ) : data && data.rows.length === 0 ? (
+          <p className="empty-state">
+            No accounts exist yet, so there is nothing to count.
+          </p>
+        ) : (
+          <table className="data-table data-table-leaderboard">
+            <caption className="visually-hidden">
+              Team activity for {data?.window_label.toLowerCase()}. Every number is
+              counted from stored records.
+            </caption>
+            <thead>
+              <tr>
+                {columns.map((column) => (
+                  <th key={column} scope="col">
+                    {column}
+                  </th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {data?.rows.map((row, index) => (
+                <tr key={row.user_id}>
+                  <td>{index + 1}</td>
+                  <th scope="row">{row.display_name}</th>
+                  <td>{row.chat_messages}</td>
+                  <td>{row.team_messages}</td>
+                  <td>{row.chats}</td>
+                  <td>{row.reminders}</td>
+                  <td>{row.total}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
         <p className="panel-note">
-          Scores come from recorded calls, leads, sales and revenue. No activity has been recorded
-          yet, so no one is ranked.
+          Ranked by total activity. A tie is ordered by account name. Accounts with no
+          activity stay at zero, not hidden.
         </p>
       </section>
 
       <div className="dash-grid">
         <section className="panel">
           <div className="panel-head">
-            <h2 className="panel-title">Contribution breakdown</h2>
+            <h2 className="panel-title">What each number counts</h2>
           </div>
           <ul className="plain-list">
-            <li>Calls completed and conversations held</li>
-            <li>Leads discovered and follow-ups completed</li>
-            <li>Sales closed and revenue generated</li>
-            <li>Websites completed for customers</li>
+            <li>
+              <strong>Chat messages</strong>: messages you sent to Nexus.
+            </li>
+            <li>
+              <strong>Team messages</strong>: messages you posted in Messages or Team
+              Chat.
+            </li>
+            <li>
+              <strong>Chats</strong>: Nexus conversations you started.
+            </li>
+            <li>
+              <strong>Reminders</strong>: reminders you created.
+            </li>
+            <li>
+              <strong>Total</strong>: the sum of the four columns. No weights.
+            </li>
           </ul>
         </section>
 
         <section className="panel">
           <div className="panel-head">
-            <h2 className="panel-title">Privacy</h2>
+            <h2 className="panel-title">Window</h2>
+            <span className="panel-tag">{data?.window_label ?? 'Loading'}</span>
           </div>
           <p className="empty-state">
-            This owner view shows the whole team. Members will only see their own statistics once
-            accounts and permissions exist.
+            Daily is today. Weekly is the last 7 days. Monthly is the last 30 days.
+            All time has no start. The window uses your browser’s time zone, and the
+            dates above show the exact range.
+          </p>
+          <p className="panel-note">
+            This page shows counts only. It never shows the text of a chat, message or
+            reminder.
           </p>
         </section>
       </div>
