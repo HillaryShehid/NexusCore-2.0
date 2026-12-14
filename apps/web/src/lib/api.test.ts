@@ -1,10 +1,51 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { apiUrl, sendChat } from './api'
+import {
+  apiUrl,
+  clearAuthToken,
+  getAuthSession,
+  readAuthToken,
+  sendChat,
+  signIn,
+  signOut,
+} from './api'
 
 afterEach(() => {
+  clearAuthToken()
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
 })
+
+function okResponse(body: unknown): Response {
+  return {
+    ok: true,
+    status: 200,
+    statusText: 'OK',
+    json: async () => body,
+  } as unknown as Response
+}
+
+function unauthorized(message: string): Response {
+  return {
+    ok: false,
+    status: 401,
+    statusText: 'Unauthorized',
+    json: async () => ({ detail: message }),
+  } as unknown as Response
+}
+
+const signedIn = {
+  auth_required: true,
+  local: false,
+  setup_required: false,
+  user: {
+    id: 'person-1',
+    email: 'sam@example.com',
+    display_name: 'Sam',
+    local: false,
+    is_admin: false,
+  },
+  token: 'token-123',
+}
 
 describe('backend address', () => {
   it('falls back to the page origin when VITE_API_BASE_URL is not set', () => {
@@ -29,6 +70,95 @@ describe('backend address', () => {
       'https://backend.example.test/api/chat',
       expect.objectContaining({ method: 'POST' }),
     )
+  })
+
+  it('stores the sign-in token and sends it as a Bearer header', async () => {
+    vi.stubEnv('VITE_API_BASE_URL', '')
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        json: async () => signedIn,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        json: async () => ({
+          conversation_id: 'chat-1',
+          reply: 'Hello.',
+          source: 'model',
+          created_at: '2026-12-14T10:00:00+00:00',
+        }),
+      })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await signIn('sam@example.com', 'a-good-password')
+
+    expect(readAuthToken()).toBe('token-123')
+    const signinHeaders = new Headers(fetchMock.mock.calls[0][1].headers)
+    expect(signinHeaders.get('Authorization')).toBeNull()
+
+    await sendChat('hello')
+
+    const chatHeaders = new Headers(fetchMock.mock.calls[1][1].headers)
+    expect(chatHeaders.get('Authorization')).toBe('Bearer token-123')
+  })
+
+  it('stores the token that a cookie session returns on refresh', async () => {
+    vi.stubEnv('VITE_API_BASE_URL', '')
+    const fetchMock = vi.fn().mockResolvedValue(okResponse(signedIn))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const session = await getAuthSession()
+
+    expect(session.user?.email).toBe('sam@example.com')
+    expect(readAuthToken()).toBe('token-123')
+    const headers = new Headers(fetchMock.mock.calls[0][1].headers)
+    expect(headers.get('Authorization')).toBeNull()
+  })
+
+  it('keeps a stored token on a wrong password and clears it when a protected call is refused', async () => {
+    vi.stubEnv('VITE_API_BASE_URL', '')
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(okResponse(signedIn))
+      .mockResolvedValueOnce(unauthorized('The email or password is incorrect.'))
+      .mockResolvedValueOnce(unauthorized('Not signed in.'))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await signIn('sam@example.com', 'a-good-password')
+    expect(readAuthToken()).toBe('token-123')
+
+    await expect(signIn('sam@example.com', 'wrong-password')).rejects.toThrow(
+      'The email or password is incorrect.',
+    )
+    expect(readAuthToken()).toBe('token-123')
+
+    await expect(sendChat('hello')).rejects.toThrow('Not signed in.')
+    expect(readAuthToken()).toBeNull()
+  })
+
+  it('clears the stored token on sign out even when the backend is unreachable', async () => {
+    vi.stubEnv('VITE_API_BASE_URL', '')
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        json: async () => signedIn,
+      })
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await signIn('sam@example.com', 'a-good-password')
+    expect(readAuthToken()).toBe('token-123')
+
+    await expect(signOut()).rejects.toThrow('Cannot reach the Nexus backend.')
+    expect(readAuthToken()).toBeNull()
   })
 
   it('explains an unreadable reply instead of a parse error', async () => {

@@ -1,3 +1,5 @@
+import { readStored, writeStored } from './storage'
+
 export type ChatRole = 'user' | 'assistant'
 export type ChatSource = 'mock' | 'model' | 'reminder'
 
@@ -188,6 +190,7 @@ export type AuthSession = {
   local: boolean
   setup_required: boolean
   user: AuthUser | null
+  token?: string | null
 }
 
 export type ThreadKind = 'direct' | 'shared'
@@ -627,10 +630,40 @@ async function readError(response: Response): Promise<ErrorDetails> {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+const AUTH_TOKEN_KEY = 'nexuscore.auth_token'
+
+/** The bearer token is the primary session path; the cookie is a fallback. */
+export function readAuthToken(): string | null {
+  return readStored(AUTH_TOKEN_KEY)
+}
+
+export function clearAuthToken(): void {
+  writeStored(AUTH_TOKEN_KEY, null)
+}
+
+function storeAuthToken(token: string): void {
+  writeStored(AUTH_TOKEN_KEY, token)
+}
+
+type RequestOptions = {
+  // A wrong password must not erase a token that is already signed in.
+  keepTokenOn401?: boolean
+}
+
+async function request<T>(
+  path: string,
+  init?: RequestInit,
+  options: RequestOptions = {},
+): Promise<T> {
+  const headers = new Headers(init?.headers)
+  const token = readAuthToken()
+  if (token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`)
+  }
+
   let response: Response
   try {
-    response = await fetch(apiUrl(path), { credentials: 'include', ...init })
+    response = await fetch(apiUrl(path), { credentials: 'include', ...init, headers })
   } catch {
     throw new ApiError(
       'Cannot reach the Nexus backend. Check the backend address and that it is running.',
@@ -638,7 +671,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   if (response.status === 401 && typeof window !== 'undefined') {
-    // The cookie expired or was cleared. AuthGate reopens the sign-in screen.
+    // The token expired or was refused. AuthGate reopens the sign-in screen.
+    if (!options.keepTokenOn401) {
+      clearAuthToken()
+    }
     window.dispatchEvent(new Event('nexus:unauthorized'))
   }
 
@@ -671,8 +707,15 @@ function browserTimezone(): string {
   }
 }
 
-export function getAuthSession(): Promise<AuthSession> {
-  return request<AuthSession>('/api/auth/session')
+export async function getAuthSession(): Promise<AuthSession> {
+  const session = await request<AuthSession>('/api/auth/session')
+  if (session.token) {
+    storeAuthToken(session.token)
+  } else if (readAuthToken()) {
+    // The header was refused, so let the cookie have a chance on the retry.
+    clearAuthToken()
+  }
+  return session
 }
 
 export function listConversations(): Promise<ConversationSummary[]> {
@@ -767,32 +810,53 @@ export function listAdminMessages(
   )
 }
 
-export function signUp(
+export async function signUp(
   email: string,
   password: string,
   setupToken?: string,
 ): Promise<AuthSession> {
-  return request<AuthSession>('/api/auth/signup', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      email,
-      password,
-      setup_token: setupToken?.trim() || null,
-    }),
-  })
+  const session = await request<AuthSession>(
+    '/api/auth/signup',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email,
+        password,
+        setup_token: setupToken?.trim() || null,
+      }),
+    },
+    { keepTokenOn401: true },
+  )
+  if (session.token) {
+    storeAuthToken(session.token)
+  }
+  return session
 }
 
-export function signIn(email: string, password: string): Promise<AuthSession> {
-  return request<AuthSession>('/api/auth/signin', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password }),
-  })
+export async function signIn(email: string, password: string): Promise<AuthSession> {
+  const session = await request<AuthSession>(
+    '/api/auth/signin',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    },
+    { keepTokenOn401: true },
+  )
+  if (session.token) {
+    storeAuthToken(session.token)
+  }
+  return session
 }
 
-export function signOut(): Promise<{ ok: boolean }> {
-  return request<{ ok: boolean }>('/api/auth/signout', { method: 'POST' })
+export async function signOut(): Promise<{ ok: boolean }> {
+  try {
+    return await request<{ ok: boolean }>('/api/auth/signout', { method: 'POST' })
+  } finally {
+    // A local sign-out must finish even when the network request fails.
+    clearAuthToken()
+  }
 }
 
 export function updateAccountName(name: string): Promise<AuthUser> {

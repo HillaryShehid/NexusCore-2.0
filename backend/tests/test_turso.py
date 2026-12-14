@@ -91,6 +91,8 @@ def test_turso_settings_store_accounts_chat_memory_reminders_and_calls(
     assert users.get_user(account.id).personality == "You are Nova. You are terse."
     session = users.create_session(account.id)
     assert users.user_for_token(session) is not None
+    # A repeated sign-in from the same device keeps one session row.
+    assert users.create_session(account.id, existing_token=session) == session
 
     chat = ChatStore(local)
     conversation = chat.create_conversation("Remote chat", account.id)

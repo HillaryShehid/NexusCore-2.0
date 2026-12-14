@@ -1,7 +1,10 @@
 """Account and session endpoints.
 
-A browser gets one HttpOnly cookie. The database stores only a hash of the
-cookie value, so a copied SQLite file cannot be replayed as a live session.
+A browser can present its session two ways: an Authorization: Bearer header or
+an HttpOnly cookie. The header wins when both are present, because a cross-site
+frontend on a phone may have its cookie blocked. The token is returned only in
+the sign-in, sign-up and session-refresh response bodies. The database stores
+only a hash of the token, so a copied SQLite file cannot be replayed.
 """
 
 from __future__ import annotations
@@ -56,6 +59,8 @@ class AuthSession(BaseModel):
     local: bool
     setup_required: bool = False
     user: AuthUser | None = None
+    # Only the sign-in, sign-up and session-refresh responses fill this field.
+    token: str | None = None
 
 
 @lru_cache(maxsize=4)
@@ -91,8 +96,23 @@ def _local_user(store: UserStore) -> AuthUser:
     )
 
 
-def _token(request: Request) -> str:
+def _cookie_token(request: Request) -> str:
     return request.cookies.get(SESSION_COOKIE, "")
+
+
+def _bearer_token(request: Request) -> str:
+    header = request.headers.get("authorization", "")
+    scheme, _, value = header.partition(" ")
+    if scheme.lower() != "bearer":
+        return ""
+    return value.strip()
+
+
+def _token(request: Request) -> str:
+    """The session the request presents. A header always wins over a cookie."""
+    if "authorization" in request.headers:
+        return _bearer_token(request)
+    return _cookie_token(request)
 
 
 def _viewer(request: Request, store: UserStore) -> AuthUser | None:
@@ -112,7 +132,7 @@ def get_current_user(
 ) -> AuthUser:
     """The signed-in person, or the local owner on a local install.
 
-    Hosted installs set auth_required. A request without a valid cookie is then
+    Hosted installs set auth_required. A request without a valid token is then
     refused before any conversation, reminder, memory or key code runs.
     """
     user = _viewer(request, store)
@@ -168,13 +188,18 @@ def _set_session_cookie(response: Response, request: Request, token: str) -> Non
 
 
 def _session_response(
-    app, user: AuthUser | None, *, setup_required: bool = False
+    app,
+    user: AuthUser | None,
+    *,
+    setup_required: bool = False,
+    token: str | None = None,
 ) -> AuthSession:
     return AuthSession(
         auth_required=bool(app.state.auth_required),
         local=not bool(app.state.auth_required),
         setup_required=setup_required,
         user=user,
+        token=token,
     )
 
 
@@ -193,13 +218,22 @@ def session_info(
     response: Response,
     store: UserStore = Depends(get_user_store),
 ) -> AuthSession:
+    """Refresh the browser session and echo the token the request presented.
+
+    A cookie-only desktop browser gets a token in the body, which the web app
+    stores. A phone with a Bearer token gets the same token back.
+    """
+    presented = _token(request)
     user = _optional_user(request, store)
     if user is None and not request.app.state.auth_required:
         user = _local_user(store)
     # Do not let a shared cache serve one person's session to another.
     response.headers["Cache-Control"] = "no-store"
     return _session_response(
-        request.app, user, setup_required=_needs_setup(request.app, store)
+        request.app,
+        user,
+        setup_required=_needs_setup(request.app, store),
+        token=presented if presented and user is not None and not user.local else None,
     )
 
 
@@ -239,9 +273,9 @@ def sign_up(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    token = store.create_session(user.id)
+    token = store.create_session(user.id, existing_token=_token(request))
     _set_session_cookie(response, request, token)
-    return _session_response(request.app, _as_user(user))
+    return _session_response(request.app, _as_user(user), token=token)
 
 
 @router.post("/signin", response_model=AuthSession)
@@ -258,10 +292,13 @@ def sign_in(
             status_code=401, detail="The email or password is incorrect."
         ) from exc
 
-    token = store.create_session(user.id)
+    token = store.create_session(user.id, existing_token=_token(request))
     _set_session_cookie(response, request, token)
     return _session_response(
-        request.app, _as_user(user), setup_required=_needs_setup(request.app, store)
+        request.app,
+        _as_user(user),
+        setup_required=_needs_setup(request.app, store),
+        token=token,
     )
 
 
@@ -310,9 +347,19 @@ def sign_out(
     response: Response,
     store: UserStore = Depends(get_user_store),
 ) -> dict[str, bool]:
-    token = _token(request)
-    if token:
+    # Clear both places, even when only one of them carried a session.
+    tokens = {_bearer_token(request), _cookie_token(request)} - {""}
+    for token in tokens:
         store.delete_session(token)
-    response.delete_cookie(SESSION_COOKIE, path="/")
+    # Match the attributes the sign-in cookie used, so a cross-site browser
+    # also accepts this deletion.
+    secure = _is_secure(request)
+    response.delete_cookie(
+        SESSION_COOKIE,
+        path="/",
+        secure=secure,
+        httponly=True,
+        samesite="none" if request.app.state.auth_required and secure else "lax",
+    )
     response.headers["Cache-Control"] = "no-store"
     return {"ok": True}

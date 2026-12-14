@@ -1,7 +1,8 @@
 """Accounts, password hashes and signed-in sessions.
 
-Passwords use scrypt with a random salt. Session tokens are random, returned
-once in an HttpOnly cookie, and stored only as SHA-256 hashes in SQLite.
+Passwords use scrypt with a random salt. Session tokens are random, returned in
+the response body and in an HttpOnly cookie, and stored only as SHA-256 hashes
+in SQLite. Signing in again with the same valid token reuses that session row.
 
 On a hosted install, the first account claims the existing local-owner data. The
 operator's NEXUS_SETUP_TOKEN is checked only when one is configured; with no code
@@ -308,22 +309,48 @@ class UserStore:
             raise InvalidCredentialsError("The email or password is incorrect.")
         return self._user(row)
 
-    def create_session(self, user_id: str, days: int = SESSION_DAYS) -> str:
-        token = secrets.token_urlsafe(32)
+    def create_session(
+        self,
+        user_id: str,
+        days: int = SESSION_DAYS,
+        *,
+        existing_token: str | None = None,
+    ) -> str:
+        """Return a session token, reusing one this device already holds.
+
+        A repeated sign-in from the same browser sends its token. Reusing that
+        row keeps one session per device instead of one row per tap. The expiry
+        is renewed to the same 30-day window a new cookie would get.
+        """
         now = datetime.now(timezone.utc)
+        now_text = now.isoformat(timespec="seconds")
         expires = (now + timedelta(days=max(1, days))).isoformat(timespec="seconds")
         with closing(connect(self.path)) as connection:
             connection.execute(
                 "DELETE FROM sessions WHERE expires_at <= ?",
-                (now.isoformat(timespec="seconds"),),
+                (now_text,),
             )
+            if existing_token:
+                existing = connection.execute(
+                    "SELECT user_id FROM sessions WHERE token_hash = ?",
+                    (_token_hash(existing_token),),
+                ).fetchone()
+                if existing is not None and existing["user_id"] == user_id:
+                    connection.execute(
+                        "UPDATE sessions SET expires_at = ? WHERE token_hash = ?",
+                        (expires, _token_hash(existing_token)),
+                    )
+                    connection.commit()
+                    return existing_token
+
+            token = secrets.token_urlsafe(32)
             connection.execute(
                 "INSERT INTO sessions (token_hash, user_id, created_at, expires_at)"
                 " VALUES (?, ?, ?, ?)",
                 (
                     _token_hash(token),
                     user_id,
-                    now.isoformat(timespec="seconds"),
+                    now_text,
                     expires,
                 ),
             )

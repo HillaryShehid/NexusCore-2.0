@@ -110,6 +110,155 @@ async def test_a_new_hosted_request_without_a_session_is_refused(tmp_path) -> No
     assert session.json()["auth_required"] is True
     assert session.json()["setup_required"] is True
     assert session.json()["user"] is None
+    assert session.json()["token"] is None
+
+
+@pytest.mark.anyio
+async def test_the_bearer_header_works_alone_and_wins_over_the_cookie(tmp_path) -> None:
+    app, _, _, _ = build_hosted(tmp_path)
+
+    async with client_for(app) as first:
+        owner = await signup(first, "owner@example.com")
+    async with client_for(app) as second:
+        other = await signup(second, "other@example.com")
+
+    owner_token = owner["token"]
+    other_token = other["token"]
+    assert owner_token and other_token and owner_token != other_token
+
+    async with client_for(app) as bearer:
+        response = await bearer.get(
+            "/api/auth/me",
+            headers={"Authorization": f"Bearer {owner_token}"},
+        )
+    assert response.status_code == 200
+    assert response.json()["email"] == "owner@example.com"
+
+    async with client_for(app) as both:
+        both.cookies.set("nexus_session", other_token)
+        response = await both.get(
+            "/api/auth/me",
+            headers={"Authorization": f"Bearer {owner_token}"},
+        )
+    assert response.status_code == 200
+    assert response.json()["email"] == "owner@example.com"
+
+    async with client_for(app) as cookie_only:
+        cookie_only.cookies.set("nexus_session", other_token)
+        response = await cookie_only.get("/api/auth/me")
+    assert response.status_code == 200
+    assert response.json()["email"] == "other@example.com"
+
+    async with client_for(app) as anonymous:
+        refused = await anonymous.get("/api/auth/me")
+    assert refused.status_code == 401
+
+
+@pytest.mark.anyio
+async def test_sign_in_register_and_refresh_return_the_token_in_the_body(tmp_path) -> None:
+    app, _, _, _ = build_hosted(tmp_path)
+
+    async with client_for(app) as client:
+        created = await client.post(
+            "/api/auth/signup",
+            json={
+                "email": "sauda@example.com",
+                "password": "a-good-password",
+                "setup_token": "test-setup-code",
+            },
+        )
+        signed = await client.post(
+            "/api/auth/signin",
+            json={"email": "sauda@example.com", "password": "a-good-password"},
+        )
+        refreshed_cookie = await client.get("/api/auth/session")
+
+    assert created.status_code == 201
+    assert created.json()["token"]
+    assert "nexus_session=" in created.headers["set-cookie"]
+    assert signed.status_code == 200
+    assert signed.json()["token"] == created.json()["token"]
+    assert refreshed_cookie.status_code == 200
+    assert refreshed_cookie.json()["token"] == created.json()["token"]
+
+    async with client_for(app) as bearer:
+        headers = {"Authorization": f"Bearer {created.json()['token']}"}
+        refreshed = await bearer.get("/api/auth/session", headers=headers)
+        me = await bearer.get("/api/auth/me", headers=headers)
+    assert refreshed.status_code == 200
+    assert refreshed.json()["user"]["email"] == "sauda@example.com"
+    assert refreshed.json()["token"] == created.json()["token"]
+    assert me.status_code == 200
+    assert "token" not in me.json()
+
+
+@pytest.mark.anyio
+async def test_signing_in_again_from_the_same_device_reuses_the_session_row(
+    tmp_path,
+) -> None:
+    app, _, _, database = build_hosted(tmp_path)
+
+    async with client_for(app) as client:
+        created = await signup(client, "sauda@example.com")
+        token = created["token"]
+
+    # A fresh client has no cookie: the bearer header alone must reuse the row.
+    async with client_for(app) as repeated:
+        again = await repeated.post(
+            "/api/auth/signin",
+            json={"email": "sauda@example.com", "password": "a-good-password"},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+
+    assert again.status_code == 200
+    assert again.json()["token"] == token
+    with closing(sqlite3.connect(database)) as connection:
+        total = connection.execute(
+            "SELECT COUNT(*) FROM sessions WHERE user_id = ?",
+            (created["user"]["id"],),
+        ).fetchone()[0]
+    assert total == 1
+
+    # A different device with no token still gets its own session.
+    async with client_for(app) as other:
+        second = await other.post(
+            "/api/auth/signin",
+            json={"email": "sauda@example.com", "password": "a-good-password"},
+        )
+    assert second.json()["token"] != token
+    with closing(sqlite3.connect(database)) as connection:
+        total = connection.execute(
+            "SELECT COUNT(*) FROM sessions WHERE user_id = ?",
+            (created["user"]["id"],),
+        ).fetchone()[0]
+    assert total == 2
+
+
+@pytest.mark.anyio
+async def test_sign_out_clears_the_bearer_token_and_the_cookie(tmp_path) -> None:
+    app, _, _, database = build_hosted(tmp_path)
+
+    async with client_for(app) as first:
+        created = await signup(first, "sauda@example.com")
+    async with client_for(app) as second:
+        signed = await signin(second, "sauda@example.com")
+
+    token = created["token"]
+    cookie_token = signed["token"]
+    assert token != cookie_token
+
+    async with client_for(app) as client:
+        client.cookies.set("nexus_session", cookie_token)
+        response = await client.post(
+            "/api/auth/signout",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+
+    assert response.status_code == 200
+    assert "nexus_session=" in response.headers["set-cookie"]
+    store = UserStore(database)
+    assert store.user_for_token(token) is None
+    assert store.user_for_token(cookie_token) is None
 
 
 @pytest.mark.anyio

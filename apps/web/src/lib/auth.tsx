@@ -10,6 +10,7 @@ import {
 import {
   ApiError,
   getAuthSession,
+  readAuthToken,
   signIn as signInRequest,
   signOut as signOutRequest,
   signUp as signUpRequest,
@@ -257,7 +258,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
     setLoading(true)
     setError(null)
     try {
-      setSession(await getAuthSession())
+      const hadToken = readAuthToken() !== null
+      let next = await getAuthSession()
+      if (hadToken && next.auth_required && !next.user) {
+        // That token was stale. The cleared token lets a valid cookie through.
+        next = await getAuthSession()
+      }
+      setSession(next)
     } catch (cause) {
       setError(
         cause instanceof ApiError
@@ -290,11 +297,16 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }, [])
 
   const signOut = useCallback(async () => {
-    await signOutRequest()
-    resetModelStatus()
-    setSession((current) =>
-      current ? { ...current, user: null } : current,
-    )
+    try {
+      await signOutRequest()
+    } catch {
+      // The local session must still close when the backend cannot be reached.
+    } finally {
+      resetModelStatus()
+      setSession((current) =>
+        current ? { ...current, user: null } : current,
+      )
+    }
   }, [])
 
   const updateName = useCallback(async (name: string) => {

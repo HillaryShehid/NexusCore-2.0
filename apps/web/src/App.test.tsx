@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { appRoutes } from './App'
+import { readAuthToken } from './lib/api'
 
 function jsonResponse(body: unknown, status = 200): Response {
   return {
@@ -337,6 +338,59 @@ describe('NexusCore navigation', () => {
     expect(screen.getByRole('heading', { name: /hilal/i })).toBeInTheDocument()
   })
 
+  it('retries the session without a stale token so the cookie can sign in', async () => {
+    localStorage.setItem('nexuscore.auth_token', 'stale-token')
+    const baseFetch = globalThis.fetch
+    let sessionCalls = 0
+    const authHeaders: (string | null)[] = []
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === '/api/auth/session') {
+        authHeaders.push(new Headers(init?.headers).get('Authorization'))
+        sessionCalls += 1
+        if (sessionCalls === 1) {
+          return Promise.resolve(
+            jsonResponse({
+              auth_required: true,
+              local: false,
+              setup_required: false,
+              user: null,
+            }),
+          )
+        }
+        return Promise.resolve(
+          jsonResponse({
+            auth_required: true,
+            local: false,
+            setup_required: false,
+            user: {
+              id: 'person-1',
+              email: 'sam@example.com',
+              display_name: 'Sam',
+              local: false,
+              is_admin: true,
+            },
+            token: 'fresh-token',
+          }),
+        )
+      }
+      return baseFetch(input, init)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(
+      <RouterProvider
+        router={createMemoryRouter(appRoutes, { initialEntries: ['/'] })}
+      />,
+    )
+
+    expect(
+      await screen.findByRole('navigation', { name: 'Primary navigation' }),
+    ).toBeInTheDocument()
+    await waitFor(() => expect(readAuthToken()).toBe('fresh-token'))
+    expect(authHeaders).toEqual(['Bearer stale-token', null])
+    expect(sessionCalls).toBe(2)
+  })
+
   it('gates a hosted workspace behind account creation and signs out', async () => {
     const account = {
       auth_required: true,
@@ -349,6 +403,7 @@ describe('NexusCore navigation', () => {
         local: false,
         is_admin: true,
       },
+      token: 'sam-token',
     }
     const fetchMock = vi.fn((input: RequestInfo | URL) => {
       const path = String(input)
@@ -405,6 +460,7 @@ describe('NexusCore navigation', () => {
     expect(
       await screen.findByRole('navigation', { name: 'Primary navigation' }),
     ).toBeInTheDocument()
+    expect(readAuthToken()).toBe('sam-token')
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/auth/signup',
       expect.objectContaining({ credentials: 'include', method: 'POST' }),
@@ -414,6 +470,7 @@ describe('NexusCore navigation', () => {
     expect(
       await screen.findByRole('heading', { name: 'Sign in to NexusCore' }),
     ).toBeInTheDocument()
+    await waitFor(() => expect(readAuthToken()).toBeNull())
   })
 
   it('saves a new account name and shows it in the greeting', async () => {
