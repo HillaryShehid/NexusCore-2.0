@@ -17,6 +17,11 @@ __pycache__/
 .pytest_cache/
 .venv/
 venv/
+.venv-tutorial/
+
+# Tutorial video build cache (fonts, per-clip renders)
+.tutorial-assets/
+docs/tutorial/build/
 
 # Provider key pool — never commit keys
 keys.json
