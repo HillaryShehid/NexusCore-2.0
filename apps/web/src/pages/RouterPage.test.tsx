@@ -316,6 +316,48 @@ describe('Router page', () => {
     expect((await screen.findAllByText('Not tested')).length).toBeGreaterThan(0)
   })
 
+  it('fills both FreeLLMAPI presets so only the key is left', async () => {
+    const requests = installFetch(state)
+    render(<RouterPage />)
+    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { name: 'FreeLLMAPI (hosted)' }))
+    expect(screen.getByLabelText(/provider name/i)).toHaveValue('FreeLLMAPI (hosted)')
+    expect(screen.getByLabelText(/custom base url/i)).toHaveValue(
+      'https://api.freellmapi.ai/v1',
+    )
+    expect(screen.getByLabelText(/models \(comma-separated\)/i)).toHaveValue('auto')
+    expect(screen.getByPlaceholderText(/sk_live/i)).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText(/custom provider key/i), {
+      target: { value: 'sk_live_hosted_key_123456' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /add custom provider/i }))
+
+    await waitFor(() =>
+      expect(screen.getByText(/Saved FreeLLMAPI \(hosted\)/)).toBeInTheDocument(),
+    )
+    const post = requests.find(
+      (item) => item.method === 'POST' && item.url.endsWith('/custom-providers'),
+    )
+    expect(post?.body).toEqual({
+      name: 'FreeLLMAPI (hosted)',
+      base_url: 'https://api.freellmapi.ai/v1',
+      api_key: 'sk_live_hosted_key_123456',
+      models: ['auto'],
+      primary: false,
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'FreeLLMAPI (local)' }))
+    expect(screen.getByLabelText(/custom base url/i)).toHaveValue(
+      'http://localhost:3001/v1',
+    )
+    expect(screen.getByLabelText(/models \(comma-separated\)/i)).toHaveValue('auto')
+    expect(
+      screen.getByText('FreeLLMAPI (local) works only when the backend runs on your own computer.'),
+    ).toBeInTheDocument()
+  })
+
   it('tests one custom provider and shows the reply', async () => {
     state.keys.push(customKey())
     const requests = installFetch(state)

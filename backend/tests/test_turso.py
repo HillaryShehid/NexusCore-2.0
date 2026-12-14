@@ -19,6 +19,7 @@ from app.services.key_store import DatabaseKeyStore
 from app.services.key_vault import MAGIC, EncryptedKeyCodec
 from app.services.memory_store import MemoryStore
 from app.services.reminders import ReminderStore
+from app.services.thread_store import ThreadStore
 
 REMOTE_URL = "libsql://nexus-test.turso.io"
 
@@ -105,6 +106,14 @@ def test_turso_settings_store_accounts_chat_memory_reminders_and_calls(
         user_id=account.id,
     )
 
+    threads = ThreadStore(local)
+    shared = threads.create_thread(
+        name="Remote team room",
+        kind="shared",
+        creator_id=account.id,
+    )
+    threads.send_message(shared["id"], account.id, "This thread is remote too.")
+
     assert not local.exists()
     with closing(sqlite3.connect(remote)) as connection:
         counts = {
@@ -118,6 +127,9 @@ def test_turso_settings_store_accounts_chat_memory_reminders_and_calls(
                 "reminders",
                 "businesses",
                 "calls",
+                "team_threads",
+                "team_thread_members",
+                "team_messages",
             )
         }
     assert counts["users"] >= 2
@@ -128,6 +140,9 @@ def test_turso_settings_store_accounts_chat_memory_reminders_and_calls(
     assert counts["reminders"] == 1
     assert counts["businesses"] == 1
     assert counts["calls"] == 1
+    assert counts["team_threads"] == 1
+    assert counts["team_thread_members"] == 1
+    assert counts["team_messages"] == 1
 
 
 def test_an_older_remote_database_gets_names_once(remote_database) -> None:

@@ -22,6 +22,26 @@ import {
 
 const REFRESH_MS = 5000
 
+const FREELMMAPI_HOSTED_URL = 'https://api.freellmapi.ai/v1'
+const FREELMMAPI_LOCAL_URL = 'http://localhost:3001/v1'
+
+const CUSTOM_PRESETS = [
+  {
+    id: 'hosted' as const,
+    label: 'FreeLLMAPI (hosted)',
+    name: 'FreeLLMAPI (hosted)',
+    baseUrl: FREELMMAPI_HOSTED_URL,
+    keyHint: 'Paste the key that starts with sk_live.',
+  },
+  {
+    id: 'local' as const,
+    label: 'FreeLLMAPI (local)',
+    name: 'FreeLLMAPI (local)',
+    baseUrl: FREELMMAPI_LOCAL_URL,
+    keyHint: 'Use any key. This preset works only when the backend runs on your own computer.',
+  },
+]
+
 const FALLBACK_PROVIDERS: RouterProvider[] = [
   { id: 'groq', name: 'Groq' },
   { id: 'cerebras', name: 'Cerebras' },
@@ -98,6 +118,7 @@ export default function RouterPage() {
   const [customApiKey, setCustomApiKey] = useState('')
   const [customModels, setCustomModels] = useState('')
   const [customPrimary, setCustomPrimary] = useState(false)
+  const [customPreset, setCustomPreset] = useState<'hosted' | 'local' | null>(null)
   const [savingCustom, setSavingCustom] = useState(false)
   const [testingCustom, setTestingCustom] = useState<string | null>(null)
   const [customNotice, setCustomNotice] = useState<string | null>(null)
@@ -182,6 +203,19 @@ export default function RouterPage() {
     }
   }
 
+  function applyCustomPreset(id: 'hosted' | 'local') {
+    const preset = CUSTOM_PRESETS.find((item) => item.id === id)
+    if (!preset) return
+    setCustomPreset(id)
+    setCustomName(preset.name)
+    setCustomBaseUrl(preset.baseUrl)
+    setCustomModels('auto')
+    setCustomApiKey('')
+    setCustomPrimary(false)
+    setCustomError(null)
+    setCustomNotice(null)
+  }
+
   async function submitCustomProvider(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setCustomError(null)
@@ -210,6 +244,7 @@ export default function RouterPage() {
       setCustomApiKey('')
       setCustomModels('')
       setCustomPrimary(false)
+      setCustomPreset(null)
       setCustomNotice(
         created.unreachable_reason
           ? `Saved ${created.label}. ${created.unreachable_reason}`
@@ -666,7 +701,32 @@ export default function RouterPage() {
           </span>
         </div>
 
-        <form className="mt-5 grid gap-3 md:grid-cols-2" onSubmit={submitCustomProvider}>
+        <div className="mt-5 flex flex-wrap items-center gap-2">
+          <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+            Quick presets
+          </span>
+          {CUSTOM_PRESETS.map((preset) => (
+            <button
+              className={`rounded-lg border px-3 py-1.5 text-[11px] transition ${
+                customPreset === preset.id
+                  ? 'border-teal/40 bg-teal/10 text-teal'
+                  : 'border-line bg-ink/50 text-slate-400 hover:border-teal/25 hover:text-slate-200'
+              }`}
+              key={preset.id}
+              onClick={() => applyCustomPreset(preset.id)}
+              type="button"
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 text-[10px] leading-relaxed text-slate-600">
+          FreeLLMAPI (hosted) needs a key that starts with sk_live. FreeLLMAPI (local) accepts any
+          key and works only when the backend runs on your own computer. Both presets use the
+          editable model name auto.
+        </p>
+
+        <form className="mt-4 grid gap-3 md:grid-cols-2" onSubmit={submitCustomProvider}>
           <label className="block">
             <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
               Provider name
@@ -700,7 +760,13 @@ export default function RouterPage() {
               autoComplete="off"
               className="mt-1.5 w-full rounded-xl border border-line bg-ink/70 px-3 py-2 text-sm text-slate-200 outline-none placeholder:text-slate-600 focus:border-teal/40"
               onChange={(event) => setCustomApiKey(event.target.value)}
-              placeholder="Paste the key"
+              placeholder={
+                customPreset === 'hosted'
+                  ? 'Paste the sk_live key'
+                  : customPreset === 'local'
+                    ? 'Paste any key'
+                    : 'Paste the key'
+              }
               type="password"
               value={customApiKey}
             />
@@ -713,7 +779,7 @@ export default function RouterPage() {
             <input
               className="mt-1.5 w-full rounded-xl border border-line bg-ink/70 px-3 py-2 text-sm text-slate-200 outline-none placeholder:text-slate-600 focus:border-teal/40"
               onChange={(event) => setCustomModels(event.target.value)}
-              placeholder="model-a, model-b"
+              placeholder="auto, model-a, model-b"
               value={customModels}
             />
           </label>
@@ -737,7 +803,9 @@ export default function RouterPage() {
               {savingCustom ? 'Saving…' : 'Add custom provider'}
             </button>
             <span className="text-[10px] text-slate-600">
-              A localhost URL works only when Nexus runs on the same computer.
+              {customPreset === 'local'
+                ? 'FreeLLMAPI (local) works only when the backend runs on your own computer.'
+                : 'A localhost URL works only when Nexus runs on the same computer.'}
             </span>
           </div>
         </form>
