@@ -1,7 +1,12 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import RouterPage from './RouterPage'
-import type { RouterKey, RouterStats } from '../lib/api'
+import type {
+  RouterCatalogProvider,
+  RouterKey,
+  RouterProviderCatalog as RouterProviderCatalogData,
+  RouterStats,
+} from '../lib/api'
 
 type State = {
   mode: RouterStats['mode']
@@ -220,8 +225,163 @@ function jsonResponse(body: unknown, status = 200) {
   } as unknown as Response
 }
 
+const CATALOG_SEEDS = [
+  {
+    id: 'pollinations',
+    name: 'Pollinations',
+    tier: 'keyless' as const,
+    tier_label: 'Keyless',
+    keyless: true,
+    key_url: null,
+    good_for: 'Instant free chat with no account.',
+    models: ['openai'],
+    free_note: 'Free, no key. One reply every 45 seconds per IP.',
+  },
+  {
+    id: 'aihorde',
+    name: 'AI Horde',
+    tier: 'keyless' as const,
+    tier_label: 'Keyless',
+    keyless: true,
+    key_url: null,
+    good_for: 'Crowdsourced open models on a shared volunteer queue.',
+    models: ['koboldcpp/Apertus-v1.5-8B'],
+    free_note: 'Free, no key. Shared queue.',
+  },
+  {
+    id: 'groq',
+    name: 'Groq',
+    tier: 'free' as const,
+    tier_label: 'Free tier',
+    keyless: false,
+    key_url: 'https://console.groq.com/keys',
+    good_for: 'Very fast open models and Whisper speech-to-text.',
+    models: ['llama-3.3-70b-versatile'],
+    free_note: 'Free plan with per-model daily token limits.',
+  },
+  {
+    id: 'gemini',
+    name: 'Google Gemini',
+    tier: 'free' as const,
+    tier_label: 'Free tier',
+    keyless: false,
+    key_url: 'https://aistudio.google.com/apikey',
+    good_for: 'Large-context chat, vision and video.',
+    models: ['gemini-2.5-flash'],
+    free_note: 'Free tier through Google AI Studio.',
+  },
+  {
+    id: 'openai',
+    name: 'OpenAI',
+    tier: 'paid' as const,
+    tier_label: 'Paid',
+    keyless: false,
+    key_url: 'https://platform.openai.com/api-keys',
+    good_for: "OpenAI's GPT models through the official API.",
+    models: ['gpt-5.4-mini'],
+    free_note: 'Paid API usage.',
+  },
+]
+
+function catalogPayload(
+  state: State,
+  keylessEnabled: Set<string> = new Set(),
+  providerErrors: Map<string, string> = new Map(),
+): RouterProviderCatalogData {
+  const providers: RouterCatalogProvider[] = CATALOG_SEEDS.map((seed) => {
+    const matching = state.keys.filter((item) => !item.custom && item.provider === seed.id)
+    const error = providerErrors.get(seed.id)
+    const stateName = seed.keyless
+      ? keylessEnabled.has(seed.id)
+        ? 'connected'
+        : 'not_connected'
+      : error
+        ? 'error'
+        : matching.length
+          ? 'connected'
+          : 'not_connected'
+    return {
+      ...seed,
+      state: stateName,
+      working: stateName === 'connected',
+      masked_key: matching[0]?.masked_key ?? null,
+      connected_keys: seed.keyless ? 0 : matching.length,
+      last_error: error ?? matching[0]?.last_error ?? null,
+      source: 'curated',
+    }
+  })
+  const groupTitle = {
+    keyless: 'Ready with one click (no key)',
+    free: 'Free tier — add a key',
+    paid: 'Paid — add a key',
+  } as const
+  return {
+    groups: (['keyless', 'free', 'paid'] as const).map((tier) => ({
+      id: tier,
+      title: groupTitle[tier],
+      providers: providers.filter((item) => item.tier === tier),
+    })),
+    providers,
+    counts: {
+      keyless: providers.filter((item) => item.tier === 'keyless').length,
+      free: providers.filter((item) => item.tier === 'free').length,
+      paid: providers.filter((item) => item.tier === 'paid').length,
+      total: providers.length,
+    },
+    routing: {
+      strategy: state.mode,
+      strategy_label: 'Task-aware',
+      strategies: [
+        { id: 'task', label: 'Task-aware', detail: 'Best connected model for the task.' },
+        { id: 'priority', label: 'Priority', detail: 'Uses the provider priority order first.' },
+        { id: 'cheapest', label: 'Cheapest first', detail: 'Tries free providers first.' },
+        { id: 'round_robin', label: 'Round robin', detail: 'Spreads requests in turn.' },
+      ],
+      tasks: [
+        {
+          id: 'coding',
+          label: 'Coding',
+          detail: 'Code and debugging.',
+          provider: 'openrouter',
+          provider_name: 'OpenRouter',
+          model: 'qwen/qwen3-coder:free',
+          summary: 'OpenRouter · qwen/qwen3-coder:free',
+        },
+      ],
+      provider_health: {},
+    },
+    usage_day: '2026-12-15',
+    sync: {
+      last_checked_at: null,
+      source_commit: null,
+      source_tag: null,
+      source_release_name: null,
+      source_repo: 'cheaper-inference/OmniRoute',
+      source_repo_url: 'https://github.com/cheaper-inference/OmniRoute',
+      pending: [],
+      pending_count: 0,
+      applyable_count: 0,
+      applied: [],
+      applied_count: 0,
+      errors: [],
+      files: [],
+      docs: {},
+    },
+    notice: 'Provider metadata derived from OmniRoute under the MIT License.',
+    rule: 'Only hosted providers with a key or no key are listed.',
+    source: {
+      repo: 'cheaper-inference/OmniRoute',
+      repo_url: 'https://github.com/cheaper-inference/OmniRoute',
+      license: 'MIT',
+    },
+    can_manage: true,
+  }
+}
+
 function installFetch(state: State) {
   const requests: { url: string; method: string; body?: unknown }[] = []
+  const keylessEnabled = new Set<string>()
+  const providerErrors = new Map<string, string>()
 
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
@@ -229,6 +389,115 @@ function installFetch(state: State) {
     const body = init?.body ? JSON.parse(String(init.body)) : undefined
     requests.push({ url, method, body })
 
+    if (url.endsWith('/api/router/catalog') && method === 'GET') {
+      return jsonResponse(catalogPayload(state, keylessEnabled, providerErrors))
+    }
+    if (url.includes('/api/router/catalog/providers/') && url.endsWith('/connect')) {
+      const providerId = url.split('/').at(-2) as string
+      const seed = CATALOG_SEEDS.find((item) => item.id === providerId)
+      if (!seed) return jsonResponse({ detail: 'Not found' }, 404)
+      const apiKey = String(body.api_key ?? '')
+      if (apiKey.includes('bad')) {
+        providerErrors.set(providerId, 'That key was rejected.')
+        return jsonResponse({
+          provider_id: providerId,
+          provider: catalogPayload(state, keylessEnabled, providerErrors).providers.find(
+            (item) => item.id === providerId,
+          ),
+          worked: false,
+          error: 'That key was rejected.',
+          reply: null,
+          model: seed.models[0],
+          latency_ms: 25,
+          tokens: 0,
+          message: `${seed.name} failed the test: That key was rejected.`,
+        })
+      }
+      providerErrors.delete(providerId)
+      state.keys = state.keys.filter((item) => item.custom || item.provider !== providerId)
+      state.keys.push(
+        key({
+          id: `key_${providerId}_new`,
+          label: body.label || `${seed.name} key`,
+          provider: providerId,
+          provider_name: seed.name,
+          masked_key: 'gsk_…9999',
+          status: 'active',
+          requests: 0,
+          tokens: 0,
+          last_latency_ms: 0,
+        }),
+      )
+      return jsonResponse({
+        provider_id: providerId,
+        provider: catalogPayload(state, keylessEnabled, providerErrors).providers.find(
+          (item) => item.id === providerId,
+        ),
+        worked: true,
+        error: null,
+        reply: 'OK',
+        model: seed.models[0],
+        latency_ms: 120,
+        tokens: 2,
+        message: `Connected ${seed.name}. Test worked.`,
+      })
+    }
+    if (url.includes('/api/router/catalog/providers/') && url.endsWith('/enable')) {
+      const providerId = url.split('/').at(-2) as string
+      keylessEnabled.add(providerId)
+      const seed = CATALOG_SEEDS.find((item) => item.id === providerId)
+      return jsonResponse({
+        provider_id: providerId,
+        provider: catalogPayload(state, keylessEnabled, providerErrors).providers.find(
+          (item) => item.id === providerId,
+        ),
+        worked: true,
+        error: null,
+        reply: null,
+        model: seed?.models[0] ?? null,
+        latency_ms: 0,
+        tokens: 0,
+        message: `${seed?.name} is enabled. It needs no key and is ready for auto-routing.`,
+      })
+    }
+    if (url.includes('/api/router/catalog/providers/') && url.endsWith('/test')) {
+      const providerId = url.split('/').at(-2) as string
+      const seed = CATALOG_SEEDS.find((item) => item.id === providerId)
+      return jsonResponse({
+        provider_id: providerId,
+        provider: catalogPayload(state, keylessEnabled, providerErrors).providers.find(
+          (item) => item.id === providerId,
+        ),
+        worked: true,
+        error: null,
+        reply: 'OK',
+        model: seed?.models[0] ?? 'test-model',
+        latency_ms: 90,
+        tokens: 2,
+        message: 'Test worked.',
+      })
+    }
+    if (url.includes('/api/router/catalog/providers/') && method === 'DELETE') {
+      const providerId = url.split('/').at(-1) as string
+      const seed = CATALOG_SEEDS.find((item) => item.id === providerId)
+      state.keys = state.keys.filter((item) => item.custom || item.provider !== providerId)
+      keylessEnabled.delete(providerId)
+      return jsonResponse({
+        provider_id: providerId,
+        provider: catalogPayload(state, keylessEnabled, providerErrors).providers.find(
+          (item) => item.id === providerId,
+        ),
+        removed_keys: seed?.keyless ? 0 : 1,
+        disabled_keyless: Boolean(seed?.keyless),
+        message: `Removed ${seed?.name} from this account.`,
+      })
+    }
+    if (url.endsWith('/api/router/catalog/omniroute/sync')) {
+      return jsonResponse({ ...catalogPayload(state).sync, last_checked_at: '2026-12-15T12:00:00+00:00' })
+    }
+    if (url.endsWith('/api/router/catalog/omniroute/apply')) {
+      return jsonResponse({ ...catalogPayload(state).sync, applied_now: [] })
+    }
     if (url.endsWith('/api/router/stats')) {
       return jsonResponse(statsPayload(state))
     }
@@ -427,16 +696,14 @@ describe('Router page', () => {
     expect(within(panel).getByText('Light mode').parentElement?.textContent).toContain(
       '36% saved · 6 requests',
     )
-    expect(
-      within(panel).getByText(/System instructions and the newest user message are never changed/),
-    ).toBeInTheDocument()
   })
 
-  it('adds a key from the form and clears the password field', async () => {
+  it('adds a key from the provider detail and clears the password field', async () => {
     const requests = installFetch(state)
     render(<RouterPage />)
     await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
 
+    fireEvent.click(await screen.findByRole('button', { name: /open groq details/i }))
     fireEvent.change(screen.getByLabelText(/owner \/ label/i), {
       target: { value: 'Zachariah — Groq 2' },
     })
@@ -445,16 +712,14 @@ describe('Router page', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: /add to pool/i }))
 
-    await waitFor(() =>
-      expect(screen.getByText(/Added Zachariah — Groq 2/)).toBeInTheDocument(),
-    )
+    await waitFor(() => expect(screen.getByText(/Connected Groq\. Test worked\./)).toBeInTheDocument())
 
-    const post = requests.find((item) => item.method === 'POST' && item.url.endsWith('/keys'))
+    const post = requests.find(
+      (item) => item.method === 'POST' && item.url.endsWith('/providers/groq/connect'),
+    )
     expect(post?.body).toEqual({
-      label: 'Zachariah — Groq 2',
-      provider: 'groq',
       api_key: 'gsk_brand_new_key_9999',
-      base_url: null,
+      label: 'Zachariah — Groq 2',
       model: null,
     })
     expect(screen.getByLabelText(/api key/i)).toHaveValue('')
@@ -624,7 +889,7 @@ describe('Router page', () => {
     const requests = installFetch(state)
     render(<RouterPage />)
     await waitFor(() =>
-      expect(screen.getByRole('heading', { name: 'My gateway', level: 3 })).toBeInTheDocument(),
+      expect(screen.getByRole('heading', { name: 'My gateway', level: 4 })).toBeInTheDocument(),
     )
 
     fireEvent.change(screen.getByLabelText(/model picker for my gateway/i), {
@@ -636,7 +901,10 @@ describe('Router page', () => {
       )
       expect(selected?.body).toEqual({ model: 'model-b' })
     })
-    fireEvent.click(screen.getByRole('button', { name: /^test$/i }))
+    const customPanel = screen
+      .getByRole('heading', { name: 'Custom providers' })
+      .closest('article') as HTMLElement
+    fireEvent.click(within(customPanel).getByRole('button', { name: /^test$/i }))
 
     await waitFor(() => expect(screen.getByText('“OK”')).toBeInTheDocument())
     const post = requests.find(
@@ -645,44 +913,20 @@ describe('Router page', () => {
     expect(post?.body).toEqual({ model: 'model-b' })
   })
 
-  it('links every built-in provider to its real key page and lists the four steps', async () => {
+  it('opens the provider detail with its real key page and connect form', async () => {
     installFetch(state)
     render(<RouterPage />)
     await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
 
-    const help = screen.getByRole('heading', { name: /how to add a key/i }).parentElement
-    expect(help).not.toBeNull()
-    expect(within(help as HTMLElement).getAllByRole('listitem')).toHaveLength(4)
-    expect(
-      within(help as HTMLElement).getByText(/open the provider page from this form/i),
-    ).toBeInTheDocument()
-    expect(
-      within(help as HTMLElement).getByText(/paste it in the API key field under Add a key/i),
-    ).toBeInTheDocument()
-    expect(
-      within(help as HTMLElement).getByText(/press Add to pool/i),
-    ).toBeInTheDocument()
-
-    const pages = [
-      ['groq', 'Open Groq Console', 'https://console.groq.com/keys'],
-      ['cerebras', 'Open the Cerebras console', 'https://cloud.cerebras.ai/'],
-      ['gemini', 'Open Google AI Studio', 'https://aistudio.google.com/apikey'],
-      ['mistral', 'Open Mistral API keys', 'https://console.mistral.ai/api-keys'],
-      ['openrouter', 'Open OpenRouter keys', 'https://openrouter.ai/keys'],
-    ] as const
-
-    for (const [id, label, url] of pages) {
-      fireEvent.change(screen.getByLabelText(/^provider$/i), { target: { value: id } })
-      const link = screen.getByRole('link', { name: label })
-      expect(link).toHaveAttribute('href', url)
-      expect(link).toHaveAttribute('target', '_blank')
-      expect(link).toHaveAttribute('rel', 'noopener noreferrer')
-    }
-
-    const signup = screen.getByRole('link', { name: 'Create a free OpenRouter account' })
-    expect(signup).toHaveAttribute('href', 'https://openrouter.ai/sign-up')
-    expect(signup).toHaveAttribute('target', '_blank')
-    expect(signup).toHaveAttribute('rel', 'noopener noreferrer')
+    fireEvent.click(await screen.findByRole('button', { name: /open groq details/i }))
+    const panel = screen.getByRole('complementary', { name: /Groq provider panel/i })
+    const link = within(panel).getByRole('link', { name: 'Get a key' })
+    expect(link).toHaveAttribute('href', 'https://console.groq.com/keys')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(within(panel).getByLabelText(/owner \/ label/i)).toBeInTheDocument()
+    expect(within(panel).getByLabelText(/api key/i)).toBeInTheDocument()
+    expect(within(panel).getByRole('button', { name: /add to pool/i })).toBeInTheDocument()
   })
 
   it('links each cloud free provider to its real key page and explains local providers', async () => {
@@ -792,8 +1036,8 @@ describe('Router page', () => {
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(trigger).toHaveFocus()
-    // The dialog shares the inline form state, so the typed key is still there.
-    expect(screen.getByLabelText(/api key/i)).toHaveValue('gsk_dialog_key_123456')
+    // Closing the dialog returns to the page without a stray key field.
+    expect(screen.queryByLabelText(/api key/i)).not.toBeInTheDocument()
   })
 
   it('opens the Add a key dialog for a local provider and saves it as a custom endpoint', async () => {
@@ -928,5 +1172,58 @@ describe('Router page', () => {
 
     await waitFor(() => expect(screen.queryByText('gsk_…3456')).not.toBeInTheDocument())
     expect(screen.getByText('AIza…9x2a')).toBeInTheDocument()
+  })
+
+  it('renders the provider grid and filters it with the search box', async () => {
+    installFetch(state)
+    render(<RouterPage />)
+
+    expect(
+      await screen.findByRole('heading', { name: 'Keyless (no key)' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Free tier (add a key)' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Paid (add a key)' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /open groq details/i })).toBeInTheDocument()
+    expect(screen.getByText('5 of 5')).toBeInTheDocument()
+
+    const search = screen.getByRole('searchbox', { name: /search providers/i })
+    fireEvent.change(search, { target: { value: 'horde' } })
+
+    expect(screen.getByRole('button', { name: /open ai horde details/i })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /open groq details/i })).not.toBeInTheDocument()
+    expect(screen.getByText('1 of 5')).toBeInTheDocument()
+
+    fireEvent.change(search, { target: { value: 'no such provider' } })
+    expect(screen.getByText(/no provider matches/i)).toBeInTheDocument()
+  })
+
+  it('opens a keyless provider with Connect and no key field', async () => {
+    installFetch(state)
+    render(<RouterPage />)
+
+    fireEvent.click(await screen.findByRole('button', { name: /open ai horde details/i }))
+    const panel = screen.getByRole('complementary', { name: /AI Horde provider panel/i })
+
+    expect(within(panel).getByRole('button', { name: 'Connect' })).toBeInTheDocument()
+    expect(within(panel).queryByLabelText(/api key/i)).not.toBeInTheDocument()
+    expect(within(panel).queryByRole('link', { name: /get a key/i })).not.toBeInTheDocument()
+    expect(within(panel).getByText('koboldcpp/Apertus-v1.5-8B')).toBeInTheDocument()
+  })
+
+  it('switches the active section from the page sidebar', async () => {
+    installFetch(state)
+    render(<RouterPage />)
+    await screen.findByRole('button', { name: /open groq details/i })
+
+    const keyPool = screen.getByRole('button', { name: 'Key pool' })
+    expect(screen.getByRole('button', { name: 'Providers' })).toHaveAttribute('aria-current', 'page')
+    fireEvent.click(keyPool)
+
+    expect(keyPool).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('heading', { name: 'Saved keys' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Task choices' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Usage today' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Token savings' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Catalog check' })).toBeInTheDocument()
   })
 })

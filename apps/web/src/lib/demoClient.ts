@@ -875,7 +875,7 @@ function demoCatalogAction(
     )
     state.keys.push({
       id: nextStringId('key'),
-      label: `${seed.name} key`,
+      label: text(payload.label).trim().slice(0, 60) || `${seed.name} key`,
       provider: seed.id,
       provider_name: seed.name,
       masked_key: maskDemoKey(apiKey),

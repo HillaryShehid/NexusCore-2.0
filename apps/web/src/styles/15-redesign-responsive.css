@@ -192,7 +192,13 @@
   }
 
   .nx-chat-hero {
+    gap: 12px;
     padding: 0 6px;
+  }
+
+  .nx-chat-orb {
+    width: 84px;
+    margin-right: 2px;
   }
 
   .nx-chat-page .nexus-panel-page {
@@ -381,6 +387,12 @@
 
   .nx-chat-hero {
     align-items: center;
+    gap: 10px;
+  }
+
+  .nx-chat-orb {
+    width: 72px;
+    margin-right: 0;
   }
 
   .nexus-panel-page .nx-chat-panel-status {

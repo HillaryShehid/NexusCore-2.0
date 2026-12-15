@@ -109,6 +109,12 @@ afterEach(() => {
 })
 
 describe('Nexus panel', () => {
+  it('shows the Nexus orb on the chat home', () => {
+    stubApi({})
+    render(<NexusPanel variant="page" />)
+    expect(screen.getByTestId('nexus-orb')).toBeInTheDocument()
+  })
+
   it('sends a message and shows the reply with its mode', async () => {
     const calls = stubApi({
       chat: {

@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import RouterProviderCatalog from '../components/RouterProviderCatalog'
 import type {
   CatalogProviderState,
-  OmniRoutePendingUpdate,
   RouterCatalogProvider,
   RouterProviderUsage,
 } from '../lib/api'
@@ -96,7 +95,7 @@ const SEEDS: Seed[] = [
   },
 ]
 
-type CatalogFixture = {
+type Fixture = {
   states: Record<
     string,
     {
@@ -107,10 +106,6 @@ type CatalogFixture = {
       healthLabel?: string
     }
   >
-  pending: OmniRoutePendingUpdate[]
-  lastChecked: string | null
-  appliedNow: Array<{ id: string; kind: string; summary: string }>
-  canManage: boolean
   usage: Record<string, RouterProviderUsage>
 }
 
@@ -136,7 +131,7 @@ function usage(overrides: Partial<RouterProviderUsage> = {}): RouterProviderUsag
   }
 }
 
-let fixture: CatalogFixture
+let fixture: Fixture
 
 beforeEach(() => {
   fixture = {
@@ -148,10 +143,6 @@ beforeEach(() => {
       openrouter: { state: 'connected', masked_key: 'sk-or…1234' },
       openai: { state: 'error', masked_key: 'sk-o…4321', last_error: 'That key was rejected.' },
     },
-    pending: [],
-    lastChecked: null,
-    appliedNow: [],
-    canManage: true,
     usage: {
       openrouter: usage({
         requests: 42,
@@ -216,30 +207,12 @@ function catalogPayload() {
     free: 'Free tier — add a key',
     paid: 'Paid — add a key',
   } as const
-  const groups = (['keyless', 'free', 'paid'] as const).map((tier) => ({
-    id: tier,
-    title: groupTitle[tier],
-    providers: providers.filter((provider) => provider.tier === tier),
-  }))
-  const sync = {
-    last_checked_at: fixture.lastChecked,
-    source_commit: fixture.lastChecked ? '094a1aa1c0b2c54a4c4e3065948b3d4e9c1d0165' : null,
-    source_tag: fixture.lastChecked ? 'v3.8.53' : null,
-    source_release_name: fixture.lastChecked ? 'OmniRoute v3.8.53' : null,
-    source_repo: 'cheaper-inference/OmniRoute',
-    source_repo_url: 'https://github.com/cheaper-inference/OmniRoute',
-    pending: fixture.pending,
-    pending_count: fixture.pending.length,
-    applyable_count: fixture.pending.filter((item) => item.applyable).length,
-    applied: [],
-    applied_count: 0,
-    applied_now: fixture.appliedNow,
-    errors: [],
-    files: [],
-    docs: {},
-  }
   return {
-    groups,
+    groups: (['keyless', 'free', 'paid'] as const).map((tier) => ({
+      id: tier,
+      title: groupTitle[tier],
+      providers: providers.filter((provider) => provider.tier === tier),
+    })),
     providers,
     counts: {
       keyless: 2,
@@ -253,43 +226,35 @@ function catalogPayload() {
       strategies: [
         { id: 'task', label: 'Task-aware', detail: 'Picks the best connected model for the task.' },
         { id: 'priority', label: 'Priority', detail: 'Uses the provider priority order first.' },
-        { id: 'cheapest', label: 'Cheapest first', detail: 'Tries free providers before paid ones.' },
-        { id: 'round_robin', label: 'Round robin', detail: 'Spreads requests across providers in turn.' },
       ],
-      tasks: [
-        {
-          id: 'coding',
-          label: 'Coding',
-          detail: 'Writing and fixing code.',
-          provider: 'openrouter',
-          provider_name: 'OpenRouter',
-          model: 'qwen/qwen3-coder:free',
-          summary: 'OpenRouter · qwen/qwen3-coder:free',
-        },
-        {
-          id: 'vision',
-          label: 'Vision',
-          detail: 'Any request with an image.',
-          provider: 'gemini',
-          provider_name: 'Google Gemini',
-          model: 'gemini-2.5-flash',
-          summary: 'Google Gemini · gemini-2.5-flash',
-        },
-      ],
+      tasks: [],
       provider_health: {},
     },
-    sync,
-    notice:
-      'Provider metadata derived from OmniRoute (https://github.com/cheaper-inference/OmniRoute), Copyright (c) 2026 diegosouzapw, used under the MIT License.',
-    rule: 'Only providers that work from a hosted server with an API key or with no key are listed. Web-cookie, OAuth-subscription, local CLI and local-install providers are excluded.',
-    can_manage: fixture.canManage,
+    usage_day: '2026-12-15',
+    sync: {
+      last_checked_at: null,
+      source_commit: null,
+      source_tag: null,
+      source_release_name: null,
+      source_repo: 'cheaper-inference/OmniRoute',
+      source_repo_url: 'https://github.com/cheaper-inference/OmniRoute',
+      pending: [],
+      pending_count: 0,
+      applyable_count: 0,
+      applied: [],
+      applied_count: 0,
+      errors: [],
+      files: [],
+      docs: {},
+    },
+    notice: 'Provider metadata derived from OmniRoute under the MIT License.',
+    rule: 'Only hosted providers with a key or no key are listed.',
     source: {
       repo: 'cheaper-inference/OmniRoute',
       repo_url: 'https://github.com/cheaper-inference/OmniRoute',
-      baseline_commit: '094a1aa1c0b2c54a4c4e3065948b3d4e9c1d0165',
       license: 'MIT',
-      copyright: 'Copyright (c) 2026 diegosouzapw',
     },
+    can_manage: true,
   }
 }
 
@@ -337,6 +302,25 @@ function installFetch() {
       fixture.usage[providerId] = reset
       return jsonResponse(reset)
     }
+    if (url.includes('/api/router/catalog/providers/') && url.endsWith('/test') && method === 'POST') {
+      const providerId = url.split('/').at(-2) as string
+      const seed = SEEDS.find((item) => item.id === providerId)
+      fixture.states[providerId] = {
+        ...fixture.states[providerId],
+        state: 'connected',
+      }
+      return jsonResponse({
+        provider_id: providerId,
+        provider: catalogPayload().providers.find((item) => item.id === providerId),
+        worked: true,
+        error: null,
+        reply: 'OK',
+        model: seed?.models[0] ?? null,
+        latency_ms: 110,
+        tokens: 2,
+        message: `${seed?.name} works. The key is in your pool.`,
+      })
+    }
     if (url.includes('/api/router/catalog/providers/') && url.endsWith('/connect')) {
       const providerId = url.split('/').at(-2) as string
       const seed = SEEDS.find((item) => item.id === providerId)
@@ -372,20 +356,6 @@ function installFetch() {
         message: `Connected ${seed?.name}. Test worked.`,
       })
     }
-    if (url.includes('/api/router/catalog/providers/') && url.endsWith('/test')) {
-      const providerId = url.split('/').at(-2) as string
-      return jsonResponse({
-        provider_id: providerId,
-        provider: catalogPayload().providers.find((item) => item.id === providerId),
-        worked: true,
-        error: null,
-        reply: 'OK',
-        model: 'test-model',
-        latency_ms: 90,
-        tokens: 2,
-        message: 'Test worked.',
-      })
-    }
     if (url.includes('/api/router/catalog/providers/') && url.endsWith('/enable')) {
       const providerId = url.split('/').at(-2) as string
       const seed = SEEDS.find((item) => item.id === providerId)
@@ -414,56 +384,6 @@ function installFetch() {
         message: `Removed ${seed?.name} from this account.`,
       })
     }
-    if (url.endsWith('/api/router/catalog/omniroute/sync')) {
-      fixture.lastChecked = '2026-12-15T12:00:00+00:00'
-      fixture.pending = [
-        {
-          id: 'newlab',
-          name: 'New Lab',
-          kind: 'new_provider',
-          summary: 'New provider in OmniRoute: New Lab (paid).',
-          current: null,
-          candidate: {
-            key_url: 'https://newlab.example/keys',
-            tier: 'paid',
-            base_url: 'https://api.newlab.example/v1',
-          },
-          applyable: true,
-        },
-        {
-          id: 'groq',
-          name: 'Groq',
-          kind: 'free_tier_changed',
-          summary: 'Groq changed from free to paid in OmniRoute.',
-          current: { tier: 'free' },
-          candidate: { tier: 'paid' },
-          applyable: true,
-        },
-        {
-          id: 'badnew',
-          name: 'Bad New',
-          kind: 'new_provider',
-          summary: 'New provider in OmniRoute: Bad New (paid).',
-          current: null,
-          candidate: { tier: 'paid' },
-          applyable: false,
-        },
-      ]
-      return jsonResponse(catalogPayload().sync)
-    }
-    if (url.endsWith('/api/router/catalog/omniroute/apply')) {
-      const ids: string[] = Array.isArray(body.ids) ? body.ids : []
-      const applied = fixture.pending.filter((item) => ids.includes(item.id) && item.applyable)
-      fixture.pending = fixture.pending.filter(
-        (item) => !(ids.includes(item.id) && item.applyable),
-      )
-      fixture.appliedNow = applied.map((item) => ({
-        id: item.id,
-        kind: item.kind,
-        summary: item.summary,
-      }))
-      return jsonResponse({ ...catalogPayload().sync, applied_now: fixture.appliedNow })
-    }
     return jsonResponse({ detail: 'Not found' }, 404)
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -471,8 +391,8 @@ function installFetch() {
 }
 
 function catalogPanel(): HTMLElement {
-  const heading = screen.getByRole('heading', { name: 'Provider catalog' })
-  const panel = heading.closest('article')
+  const heading = screen.getByRole('heading', { name: 'Pick a provider' })
+  const panel = heading.closest('section')
   if (!panel) throw new Error('Provider catalog panel not found')
   return panel
 }
@@ -497,28 +417,41 @@ afterEach(() => {
 })
 
 describe('Router provider catalog', () => {
-  it('shows the three groups with badges and connection states', async () => {
+  it('shows the three groups with connection states and test buttons', async () => {
     installFetch()
     render(<RouterProviderCatalog />)
 
-    await screen.findByRole('heading', { name: 'Provider catalog' })
-    expect(
-      screen.getByRole('heading', { name: 'Ready with one click (no key)' }),
-    ).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Free tier — add a key' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Paid — add a key' })).toBeInTheDocument()
+    await screen.findByRole('heading', { name: 'Keyless (no key)' })
+    expect(screen.getByRole('heading', { name: 'Free tier (add a key)' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Paid (add a key)' })).toBeInTheDocument()
 
-    const groq = providerButton('Groq')
+    const groq = providerRow('Groq')
     expect(within(groq).getByText('Free tier')).toBeInTheDocument()
     expect(within(groq).getByText('Not connected')).toBeInTheDocument()
-    const gemini = providerButton('Google Gemini')
+    expect(within(groq).getByRole('button', { name: 'Test' })).toBeInTheDocument()
+
+    const gemini = providerRow('Google Gemini')
     expect(within(gemini).getByText('Connected')).toBeInTheDocument()
-    const openai = providerButton('OpenAI')
+    const openai = providerRow('OpenAI')
     expect(within(openai).getByText('Paid')).toBeInTheDocument()
     expect(within(openai).getByText('Error')).toBeInTheDocument()
   })
 
-  it('opens the provider panel, links the real key page and connects with one click', async () => {
+  it('shows cooldown state from provider health', async () => {
+    fixture.states.gemini = {
+      state: 'connected',
+      masked_key: 'AIza…9x2a',
+      healthState: 'cooling_down',
+      healthLabel: 'Cooling down',
+    }
+    installFetch()
+    render(<RouterProviderCatalog />)
+
+    await screen.findByRole('heading', { name: 'Keyless (no key)' })
+    expect(within(providerRow('Google Gemini')).getByText('Cooldown')).toBeInTheDocument()
+  })
+
+  it('opens the provider panel, links the real key page and adds a key to the pool', async () => {
     const requests = installFetch()
     render(<RouterProviderCatalog />)
 
@@ -532,14 +465,18 @@ describe('Router provider catalog', () => {
       within(panel).getByText('Very fast open models and Whisper speech-to-text.'),
     ).toBeInTheDocument()
     expect(within(panel).getByText('llama-3.3-70b-versatile')).toBeInTheDocument()
+    expect(within(panel).getByText('No published limit.')).toBeInTheDocument()
     const link = within(panel).getByRole('link', { name: 'Get a key' })
     expect(link).toHaveAttribute('href', 'https://console.groq.com/keys')
     expect(link).toHaveAttribute('target', '_blank')
     expect(link).toHaveAttribute('rel', 'noopener noreferrer')
 
+    fireEvent.change(within(panel).getByLabelText(/owner \/ label/i), {
+      target: { value: 'My Groq key' },
+    })
     const field = within(panel).getByLabelText(/api key/i)
     fireEvent.change(field, { target: { value: 'gsk_new_secret_key_999999' } })
-    fireEvent.click(within(panel).getByRole('button', { name: /connect & test/i }))
+    fireEvent.click(within(panel).getByRole('button', { name: 'Add to pool' }))
 
     await waitFor(() => expect(within(panel).getByText(/Worked\./)).toBeInTheDocument())
     expect(within(panel).getByText(/Reply “OK”/)).toBeInTheDocument()
@@ -548,7 +485,45 @@ describe('Router provider catalog', () => {
     expect(within(panel).getByLabelText(/api key/i)).toHaveValue('')
     const post = requests.find((item) => item.url.endsWith('/providers/groq/connect'))
     expect(post?.method).toBe('POST')
-    expect(post?.body).toEqual({ api_key: 'gsk_new_secret_key_999999', model: null })
+    expect(post?.body).toEqual({
+      api_key: 'gsk_new_secret_key_999999',
+      label: 'My Groq key',
+      model: null,
+    })
+  })
+
+  it('shows test feedback on the card after Test', async () => {
+    const requests = installFetch()
+    render(<RouterProviderCatalog />)
+
+    await screen.findByRole('heading', { name: 'Keyless (no key)' })
+    fireEvent.click(within(providerRow('Pollinations')).getByRole('button', { name: 'Test' }))
+
+    await waitFor(() =>
+      expect(
+        within(providerRow('Pollinations')).getByText(/works\. The key is in your pool\./),
+      ).toBeInTheDocument(),
+    )
+    const post = requests.find(
+      (item) => item.method === 'POST' && item.url.endsWith('/providers/pollinations/test'),
+    )
+    expect(post).toBeDefined()
+  })
+
+  it('closes the provider panel with Escape', async () => {
+    installFetch()
+    render(<RouterProviderCatalog />)
+
+    await waitFor(() => expect(providerButton('Groq')).toBeInTheDocument())
+    fireEvent.click(providerButton('Groq'))
+    expect(
+      within(catalogPanel()).getByRole('complementary', { name: /Groq provider panel/i }),
+    ).toBeInTheDocument()
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(
+      within(catalogPanel()).queryByRole('complementary', { name: /Groq provider panel/i }),
+    ).not.toBeInTheDocument()
   })
 
   it('shows a failed test with its reason and marks the provider row as error', async () => {
@@ -563,17 +538,15 @@ describe('Router provider catalog', () => {
     fireEvent.change(within(panel).getByLabelText(/api key/i), {
       target: { value: 'gsk_bad_secret_key_999999' },
     })
-    fireEvent.click(within(panel).getByRole('button', { name: /connect & test/i }))
+    fireEvent.click(within(panel).getByRole('button', { name: 'Add to pool' }))
 
-    await waitFor(() =>
-      expect(within(panel).getByText(/Failed\./)).toBeInTheDocument(),
-    )
+    await waitFor(() => expect(within(panel).getByText(/Failed\./)).toBeInTheDocument())
     expect(within(panel).getByText(/That key was rejected\./)).toBeInTheDocument()
     expect(within(panel).getByText('Error')).toBeInTheDocument()
-    expect(providerButton('Groq')).toHaveTextContent('Error')
+    expect(providerRow('Groq')).toHaveTextContent('Error')
   })
 
-  it('enables a keyless provider with one click and no key field', async () => {
+  it('connects a keyless provider with one button and no key field', async () => {
     const requests = installFetch()
     render(<RouterProviderCatalog />)
 
@@ -585,11 +558,10 @@ describe('Router provider catalog', () => {
     expect(within(panel).queryByRole('link', { name: /get a key/i })).not.toBeInTheDocument()
     expect(within(panel).getByText('koboldcpp/Apertus-v1.5-8B')).toBeInTheDocument()
 
-    fireEvent.click(within(panel).getByRole('button', { name: 'Enable' }))
+    fireEvent.click(within(panel).getByRole('button', { name: 'Connect' }))
 
     await waitFor(() => expect(within(panel).getByText(/Worked\./)).toBeInTheDocument())
     expect(within(panel).getByText('Connected')).toBeInTheDocument()
-    expect(within(panel).getByText(/needs no key/i)).toBeInTheDocument()
     const post = requests.find((item) => item.url.endsWith('/providers/aihorde/enable'))
     expect(post?.method).toBe('POST')
     expect(post?.body).toBeUndefined()
@@ -617,144 +589,59 @@ describe('Router provider catalog', () => {
     expect(removed).toBeDefined()
   })
 
-  it('checks OmniRoute for updates and applies a flagged change for review', async () => {
-    const requests = installFetch()
-    render(<RouterProviderCatalog />)
-
-    fireEvent.click(await screen.findByRole('button', { name: /check omniroute for updates/i }))
-
-    await screen.findByText('New provider in OmniRoute: New Lab (paid).')
-    expect(screen.getAllByText('New provider')).toHaveLength(2)
-    expect(screen.getByText('Changed free tier')).toBeInTheDocument()
-    expect(screen.getByText(/Last checked:/)).toBeInTheDocument()
-    expect(screen.getByText(/Release: v3\.8\.53/)).toBeInTheDocument()
-    expect(screen.getByText(/Pinned commit:/)).toBeInTheDocument()
-    expect(screen.getByText('Needs manual review')).toBeInTheDocument()
-    expect(screen.getByText(/change\(s\) to review/)).toBeInTheDocument()
-    expect(screen.getByText(/MIT License/)).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Apply update for New Lab' }))
-
-    await screen.findByText(/Applied 1 update\(s\) to the catalog\./)
-    const apply = requests.find((item) => item.url.endsWith('/catalog/omniroute/apply'))
-    expect(apply?.body).toEqual({ ids: ['newlab'] })
-    await waitFor(() =>
-      expect(
-        screen.queryByText('New provider in OmniRoute: New Lab (paid).'),
-      ).not.toBeInTheDocument(),
-    )
-    expect(screen.getByText('Changed free tier')).toBeInTheDocument()
-  })
-
-  it('shows catalog sync read-only for a non-owner account', async () => {
-    fixture.canManage = false
-    fixture.lastChecked = '2026-12-15T12:00:00+00:00'
-    fixture.pending = [
-      {
-        id: 'groq',
-        name: 'Groq',
-        kind: 'free_tier_changed',
-        summary: 'Groq changed from free to paid in OmniRoute.',
-        current: { tier: 'free' },
-        candidate: { tier: 'paid' },
-        applyable: true,
-      },
-    ]
+  it('shows used today and limits in the provider panel', async () => {
     installFetch()
     render(<RouterProviderCatalog />)
 
-    await screen.findByRole('heading', { name: 'Provider catalog' })
-    expect(
-      screen.queryByRole('button', { name: /check omniroute for updates/i }),
-    ).not.toBeInTheDocument()
-    expect(
-      screen.getByText(/Only the owner can check OmniRoute for updates or apply changes\./),
-    ).toBeInTheDocument()
-    expect(screen.getByText('Owner review only')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /apply update/i })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /apply all ready/i })).not.toBeInTheDocument()
+    await screen.findByRole('heading', { name: 'Keyless (no key)' })
+    fireEvent.click(providerButton('OpenRouter'))
+    let panel = within(catalogPanel()).getByRole('complementary', {
+      name: /OpenRouter provider panel/i,
+    })
+    expect(within(panel).getByText('42 / 50 today')).toBeInTheDocument()
+    expect(within(panel).getByText(/Requests per day: 42 \/ 50 \(84%\)/)).toBeInTheDocument()
+    expect(within(panel).getByText(/Requests per minute: 2 \/ 20 \(10%\)/)).toBeInTheDocument()
+    expect(within(panel).getByText(/42 requests today · 1,200 tokens/)).toBeInTheDocument()
+
+    fireEvent.click(within(panel).getByRole('button', { name: /close provider panel/i }))
+    fireEvent.click(providerButton('Groq'))
+    panel = within(catalogPanel()).getByRole('complementary', {
+      name: /Groq provider panel/i,
+    })
+    expect(within(panel).getAllByText('No published limit.').length).toBeGreaterThan(0)
+    expect(within(panel).getByText(/5 requests today · 1,500 tokens/)).toBeInTheDocument()
+    expect(within(panel).queryByText(/Requests per day:/)).not.toBeInTheDocument()
+    expect(within(panel).queryByText(/Tokens per day:/)).not.toBeInTheDocument()
   })
 
-  it('shows used today, the published limit and no published limit under provider rows', async () => {
-    installFetch()
-    render(<RouterProviderCatalog />)
-
-    await screen.findByText('42 / 50 today')
-    const openrouter = providerRow('OpenRouter')
-    expect(within(openrouter).getByText('42 / 50 today')).toBeInTheDocument()
-    expect(within(openrouter).getByText(/Requests per day: 42 \/ 50 \(84%\)/)).toBeInTheDocument()
-    expect(within(openrouter).getByText(/Requests per minute: 2 \/ 20 \(10%\)/)).toBeInTheDocument()
-    expect(within(openrouter).getByText(/42 requests today · 1,200 tokens/)).toBeInTheDocument()
-
-    const groq = providerRow('Groq')
-    expect(within(groq).getByText('No published limit')).toBeInTheDocument()
-    expect(within(groq).getByText(/5 requests today · 1,500 tokens/)).toBeInTheDocument()
-    expect(within(groq).queryByText(/Requests per day:/)).not.toBeInTheDocument()
-    expect(within(groq).queryByText(/Tokens per day:/)).not.toBeInTheDocument()
-  })
-
-  it('resets today\'s counter from the provider row and updates the display', async () => {
+  it('resets today\'s counter from the provider panel and updates the display', async () => {
     const requests = installFetch()
     render(<RouterProviderCatalog />)
 
-    await screen.findByText('42 / 50 today')
+    await screen.findByRole('heading', { name: 'Keyless (no key)' })
+    fireEvent.click(providerButton('OpenRouter'))
+    const panel = within(catalogPanel()).getByRole('complementary', {
+      name: /OpenRouter provider panel/i,
+    })
     fireEvent.click(
-      within(providerRow('OpenRouter')).getByRole('button', {
-        name: "Reset today's usage for OpenRouter",
-      }),
+      within(panel).getByRole('button', { name: "Reset today's usage for OpenRouter" }),
     )
 
-    await screen.findByText("Reset today's counter for OpenRouter.")
-    await waitFor(() =>
-      expect(within(providerRow('OpenRouter')).getByText('0 / 50 today')).toBeInTheDocument(),
-    )
-    expect(
-      within(providerRow('OpenRouter')).getByText(/Requests per day: 0 \/ 50 \(0%\)/),
-    ).toBeInTheDocument()
-    expect(
-      within(providerRow('OpenRouter')).getByText(/0 requests today · 0 tokens/),
-    ).toBeInTheDocument()
+    expect(await within(panel).findByText('0 / 50 today')).toBeInTheDocument()
+    expect(within(panel).getByText(/Requests per day: 0 \/ 50 \(0%\)/)).toBeInTheDocument()
+    expect(within(panel).getByText(/0 requests today · 0 tokens/)).toBeInTheDocument()
     const reset = requests.find(
       (item) => item.method === 'POST' && item.url.endsWith('/usage/openrouter/reset'),
     )
     expect(reset).toBeDefined()
-    // A provider with no usage and no connection has no reset control.
+
+    fireEvent.click(within(panel).getByRole('button', { name: /close provider panel/i }))
+    fireEvent.click(providerButton('AI Horde'))
+    const hordePanel = within(catalogPanel()).getByRole('complementary', {
+      name: /AI Horde provider panel/i,
+    })
     expect(
-      within(providerRow('AI Horde')).queryByRole('button', { name: /Reset today's usage/ }),
+      within(hordePanel).queryByRole('button', { name: /Reset today's usage/ }),
     ).not.toBeInTheDocument()
-    // A disconnected provider with saved usage can still reset its own counter.
-    expect(
-      within(providerRow('Groq')).getByRole('button', { name: /Reset today's usage/ }),
-    ).toBeInTheDocument()
-  })
-})
-
-describe('RouterProviderCatalog routing brain', () => {
-  it('shows task model choices and live provider health in catalog rows', async () => {
-    fixture.states.gemini = {
-      state: 'connected',
-      masked_key: 'AIza…9x2a',
-      healthState: 'cooling_down',
-      healthLabel: 'Cooling down',
-    }
-    fixture.states.groq = {
-      state: 'connected',
-      masked_key: 'gsk_…1234',
-      healthState: 'no_models',
-      healthLabel: 'No models',
-    }
-    installFetch()
-    render(<RouterProviderCatalog />)
-
-    const heading = await screen.findByRole('heading', { name: 'Model choice by task' })
-    const panel = heading.closest('article') as HTMLElement
-    expect(within(panel).getByText(/Current strategy:/)).toBeInTheDocument()
-    expect(within(panel).getAllByText('Task-aware').length).toBeGreaterThan(0)
-    expect(within(panel).getByText('Coding')).toBeInTheDocument()
-    expect(within(panel).getByText('OpenRouter · qwen/qwen3-coder:free')).toBeInTheDocument()
-    expect(within(panel).getByText('Google Gemini · gemini-2.5-flash')).toBeInTheDocument()
-    expect(within(panel).getByText('Cooling down')).toBeInTheDocument()
-    expect(within(panel).getByText('No models')).toBeInTheDocument()
-    expect(within(panel).getAllByText('Healthy').length).toBeGreaterThan(0)
   })
 })

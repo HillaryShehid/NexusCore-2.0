@@ -36,6 +36,7 @@ import {
   NEXUS_FOCUS_COMPOSER_EVENT,
   NEXUS_NEW_CHAT_EVENT,
 } from '../lib/nexusBus'
+import ChatOrb from './ChatOrb'
 import ChatComposer from './nexus/ChatComposer'
 import ChatHeader from './nexus/ChatHeader'
 import MemoryView from './nexus/MemoryView'
@@ -1061,6 +1062,7 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
               {todayLine}
             </p>
           </div>
+          <ChatOrb />
           <div aria-hidden="true" className="nx-chat-hero-chip">
             <kbd>⌘K</kbd>
             <span>jump anywhere</span>

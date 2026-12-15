@@ -1670,6 +1670,7 @@ export function resetRouterProviderUsage(
 export function connectRouterProvider(
   providerId: string,
   apiKey: string,
+  label?: string,
   model?: string,
 ): Promise<RouterCatalogAction> {
   return request<RouterCatalogAction>(
@@ -1677,7 +1678,11 @@ export function connectRouterProvider(
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ api_key: apiKey.trim(), model: model?.trim() || null }),
+      body: JSON.stringify({
+        api_key: apiKey.trim(),
+        label: label?.trim() || null,
+        model: model?.trim() || null,
+      }),
     },
   )
 }

@@ -5,6 +5,7 @@ import {
   addRouterKey,
   deleteCustomProvider,
   deleteRouterKey,
+  getRouterCatalog,
   getRouterModelLists,
   getRouterStats,
   grabFreeKeys,
@@ -18,22 +19,22 @@ import {
   type RouterKey,
   type RouterModelLists,
   type RouterProvider,
+  type RouterProviderCatalog as RouterProviderCatalogData,
   type RouterStats,
   type RouterTestResult,
   type RoutingMode,
   type RoutingStrategyOption,
 } from '../lib/api'
-import BrandMark from '../components/BrandMark'
-import PageHeaderIcon from '../components/PageHeaderIcon'
-import ModelListDialog, { type ModelListKind } from '../components/ModelListDialog'
 import AddKeyDialog from '../components/AddKeyDialog'
 import AddKeyFields from '../components/AddKeyFields'
+import BrandMark from '../components/BrandMark'
 import FreeProvidersPanel from '../components/FreeProvidersPanel'
+import Icon, { type IconName } from '../components/Icon'
+import ModelListDialog, { type ModelListKind } from '../components/ModelListDialog'
 import RouterProviderCatalog from '../components/RouterProviderCatalog'
+import RouterSyncPanel from '../components/RouterSyncPanel'
 import { prefersReducedMotion } from '../lib/motion'
-import { routerPage } from './destinations'
 import {
-  ADD_KEY_STEPS,
   FREE_PROVIDERS,
   PROVIDER_KEY_PAGES,
   type FreeProviderEntry,
@@ -76,8 +77,22 @@ const STRATEGY_OPTIONS: RoutingStrategyOption[] = [
     detail: 'Best connected model for the task, with automatic fallback.',
   },
   { id: 'priority', label: 'Priority', detail: 'Uses the provider priority order first.' },
-  { id: 'cheapest', label: 'Cheapest first', detail: 'Tries free providers and keyless fallback before paid ones.' },
+  {
+    id: 'cheapest',
+    label: 'Cheapest first',
+    detail: 'Tries free providers and keyless fallback before paid ones.',
+  },
   { id: 'round_robin', label: 'Round robin', detail: 'Spreads requests across providers in turn.' },
+]
+
+const ROUTER_SECTIONS: Array<{ id: string; label: string; icon: IconName }> = [
+  { id: 'router-overview', label: 'Overview', icon: 'overview' },
+  { id: 'router-providers', label: 'Providers', icon: 'server' },
+  { id: 'router-key-pool', label: 'Key pool', icon: 'credit-card' },
+  { id: 'router-models', label: 'Models by task', icon: 'route' },
+  { id: 'router-quotas', label: 'Quotas', icon: 'trophy' },
+  { id: 'router-compression', label: 'Compression', icon: 'blocks' },
+  { id: 'router-sync', label: 'OmniRoute sync', icon: 'globe' },
 ]
 
 const statusStyles: Record<KeyStatus, string> = {
@@ -89,10 +104,10 @@ const statusStyles: Record<KeyStatus, string> = {
 
 function StatCard({ label, value, detail }: { label: string; value: string; detail?: string }) {
   return (
-    <article className="rounded-2xl border border-line bg-card p-4">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">{label}</p>
-      <p className="mt-2 text-2xl font-medium tracking-tight text-white">{value}</p>
-      {detail && <p className="mt-1 truncate text-[11px] text-slate-500">{detail}</p>}
+    <article className="router-stat-card">
+      <p>{label}</p>
+      <strong>{value}</strong>
+      {detail && <span>{detail}</span>}
     </article>
   )
 }
@@ -124,8 +139,12 @@ function modelsFromInput(value: string): string[] {
 export default function RouterPage() {
   const [stats, setStats] = useState<RouterStats | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [catalog, setCatalog] = useState<RouterProviderCatalogData | null>(null)
+  const [catalogError, setCatalogError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [activeSection, setActiveSection] = useState('router-providers')
+  const [resettingQuota, setResettingQuota] = useState<string | null>(null)
 
   const [label, setLabel] = useState('')
   const [provider, setProvider] = useState('groq')
@@ -178,13 +197,36 @@ export default function RouterPage() {
     }
   }, [])
 
+  const loadCatalog = useCallback(async (quiet = false) => {
+    try {
+      setCatalog(await getRouterCatalog())
+      setCatalogError(null)
+    } catch (cause) {
+      if (!quiet) {
+        setCatalogError(
+          message(cause, 'Could not load the provider catalog. Is the backend running?'),
+        )
+      }
+    }
+  }, [])
+
   useEffect(() => {
     void refresh()
+    void loadCatalog()
     const timer = window.setInterval(() => {
       void refresh()
+      void loadCatalog(true)
     }, REFRESH_MS)
     return () => window.clearInterval(timer)
-  }, [refresh])
+  }, [refresh, loadCatalog])
+
+  function jumpToSection(id: string) {
+    setActiveSection(id)
+    document.getElementById(id)?.scrollIntoView?.({
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+      block: 'start',
+    })
+  }
 
   async function changeMode(mode: RoutingMode) {
     if (!stats || stats.mode === mode) {
@@ -239,12 +281,6 @@ export default function RouterPage() {
     }
   }
 
-  function changeInlineProvider(next: string) {
-    setProvider(next)
-    setBaseUrl('')
-    setModel('')
-  }
-
   function changeDialogProvider(next: string) {
     setProvider(next)
     setBaseUrl(PROVIDER_KEY_PAGES[next]?.baseUrl ?? '')
@@ -284,6 +320,21 @@ export default function RouterPage() {
       await refresh()
     } catch (cause) {
       setActionError(message(cause, 'Could not remove that key.'))
+    }
+  }
+
+  async function resetQuotaUsage(providerId: string, providerName: string) {
+    setActionError(null)
+    setNotice(null)
+    setResettingQuota(providerId)
+    try {
+      await resetRouterProviderUsage(providerId)
+      setNotice(`Reset today's counter for ${providerName}.`)
+      await loadCatalog(true)
+    } catch (cause) {
+      setActionError(message(cause, 'Could not reset that counter.'))
+    } finally {
+      setResettingQuota(null)
     }
   }
 
@@ -371,9 +422,7 @@ export default function RouterPage() {
         ''
       const result = await testCustomProvider(provider.id, selected)
       setCustomTestResults((current) => ({ ...current, [provider.id]: result }))
-      setCustomNotice(
-        `${provider.label} works. Nexus can now use it in the pool.`,
-      )
+      setCustomNotice(`${provider.label} works. Nexus can now use it in the pool.`)
       await refresh()
     } catch (cause) {
       setCustomTestResults((current) => ({
@@ -515,656 +564,728 @@ export default function RouterPage() {
     strategyOptions.find((item) => item.id === stats?.mode)?.label ??
     stats?.routing?.strategy_label ??
     'Task-aware'
+  const connectedProviders =
+    catalog?.providers.filter((item) => item.state === 'connected').length ?? 0
+  const catalogTasks = catalog?.routing?.tasks ?? []
+  const quotaProviders = catalog?.providers.filter((item) => item.usage) ?? []
 
   return (
-    <section aria-labelledby="router-title" className="section-page">
-      <header className="section-hero">
-        <PageHeaderIcon page={routerPage} />
-        <p className="eyebrow">AI routing</p>
-        <div className="section-title-row">
-          <h1 className="section-heading" id="router-title">
-            NexusRoute
-          </h1>
-          <span className="status-pill">Key pool · live</span>
-        </div>
-        <p className="section-lede">
-          NexusRoute draws every message from the keys below. Task-aware is the default: it detects
-          the task locally, picks the best connected model and falls back automatically. A
-          rate-limited provider is skipped, and one that keeps failing cools down before a single
-          trial request.
-        </p>
+    <section aria-labelledby="router-title" className="section-page router-page">
+      <header className="router-page-head">
+        <p className="eyebrow">Router</p>
+        <h1 className="router-page-title" id="router-title">
+          NexusRoute
+        </h1>
+        <p className="router-page-lede">Pick a provider. Nexus handles the rest.</p>
       </header>
 
       {loadError && (
-        <p className="mt-5 rounded-xl border border-rose-400/25 bg-rose-400/[0.07] px-4 py-3 text-xs text-rose-200">
+        <p className="router-inline-error" role="alert">
           {loadError}
         </p>
       )}
 
-      <RouterProviderCatalog onPoolChanged={refresh} />
-
-      <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          detail={stats ? `${keys.length} in the pool` : undefined}
-          label="Active keys"
-          value={stats ? `${stats.active_keys} / ${stats.total_keys}` : '—'}
-        />
-        <StatCard
-          detail="Since the pool was created"
-          label="Requests handled"
-          value={stats ? stats.total_requests.toLocaleString() : '—'}
-        />
-        <StatCard
-          detail="Reported by the providers"
-          label="Tokens processed"
-          value={stats ? stats.total_tokens.toLocaleString() : '—'}
-        />
-        <StatCard
-          detail={lastProviderName ? `Last used: ${lastProviderName}` : 'No request yet'}
-          label="Average speed"
-          value={averageLatency === null ? '—' : `${averageLatency} ms`}
-        />
-      </div>
-
-      {stats && (
-        <article className="mt-3 rounded-2xl border border-line bg-panel p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
-                Token compression
-              </p>
-              <p className="mt-1.5 text-sm font-medium text-slate-200">
-                {stats.compression?.sentence ?? 'No token savings recorded yet'}
-              </p>
-              {stats.compression && stats.compression.tokens_before > 0 && (
-                <p className="mt-1 text-[11px] text-slate-500">
-                  {stats.compression.tokens_before.toLocaleString()} →{' '}
-                  {stats.compression.tokens_after.toLocaleString()} estimated tokens across{' '}
-                  {stats.compression.requests.toLocaleString()} requests
-                </p>
-              )}
-            </div>
-            {stats.compression && Object.keys(stats.compression.modes).length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                {Object.entries(stats.compression.modes).map(([mode, row]) => (
-                  <span
-                    className="rounded-lg border border-line bg-ink/50 px-2.5 py-1.5 text-[10px] text-slate-400"
-                    key={mode}
-                  >
-                    <span className="font-medium text-slate-200">
-                      {mode === 'strong' ? 'Strong mode' : 'Light mode'}
-                    </span>
-                    : {row.saved_percent}% saved · {row.requests} requests
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-          <p className="mt-2 text-[10px] leading-relaxed text-slate-600">
-            Token counts are estimated from text length. System instructions and the newest user
-            message are never changed.
-          </p>
-        </article>
-      )}
-
-      <div className="mt-8 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-        <div className="space-y-4">
-          <article className="rounded-2xl border border-line bg-panel p-5">
-            <h2 className="text-sm font-medium text-slate-200">Routing strategy</h2>
-            <p className="mt-1 text-xs text-slate-500">
-              Current strategy:{' '}
-              <span className="text-slate-300">{currentStrategyLabel}</span>. Saved in the pool,
-              so Nexus chat uses it too.
-            </p>
-            <div
-              aria-label="Routing strategy"
-              className="mt-4 grid grid-cols-1 gap-1 rounded-xl border border-line bg-ink/60 p-1 sm:grid-cols-2"
-              role="group"
-            >
-              {strategyOptions.map((strategy) => {
-                const selected = stats?.mode === strategy.id
-                return (
-                  <button
-                    aria-pressed={selected}
-                    className={`rounded-lg px-3 py-2 text-left transition ${
-                      selected
-                        ? 'bg-teal/15 text-teal shadow-[inset_0_0_0_1px_rgb(76_224_193/25%)]'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                    key={strategy.id}
-                    onClick={() => void changeMode(strategy.id)}
-                    type="button"
-                  >
-                    <span className="block text-xs font-medium">{strategy.label}</span>
-                    <span className="mt-0.5 block text-[10px] text-slate-500">{strategy.detail}</span>
-                  </button>
-                )
-              })}
-            </div>
-          </article>
-
-          <form
-            aria-hidden={addKeyOpen || undefined}
-            className="rounded-2xl border border-line bg-panel p-5"
-            data-tour="router-add-key"
-            inert={addKeyOpen}
-            onSubmit={(event) => void submitKey(event)}
-          >
-            <h2 className="text-sm font-medium text-slate-200">Add a key</h2>
-            <p className="mt-1 text-xs text-slate-500">
-              Free-tier keys only. The key is encrypted for this account and shown masked.
-            </p>
-
-            <div className="mt-4 rounded-xl border border-line bg-ink/35 px-4 py-3">
-              <h3 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                How to add a key
-              </h3>
-              <ol className="mt-2 list-decimal space-y-1 pl-4 text-[11px] leading-relaxed text-slate-500 marker:text-slate-600">
-                {ADD_KEY_STEPS.map((step) => (
-                  <li key={step}>{step}</li>
-                ))}
-              </ol>
-            </div>
-
-            <AddKeyFields
-              apiKey={apiKey}
-              baseUrl={baseUrl}
-              className="mt-4 space-y-3"
-              label={label}
-              model={model}
-              onApiKeyChange={setApiKey}
-              onBaseUrlChange={setBaseUrl}
-              onLabelChange={setLabel}
-              onModelChange={setModel}
-              onProviderChange={changeInlineProvider}
-              provider={provider}
-              providers={providerOptions}
-              showBaseUrl={provider === 'custom'}
-              showModel={provider === 'custom'}
-            />
-
-            <div className="mt-4 flex flex-wrap gap-2">
-              <button
-                className="rounded-xl border border-teal/25 bg-teal/15 px-4 py-2 text-xs font-medium text-teal transition hover:bg-teal/20 disabled:opacity-50"
-                disabled={adding}
-                type="submit"
-              >
-                {adding ? 'Adding…' : 'Add to pool'}
-              </button>
-              <button
-                className="rounded-xl border border-line bg-ink/60 px-4 py-2 text-xs font-medium text-slate-300 transition hover:border-teal/25 disabled:opacity-50"
-                disabled={testing}
-                onClick={() => void runTest()}
-                type="button"
-              >
-                {testing ? 'Testing…' : 'Test pool'}
-              </button>
-              <button
-                className="rounded-xl border border-line bg-ink/60 px-4 py-2 text-xs font-medium text-slate-300 transition hover:border-teal/25 disabled:opacity-50"
-                disabled={grabbing}
-                onClick={() => void grabKeys()}
-                type="button"
-              >
-                {grabbing ? 'Starting…' : 'Auto-grab keys'}
-              </button>
-            </div>
-            <p className="mt-2 text-[10px] leading-relaxed text-slate-600">
-              Opens the five free key pages and watches your clipboard for five minutes. Each
-              copied key is checked live before it is saved. This needs the backend on the same
-              computer as your browser. Mistral keys have no prefix, so add those with the form.
-            </p>
-
-            {testResult && (
-              <div className="mt-3 rounded-xl border border-teal/20 bg-teal/[0.06] px-3 py-2 text-[11px] text-slate-300">
-                <p>
-                  <span className="font-medium text-teal">“{testResult.reply}”</span> from{' '}
-                  {testResult.provider_name} · {testResult.model}
-                </p>
-                <p className="mt-1 text-slate-500">
-                  {testResult.latency_ms} ms · {testResult.tokens} tokens · key {testResult.key_label}
-                </p>
-              </div>
-            )}
-            {testError && (
-              <p className="mt-3 rounded-xl border border-rose-400/25 bg-rose-400/[0.07] px-3 py-2 text-[11px] text-rose-200">
-                {testError}
-              </p>
-            )}
-            {notice && <p className="mt-3 text-[11px] text-teal">{notice}</p>}
-            {actionError && <p className="mt-3 text-[11px] text-rose-300">{actionError}</p>}
-          </form>
-        </div>
-
-        <article className="self-start rounded-2xl border border-line bg-panel p-5">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-sm font-medium text-slate-200">Key pool</h2>
-            <span className="text-[10px] uppercase tracking-[0.14em] text-slate-600">
-              Refreshes every 5s
-            </span>
-          </div>
-
-          <div className="mt-2 flex flex-wrap gap-2 text-[10px] text-slate-500">
+      <div className="router-shell">
+        <nav aria-label="NexusRoute sections" className="router-sidebar">
+          {ROUTER_SECTIONS.map((section) => (
             <button
-              className="rounded-md border border-line bg-ink/50 px-2 py-0.5 transition hover:border-teal/30 hover:text-slate-300"
-              onClick={jumpToFreeProviders}
+              aria-current={activeSection === section.id ? 'page' : undefined}
+              className={activeSection === section.id ? 'is-active' : undefined}
+              key={section.id}
+              onClick={() => jumpToSection(section.id)}
               type="button"
             >
-              Free providers found · {FREE_PROVIDERS.length}
-            </button>
-            {stats?.keyless?.length ? (
-              <button
-                aria-haspopup="dialog"
-                className="rounded-md border border-teal/20 bg-teal/[0.06] px-2 py-0.5 text-teal/80 transition hover:border-teal/40 hover:text-teal"
-                onClick={() => void openModelList('keyless')}
-                type="button"
-              >
-                Keyless tier ready · {stats.keyless[0].name}
-              </button>
-            ) : null}
-            {stats?.catalog ? (
-              <button
-                aria-haspopup="dialog"
-                className="rounded-md border border-line bg-ink/50 px-2 py-0.5 transition hover:border-teal/30 hover:text-slate-300"
-                onClick={() => void openModelList('openrouter')}
-                type="button"
-              >
-                {stats.catalog.openrouter_free} free OpenRouter models found
-              </button>
-            ) : null}
-            {stats?.grab ? (
-              <button
-                aria-haspopup="dialog"
-                className="rounded-md border border-amber-400/20 bg-amber-400/[0.06] px-2 py-0.5 text-amber-200/80 transition hover:border-amber-400/40 hover:text-amber-200"
-                onClick={() => void openModelList('grab')}
-                type="button"
-              >
-                Key grabber: {stats.grab.finished ? `${stats.grab.captured} captured` : 'watching…'}
-              </button>
-            ) : null}
-          </div>
-
-          {keys.length === 0 ? (
-            <p className="mt-6 rounded-xl border border-dashed border-line px-4 py-8 text-center text-xs leading-relaxed text-slate-500">
-              The pool is empty. Nexus still answers through the keyless Pollinations tier, then
-              the single gateway in <code>.env</code> until you add a key.
-            </p>
-          ) : (
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full min-w-[620px] border-collapse text-left text-xs">
-                <thead>
-                  <tr className="text-[9px] uppercase tracking-[0.14em] text-slate-600">
-                    <th className="pb-2 font-medium">Owner</th>
-                    <th className="pb-2 font-medium">Provider</th>
-                    <th className="pb-2 font-medium">Key</th>
-                    <th className="pb-2 font-medium">Status</th>
-                    <th className="pb-2 text-right font-medium">Requests</th>
-                    <th className="pb-2 text-right font-medium">Tokens</th>
-                    <th className="pb-2 text-right font-medium">Latency</th>
-                    <th className="pb-2 text-right font-medium"> </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line/70">
-                  {keys.map((key) => (
-                    <tr key={key.id}>
-                      <td className="py-2.5 pr-3 text-slate-300">{key.label}</td>
-                      <td className="py-2.5 pr-3">
-                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-ink/60 px-2 py-0.5 text-[10px] text-slate-400">
-                          <BrandMark name={key.provider_name} slug={key.provider} size={16} />
-                          {key.provider_name}
-                        </span>
-                      </td>
-                      <td className="py-2.5 pr-3 font-mono text-[11px] text-slate-500">
-                        {key.masked_key}
-                      </td>
-                      <td className="py-2.5 pr-3">
-                        <span
-                          className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] ${statusStyles[key.status]}`}
-                          title={key.last_error ?? undefined}
-                        >
-                          {statusLabel(key)}
-                        </span>
-                      </td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums text-slate-400">
-                        {key.requests.toLocaleString()}
-                      </td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums text-slate-400">
-                        {key.tokens.toLocaleString()}
-                      </td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums text-slate-400">
-                        {key.last_latency_ms ? `${key.last_latency_ms} ms` : '—'}
-                      </td>
-                      <td className="py-2.5 text-right">
-                        {key.read_only ? (
-                          <span className="text-[10px] text-slate-600">From .env</span>
-                        ) : (
-                          <button
-                            aria-label={`Delete ${key.label}`}
-                            className="rounded-md border border-line px-2 py-1 text-[10px] text-slate-500 transition hover:border-rose-400/40 hover:text-rose-300"
-                            onClick={() => void removeKey(key.id)}
-                            type="button"
-                          >
-                            Delete
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </article>
-      </div>
-
-      <FreeProvidersPanel
-        onQueryChange={setProviderQuery}
-        onUseProvider={openAddKeyForProvider}
-        providers={filteredFreeProviders}
-        query={providerQuery}
-        totalCount={FREE_PROVIDERS.length}
-      />
-
-      <article className="mt-8 rounded-2xl border border-line bg-panel p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-medium text-slate-200">Custom providers</h2>
-            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500">
-              Add a gateway that speaks the OpenAI chat-completions shape: FreeLLMAPI,
-              OmniRoute, LM Studio or Ollama. The key is encrypted for this account and
-              never returned in full. A custom provider is used only after its Test passes.
-            </p>
-          </div>
-          <span className="rounded-md border border-line bg-ink/50 px-2 py-1 text-[10px] text-slate-500">
-            {customProviders.length} saved
-          </span>
-        </div>
-
-        <div className="mt-5 flex flex-wrap items-center gap-2">
-          <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-            Quick presets
-          </span>
-          {CUSTOM_PRESETS.map((preset) => (
-            <button
-              className={`rounded-lg border px-3 py-1.5 text-[11px] transition ${
-                customPreset === preset.id
-                  ? 'border-teal/40 bg-teal/10 text-teal'
-                  : 'border-line bg-ink/50 text-slate-400 hover:border-teal/25 hover:text-slate-200'
-              }`}
-              key={preset.id}
-              onClick={() => applyCustomPreset(preset.id)}
-              type="button"
-            >
-              {preset.label}
+              <Icon name={section.icon} size={16} />
+              <span>{section.label}</span>
             </button>
           ))}
-        </div>
-        <p className="mt-2 text-[10px] leading-relaxed text-slate-600">
-          FreeLLMAPI (hosted) needs a key that starts with sk_live. FreeLLMAPI (local) accepts any
-          key and works only when the backend runs on your own computer. Both presets use the
-          editable model name auto.
-        </p>
+        </nav>
 
-        <form className="mt-4 grid gap-3 md:grid-cols-2" onSubmit={submitCustomProvider}>
-          <label className="block">
-            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-              Provider name
-            </span>
-            <input
-              className="mt-1.5 w-full rounded-xl border border-line bg-ink/70 px-3 py-2 text-sm text-slate-200 outline-none placeholder:text-slate-600 focus:border-teal/40"
-              maxLength={60}
-              onChange={(event) => setCustomName(event.target.value)}
-              placeholder="My FreeLLMAPI"
-              value={customName}
-            />
-          </label>
+        <div className="router-content">
+          <RouterProviderCatalog
+            catalog={catalog}
+            loadError={catalogError}
+            onPoolChanged={refresh}
+            onReload={loadCatalog}
+          />
 
-          <label className="block">
-            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-              Custom base URL
-            </span>
-            <input
-              className="mt-1.5 w-full rounded-xl border border-line bg-ink/70 px-3 py-2 text-sm text-slate-200 outline-none placeholder:text-slate-600 focus:border-teal/40"
-              onChange={(event) => setCustomBaseUrl(event.target.value)}
-              placeholder="http://localhost:3001/v1"
-              value={customBaseUrl}
-            />
-          </label>
+          <section
+            aria-labelledby="router-overview-title"
+            className="router-section router-overview"
+            id="router-overview"
+          >
+            <div className="router-section-head">
+              <div>
+                <p className="router-kicker">Overview</p>
+                <h2 className="router-section-title" id="router-overview-title">
+                  At a glance
+                </h2>
+                <p className="router-section-lede">
+                  One pool, one strategy, every provider.
+                </p>
+              </div>
+            </div>
+            <div className="router-overview-grid">
+              <article>
+                <span>Providers connected</span>
+                <strong>{connectedProviders}</strong>
+                <small>of {catalog?.providers.length ?? '—'}</small>
+              </article>
+              <article>
+                <span>Keys in pool</span>
+                <strong>{stats ? keys.length : '—'}</strong>
+                <small>{stats ? `${stats.active_keys} active` : 'Loading'}</small>
+              </article>
+              <article>
+                <span>Current strategy</span>
+                <strong>{currentStrategyLabel}</strong>
+                <small>Saved in the pool</small>
+              </article>
+              <article>
+                <span>Last used</span>
+                <strong>{lastProviderName ?? '—'}</strong>
+                <small>{stats?.last_provider ? 'Most recent request' : 'No request yet'}</small>
+              </article>
+            </div>
+          </section>
 
-          <label className="block">
-            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-              Custom provider key
-            </span>
-            <input
-              autoComplete="off"
-              className="mt-1.5 w-full rounded-xl border border-line bg-ink/70 px-3 py-2 text-sm text-slate-200 outline-none placeholder:text-slate-600 focus:border-teal/40"
-              onChange={(event) => setCustomApiKey(event.target.value)}
-              placeholder={
-                customPreset === 'hosted'
-                  ? 'Paste the sk_live key'
-                  : customPreset === 'local'
-                    ? 'Paste any key'
-                    : 'Paste the key'
-              }
-              type="password"
-              value={customApiKey}
-            />
-          </label>
-
-          <label className="block">
-            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-              Models (comma-separated)
-            </span>
-            <input
-              className="mt-1.5 w-full rounded-xl border border-line bg-ink/70 px-3 py-2 text-sm text-slate-200 outline-none placeholder:text-slate-600 focus:border-teal/40"
-              onChange={(event) => setCustomModels(event.target.value)}
-              placeholder="auto, model-a, model-b"
-              value={customModels}
-            />
-          </label>
-
-          <label className="flex items-center gap-2 text-xs text-slate-400 md:col-span-2">
-            <input
-              checked={customPrimary}
-              className="accent-teal"
-              onChange={(event) => setCustomPrimary(event.target.checked)}
-              type="checkbox"
-            />
-            Use as primary. Nexus tries this custom provider first after its Test passes.
-          </label>
-
-          <div className="flex flex-wrap items-center gap-3 md:col-span-2">
-            <button
-              className="rounded-xl border border-teal/25 bg-teal/15 px-4 py-2 text-xs font-medium text-teal transition hover:bg-teal/20 disabled:opacity-50"
-              disabled={savingCustom}
-              type="submit"
-            >
-              {savingCustom ? 'Saving…' : 'Add custom provider'}
-            </button>
-            <span className="text-[10px] text-slate-600">
-              {customPreset === 'local'
-                ? 'FreeLLMAPI (local) works only when the backend runs on your own computer.'
-                : 'A localhost URL works only when Nexus runs on the same computer.'}
-            </span>
-          </div>
-        </form>
-
-        {customError && (
-          <p className="mt-3 rounded-xl border border-rose-400/25 bg-rose-400/[0.07] px-3 py-2 text-[11px] text-rose-200">
-            {customError}
-          </p>
-        )}
-        {customNotice && <p className="mt-3 text-[11px] text-teal">{customNotice}</p>}
-
-        <div className="mt-5 space-y-3">
-          {customProviders.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-line px-4 py-6 text-center text-xs text-slate-500">
-              No custom providers yet. Save one above, then Test it before Nexus uses it.
-            </p>
-          ) : (
-            customProviders.map((provider) => {
-              const result = customTestResults[provider.id]
-              const selectedModel =
-                customModelChoice[provider.id] ??
-                provider.selected_model ??
-                provider.models?.[0] ??
-                ''
-              return (
-                <article
-                  className="rounded-xl border border-line bg-ink/35 p-4"
-                  key={provider.id}
+          <section
+            aria-labelledby="router-key-pool-title"
+            className="router-section router-key-pool"
+            id="router-key-pool"
+          >
+            <div className="router-section-head">
+              <div>
+                <p className="router-kicker">Key pool</p>
+                <h2 className="router-section-title" id="router-key-pool-title">
+                  Saved keys
+                </h2>
+                <p className="router-section-lede">
+                  Keys for this account. Refreshes every 5s.
+                </p>
+              </div>
+              <div className="router-head-actions">
+                <button
+                  className="router-secondary-button"
+                  disabled={testing}
+                  onClick={() => void runTest()}
+                  type="button"
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <BrandMark name={provider.label} slug={provider.provider} size={16} />
-                        <h3 className="text-xs font-medium text-slate-200">
-                          {provider.label}
-                        </h3>
-                        {provider.primary && (
-                          <span className="rounded-full border border-teal/30 bg-teal/10 px-2 py-0.5 text-[9px] uppercase tracking-[0.1em] text-teal">
-                            Primary
+                  {testing ? 'Testing…' : 'Test pool'}
+                </button>
+                <button
+                  className="router-secondary-button"
+                  disabled={grabbing}
+                  onClick={() => void grabKeys()}
+                  type="button"
+                >
+                  {grabbing ? 'Starting…' : 'Auto-grab keys'}
+                </button>
+              </div>
+            </div>
+
+            {testResult && (
+              <div className="router-inline-notice">
+                <p>
+                  <strong>“{testResult.reply}”</strong> from {testResult.provider_name} ·{' '}
+                  {testResult.model}
+                </p>
+                <p>
+                  {testResult.latency_ms} ms · {testResult.tokens} tokens · key{' '}
+                  {testResult.key_label}
+                </p>
+              </div>
+            )}
+            {testError && <p className="router-inline-error">{testError}</p>}
+            {notice && <p className="router-inline-notice">{notice}</p>}
+            {actionError && <p className="router-inline-error">{actionError}</p>}
+
+            <div className="router-pool-pills">
+              <button
+                className="router-quiet-button"
+                onClick={jumpToFreeProviders}
+                type="button"
+              >
+                Free providers found · {FREE_PROVIDERS.length}
+              </button>
+              {stats?.keyless?.length ? (
+                <button
+                  aria-haspopup="dialog"
+                  className="router-quiet-button is-teal"
+                  onClick={() => void openModelList('keyless')}
+                  type="button"
+                >
+                  Keyless tier ready · {stats.keyless[0].name}
+                </button>
+              ) : null}
+              {stats?.catalog ? (
+                <button
+                  aria-haspopup="dialog"
+                  className="router-quiet-button"
+                  onClick={() => void openModelList('openrouter')}
+                  type="button"
+                >
+                  {stats.catalog.openrouter_free} free OpenRouter models found
+                </button>
+              ) : null}
+              {stats?.grab ? (
+                <button
+                  aria-haspopup="dialog"
+                  className="router-quiet-button is-warn"
+                  onClick={() => void openModelList('grab')}
+                  type="button"
+                >
+                  Key grabber: {stats.grab.finished ? `${stats.grab.captured} captured` : 'watching…'}
+                </button>
+              ) : null}
+            </div>
+
+            {keys.length === 0 ? (
+              <p className="router-empty">
+                The pool is empty. Nexus still answers through the keyless Pollinations tier,
+                then the single gateway in <code>.env</code> until you add a key.
+              </p>
+            ) : (
+              <div className="router-table-wrap">
+                <table className="router-table">
+                  <thead>
+                    <tr>
+                      <th>Owner</th>
+                      <th>Provider</th>
+                      <th>Key</th>
+                      <th>Status</th>
+                      <th className="is-right">Requests</th>
+                      <th className="is-right">Tokens</th>
+                      <th className="is-right">Latency</th>
+                      <th className="is-right"> </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {keys.map((key) => (
+                      <tr key={key.id}>
+                        <td>{key.label}</td>
+                        <td>
+                          <span className="router-provider-chip">
+                            <BrandMark name={key.provider_name} slug={key.provider} size={16} />
+                            {key.provider_name}
                           </span>
-                        )}
-                        <span
-                          className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] ${statusStyles[provider.status]}`}
-                        >
-                          {statusLabel(provider)}
-                        </span>
-                      </div>
-                      <p className="mt-1 break-all font-mono text-[10px] text-slate-500">
-                        {provider.base_url}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        className="rounded-md border border-line px-2 py-1 text-[10px] text-slate-400 transition hover:border-teal/30 hover:text-teal"
-                        onClick={() => void changeCustomPrimary(provider, !provider.primary)}
-                        type="button"
-                      >
-                        {provider.primary ? 'Remove primary' : 'Make primary'}
-                      </button>
-                      <button
-                        className="rounded-md border border-teal/25 bg-teal/10 px-2 py-1 text-[10px] text-teal transition hover:bg-teal/15 disabled:opacity-50"
-                        disabled={testingCustom === provider.id}
-                        onClick={() => void runCustomTest(provider)}
-                        type="button"
-                      >
-                        {testingCustom === provider.id ? 'Testing…' : 'Test'}
-                      </button>
-                      <button
-                        aria-label={`Delete custom ${provider.label}`}
-                        className="rounded-md border border-line px-2 py-1 text-[10px] text-slate-500 transition hover:border-rose-400/40 hover:text-rose-300"
-                        onClick={() => void removeCustomProvider(provider)}
-                        type="button"
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="mt-3 grid gap-2 text-[11px] text-slate-500 sm:grid-cols-2">
-                    <p>
-                      Key <span className="font-mono text-slate-400">{provider.masked_key}</span>
-                    </p>
-                    <label className="flex items-center gap-2">
-                      <span className="shrink-0 text-[10px] uppercase tracking-[0.12em] text-slate-600">
-                        Model picker
-                      </span>
-                      <select
-                        aria-label={`Model picker for ${provider.label}`}
-                        className="min-w-0 flex-1 rounded-lg border border-line bg-ink/70 px-2 py-1 text-[11px] text-slate-300 outline-none focus:border-teal/40"
-                        onChange={(event) =>
-                          void changeCustomModel(provider, event.target.value)
-                        }
-                        value={selectedModel}
-                      >
-                        {(provider.models ?? []).map((model) => (
-                          <option key={model} value={model}>
-                            {model}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  </div>
-
-                  {provider.usage && (
-                    <div className="mt-3 rounded-lg border border-line bg-ink/50 px-3 py-2 text-[10px] leading-relaxed text-slate-500">
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={
-                            provider.usage.near_limit
-                              ? 'font-medium text-amber-300'
-                              : 'text-slate-400'
-                          }
-                        >
-                          {provider.usage.headline}
-                        </span>
-                        <button
-                          aria-label={`Reset today's usage for ${provider.label}`}
-                          className="shrink-0 rounded-md border border-line px-1.5 py-0.5 text-[9px] text-slate-400 transition hover:border-teal/25 hover:text-slate-200 disabled:opacity-50"
-                          disabled={resettingUsage === provider.provider}
-                          onClick={() => void resetCustomUsage(provider)}
-                          type="button"
-                        >
-                          {resettingUsage === provider.provider ? 'Resetting…' : 'Reset today'}
-                        </button>
-                      </div>
-                      {provider.usage.published && (
-                        <>
-                          <div className="mt-1 h-1 overflow-hidden rounded-full bg-ink/70">
-                            <div
-                              className={`h-full rounded-full ${
-                                provider.usage.near_limit ? 'bg-amber-400' : 'bg-teal'
-                              }`}
-                              style={{
-                                width: `${Math.min(100, Math.max(0, provider.usage.limit_percent))}%`,
-                              }}
-                            />
-                          </div>
-                          <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-[9px] text-slate-500">
-                            {provider.usage.limit_lines.map((line) => (
-                              <span key={line.kind}>
-                                {line.label}: {line.used} / {line.limit}
-                                {line.percent === null ? '' : ` (${Math.round(line.percent)}%)`}
-                              </span>
-                            ))}
-                          </div>
-                        </>
-                      )}
-                      <p className="mt-1 text-[9px] text-slate-500">
-                        {provider.usage.requests.toLocaleString()} requests today ·{' '}
-                        {provider.usage.tokens_total.toLocaleString()} tokens
-                      </p>
-                    </div>
-                  )}
-
-                  {provider.unreachable_reason && (
-                    <p className="mt-2 rounded-lg border border-amber-400/20 bg-amber-400/[0.06] px-3 py-2 text-[11px] text-amber-200">
-                      {provider.unreachable_reason}
-                    </p>
-                  )}
-                  {provider.last_error && !provider.unreachable_reason && (
-                    <p className="mt-2 text-[10px] leading-relaxed text-rose-300/90">
-                      {provider.last_error}
-                    </p>
-                  )}
-                  {result &&
-                    (typeof result === 'string' ? (
-                      <p className="mt-2 rounded-lg border border-rose-400/25 bg-rose-400/[0.07] px-3 py-2 text-[11px] text-rose-200">
-                        {result}
-                      </p>
-                    ) : (
-                      <p className="mt-2 rounded-lg border border-teal/20 bg-teal/[0.06] px-3 py-2 text-[11px] text-slate-300">
-                        <span className="font-medium text-teal">“{result.reply}”</span> from{' '}
-                        {result.provider_name} · {result.model} · {result.latency_ms} ms
-                      </p>
+                        </td>
+                        <td className="router-mono">{key.masked_key}</td>
+                        <td>
+                          <span
+                            className={`router-status-pill ${statusStyles[key.status]}`}
+                            title={key.last_error ?? undefined}
+                          >
+                            {statusLabel(key)}
+                          </span>
+                        </td>
+                        <td className="is-right">{key.requests.toLocaleString()}</td>
+                        <td className="is-right">{key.tokens.toLocaleString()}</td>
+                        <td className="is-right">
+                          {key.last_latency_ms ? `${key.last_latency_ms} ms` : '—'}
+                        </td>
+                        <td className="is-right">
+                          {key.read_only ? (
+                            <span className="router-muted">From .env</span>
+                          ) : (
+                            <button
+                              aria-label={`Delete ${key.label}`}
+                              className="router-quiet-button"
+                              onClick={() => void removeKey(key.id)}
+                              type="button"
+                            >
+                              Delete
+                            </button>
+                          )}
+                        </td>
+                      </tr>
                     ))}
-                </article>
-              )
-            })
-          )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <FreeProvidersPanel
+              onQueryChange={setProviderQuery}
+              onUseProvider={openAddKeyForProvider}
+              providers={filteredFreeProviders}
+              query={providerQuery}
+              totalCount={FREE_PROVIDERS.length}
+            />
+
+            <article aria-labelledby="router-custom-title" className="router-subsection">
+              <div className="router-subsection-head">
+                <div>
+                  <h3 id="router-custom-title">Custom providers</h3>
+                  <p>
+                    Add a gateway that speaks the OpenAI chat-completions shape. A custom
+                    provider is used only after its Test passes.
+                  </p>
+                </div>
+                <span className="router-count">{customProviders.length} saved</span>
+              </div>
+
+              <div className="router-preset-row">
+                <span>Quick presets</span>
+                {CUSTOM_PRESETS.map((preset) => (
+                  <button
+                    className={`router-quiet-button${
+                      customPreset === preset.id ? ' is-teal' : ''
+                    }`}
+                    key={preset.id}
+                    onClick={() => applyCustomPreset(preset.id)}
+                    type="button"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+              <p className="router-muted">
+                FreeLLMAPI (hosted) needs a key that starts with sk_live. FreeLLMAPI (local)
+                accepts any key and works only when the backend runs on your own computer.
+              </p>
+
+              <form className="router-custom-form" onSubmit={submitCustomProvider}>
+                <label>
+                  <span>Provider name</span>
+                  <input
+                    maxLength={60}
+                    onChange={(event) => setCustomName(event.target.value)}
+                    placeholder="My FreeLLMAPI"
+                    value={customName}
+                  />
+                </label>
+                <label>
+                  <span>Custom base URL</span>
+                  <input
+                    onChange={(event) => setCustomBaseUrl(event.target.value)}
+                    placeholder="http://localhost:3001/v1"
+                    value={customBaseUrl}
+                  />
+                </label>
+                <label>
+                  <span>Custom provider key</span>
+                  <input
+                    autoComplete="off"
+                    onChange={(event) => setCustomApiKey(event.target.value)}
+                    placeholder={
+                      customPreset === 'hosted'
+                        ? 'Paste the sk_live key'
+                        : customPreset === 'local'
+                          ? 'Paste any key'
+                          : 'Paste the key'
+                    }
+                    type="password"
+                    value={customApiKey}
+                  />
+                </label>
+                <label>
+                  <span>Models (comma-separated)</span>
+                  <input
+                    onChange={(event) => setCustomModels(event.target.value)}
+                    placeholder="auto, model-a, model-b"
+                    value={customModels}
+                  />
+                </label>
+                <label className="router-check">
+                  <input
+                    checked={customPrimary}
+                    onChange={(event) => setCustomPrimary(event.target.checked)}
+                    type="checkbox"
+                  />
+                  Use as primary. Nexus tries this custom provider first after its Test passes.
+                </label>
+                <div className="router-form-actions">
+                  <button
+                    className="router-primary-button"
+                    disabled={savingCustom}
+                    type="submit"
+                  >
+                    {savingCustom ? 'Saving…' : 'Add custom provider'}
+                  </button>
+                  <span className="router-muted">
+                    {customPreset === 'local'
+                      ? 'FreeLLMAPI (local) works only when the backend runs on your own computer.'
+                      : 'A localhost URL works only when Nexus runs on the same computer.'}
+                  </span>
+                </div>
+              </form>
+
+              {customError && <p className="router-inline-error">{customError}</p>}
+              {customNotice && <p className="router-inline-notice">{customNotice}</p>}
+
+              <div className="router-custom-list">
+                {customProviders.length === 0 ? (
+                  <p className="router-empty">
+                    No custom providers yet. Save one above, then Test it before Nexus uses it.
+                  </p>
+                ) : (
+                  customProviders.map((customProvider) => {
+                    const result = customTestResults[customProvider.id]
+                    const selectedModel =
+                      customModelChoice[customProvider.id] ??
+                      customProvider.selected_model ??
+                      customProvider.models?.[0] ??
+                      ''
+                    return (
+                      <article className="router-custom-card" key={customProvider.id}>
+                        <div className="router-custom-head">
+                          <div>
+                            <div className="router-custom-title">
+                              <BrandMark
+                                name={customProvider.label}
+                                slug={customProvider.provider}
+                                size={16}
+                              />
+                              <h4>{customProvider.label}</h4>
+                              {customProvider.primary && (
+                                <span className="router-status-pill is-teal">Primary</span>
+                              )}
+                              <span
+                                className={`router-status-pill ${statusStyles[customProvider.status]}`}
+                              >
+                                {statusLabel(customProvider)}
+                              </span>
+                            </div>
+                            <p className="router-mono">{customProvider.base_url}</p>
+                          </div>
+                          <div className="router-custom-actions">
+                            <button
+                              className="router-quiet-button"
+                              onClick={() =>
+                                void changeCustomPrimary(customProvider, !customProvider.primary)
+                              }
+                              type="button"
+                            >
+                              {customProvider.primary ? 'Remove primary' : 'Make primary'}
+                            </button>
+                            <button
+                              className="router-secondary-button"
+                              disabled={testingCustom === customProvider.id}
+                              onClick={() => void runCustomTest(customProvider)}
+                              type="button"
+                            >
+                              {testingCustom === customProvider.id ? 'Testing…' : 'Test'}
+                            </button>
+                            <button
+                              aria-label={`Delete custom ${customProvider.label}`}
+                              className="router-quiet-button"
+                              onClick={() => void removeCustomProvider(customProvider)}
+                              type="button"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="router-custom-meta">
+                          <p>
+                            Key{' '}
+                            <span className="router-mono">{customProvider.masked_key}</span>
+                          </p>
+                          <label>
+                            <span>Model picker</span>
+                            <select
+                              aria-label={`Model picker for ${customProvider.label}`}
+                              onChange={(event) =>
+                                void changeCustomModel(customProvider, event.target.value)
+                              }
+                              value={selectedModel}
+                            >
+                              {(customProvider.models ?? []).map((modelName) => (
+                                <option key={modelName} value={modelName}>
+                                  {modelName}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        </div>
+
+                        {customProvider.usage && (
+                          <div className="router-detail-usage">
+                            <div className="router-detail-usage-head">
+                              <span
+                                className={
+                                  customProvider.usage.near_limit ? 'is-warn' : undefined
+                                }
+                              >
+                                {customProvider.usage.headline}
+                              </span>
+                              <button
+                                aria-label={`Reset today's usage for ${customProvider.label}`}
+                                className="router-quiet-button"
+                                disabled={resettingUsage === customProvider.provider}
+                                onClick={() => void resetCustomUsage(customProvider)}
+                                type="button"
+                              >
+                                {resettingUsage === customProvider.provider
+                                  ? 'Resetting…'
+                                  : 'Reset today'}
+                              </button>
+                            </div>
+                            {customProvider.usage.published && (
+                              <>
+                                <div className="router-usage-bar" aria-hidden="true">
+                                  <span
+                                    className={
+                                      customProvider.usage.near_limit ? 'is-warn' : undefined
+                                    }
+                                    style={{
+                                      width: `${Math.min(
+                                        100,
+                                        Math.max(0, customProvider.usage.limit_percent),
+                                      )}%`,
+                                    }}
+                                  />
+                                </div>
+                                <div className="router-usage-lines">
+                                  {customProvider.usage.limit_lines.map((line) => (
+                                    <span key={line.kind}>
+                                      {line.label}: {line.used} / {line.limit}
+                                      {line.percent === null
+                                        ? ''
+                                        : ` (${Math.round(line.percent)}%)`}
+                                    </span>
+                                  ))}
+                                </div>
+                              </>
+                            )}
+                            <p>
+                              {customProvider.usage.requests.toLocaleString()} requests today ·{' '}
+                              {customProvider.usage.tokens_total.toLocaleString()} tokens
+                            </p>
+                          </div>
+                        )}
+
+                        {customProvider.unreachable_reason && (
+                          <p className="router-inline-error">
+                            {customProvider.unreachable_reason}
+                          </p>
+                        )}
+                        {customProvider.last_error && !customProvider.unreachable_reason && (
+                          <p className="router-inline-error">{customProvider.last_error}</p>
+                        )}
+                        {result &&
+                          (typeof result === 'string' ? (
+                            <p className="router-inline-error">{result}</p>
+                          ) : (
+                            <p className="router-inline-notice">
+                              <strong>“{result.reply}”</strong> from {result.provider_name} ·{' '}
+                              {result.model} · {result.latency_ms} ms
+                            </p>
+                          ))}
+                      </article>
+                    )
+                  })
+                )}
+              </div>
+            </article>
+          </section>
+
+          <section
+            aria-labelledby="router-models-title"
+            className="router-section router-models"
+            id="router-models"
+          >
+            <div className="router-section-head">
+              <div>
+                <p className="router-kicker">Models by task</p>
+                <h2 className="router-section-title" id="router-models-title">
+                  Task choices
+                </h2>
+                <p className="router-section-lede">
+                  Nexus detects the task locally and picks a model. Change the strategy when
+                  you want a different order.
+                </p>
+              </div>
+            </div>
+
+            <article className="router-subsection">
+              <div className="router-subsection-head">
+                <div>
+                  <h3>Routing strategy</h3>
+                  <p>
+                    Current strategy: <strong>{currentStrategyLabel}</strong>. Saved in the
+                    pool, so Nexus chat uses it too.
+                  </p>
+                </div>
+              </div>
+              <div aria-label="Routing strategy" className="router-strategy-grid" role="group">
+                {strategyOptions.map((strategy) => {
+                  const selected = stats?.mode === strategy.id
+                  return (
+                    <button
+                      aria-pressed={selected}
+                      className={selected ? 'is-active' : undefined}
+                      key={strategy.id}
+                      onClick={() => void changeMode(strategy.id)}
+                      type="button"
+                    >
+                      <span>{strategy.label}</span>
+                      <small>{strategy.detail}</small>
+                    </button>
+                  )
+                })}
+              </div>
+            </article>
+
+            <article className="router-subsection">
+              <div className="router-subsection-head">
+                <div>
+                  <h3>Model choice by task</h3>
+                  <p>
+                    When a model fails, NexusRoute falls back to the next connected model and
+                    then to the keyless default.
+                  </p>
+                </div>
+              </div>
+              {catalogTasks.length ? (
+                <ul className="router-task-list">
+                  {catalogTasks.map((task) => (
+                    <li key={task.id}>
+                      <span>
+                        <strong>{task.label}</strong>
+                        <small>{task.detail}</small>
+                      </span>
+                      <span>{task.summary}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="router-muted">Loading task choices…</p>
+              )}
+            </article>
+          </section>
+
+          <section
+            aria-labelledby="router-quotas-title"
+            className="router-section router-quotas"
+            id="router-quotas"
+          >
+            <div className="router-section-head">
+              <div>
+                <p className="router-kicker">Quotas</p>
+                <h2 className="router-section-title" id="router-quotas-title">
+                  Usage today
+                </h2>
+                <p className="router-section-lede">Reported by the providers.</p>
+              </div>
+            </div>
+
+            <div className="router-stat-grid">
+              <StatCard
+                detail={stats ? `${keys.length} in the pool` : undefined}
+                label="Active keys"
+                value={stats ? `${stats.active_keys} / ${stats.total_keys}` : '—'}
+              />
+              <StatCard
+                detail="Since the pool was created"
+                label="Requests handled"
+                value={stats ? stats.total_requests.toLocaleString() : '—'}
+              />
+              <StatCard
+                detail="Reported by the providers"
+                label="Tokens processed"
+                value={stats ? stats.total_tokens.toLocaleString() : '—'}
+              />
+              <StatCard
+                detail={lastProviderName ? `Last used: ${lastProviderName}` : 'No request yet'}
+                label="Average speed"
+                value={averageLatency === null ? '—' : `${averageLatency} ms`}
+              />
+            </div>
+
+            {quotaProviders.length > 0 && (
+              <div className="router-quota-list">
+                {quotaProviders.map((quotaProvider) => (
+                  <div className="router-quota-row" key={quotaProvider.id}>
+                    <span className="router-quota-name">
+                      <BrandMark
+                        name={quotaProvider.name}
+                        slug={quotaProvider.id}
+                        size={16}
+                      />
+                      {quotaProvider.name}
+                    </span>
+                    <span
+                      className={
+                        quotaProvider.usage?.near_limit ? 'router-quota-warn' : undefined
+                      }
+                    >
+                      {quotaProvider.usage?.headline}
+                    </span>
+                    <span className="router-muted">
+                      {quotaProvider.usage?.requests.toLocaleString()} requests ·{' '}
+                      {quotaProvider.usage?.tokens_total.toLocaleString()} tokens
+                    </span>
+                    <button
+                      aria-label={`Reset today's usage for ${quotaProvider.name}`}
+                      className="router-quiet-button"
+                      disabled={resettingQuota === quotaProvider.id}
+                      onClick={() => void resetQuotaUsage(quotaProvider.id, quotaProvider.name)}
+                      type="button"
+                    >
+                      {resettingQuota === quotaProvider.id ? 'Resetting…' : 'Reset today'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section
+            aria-labelledby="router-compression-title"
+            className="router-section router-compression"
+            id="router-compression"
+          >
+            <div className="router-section-head">
+              <div>
+                <p className="router-kicker">Compression</p>
+                <h2 className="router-section-title" id="router-compression-title">
+                  Token savings
+                </h2>
+                <p className="router-section-lede">This week.</p>
+              </div>
+            </div>
+
+            {stats ? (
+              <article className="router-subsection">
+                <div className="router-compression-head">
+                  <div>
+                    <p className="router-kicker">Token compression</p>
+                    <h3>{stats.compression?.sentence ?? 'No token savings recorded yet'}</h3>
+                    {stats.compression && stats.compression.tokens_before > 0 && (
+                      <p className="router-muted">
+                        {stats.compression.tokens_before.toLocaleString()} →{' '}
+                        {stats.compression.tokens_after.toLocaleString()} estimated tokens
+                        across {stats.compression.requests.toLocaleString()} requests
+                      </p>
+                    )}
+                  </div>
+                  {stats.compression && Object.keys(stats.compression.modes).length > 0 && (
+                    <div className="router-compression-modes">
+                      {Object.entries(stats.compression.modes).map(([mode, row]) => (
+                        <span key={mode}>
+                          <strong>{mode === 'strong' ? 'Strong mode' : 'Light mode'}</strong>:{' '}
+                          {row.saved_percent}% saved · {row.requests} requests
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </article>
+            ) : (
+              <p className="router-muted">Loading token savings…</p>
+            )}
+          </section>
+
+          <RouterSyncPanel
+            catalog={catalog}
+            onPoolChanged={refresh}
+            onReload={loadCatalog}
+          />
         </div>
-      </article>
+      </div>
 
       {modelListKind && (
         <ModelListDialog
