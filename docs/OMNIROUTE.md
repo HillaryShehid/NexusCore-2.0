@@ -34,6 +34,8 @@ Set these on the OmniRoute Render service:
 - `OMNIROUTE_MEMORY_MB=450`: keep Node inside the free Render memory limit.
 - `NODE_ENV=production`.
 - `DATA_DIR=/app/data`: SQLite location inside the container.
+- `OMNIROUTE_PUBLIC_URL=https://nexus-route.onrender.com`: used for SSO
+  redirects instead of the container's internal bind address.
 
 `/api/auth/nexus-exchange` is public only as a route, but it requires a valid
 signed token and a valid expiry before it sets the dashboard cookie. A request
@@ -72,4 +74,14 @@ unless its state is restored. Two paths keep data:
    backend export/import routes to a durable store.
 
 The Render free plan cannot attach a disk. Adding the disk needs a plan change
-from the Render dashboard owner.
+from the Render dashboard owner. On the free service, plan to click **Copy my
+providers in** again after a restart; combos, OmniRoute-created keys, settings
+and request logs are lost unless exported first.
+
+## What is not hosted
+
+This is the full web engine plus its OpenAI-compatible gateway. Left out of
+the hosted service are desktop-only Electron shells, local CLI binaries and
+CLI proxy bridges, browser-cookie or Playwright-backed providers, the MITM
+traffic inspector, and the generated `docs/i18n` translation tree (removed only
+to keep the repository size down).

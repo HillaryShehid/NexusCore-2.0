@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
   const jwtSecret = getDashboardJwtSecret();
   const token = request.nextUrl.searchParams.get("token") || "";
   const nextPath = safeNextPath(request.nextUrl.searchParams.get("next"));
-  const payload = verifyNexusSsoToken(token, secret);
+  const payload = verifyNexusSsoToken(token, secret, "browser");
   const origin = publicNexusRedirectOrigin({
     url: request.url,
     headers: request.headers,

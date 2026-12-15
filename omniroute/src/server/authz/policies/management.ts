@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { verifyNexusSsoToken } from "../../auth/nexusSso";
+import { originNexusSsoHeader, verifyNexusSsoToken } from "../../auth/nexusSso";
 import { isModelSyncInternalRequest } from "../../../shared/services/modelSyncScheduler";
 import { isAuthRequired, isDashboardSessionAuthenticated } from "../../../shared/utils/apiAuth";
 import type { AuthOutcome, PolicyContext, RoutePolicy } from "../context";
@@ -79,10 +79,14 @@ export const managementPolicy: RoutePolicy = {
     // session before calling the OmniRoute management API server-side. A
     // short-lived HMAC header signed with the shared SSO secret is accepted
     // here, before loopback/origin checks, and never honoured from a URL.
-    const nexusSso = ctx.request.headers?.get?.("x-nexus-sso");
+    const nexusSso = ctx.request.headers?.get?.(originNexusSsoHeader());
     if (
       nexusSso &&
-      verifyNexusSsoToken(nexusSso, process.env.NEXUS_OMNIROUTE_SSO_SECRET)
+      verifyNexusSsoToken(
+        nexusSso,
+        process.env.NEXUS_OMNIROUTE_SSO_SECRET,
+        "service"
+      )
     ) {
       return allow({ kind: "management_key", id: "nexuscore-backend", label: "nexuscore" });
     }

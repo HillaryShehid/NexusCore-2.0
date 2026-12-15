@@ -11,6 +11,8 @@ NexusRoute includes the OmniRoute codebase, vendored under `omniroute/`.
 
 The full OmniRoute license text and copyright notice are kept at
 `omniroute/LICENSE`. NexusCore changes to the vendored copy are limited to
-NexusRoute branding, the NexusCore theme overrides, the Nexus login handoff
-under `omniroute/src/app/api/auth/nexus-exchange/`, and the optional
-service-to-service header check for the NexusCore backend.
+NexusRoute branding and the NexusCore theme overrides, the Nexus login handoff
+under `omniroute/src/app/api/auth/nexus-exchange/`, the signed
+service-to-service header check for the NexusCore backend, the optional
+single-worker build switch in `omniroute/next.config.mjs`, and the
+`runner-hosted` container target in `omniroute/Dockerfile`.

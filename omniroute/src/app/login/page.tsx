@@ -245,7 +245,7 @@ export default function LoginPage() {
           </Card>
 
           <p className="text-center text-xs text-text-muted mt-8">
-            OmniRoute — {t("unifiedProxy")}
+            NexusRoute — {t("unifiedProxy")}
           </p>
         </div>
       </div>
@@ -282,7 +282,7 @@ export default function LoginPage() {
           </Card>
 
           <p className="text-center text-xs text-text-muted mt-8">
-            OmniRoute — {t("unifiedAiApiProxy")}
+            NexusRoute — {t("unifiedAiApiProxy")}
           </p>
         </div>
       </div>

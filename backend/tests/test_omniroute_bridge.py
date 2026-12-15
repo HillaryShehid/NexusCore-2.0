@@ -51,6 +51,12 @@ def test_sign_sso_token_is_verifiable(monkeypatch):
     payload = json.loads(base64.urlsafe_b64decode(padded))
     assert payload["sub"] == "nexus:owner"
     assert payload["exp"] > int(time.time())
+    assert payload["aud"] == "browser"
+
+    service = bridge.sign_sso_token("nexuscore-service", ttl_seconds=60, audience="service")
+    part, _ = service.split(".")
+    padded = part + "=" * (-len(part) % 4)
+    assert json.loads(base64.urlsafe_b64decode(padded))["aud"] == "service"
 
 
 def test_launch_url_requires_secret(monkeypatch):
@@ -164,6 +170,7 @@ async def test_migrate_endpoint_creates_connections_and_models(monkeypatch):
     ]
     assert ("openrouter", "nvidia/nemotron-3.5-super-vl:free") in models
     assert ("openrouter", "meta/muse-ember-1.1:free") in models
+    assert ("openai-compatible-pollinations-keyless", "openai") in models
 
 
 @pytest.mark.anyio

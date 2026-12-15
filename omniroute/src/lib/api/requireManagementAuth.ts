@@ -1,5 +1,5 @@
 import { isAuthRequired, isDashboardSessionAuthenticated } from "@/shared/utils/apiAuth";
-import { verifyNexusSsoToken } from "@/server/auth/nexusSso";
+import { originNexusSsoHeader, verifyNexusSsoToken } from "@/server/auth/nexusSso";
 import { createErrorResponse } from "@/lib/api/errorResponse";
 import { extractApiKey, isValidApiKey } from "@/sse/services/auth";
 import { getApiKeyMetadata } from "@/lib/db/apiKeys";
@@ -70,8 +70,11 @@ export async function requireManagementAuth(
   // NexusCore backend service calls carry a short-lived HMAC header minted
   // after the Nexus session check. The authz policy has already validated it;
   // re-check here so direct handler callers keep the same boundary.
-  const nexusSso = request.headers.get("x-nexus-sso");
-  if (nexusSso && verifyNexusSsoToken(nexusSso, process.env.NEXUS_OMNIROUTE_SSO_SECRET)) {
+  const nexusSso = request.headers.get(originNexusSsoHeader());
+  if (
+    nexusSso &&
+    verifyNexusSsoToken(nexusSso, process.env.NEXUS_OMNIROUTE_SSO_SECRET, "service")
+  ) {
     return null;
   }
 

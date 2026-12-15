@@ -121,8 +121,9 @@ export default function RouterOmniRoutePanel() {
     window.setTimeout(() => setCopied(false), 1800)
   }
 
-  const connected = Boolean(status?.configured && status.connected)
-  const linked = Boolean(connected && status?.auth_ok)
+  const reachable = Boolean(status?.connected)
+  const configured = Boolean(status?.configured)
+  const linked = Boolean(configured && reachable && status?.auth_ok)
 
   return (
     <section
@@ -159,12 +160,12 @@ export default function RouterOmniRoutePanel() {
           <div className="router-omni-status-row">
             <span
               className={`router-status-pill ${
-                connected
+                reachable
                   ? 'border-teal/30 bg-teal/10 text-teal'
                   : 'border-slate-400/30 bg-slate-400/10 text-slate-300'
               }`}
             >
-              {loading ? 'Checking service' : connected ? 'Service online' : 'Service offline'}
+              {loading ? 'Checking service' : reachable ? 'Service online' : 'Service offline'}
             </span>
             <span
               className={`router-status-pill ${
@@ -194,12 +195,15 @@ export default function RouterOmniRoutePanel() {
           </div>
 
           {loadError && <p className="router-inline-error">{loadError}</p>}
-          {!loading && status?.error && connected === false && (
+          {!loading && status?.error && !reachable && (
             <p className="router-muted">
               {status.error} The hosted service can take up to a minute to wake on a free plan.
             </p>
           )}
-          {!loading && status && !status.configured && (
+          {!loading && status?.error && reachable && !linked && (
+            <p className="router-muted">{status.error}</p>
+          )}
+          {!loading && status && !configured && (
             <p className="router-muted">
               Add the hosted service URL and the shared sign-in secret to the Nexus backend to
               turn on the console link.

@@ -51,8 +51,8 @@ def sso_secret() -> str:
     return (os.environ.get("NEXUS_OMNIROUTE_SSO_SECRET") or "").strip()
 
 
-def sign_sso_token(subject: str, ttl_seconds: int = 300) -> str:
-    """Mint the token format OmniRoute's /api/auth/nexus-exchange expects."""
+def sign_sso_token(subject: str, ttl_seconds: int = 300, audience: str = "browser") -> str:
+    """Mint a token for either the browser handoff or a service-to-service call."""
     secret = sso_secret()
     if not secret:
         raise OmniRouteBridgeError(
@@ -61,6 +61,7 @@ def sign_sso_token(subject: str, ttl_seconds: int = 300) -> str:
     payload = {
         "sub": str(subject or "nexuscore"),
         "exp": int(time.time()) + max(30, int(ttl_seconds)),
+        "aud": "service" if audience == "service" else "browser",
     }
     raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
     part = base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
@@ -69,11 +70,13 @@ def sign_sso_token(subject: str, ttl_seconds: int = 300) -> str:
 
 
 def service_headers(subject: str = "nexuscore-service") -> dict[str, str]:
-    return {NEXUS_SSO_HEADER: sign_sso_token(subject, ttl_seconds=180)}
+    return {
+        NEXUS_SSO_HEADER: sign_sso_token(subject, ttl_seconds=180, audience="service")
+    }
 
 
 def launch_url(user_id: str, next_path: str = "/dashboard") -> str:
-    token = sign_sso_token(f"nexus:{user_id}", ttl_seconds=300)
+    token = sign_sso_token(f"nexus:{user_id}", ttl_seconds=300, audience="browser")
     safe_next = _safe_next_path(next_path)
     query = urlencode({"token": token, "next": safe_next})
     return f"{public_url()}/api/auth/nexus-exchange?{query}"
@@ -437,8 +440,8 @@ async def migrate_pool(pool: Any) -> dict[str, Any]:
                 "base_url": "https://text.pollinations.ai/openai",
                 "api_key": None,
                 "allow_no_credential": True,
-                "default_model": None,
-                "models": [],
+                "default_model": "openai",
+                "models": ["openai"],
                 "source": "Pollinations (keyless)",
             }
         )
@@ -497,10 +500,3 @@ async def migrate_pool(pool: Any) -> dict[str, Any]:
         "results": results,
     }
 
-
-async def list_recent_requests(limit: int = 20) -> dict[str, Any]:
-    """Optional read-through of OmniRoute usage analytics for the dashboard."""
-    code, data = await _request("GET", "/api/usage/analytics", params={"limit": limit})
-    if code != 200:
-        return {"available": False}
-    return {"available": True, "data": data}

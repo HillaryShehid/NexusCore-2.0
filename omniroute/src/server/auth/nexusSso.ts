@@ -1,18 +1,24 @@
 import crypto from "node:crypto";
 
+export type NexusSsoAudience = "browser" | "service";
+
 export interface NexusSsoPayload {
   sub: string;
   exp: number;
+  aud: NexusSsoAudience;
 }
 
 /**
  * Verify a short-lived token minted by the NexusCore backend.
  * Token shape: base64url(JSON payload) + "." + hex(HMAC-SHA256(payloadPart)).
- * The same secret signs browser handoff tokens and service-to-service headers.
+ * The shared secret signs both browser handoff tokens (aud=browser) and
+ * service-to-service headers (aud=service); callers must state which one
+ * they expect so a captured URL token cannot be replayed as a management key.
  */
 export function verifyNexusSsoToken(
   token: string | null | undefined,
-  secret: string | null | undefined
+  secret: string | null | undefined,
+  expectedAudience: NexusSsoAudience
 ): NexusSsoPayload | null {
   const cleanedSecret = (secret || "").trim();
   const raw = (token || "").trim();
@@ -34,11 +40,14 @@ export function verifyNexusSsoToken(
   try {
     const payload = JSON.parse(
       Buffer.from(payloadPart, "base64url").toString("utf8")
-    ) as { exp?: unknown; sub?: unknown };
+    ) as { exp?: unknown; sub?: unknown; aud?: unknown };
     const exp = typeof payload.exp === "number" ? payload.exp : 0;
     const sub = typeof payload.sub === "string" ? payload.sub : "";
-    if (!sub || exp <= Math.floor(Date.now() / 1000)) return null;
-    return { sub, exp };
+    const aud = payload.aud === "browser" || payload.aud === "service" ? payload.aud : null;
+    if (!sub || !aud || aud !== expectedAudience || exp <= Math.floor(Date.now() / 1000)) {
+      return null;
+    }
+    return { sub, exp, aud };
   } catch {
     return null;
   }
