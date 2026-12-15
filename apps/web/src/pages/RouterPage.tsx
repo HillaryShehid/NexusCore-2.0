@@ -21,11 +21,14 @@ import {
   type RouterTestResult,
   type RoutingMode,
 } from '../lib/api'
+import BrandMark from '../components/BrandMark'
+import PageHeaderIcon from '../components/PageHeaderIcon'
 import ModelListDialog, { type ModelListKind } from '../components/ModelListDialog'
 import AddKeyDialog from '../components/AddKeyDialog'
 import AddKeyFields from '../components/AddKeyFields'
 import FreeProvidersPanel from '../components/FreeProvidersPanel'
 import { prefersReducedMotion } from '../lib/motion'
+import { routerPage } from './destinations'
 import {
   ADD_KEY_STEPS,
   FREE_PROVIDERS,
@@ -486,9 +489,7 @@ export default function RouterPage() {
   return (
     <section aria-labelledby="router-title" className="section-page">
       <header className="section-hero">
-        <span aria-hidden="true" className="section-watermark">
-          ⚡
-        </span>
+        <PageHeaderIcon page={routerPage} />
         <p className="eyebrow">AI routing</p>
         <div className="section-title-row">
           <h1 className="section-heading" id="router-title">
@@ -732,7 +733,8 @@ export default function RouterPage() {
                     <tr key={key.id}>
                       <td className="py-2.5 pr-3 text-slate-300">{key.label}</td>
                       <td className="py-2.5 pr-3">
-                        <span className="rounded-md border border-line bg-ink/60 px-2 py-0.5 text-[10px] text-slate-400">
+                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-ink/60 px-2 py-0.5 text-[10px] text-slate-400">
+                          <BrandMark name={key.provider_name} slug={key.provider} size={16} />
                           {key.provider_name}
                         </span>
                       </td>
@@ -939,6 +941,7 @@ export default function RouterPage() {
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
+                        <BrandMark name={provider.label} slug={provider.provider} size={16} />
                         <h3 className="text-xs font-medium text-slate-200">
                           {provider.label}
                         </h3>

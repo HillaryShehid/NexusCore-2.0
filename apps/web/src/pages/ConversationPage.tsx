@@ -6,6 +6,8 @@ import {
   markConversationRead,
   type Conversation,
 } from '../lib/api'
+import PageHeaderIcon from '../components/PageHeaderIcon'
+import { messagesPage } from './destinations'
 
 function when(value: string): string {
   const parsed = new Date(value)
@@ -65,9 +67,7 @@ function ConversationPage() {
   return (
     <section aria-labelledby="conversation-title" className="section-page">
       <header className="section-hero">
-        <span aria-hidden="true" className="section-watermark">
-          ◈
-        </span>
+        <PageHeaderIcon page={messagesPage} />
         <p className="eyebrow">Workspace</p>
         <div className="section-title-row">
           <h1 className="section-heading" id="conversation-title">

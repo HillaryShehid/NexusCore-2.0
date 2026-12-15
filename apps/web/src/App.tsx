@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { NavLink, Outlet, useLocation, useRoutes, type RouteObject } from 'react-router-dom'
+import Icon from './components/Icon'
 import NexusPanel from './components/NexusPanel'
 import PageTransition from './components/PageTransition'
 import { TourProvider } from './components/AppTour'
@@ -71,7 +72,7 @@ function WorkspaceNavigation({ mobile = false }: { mobile?: boolean }) {
             {pageIndex(item.path)}
           </span>
           <span aria-hidden="true" className="nav-icon">
-            {item.icon}
+            <Icon name={item.icon} size={20} />
           </span>
           <span className="nav-label">{item.label}</span>
         </NavLink>
@@ -88,7 +89,7 @@ function WorkspaceNavigation({ mobile = false }: { mobile?: boolean }) {
           type="button"
         >
           <span aria-hidden="true" className="nav-icon">
-            ◉
+            <Icon name="nexus" size={20} />
           </span>
           <span className="nav-label">Nexus</span>
         </button>
@@ -106,7 +107,7 @@ function NexusButton() {
       type="button"
     >
       <span aria-hidden="true" className="nav-icon">
-        ◉
+        <Icon name="nexus" size={20} />
       </span>
       <span className="nav-label">Nexus</span>
       <span className="nav-plan">Assistant</span>
@@ -126,7 +127,7 @@ function RailGroup({ label, items }: { label: string; items: PageDef[] }) {
           to={item.path}
         >
           <span aria-hidden="true" className="nav-icon">
-            {item.icon}
+            <Icon name={item.icon} size={20} />
           </span>
           <span className="nav-label">{item.label}</span>
         </NavLink>

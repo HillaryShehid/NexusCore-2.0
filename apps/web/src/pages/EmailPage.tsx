@@ -6,6 +6,8 @@ import {
   type MouseEvent,
 } from 'react'
 import EmailSettingsPanel from '../components/EmailSettingsPanel'
+import PageHeaderIcon from '../components/PageHeaderIcon'
+import { emailPage } from './destinations'
 import {
   ApiError,
   createEmailDraft,
@@ -362,9 +364,7 @@ function EmailPage() {
   return (
     <section aria-labelledby="email-title" className="section-page">
       <header className="section-hero">
-        <span aria-hidden="true" className="section-watermark">
-          ✉
-        </span>
+        <PageHeaderIcon page={emailPage} />
         <p className="eyebrow">Communication</p>
         <div className="section-title-row">
           <h1 className="section-heading" id="email-title">

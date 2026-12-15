@@ -7,6 +7,7 @@ import type {
 } from '../lib/api'
 import { PROVIDER_KEY_PAGES } from '../lib/providerLinks'
 import { useModalDialog } from '../lib/useModalDialog'
+import BrandMark from './BrandMark'
 import KeyPageLink from './KeyPageLink'
 
 export type ModelListKind = 'keyless' | 'openrouter' | 'grab'
@@ -136,7 +137,12 @@ function ModelTable({ models, empty }: { models: RouterModelRow[]; empty: string
                     </span>
                   ) : null}
                 </td>
-                <td className="px-3 py-2.5 text-slate-400">{model.provider_name}</td>
+                <td className="px-3 py-2.5 text-slate-400">
+                  <span className="inline-flex items-center gap-1.5">
+                    <BrandMark name={model.provider_name} slug={model.provider} size={16} />
+                    {model.provider_name}
+                  </span>
+                </td>
                 <td className="px-3 py-2.5 text-right">
                   <span
                     className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] ${
@@ -283,7 +289,10 @@ export default function ModelListDialog({
                       key={portal.provider}
                     >
                       <div className="min-w-0">
-                        <p className="text-xs text-slate-300">{portal.name}</p>
+                        <p className="flex items-center gap-1.5 text-xs text-slate-300">
+                          <BrandMark name={portal.name} slug={portal.provider} size={16} />
+                          {portal.name}
+                        </p>
                         <KeyPageLink
                           className="mt-0.5 block break-all font-mono text-[10px]"
                           href={portal.url}
@@ -332,7 +341,10 @@ export default function ModelListDialog({
                             className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5"
                             key={`${key.provider}:${key.masked_key}`}
                           >
-                            <span className="text-slate-400">{key.name}</span>
+                            <span className="inline-flex items-center gap-1.5 text-slate-400">
+                              <BrandMark name={key.name} slug={key.provider} size={16} />
+                              {key.name}
+                            </span>
                             <span className="font-mono text-[10px] text-slate-500">
                               {key.masked_key}
                             </span>

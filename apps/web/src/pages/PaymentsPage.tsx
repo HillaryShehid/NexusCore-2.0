@@ -20,6 +20,8 @@ import {
 } from '../lib/api'
 import { amountToCents, formatCents } from '../lib/money'
 import { useHashScroll } from '../lib/useHashScroll'
+import PageHeaderIcon from '../components/PageHeaderIcon'
+import { paymentsPage } from './destinations'
 import Reveal from '../components/Reveal'
 
 const ChartPanel = lazy(() => import('../components/charts/ChartPanel'))
@@ -189,9 +191,7 @@ function PaymentsPage() {
   return (
     <section aria-labelledby="payments-title" className="section-page">
       <header className="section-hero">
-        <span aria-hidden="true" className="section-watermark">
-          $
-        </span>
+        <PageHeaderIcon page={paymentsPage} />
         <p className="eyebrow">Money</p>
         <div className="section-title-row">
           <h1 className="section-heading" id="payments-title">

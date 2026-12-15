@@ -8,7 +8,8 @@ import {
   type ModelStatus,
 } from '../lib/api'
 import { TOUR_STEPS, useTour } from '../components/AppTour'
-import { livePages } from './destinations'
+import PageHeaderIcon from '../components/PageHeaderIcon'
+import { helpPage, livePages } from './destinations'
 
 function HealthPanel({
   health,
@@ -87,9 +88,7 @@ function HelpPage() {
   return (
     <section aria-labelledby="help-title" className="section-page">
       <header className="section-hero">
-        <span aria-hidden="true" className="section-watermark">
-          ?
-        </span>
+        <PageHeaderIcon page={helpPage} />
         <p className="eyebrow">System</p>
         <div className="section-title-row">
           <h1 className="section-heading" id="help-title">

@@ -7,6 +7,8 @@ import {
   type EmailAccountSettings,
   type EmailProvider,
 } from '../lib/api'
+import BrandMark from './BrandMark'
+import Icon from './Icon'
 
 type Props = {
   settings: EmailAccountSettings | null
@@ -272,7 +274,7 @@ export default function EmailSettingsPanel({
             >
               <button
                 aria-pressed={provider === 'resend'}
-                className={`rounded-lg px-3 py-2 text-xs font-medium transition ${
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition ${
                   provider === 'resend'
                     ? 'bg-white/[0.06] text-slate-100'
                     : 'text-slate-500 hover:text-slate-300'
@@ -280,11 +282,12 @@ export default function EmailSettingsPanel({
                 onClick={() => selectProvider('resend')}
                 type="button"
               >
+                <BrandMark name="Resend" slug="resend" size={16} />
                 Resend
               </button>
               <button
                 aria-pressed={provider === 'smtp'}
-                className={`rounded-lg px-3 py-2 text-xs font-medium transition ${
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition ${
                   provider === 'smtp'
                     ? 'bg-white/[0.06] text-slate-100'
                     : 'text-slate-500 hover:text-slate-300'
@@ -292,6 +295,7 @@ export default function EmailSettingsPanel({
                 onClick={() => selectProvider('smtp')}
                 type="button"
               >
+                <Icon className="text-slate-500" name="server" size={16} />
                 SMTP
               </button>
             </div>
@@ -537,8 +541,9 @@ export default function EmailSettingsPanel({
       )}
 
       {provider === 'smtp' && (
-        <p className="mt-4 border-t border-line pt-3 text-[10px] leading-relaxed text-slate-500">
-          {GMAIL_HELP}
+        <p className="mt-4 flex items-start gap-2 border-t border-line pt-3 text-[10px] leading-relaxed text-slate-500">
+          <BrandMark className="mt-0.5" name="Gmail" slug="gmail" size={16} />
+          <span>{GMAIL_HELP}</span>
         </p>
       )}
     </article>

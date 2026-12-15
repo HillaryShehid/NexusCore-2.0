@@ -1,6 +1,7 @@
-import type { RefObject } from 'react'
+import { useId, type RefObject } from 'react'
 import type { RouterProvider } from '../lib/api'
 import { PROVIDER_KEY_PAGES } from '../lib/providerLinks'
+import BrandMark from './BrandMark'
 import KeyPageLink from './KeyPageLink'
 
 type Props = {
@@ -45,6 +46,8 @@ export default function AddKeyFields({
   customProviderHint,
 }: Props) {
   const selectedKeyPage = PROVIDER_KEY_PAGES[provider] ?? null
+  const selectedProvider = providers.find((item) => item.id === provider)
+  const providerSelectId = useId()
 
   return (
     <div className={className ?? 'space-y-3'}>
@@ -61,22 +64,38 @@ export default function AddKeyFields({
         />
       </label>
 
-      <label className="block">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-          Provider
-        </span>
-        <select
-          className="mt-1.5 w-full rounded-xl border border-line bg-ink/70 px-3 py-2 text-sm text-slate-200 outline-none focus:border-teal/40"
-          onChange={(event) => onProviderChange(event.target.value)}
-          value={provider}
+      <div className="block">
+        <label
+          className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500"
+          htmlFor={providerSelectId}
         >
-          {providers.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name}
-            </option>
-          ))}
-        </select>
-      </label>
+          Provider
+        </label>
+        <div className="relative mt-1.5">
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3 top-1/2 flex -translate-y-1/2 items-center"
+          >
+            <BrandMark
+              name={selectedProvider?.name ?? provider}
+              slug={provider}
+              size={16}
+            />
+          </span>
+          <select
+            className="w-full rounded-xl border border-line bg-ink/70 py-2 pl-9 pr-3 text-sm text-slate-200 outline-none focus:border-teal/40"
+            id={providerSelectId}
+            onChange={(event) => onProviderChange(event.target.value)}
+            value={provider}
+          >
+            {providers.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
 
       {selectedKeyPage ? (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">

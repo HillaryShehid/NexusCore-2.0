@@ -1,14 +1,14 @@
 import { Link } from 'react-router-dom'
+import PageHeaderIcon from '../components/PageHeaderIcon'
 import SettingsSections from '../components/SettingsSections'
+import { settingsPage } from './destinations'
 
 /** Account settings that are real today. Keys and alerts keep their own pages. */
 function SettingsPage() {
   return (
     <section aria-labelledby="settings-title" className="section-page">
       <header className="section-hero" data-tour="settings">
-        <span aria-hidden="true" className="section-watermark">
-          ⚙
-        </span>
+        <PageHeaderIcon page={settingsPage} />
         <p className="eyebrow">System</p>
         <div className="section-title-row">
           <h1 className="section-heading" id="settings-title">

@@ -18,6 +18,8 @@ import {
   type LedgerSummary,
 } from '../lib/api'
 import { amountToCents, formatCents } from '../lib/money'
+import PageHeaderIcon from '../components/PageHeaderIcon'
+import { businessPage } from './destinations'
 import Reveal from '../components/Reveal'
 
 const ChartPanel = lazy(() => import('../components/charts/ChartPanel'))
@@ -189,9 +191,7 @@ function BusinessPage() {
   return (
     <section aria-labelledby="business-title" className="section-page">
       <header className="section-hero">
-        <span aria-hidden="true" className="section-watermark">
-          ▦
-        </span>
+        <PageHeaderIcon page={businessPage} />
         <p className="eyebrow">Build</p>
         <div className="section-title-row">
           <h1 className="section-heading" id="business-title">

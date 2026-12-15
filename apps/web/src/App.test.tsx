@@ -274,6 +274,31 @@ describe('NexusCore navigation', () => {
     expect(screen.queryByText('PLANNED')).not.toBeInTheDocument()
   })
 
+  it('renders drawn SVG icons in the rail instead of text emoji', async () => {
+    await renderWithRouter()
+
+    const rail = document.querySelector('.system-rail') as HTMLElement
+    expect(rail).not.toBeNull()
+    const icons = Array.from(rail.querySelectorAll('.nav-icon'))
+    expect(icons).toHaveLength(19)
+    for (const icon of icons) {
+      const svg = icon.querySelector('svg')
+      expect(svg).not.toBeNull()
+      expect(svg).toHaveAttribute('aria-hidden', 'true')
+      expect(svg).toHaveAttribute('viewBox', '0 0 24 24')
+      expect(icon.textContent?.trim()).toBe('')
+    }
+    expect(rail.textContent ?? '').not.toMatch(/[◈⚡☎✉▤♙★◇◎▣▦♧○⌖⚙◉]/u)
+  })
+
+  it('draws a vector icon in the page header without text glyphs', async () => {
+    await renderWithRouter('/calls')
+
+    const header = screen.getByRole('heading', { name: 'Calls' }).closest('header')
+    expect(header?.querySelector('.section-icon svg')).not.toBeNull()
+    expect(header?.querySelector('.section-icon')?.textContent?.trim()).toBe('')
+  })
+
   it('shows real help content and live system status', async () => {
     await renderWithRouter('/help')
 

@@ -13,6 +13,8 @@ import {
   type PersonalNote,
 } from '../lib/api'
 import { useHashScroll } from '../lib/useHashScroll'
+import PageHeaderIcon from '../components/PageHeaderIcon'
+import { personalPage } from './destinations'
 
 function message(cause: unknown, fallback: string): string {
   return cause instanceof ApiError ? cause.message : fallback
@@ -225,9 +227,7 @@ function PersonalPage() {
   return (
     <section aria-labelledby="personal-title" className="section-page">
       <header className="section-hero">
-        <span aria-hidden="true" className="section-watermark">
-          ○
-        </span>
+        <PageHeaderIcon page={personalPage} />
         <p className="eyebrow">Personal</p>
         <div className="section-title-row">
           <h1 className="section-heading" id="personal-title">

@@ -19,6 +19,7 @@ import {
 import { describeModel, useModelStatus } from '../lib/useModelStatus'
 import { useTour } from '../components/AppTour'
 import CoreOrb from '../components/CoreOrb'
+import Icon from '../components/Icon'
 import Reveal from '../components/Reveal'
 import { livePages } from './destinations'
 
@@ -399,7 +400,7 @@ function OverviewPage() {
               <Link className="role-row" key={page.path} to={page.path}>
                 <span className="role-index">{String(index + 1).padStart(2, '0')}</span>
                 <span aria-hidden="true" className="role-icon">
-                  {page.icon}
+                  <Icon name={page.icon} size={18} />
                 </span>
                 <span className="role-body">
                   <span className="role-title">{page.label}</span>
@@ -407,7 +408,7 @@ function OverviewPage() {
                 </span>
                 <span className="role-state">Live</span>
                 <span aria-hidden="true" className="role-arrow">
-                  →
+                  <Icon name="arrow-right" size={16} />
                 </span>
               </Link>
             ))}

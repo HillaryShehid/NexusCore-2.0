@@ -11,6 +11,8 @@ import {
   type PartnerDetail,
   type PartnerStatus,
 } from '../lib/api'
+import PageHeaderIcon from '../components/PageHeaderIcon'
+import { partnersPage } from './destinations'
 
 const STATUS_LABELS: Record<PartnerStatus, string> = {
   active: 'Active',
@@ -211,9 +213,7 @@ function PartnersPage() {
   return (
     <section aria-labelledby="partners-title" className="section-page">
       <header className="section-hero">
-        <span aria-hidden="true" className="section-watermark">
-          ♧
-        </span>
+        <PageHeaderIcon page={partnersPage} />
         <p className="eyebrow">Money</p>
         <div className="section-title-row">
           <h1 className="section-heading" id="partners-title">

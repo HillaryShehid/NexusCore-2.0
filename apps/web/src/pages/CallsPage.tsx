@@ -15,6 +15,8 @@ import {
   type CallSummary,
   type FollowUp,
 } from '../lib/api'
+import PageHeaderIcon from '../components/PageHeaderIcon'
+import { callsPage } from './destinations'
 
 const OUTCOME_OPTIONS: { id: CallOutcome; label: string }[] = [
   { id: 'connected', label: 'Connected' },
@@ -194,9 +196,7 @@ function CallsPage() {
   return (
     <section aria-labelledby="calls-title" className="section-page">
       <header className="section-hero">
-        <span aria-hidden="true" className="section-watermark">
-          ☎
-        </span>
+        <PageHeaderIcon page={callsPage} />
         <p className="eyebrow">Operations</p>
         <div className="section-title-row">
           <h1 className="section-heading" id="calls-title">

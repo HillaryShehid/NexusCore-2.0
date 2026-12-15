@@ -11,6 +11,8 @@ import {
   type ThreadKind,
   type ThreadSummary,
 } from '../lib/api'
+import PageHeaderIcon from '../components/PageHeaderIcon'
+import { messagesPage, teamChatPage } from './destinations'
 
 type ThreadsPageProps = {
   kind: ThreadKind
@@ -196,9 +198,7 @@ function ThreadsPage({ kind }: ThreadsPageProps) {
   return (
     <section aria-labelledby="threads-title" className="section-page">
       <header className="section-hero" data-tour="messages">
-        <span aria-hidden="true" className="section-watermark">
-          {isTeam ? '▤' : '✉'}
-        </span>
+        <PageHeaderIcon page={isTeam ? teamChatPage : messagesPage} />
         <p className="eyebrow">Communication</p>
         <div className="section-title-row">
           <h1 className="section-heading" id="threads-title">

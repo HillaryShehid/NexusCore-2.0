@@ -1,4 +1,5 @@
 import type { FreeProviderEntry } from '../lib/providerLinks'
+import BrandMark from './BrandMark'
 import KeyPageLink from './KeyPageLink'
 
 type Props = {
@@ -60,6 +61,7 @@ export default function FreeProvidersPanel({
             >
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
+                  <BrandMark name={entry.name} slug={entry.id} size={18} />
                   <h3 className="text-xs font-medium text-slate-200">{entry.name}</h3>
                   {entry.keyUrl ? null : (
                     <span className="rounded-full border border-line px-2 py-0.5 text-[10px] text-slate-500">

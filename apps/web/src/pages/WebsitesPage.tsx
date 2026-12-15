@@ -8,6 +8,8 @@ import {
   updateWebsite,
   type Website,
 } from '../lib/api'
+import PageHeaderIcon from '../components/PageHeaderIcon'
+import { websitesPage } from './destinations'
 
 function when(value: string | null): string {
   if (!value) return 'Never checked'
@@ -140,9 +142,7 @@ function WebsitesPage() {
   return (
     <section aria-labelledby="websites-title" className="section-page">
       <header className="section-hero">
-        <span aria-hidden="true" className="section-watermark">
-          ▣
-        </span>
+        <PageHeaderIcon page={websitesPage} />
         <p className="eyebrow">Build</p>
         <div className="section-title-row">
           <h1 className="section-heading" id="websites-title">

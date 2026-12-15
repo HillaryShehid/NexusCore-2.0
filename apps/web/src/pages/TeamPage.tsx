@@ -8,6 +8,8 @@ import {
   type ThreadDetail,
   type ThreadSummary,
 } from '../lib/api'
+import PageHeaderIcon from '../components/PageHeaderIcon'
+import { teamPage } from './destinations'
 
 function message(cause: unknown, fallback: string): string {
   return cause instanceof ApiError ? cause.message : fallback
@@ -109,9 +111,7 @@ function TeamPage() {
   return (
     <section aria-labelledby="team-title" className="section-page">
       <header className="section-hero">
-        <span aria-hidden="true" className="section-watermark">
-          ♙
-        </span>
+        <PageHeaderIcon page={teamPage} />
         <p className="eyebrow">Operations</p>
         <div className="section-title-row">
           <h1 className="section-heading" id="team-title">

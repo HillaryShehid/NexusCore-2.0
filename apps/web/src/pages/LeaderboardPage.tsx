@@ -5,6 +5,8 @@ import {
   type LeaderboardData,
   type LeaderboardPeriod,
 } from '../lib/api'
+import PageHeaderIcon from '../components/PageHeaderIcon'
+import { leaderboardPage } from './destinations'
 import Reveal from '../components/Reveal'
 
 const ChartPanel = lazy(() => import('../components/charts/ChartPanel'))
@@ -90,9 +92,7 @@ function LeaderboardPage() {
   return (
     <section aria-labelledby="leaderboard-title" className="section-page">
       <header className="section-hero" data-tour="leaderboard">
-        <span aria-hidden="true" className="section-watermark">
-          ★
-        </span>
+        <PageHeaderIcon page={leaderboardPage} />
         <p className="eyebrow">Operations</p>
         <div className="section-title-row">
           <h1 className="section-heading" id="leaderboard-title">

@@ -5,6 +5,8 @@ import {
   findAcrossWorkspace,
   type FinderResult,
 } from '../lib/api'
+import PageHeaderIcon from '../components/PageHeaderIcon'
+import { finderPage } from './destinations'
 
 function FinderPage() {
   const [query, setQuery] = useState('')
@@ -35,9 +37,7 @@ function FinderPage() {
   return (
     <section aria-labelledby="finder-title" className="section-page">
       <header className="section-hero">
-        <span aria-hidden="true" className="section-watermark">
-          ⌖
-        </span>
+        <PageHeaderIcon page={finderPage} />
         <p className="eyebrow">Personal</p>
         <div className="section-title-row">
           <h1 className="section-heading" id="finder-title">

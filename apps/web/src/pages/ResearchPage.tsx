@@ -7,6 +7,8 @@ import {
   type ResearchNote,
 } from '../lib/api'
 import { useHashScroll } from '../lib/useHashScroll'
+import PageHeaderIcon from '../components/PageHeaderIcon'
+import { researchPage } from './destinations'
 
 function message(cause: unknown, fallback: string): string {
   return cause instanceof ApiError ? cause.message : fallback
@@ -99,9 +101,7 @@ function ResearchPage() {
   return (
     <section aria-labelledby="research-title" className="section-page">
       <header className="section-hero">
-        <span aria-hidden="true" className="section-watermark">
-          ◎
-        </span>
+        <PageHeaderIcon page={researchPage} />
         <p className="eyebrow">Build</p>
         <div className="section-title-row">
           <h1 className="section-heading" id="research-title">
