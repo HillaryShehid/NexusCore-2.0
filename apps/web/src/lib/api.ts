@@ -70,7 +70,7 @@ export type PushSubscriptionPayload = {
   keys: { p256dh: string; auth: string }
 }
 
-export type RoutingMode = 'fast' | 'smart'
+export type RoutingMode = 'task' | 'priority' | 'cheapest' | 'round_robin' | 'fast' | 'smart'
 export type KeyStatus = 'active' | 'cooldown' | 'invalid' | 'untested'
 
 export type RouterKey = {
@@ -325,8 +325,51 @@ export type RouterGrabState = {
   portals_opened?: boolean | null
 }
 
+export type RoutingStrategyOption = {
+  id: RoutingMode
+  label: string
+  detail: string
+}
+
+export type RoutingTaskPick = {
+  id: string
+  label: string
+  detail: string
+  provider: string | null
+  provider_name: string | null
+  model: string | null
+  summary: string
+}
+
+export type RouterProviderHealth = {
+  state: string
+  label: string
+  detail: string | null
+  cooldown_remaining: number
+  successes: number
+  failures: number
+  timeouts: number
+  rate_limits: number
+  consecutive_failures: number
+  last_success_at: string | null
+  last_failure_at: string | null
+  last_timeout_at: string | null
+  last_rate_limit_at: string | null
+  last_error: string | null
+  last_latency_ms: number
+}
+
+export type RoutingOverview = {
+  strategy: string
+  strategy_label: string
+  strategies: RoutingStrategyOption[]
+  tasks: RoutingTaskPick[]
+  provider_health: Record<string, RouterProviderHealth>
+}
+
 export type RouterStats = {
   mode: RoutingMode
+  routing?: RoutingOverview | null
   last_provider: string | null
   total_keys: number
   active_keys: number
@@ -425,6 +468,7 @@ export type RouterCatalogProvider = {
   connected_keys: number
   last_error: string | null
   source: string
+  health?: RouterProviderHealth | null
 }
 
 export type RouterCatalogGroup = {
@@ -466,6 +510,7 @@ export type RouterProviderCatalog = {
   groups: RouterCatalogGroup[]
   providers: RouterCatalogProvider[]
   counts: Record<string, number>
+  routing?: RoutingOverview
   sync: OmniRouteSyncState
   notice: string
   rule: string

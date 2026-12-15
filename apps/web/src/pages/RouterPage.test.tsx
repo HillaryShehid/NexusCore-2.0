@@ -4,7 +4,7 @@ import RouterPage from './RouterPage'
 import type { RouterKey, RouterStats } from '../lib/api'
 
 type State = {
-  mode: 'fast' | 'smart'
+  mode: RouterStats['mode']
   last_provider: string | null
   keys: RouterKey[]
 }
@@ -324,7 +324,7 @@ let state: State
 
 beforeEach(() => {
   state = {
-    mode: 'fast',
+    mode: 'task',
     last_provider: 'groq',
     keys: [
       key(),
@@ -406,16 +406,19 @@ describe('Router page', () => {
     expect(post?.body).toEqual({ seconds: 300 })
   })
 
-  it('saves the routing mode and reports a failed pool test', async () => {
+  it('saves the routing strategy and reports a failed pool test', async () => {
     const requests = installFetch(state)
     render(<RouterPage />)
     await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
 
-    fireEvent.click(screen.getByRole('button', { name: /smartest/i }))
+    expect(screen.getByRole('button', { name: /task-aware/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /cheapest first/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /round robin/i })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /priority/i }))
 
     await waitFor(() => {
       const post = requests.find((item) => item.url.endsWith('/api/router/mode'))
-      expect(post?.body).toEqual({ mode: 'smart' })
+      expect(post?.body).toEqual({ mode: 'priority' })
     })
 
     fireEvent.click(screen.getByRole('button', { name: /test pool/i }))

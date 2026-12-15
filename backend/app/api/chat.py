@@ -8,7 +8,7 @@ in memory, recalled into later conversations, and never shown as markers.
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -127,6 +127,7 @@ class ChatResponse(BaseModel):
     user_message_id: int | None = None
     assistant_message_id: int | None = None
     reminder: ReminderOut | None = None
+    routing: dict[str, Any] | None = None
 
 
 class ClockOut(BaseModel):
@@ -259,6 +260,17 @@ def send_message(
             user_message_id=user_message["id"],
             assistant_message_id=stored["id"],
             reminder=reminder_out,
+            routing={
+                "task": "quick_chat",
+                "task_label": "Quick chat",
+                "task_reason": "local reminder; no model call",
+                "strategy": "local",
+                "provider": "reminder",
+                "provider_name": "Local reminder",
+                "model": None,
+                "capability": "chat",
+                "fallback_used": False,
+            },
         )
 
     memories = memory_store.search(
@@ -317,6 +329,7 @@ def send_message(
         created_at=stored["created_at"],
         user_message_id=user_message["id"],
         assistant_message_id=stored["id"],
+        routing=getattr(reply, "routing", None),
     )
 
 

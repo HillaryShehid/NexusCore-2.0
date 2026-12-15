@@ -39,7 +39,8 @@ class KeyStore(Protocol):
 
 def _empty_state() -> dict[str, Any]:
     return {
-        "mode": "fast",
+        "mode": "task",
+        "routing_v2": True,
         "last_provider": None,
         "keys": [],
         "keyless_providers": [],
@@ -201,7 +202,7 @@ def _merge_states(
     current["keys"] = keys
     # An empty database row can adopt the old file's mode and provider. Once
     # the row has keys, the database is the newer source of truth.
-    if not had_keys and incoming.get("mode") in {"fast", "smart"}:
+    if not had_keys and incoming.get("mode") in {"task", "priority", "cheapest", "round_robin", "fast", "smart"}:
         current["mode"] = incoming["mode"]
     if not had_keys and incoming.get("last_provider"):
         current["last_provider"] = incoming["last_provider"]

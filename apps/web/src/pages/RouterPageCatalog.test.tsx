@@ -84,7 +84,16 @@ const SEEDS: Seed[] = [
 ]
 
 type CatalogFixture = {
-  states: Record<string, { state: CatalogProviderState; masked_key?: string | null; last_error?: string | null }>
+  states: Record<
+    string,
+    {
+      state: CatalogProviderState
+      masked_key?: string | null
+      last_error?: string | null
+      healthState?: string
+      healthLabel?: string
+    }
+  >
   pending: OmniRoutePendingUpdate[]
   lastChecked: string | null
   appliedNow: Array<{ id: string; kind: string; summary: string }>
@@ -112,13 +121,31 @@ beforeEach(() => {
 function catalogPayload() {
   const providers: RouterCatalogProvider[] = SEEDS.map((seed) => {
     const state = fixture.states[seed.id] ?? { state: 'not_connected' as const }
+    const connected = state.state === 'connected'
     return {
       ...seed,
       state: state.state,
-      working: state.state === 'connected',
+      working: connected,
       masked_key: state.masked_key ?? null,
-      connected_keys: state.state === 'connected' && !seed.keyless ? 1 : 0,
+      connected_keys: connected && !seed.keyless ? 1 : 0,
       last_error: state.last_error ?? null,
+      health: {
+        state: state.healthState ?? (connected ? 'healthy' : 'not_connected'),
+        label: state.healthLabel ?? (connected ? 'Healthy' : 'Not connected'),
+        detail: connected ? 'Ready for requests.' : null,
+        cooldown_remaining: 0,
+        successes: connected ? 4 : 0,
+        failures: 0,
+        timeouts: 0,
+        rate_limits: 0,
+        consecutive_failures: 0,
+        last_success_at: null,
+        last_failure_at: null,
+        last_timeout_at: null,
+        last_rate_limit_at: null,
+        last_error: null,
+        last_latency_ms: 0,
+      },
     }
   })
   const groupTitle = {
@@ -156,6 +183,37 @@ function catalogPayload() {
       free: 2,
       paid: 1,
       total: providers.length,
+    },
+    routing: {
+      strategy: 'task',
+      strategy_label: 'Task-aware',
+      strategies: [
+        { id: 'task', label: 'Task-aware', detail: 'Picks the best connected model for the task.' },
+        { id: 'priority', label: 'Priority', detail: 'Uses the provider priority order first.' },
+        { id: 'cheapest', label: 'Cheapest first', detail: 'Tries free providers before paid ones.' },
+        { id: 'round_robin', label: 'Round robin', detail: 'Spreads requests across providers in turn.' },
+      ],
+      tasks: [
+        {
+          id: 'coding',
+          label: 'Coding',
+          detail: 'Writing and fixing code.',
+          provider: 'openrouter',
+          provider_name: 'OpenRouter',
+          model: 'qwen/qwen3-coder:free',
+          summary: 'OpenRouter · qwen/qwen3-coder:free',
+        },
+        {
+          id: 'vision',
+          label: 'Vision',
+          detail: 'Any request with an image.',
+          provider: 'gemini',
+          provider_name: 'Google Gemini',
+          model: 'gemini-2.5-flash',
+          summary: 'Google Gemini · gemini-2.5-flash',
+        },
+      ],
+      provider_health: {},
     },
     sync,
     notice:
@@ -515,5 +573,35 @@ describe('Router provider catalog', () => {
     expect(screen.getByText('Owner review only')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /apply update/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /apply all ready/i })).not.toBeInTheDocument()
+  })
+})
+
+describe('RouterProviderCatalog routing brain', () => {
+  it('shows task model choices and live provider health in catalog rows', async () => {
+    fixture.states.gemini = {
+      state: 'connected',
+      masked_key: 'AIza…9x2a',
+      healthState: 'cooling_down',
+      healthLabel: 'Cooling down',
+    }
+    fixture.states.groq = {
+      state: 'connected',
+      masked_key: 'gsk_…1234',
+      healthState: 'no_models',
+      healthLabel: 'No models',
+    }
+    installFetch()
+    render(<RouterProviderCatalog />)
+
+    const heading = await screen.findByRole('heading', { name: 'Model choice by task' })
+    const panel = heading.closest('article') as HTMLElement
+    expect(within(panel).getByText(/Current strategy:/)).toBeInTheDocument()
+    expect(within(panel).getAllByText('Task-aware').length).toBeGreaterThan(0)
+    expect(within(panel).getByText('Coding')).toBeInTheDocument()
+    expect(within(panel).getByText('OpenRouter · qwen/qwen3-coder:free')).toBeInTheDocument()
+    expect(within(panel).getByText('Google Gemini · gemini-2.5-flash')).toBeInTheDocument()
+    expect(within(panel).getByText('Cooling down')).toBeInTheDocument()
+    expect(within(panel).getByText('No models')).toBeInTheDocument()
+    expect(within(panel).getByText('Healthy')).toBeInTheDocument()
   })
 })

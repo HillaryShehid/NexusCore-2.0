@@ -75,7 +75,7 @@ def test_invalid_key_is_marked_and_skipped_next_time(tmp_path):
     assert broken["status"] == "invalid"
 
     pool.chat(MESSAGES)
-    assert pool.calls[-1] == ("groq", "llama-3.3-70b-versatile")
+    assert pool.calls[-1] == ("groq", "llama-3.1-8b-instant")
     assert len(pool.calls) == 3
 
 

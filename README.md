@@ -472,6 +472,45 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+### Routing brain (task-aware routing)
+
+`backend/app/services/routing_brain.py` classifies each request locally with a small
+heuristic classifier. It makes no model or network call, never throws, runs in a few
+milliseconds and falls back to `quick_chat` when no signal is clear. Detected tasks:
+`coding`, `website`, `writing`, `quick_chat`, `research` (long context and tool use),
+`reasoning` (math and logic) and `vision` (any image in the request).
+
+The default strategy is `task`: the router picks the best connected model for the
+detected task from an ordered per-task preference list, then falls back to the
+next-best connected model, then any other connected model that can take the request,
+and finally the keyless Pollinations default for chat. Vision requests only use
+verified vision-capable models; text-only and unknown custom endpoints are skipped.
+Accounts can choose `priority`, `cheapest` (free providers, then the free keyless fallback, then paid) or `round_robin` with
+`POST /api/router/mode` or the strategy selector on `/router`. The legacy `fast` and
+`smart` modes are still accepted. The default for a new pool is `task`.
+
+Every `/api/chat` response includes a `routing` object with the detected task,
+reason and local detection time, plus the chosen strategy, provider and model. Tool
+loops keep the routing metadata from the final model turn. `GET /api/router/stats`
+and `GET /api/router/catalog` expose the current strategy, the top model for each
+task type (`routing.tasks`) and live provider health (`routing.provider_health` and
+`providers[].health`).
+
+Provider health is tracked in memory on each account's router instance, so breakers
+and routing decisions never cross accounts. Each provider records successes,
+failures, timeouts and rate-limits with timestamps. Three consecutive non-rate-limit
+failures open a breaker for 30 seconds; during the cooldown the provider is skipped,
+after it exactly one trial request is allowed, and success closes the breaker while
+failure reopens it. A 429/402 rate limit skips the provider for the retry window
+instead of retrying in a loop. If every connected provider is breaker-open and no
+keyless route is available, routing fails open with one trial request. Streaming
+starts on the chosen model immediately and only switches models before the first
+token; after a visible token a failure stops the stream instead of restarting it.
+
+The `/router` page shows the current strategy selector, a plain-language table of
+the chosen model for each task type, and a health label on each connected catalog row:
+`Healthy`, `Cooling down`, `Trial request` or `No models`.
+
 ### FreeLLMAPI presets
 
 Open the NexusRoute page, then use **Custom providers**. Choose one preset, paste

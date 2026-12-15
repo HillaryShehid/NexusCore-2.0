@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import httpx
 
 from app.personality import CORE_RULES, DEFAULT_PERSONALITY, few_shot_messages
+from app.services import routing_brain
 
 if TYPE_CHECKING:
     from app.services.nexus_router import NexusRouter
@@ -52,6 +53,7 @@ class ProviderBusyError(ProviderError):
 class ModelReply:
     text: str
     source: ChatSource
+    routing: dict[str, Any] | None = None
 
     @property
     def is_mock(self) -> bool:
@@ -167,6 +169,55 @@ class ModelGateway:
     def configured(self) -> bool:
         return bool(self.base_url and self.model) and not is_placeholder_key(self.api_key)
 
+    @staticmethod
+    def _routing_for_local(
+        decision: Mapping[str, Any],
+        *,
+        strategy: str,
+        provider: str,
+        provider_name: str,
+        model: str | None,
+    ) -> dict[str, Any]:
+        task = str(decision.get("task") or "quick_chat")
+        return {
+            "task": task,
+            "task_label": str(
+                decision.get("label")
+                or routing_brain.TASK_INFO.get(task, routing_brain.TASK_INFO["quick_chat"])["label"]
+            ),
+            "task_reason": str(decision.get("reason") or "local task classifier"),
+            "task_scores": dict(decision.get("scores") or {}),
+            "task_duration_ms": float(decision.get("duration_ms") or 0.0),
+            "strategy": strategy,
+            "strategy_label": routing_brain.strategy_label(strategy),
+            "provider": provider,
+            "provider_name": provider_name,
+            "model": model,
+            "capability": "vision" if task == "vision" else "chat",
+            "attempts": 1,
+            "fallback_used": False,
+        }
+
+    def _routing_from_result(
+        self,
+        decision: Mapping[str, Any],
+        result: Mapping[str, Any],
+        *,
+        provider: str = "router",
+        provider_name: str = "Key pool",
+        model: str | None = None,
+    ) -> dict[str, Any]:
+        raw = result.get("routing") if isinstance(result, Mapping) else None
+        if isinstance(raw, Mapping) and raw.get("task"):
+            return dict(raw)
+        return self._routing_for_local(
+            decision,
+            strategy=str(result.get("mode") or "task"),
+            provider=str(result.get("provider") or provider),
+            provider_name=str(result.get("provider_name") or provider_name),
+            model=str(result.get("model") or model or "") or None,
+        )
+
     def reply(
         self,
         history: Sequence[Mapping[str, str]],
@@ -186,6 +237,7 @@ class ModelGateway:
         messages = self._compose(
             conversation, context=context, image=image, skip_examples=skip_examples
         )
+        decision = routing_brain.classify_task(conversation, has_image=bool(image))
 
         pool_error: str | None = None
         if self.key_router is not None and self.key_router.has_keys():
@@ -225,10 +277,24 @@ class ModelGateway:
                 text = result["reply"].strip()
                 if not text:
                     raise ProviderError("The model provider returned an empty reply.")
-                return ModelReply(text=text, source=MODEL_SOURCE)
+                return ModelReply(
+                    text=text,
+                    source=MODEL_SOURCE,
+                    routing=self._routing_from_result(decision, result, model=self.model or None),
+                )
 
         if not self.configured:
-            return ModelReply(text=self._mock_text(conversation, image=image), source=MOCK_SOURCE)
+            return ModelReply(
+                text=self._mock_text(conversation, image=image),
+                source=MOCK_SOURCE,
+                routing=self._routing_for_local(
+                    decision,
+                    strategy="mock",
+                    provider="mock",
+                    provider_name="Mock mode",
+                    model=None,
+                ),
+            )
 
         payload = {
             "model": self.model,
@@ -288,7 +354,17 @@ class ModelGateway:
                 self._pool_hint("The model provider returned an empty reply.", pool_error)
             )
 
-        return ModelReply(text=text.strip(), source=MODEL_SOURCE)
+        return ModelReply(
+            text=text.strip(),
+            source=MODEL_SOURCE,
+            routing=self._routing_for_local(
+                decision,
+                strategy="gateway",
+                provider="gateway",
+                provider_name="Model gateway",
+                model=self.model,
+            ),
+        )
 
     def reply_with_tools(
         self,
@@ -347,13 +423,17 @@ class ModelGateway:
                 return plain
             text = _with_tool_failure_notice(plain.text, toolbox)
             text = ensure_citations(text, toolbox.sources)
-            return ModelReply(text=text, source=plain.source)
+            return ModelReply(text=text, source=plain.source, routing=plain.routing)
 
+        decision = routing_brain.classify_task(conversation, tools=True)
+        last_routing: dict[str, Any] | None = None
         for turn in range(max_turns):
             remaining = toolbox.remaining_calls()
             tools = toolbox.schemas() if remaining > 0 else None
             try:
-                text, tool_calls, pool_error = self._tool_turn(messages, tools=tools)
+                text, tool_calls, pool_error, turn_routing = self._tool_turn(
+                    messages, tools=tools, decision=decision
+                )
             except ProviderBusyError:
                 raise
             except ProviderError as exc:
@@ -365,6 +445,8 @@ class ModelGateway:
                     raise
                 except ProviderError:
                     raise exc from None
+            if turn_routing:
+                last_routing = turn_routing
             if not tool_calls:
                 final_text = text
                 final_pool_error = pool_error
@@ -410,15 +492,26 @@ class ModelGateway:
 
         text = _with_tool_failure_notice(final_text, toolbox)
         text = ensure_citations(text, toolbox.sources)
-        return ModelReply(text=text, source=MODEL_SOURCE)
+        if last_routing is None:
+            last_routing = self._routing_for_local(
+                decision,
+                strategy="task",
+                provider="router",
+                provider_name="Key pool",
+                model=None,
+            )
+        return ModelReply(text=text, source=MODEL_SOURCE, routing=last_routing)
 
     def _tool_turn(
         self,
         messages: Sequence[Mapping[str, Any]],
         *,
         tools: Sequence[Mapping[str, Any]] | None,
-    ) -> tuple[str, list[dict[str, Any]], str | None]:
+        decision: Mapping[str, Any] | None = None,
+    ) -> tuple[str, list[dict[str, Any]], str | None, dict[str, Any] | None]:
         """Run one model turn that may return text, tool calls, or both."""
+        if decision is None:
+            decision = routing_brain.classify_task(messages, tools=bool(tools))
         pool_error: str | None = None
         if self.key_router is not None and self.key_router.has_keys():
             from app.services.nexus_router import RouterCooldownError, RouterError
@@ -444,7 +537,10 @@ class ModelGateway:
                 text = str(result.get("reply") or "").strip()
                 calls = _normalize_tool_calls(result.get("tool_calls"))
                 if text or calls:
-                    return text, calls, None
+                    routing = self._routing_from_result(
+                        decision, result, model=self.model or None
+                    )
+                    return text, calls, None, routing
                 raise ProviderError(
                     "The model provider returned an empty reply."
                 )
@@ -529,7 +625,14 @@ class ModelGateway:
             raise ProviderError(
                 self._pool_hint("The model provider returned an empty reply.", pool_error)
             )
-        return text, calls, pool_error
+        routing = self._routing_for_local(
+            decision,
+            strategy="gateway",
+            provider="gateway",
+            provider_name="Model gateway",
+            model=self.model,
+        )
+        return text, calls, pool_error, routing
 
     @staticmethod
     def _pool_hint(message: str, pool_error: str | None) -> str:

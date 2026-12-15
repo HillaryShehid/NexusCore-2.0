@@ -34,6 +34,7 @@ import threading
 import time
 import uuid
 from collections.abc import Iterator, Mapping, Sequence
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlsplit
@@ -44,7 +45,7 @@ from fastapi import Depends, Request
 from app.api.auth import AuthUser, get_current_user
 from app.core.config import settings
 from app.db import LOCAL_USER_ID
-from app.services import free_catalog, omniroute_catalog
+from app.services import free_catalog, omniroute_catalog, routing_brain
 from app.services.key_store import (
     DatabaseKeyStore,
     FileKeyStore,
@@ -64,8 +65,13 @@ DEFAULT_COOLDOWN_SECONDS = 60
 DEFAULT_TIMEOUT_SECONDS = 60
 CUSTOM_TEST_PROMPT = "Reply with exactly one word: OK"
 CUSTOM_MAX_MODELS = 20
-MODES = ("fast", "smart")
+ROUTING_STRATEGIES = ("task", "priority", "cheapest", "round_robin")
+LEGACY_MODES = ("fast", "smart")
+MODES = ROUTING_STRATEGIES + LEGACY_MODES
 MAX_INLINE_MEDIA_BYTES = 14 * 1024 * 1024  # ~18.6 MB after base64
+BREAKER_FAILURE_THRESHOLD = 3
+BREAKER_COOLDOWN_SECONDS = 30.0
+MAX_BREAKER_COOLDOWN_SECONDS = 300.0
 
 # These are API base URLs, not the providers' websites. The request path
 # "/chat/completions" is appended to each one. Groq's marketing site
@@ -445,6 +451,11 @@ class NexusRouter:
         # Runtime state for .env keys, which are never written to the file.
         self._runtime: dict[str, dict[str, Any]] = {}
         self._last_provider: str | None = None
+        # Per-provider breaker and response history. This lives in memory on
+        # this router instance only, so accounts never share breakers.
+        self._health: dict[str, dict[str, Any]] = {}
+        self._breaker_failure_threshold = BREAKER_FAILURE_THRESHOLD
+        self._breaker_cooldown_seconds = BREAKER_COOLDOWN_SECONDS
         self._catalog_cache: tuple[dict[str, list[str]], float | None] = ({}, None)
         self._catalog_vision_cache: tuple[dict[str, list[str]], float | None] = ({}, None)
         self._grab_status: dict[str, Any] | None = None
@@ -908,7 +919,9 @@ class NexusRouter:
     def set_mode(self, mode: str) -> str:
         mode = (mode or "").strip().lower()
         if mode not in MODES:
-            raise ValueError(f"Unknown routing mode “{mode}”. Use fast or smart.")
+            raise ValueError(
+                f"Unknown routing mode “{mode}”. Use task, priority, cheapest, round_robin, fast or smart."
+            )
         with self._lock:
             state = self._read()
             state["mode"] = mode
@@ -1125,6 +1138,7 @@ class NexusRouter:
             seen_keyless.add(provider_id)
         return {
             "mode": state["mode"],
+            "routing": self.get_routing_overview(),
             "last_provider": state.get("last_provider") or self._last_provider,
             "total_keys": len(keys),
             "active_keys": sum(1 for key in keys if key["status"] == "active"),
@@ -1335,6 +1349,9 @@ class NexusRouter:
             "connected_keys": len(matches),
             "last_error": last_error if status == "error" else None,
             "source": str(provider.get("source") or "curated"),
+            "health": self._catalog_health(
+                provider_id, status, state, entries, provider_def=provider
+            ),
         }
 
     def get_provider_catalog(self) -> dict[str, Any]:
@@ -1364,6 +1381,7 @@ class NexusRouter:
             "groups": groups,
             "providers": flat,
             "counts": counts,
+            "routing": self.get_routing_overview(),
             "sync": omniroute_catalog.public_sync_state(sync_state),
             "notice": omniroute_catalog.MIT_NOTICE,
             "rule": omniroute_catalog.HOSTED_ONLY_RULE,
@@ -1704,10 +1722,13 @@ class NexusRouter:
         if compress:
             prepared, compression = compress_messages(prepared)
 
+        decision = routing_brain.classify_task(messages, tools=bool(tools))
         if stream:
-            return self._stream_chat(prepared, mode)
+            return self._stream_chat(prepared, mode, decision)
 
-        result = self._chat_attempts(prepared, mode, "chat", tools=tools)
+        result = self._chat_attempts(
+            prepared, mode, "chat", tools=tools, decision=decision
+        )
         if compression is not None:
             result["compression"] = compression
         return result
@@ -1716,7 +1737,7 @@ class NexusRouter:
         self,
         prompt: str,
         image_paths_or_urls: Sequence[str],
-        mode: str = "smart",
+        mode: str | None = None,
         *,
         compress: bool = True,
     ) -> dict[str, Any]:
@@ -1753,7 +1774,19 @@ class NexusRouter:
         """
         if not messages:
             raise RouterError("There is nothing to send to the model.")
-        return self._chat_attempts([dict(message) for message in messages], mode, "vision")
+        decision = {
+            "task": "vision",
+            "label": routing_brain.TASK_INFO["vision"]["label"],
+            "reason": "image in the request",
+            "scores": {"vision": 10},
+            "duration_ms": 0.0,
+        }
+        return self._chat_attempts(
+            [dict(message) for message in messages],
+            mode,
+            "vision",
+            decision=decision,
+        )
 
     def video_or_audio(
         self, prompt: str, media_path: str | Path, mode: str = "smart"
@@ -1797,7 +1830,7 @@ class NexusRouter:
 
         mime = mimetypes.guess_type(path.name)[0] or "audio/mpeg"
         last_error: str | None = None
-        for entry, config, model in self._candidates(None, "audio")[1]:
+        for entry, config, model, _allow_open in self._candidates(None, "audio")[1]:
             status, data, detail = self._post_audio(
                 entry["provider"], self._base_url(entry, config), entry["api_key"], model, path, mime
             )
@@ -1968,13 +2001,468 @@ class NexusRouter:
         # that speaks the OpenAI shape (chat, vision, audio).
         return config.get(key) or (override if capability in {"vision", "audio"} else None) or None
 
-    def _candidates(
-        self, mode: str | None, capability: str
-    ) -> tuple[str, list[tuple[dict[str, Any], dict[str, str], str]]]:
+    # ------------------------------------------------------ health / breaker
+
+    @staticmethod
+    def _iso_at(ts: float | None = None) -> str:
+        return datetime.fromtimestamp(
+            time.time() if ts is None else ts, timezone.utc
+        ).isoformat(timespec="seconds")
+
+    @staticmethod
+    def _new_health_record() -> dict[str, Any]:
+        return {
+            "successes": 0,
+            "failures": 0,
+            "timeouts": 0,
+            "rate_limits": 0,
+            "consecutive_failures": 0,
+            "last_success_at": None,
+            "last_failure_at": None,
+            "last_timeout_at": None,
+            "last_rate_limit_at": None,
+            "last_error": None,
+            "breaker_until": 0.0,
+            "rate_limited_until": 0.0,
+            "trial_in_flight": False,
+            "last_latency_ms": 0,
+        }
+
+    def _health_record_locked(self, provider: str) -> dict[str, Any]:
+        record = self._health.get(provider)
+        if record is None:
+            record = self._new_health_record()
+            self._health[provider] = record
+        return record
+
+    def _breaker_state_locked(self, record: Mapping[str, Any], now: float) -> str:
+        if float(record.get("rate_limited_until", 0) or 0) > now:
+            return "rate_limited"
+        if float(record.get("breaker_until", 0) or 0) > now:
+            return "open"
+        if (
+            int(record.get("consecutive_failures", 0) or 0)
+            >= self._breaker_failure_threshold
+            and float(record.get("breaker_until", 0) or 0) > 0
+        ):
+            return "half_open"
+        return "closed"
+
+    def _breaker_state(self, provider: str) -> str:
+        with self._lock:
+            record = self._health.get(provider)
+            if record is None:
+                return "closed"
+            return self._breaker_state_locked(record, time.time())
+
+    def _breaker_allows(self, provider: str, now: float | None = None) -> bool:
+        now = time.time() if now is None else now
+        with self._lock:
+            record = self._health.get(provider)
+            if record is None:
+                return True
+            state = self._breaker_state_locked(record, now)
+            if state == "closed":
+                return True
+            if state == "half_open":
+                return not bool(record.get("trial_in_flight"))
+            return False
+
+    def _claim_provider_attempt(
+        self, provider: str, *, allow_open: bool = False
+    ) -> bool:
+        """Reserve a provider attempt. Open breakers allow at most one trial."""
+        now = time.time()
+        with self._lock:
+            record = self._health.get(provider)
+            if record is None:
+                if allow_open:
+                    record = self._health_record_locked(provider)
+                    record["trial_in_flight"] = True
+                return True
+            if float(record.get("rate_limited_until", 0) or 0) > now:
+                return False
+            state = self._breaker_state_locked(record, now)
+            if state == "closed":
+                return True
+            if state == "half_open":
+                if record.get("trial_in_flight"):
+                    return False
+                record["trial_in_flight"] = True
+                return True
+            # Breaker is open. Only a fail-open request may try one request.
+            if allow_open and not record.get("trial_in_flight"):
+                record["trial_in_flight"] = True
+                return True
+            return False
+
+    def _record_provider_success(self, provider: str, latency_ms: int = 0) -> None:
+        now = time.time()
+        with self._lock:
+            record = self._health_record_locked(provider)
+            record["successes"] = int(record.get("successes", 0) or 0) + 1
+            record["consecutive_failures"] = 0
+            record["breaker_until"] = 0.0
+            record["rate_limited_until"] = 0.0
+            record["trial_in_flight"] = False
+            record["last_success_at"] = self._iso_at(now)
+            record["last_error"] = None
+            record["last_latency_ms"] = max(0, int(latency_ms))
+
+    @staticmethod
+    def _failure_blocks_entry(status: int) -> bool:
+        # Model-specific 4xx replies (400/404/422) leave the key usable for
+        # another model. Auth failures, rate limits, network errors and 5xx
+        # cool or invalidate the key for the rest of this request.
+        return status in (0, 401, 402, 403, 429) or status >= 500
+
+    def _retry_seconds(self, status: int, detail: str | None) -> float:
+        seconds = float(self.cooldown_seconds)
+        if status in (402, 429):
+            match = RETRY_AFTER_PATTERN.search(detail or "")
+            if match:
+                seconds = max(1.0, min(float(match.group(1)), MAX_BREAKER_COOLDOWN_SECONDS))
+        return seconds
+
+    def _record_provider_failure(
+        self, provider: str, status: int, detail: str | None = None
+    ) -> None:
+        now = time.time()
+        stamp = self._iso_at(now)
+        if status == 0:
+            kind = "timeout"
+        elif status in (402, 429):
+            kind = "rate_limit"
+        else:
+            kind = "failure"
+        with self._lock:
+            record = self._health_record_locked(provider)
+            record["last_failure_at"] = stamp
+            record["last_error"] = detail or f"provider returned {status}"
+            record["trial_in_flight"] = False
+            if kind == "timeout":
+                record["timeouts"] = int(record.get("timeouts", 0) or 0) + 1
+                record["last_timeout_at"] = stamp
+            elif kind == "rate_limit":
+                record["rate_limits"] = int(record.get("rate_limits", 0) or 0) + 1
+                record["last_rate_limit_at"] = stamp
+                record["rate_limited_until"] = now + self._retry_seconds(status, detail)
+            else:
+                record["failures"] = int(record.get("failures", 0) or 0) + 1
+            if kind != "rate_limit":
+                count = int(record.get("consecutive_failures", 0) or 0) + 1
+                record["consecutive_failures"] = count
+                if count >= self._breaker_failure_threshold:
+                    record["breaker_until"] = now + float(self._breaker_cooldown_seconds)
+
+    def _provider_health_metrics(self, provider: str, now: float | None = None) -> dict[str, Any]:
+        now = time.time() if now is None else now
+        with self._lock:
+            record = self._health.get(provider)
+            if record is None:
+                metrics = self._new_health_record()
+                state = "closed"
+            else:
+                metrics = dict(record)
+                state = self._breaker_state_locked(record, now)
+        cooldown_remaining = 0
+        if state == "open":
+            cooldown_remaining = max(
+                1, int(math.ceil(float(metrics.get("breaker_until", 0) or 0) - now))
+            )
+        elif state == "rate_limited":
+            cooldown_remaining = max(
+                1, int(math.ceil(float(metrics.get("rate_limited_until", 0) or 0) - now))
+            )
+        return {
+            "state": state,
+            "successes": int(metrics.get("successes", 0) or 0),
+            "failures": int(metrics.get("failures", 0) or 0),
+            "timeouts": int(metrics.get("timeouts", 0) or 0),
+            "rate_limits": int(metrics.get("rate_limits", 0) or 0),
+            "consecutive_failures": int(metrics.get("consecutive_failures", 0) or 0),
+            "last_success_at": metrics.get("last_success_at"),
+            "last_failure_at": metrics.get("last_failure_at"),
+            "last_timeout_at": metrics.get("last_timeout_at"),
+            "last_rate_limit_at": metrics.get("last_rate_limit_at"),
+            "last_error": metrics.get("last_error"),
+            "last_latency_ms": int(metrics.get("last_latency_ms", 0) or 0),
+            "cooldown_remaining": cooldown_remaining,
+        }
+
+    def get_provider_health(self, provider: str) -> dict[str, Any]:
+        """Public snapshot of one provider's breaker and response history."""
+        return self._provider_health_metrics(provider)
+
+    # ----------------------------------------------------- model availability
+
+    def _available_chat_models(
+        self,
+        provider: str,
+        entry: Mapping[str, Any] | None,
+        config: Mapping[str, Any] | None,
+    ) -> list[str]:
+        if config is None:
+            return []
+        if entry is not None and entry.get("custom") or provider == "custom":
+            models = _models_from_entry(entry or {})
+            selected = str(
+                (entry or {}).get("selected_model") or (entry or {}).get("model") or ""
+            ).strip()
+            if not models:
+                base = str(config.get("fast_model") or config.get("smart_model") or "").strip()
+                if base:
+                    models = [base]
+            if selected and selected in models:
+                models = [selected, *[name for name in models if name != selected]]
+            return list(dict.fromkeys(name for name in models if name))
+        if provider == "pollinations":
+            model = str(config.get("fast_model") or config.get("smart_model") or "").strip()
+            return [model] if model else []
+        provider_def = self._catalog_provider(provider) or {}
+        live = self.free_models().get(provider) or []
+        defaults = free_catalog.DEFAULT_FREE_MODELS.get(provider, [])
+        catalog_models = [
+            str(name) for name in provider_def.get("models") or [] if str(name).strip()
+        ]
+        override = str((entry or {}).get("model") or "").strip()
+        ordered: list[str] = []
+        for source in (
+            catalog_models,
+            live,
+            defaults,
+            [config.get("fast_model"), config.get("smart_model"), override],
+        ):
+            for name in source:
+                value = str(name or "").strip()
+                if value and value not in ordered:
+                    ordered.append(value)
+        return ordered
+
+    def _available_vision_models(
+        self,
+        provider: str,
+        entry: Mapping[str, Any] | None,
+        config: Mapping[str, Any] | None,
+    ) -> list[str]:
+        # A custom endpoint states one model, not its input capabilities. Never
+        # send an image to an unknown model; only verified vision models pass.
+        if entry is not None and entry.get("custom") or provider == "custom":
+            return []
+        if provider == "pollinations" or config is None:
+            return []
+        provider_def = self._catalog_provider(provider) or {}
+        live = self.vision_models().get(provider) or []
+        defaults = free_catalog.DEFAULT_VISION_MODELS.get(provider, [])
+        ordered: list[str] = []
+        for source in (
+            live,
+            defaults,
+            [config.get("vision_model"), provider_def.get("vision_model")],
+        ):
+            for name in source:
+                value = str(name or "").strip()
+                if value and value not in ordered:
+                    ordered.append(value)
+        return ordered
+
+    def _task_model_order(
+        self,
+        task: str,
+        provider: str,
+        entry: Mapping[str, Any] | None,
+        config: Mapping[str, Any] | None,
+        capability: str,
+    ) -> list[str]:
+        if capability == "vision":
+            available = self._available_vision_models(provider, entry, config)
+        else:
+            available = self._available_chat_models(provider, entry, config)
+        if not available:
+            return []
+        live_vision = self.vision_models().get(provider) or [] if capability == "vision" else []
+        preference_pool = set(live_vision) if live_vision else set(available)
+        preferred = [
+            model
+            for preferred_provider, model in routing_brain.TASK_PREFERENCES.get(
+                task, routing_brain.TASK_PREFERENCES["quick_chat"]
+            )
+            if preferred_provider == provider and model in preference_pool
+        ]
+        ordered: list[str] = list(dict.fromkeys(preferred))
+        keys = (
+            ("fast_model", "smart_model")
+            if task == "quick_chat"
+            else ("smart_model", "fast_model")
+        )
+        if config is not None:
+            for key in keys:
+                model = str(config.get(key) or "").strip()
+                if model in available and model not in ordered:
+                    ordered.append(model)
+        for model in available:
+            if model not in ordered:
+                ordered.append(model)
+        return ordered
+
+    def _provider_cost_rank(self, provider: str) -> int:
+        if provider in {"custom"}:
+            return 1
+        provider_def = self._catalog_provider(provider) or {}
+        tier = str(provider_def.get("tier") or "").lower()
+        if tier in {"free", "keyless"}:
+            return 1
+        if tier == "paid":
+            return 2
+        if provider in PROVIDER_CONFIGS:
+            return 2
+        return 2
+
+    def _task_provider_rank(self, task: str, provider: str) -> int:
+        order = routing_brain.provider_task_order(task)
+        try:
+            return order.index(provider)
+        except ValueError:
+            return len(order) + 10
+
+    def _catalog_status(
+        self,
+        provider_id: str,
+        state: Mapping[str, Any],
+        entries: Sequence[Mapping[str, Any]],
+    ) -> str:
+        provider = self._catalog_provider(provider_id) or {"id": provider_id}
+        return self._provider_state(provider, state, entries)[0]
+
+    def _catalog_health(
+        self,
+        provider: str,
+        status: str,
+        state: Mapping[str, Any],
+        entries: Sequence[Mapping[str, Any]],
+        *,
+        provider_def: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        now = time.time()
+        metrics = self._provider_health_metrics(provider, now)
+        provider_def = provider_def or self._catalog_provider(provider) or {}
+        keyless = bool(provider_def.get("keyless")) or provider == "pollinations"
+        if status != "connected":
+            return {
+                **metrics,
+                "state": "not_connected",
+                "label": "Not connected",
+                "detail": None,
+                "cooldown_remaining": 0,
+            }
+
+        config = self._provider_config(provider)
+        has_models = False
+        if config is not None:
+            if keyless:
+                has_models = bool(
+                    str(config.get("fast_model") or config.get("smart_model") or "").strip()
+                )
+            else:
+                has_models = bool(
+                    self._available_chat_models(provider, None, config)
+                )
+        if not has_models:
+            return {
+                **metrics,
+                "state": "no_models",
+                "label": "No models",
+                "detail": "No chat model is configured for this provider.",
+                "cooldown_remaining": 0,
+            }
+
+        breaker_state = metrics["state"]
+        if breaker_state == "open":
+            return {
+                **metrics,
+                "state": "cooling_down",
+                "label": "Cooling down",
+                "detail": (
+                    "Repeated failures paused this provider. "
+                    f"Tries again in about {metrics['cooldown_remaining']}s."
+                ),
+            }
+        if breaker_state == "rate_limited":
+            return {
+                **metrics,
+                "state": "cooling_down",
+                "label": "Cooling down",
+                "detail": (
+                    "Rate limited. "
+                    f"Tries again in about {metrics['cooldown_remaining']}s."
+                ),
+            }
+        if breaker_state == "half_open":
+            return {
+                **metrics,
+                "state": "trial",
+                "label": "Trial request",
+                "detail": "The cooldown ended. The next request is one trial.",
+                "cooldown_remaining": 0,
+            }
+
+        if keyless:
+            keyless_cooldown = float(
+                self._keyless_entry(provider).get("cooldown_until", 0) or 0
+            )
+            remaining = max(0, int(math.ceil(keyless_cooldown - now)))
+            if remaining > 0:
+                return {
+                    **metrics,
+                    "state": "cooling_down",
+                    "label": "Cooling down",
+                    "detail": f"Rate limited. Tries again in about {remaining}s.",
+                    "cooldown_remaining": remaining,
+                }
+            return {
+                **metrics,
+                "state": "healthy",
+                "label": "Healthy",
+                "detail": "Ready for requests.",
+            }
+
+        matching = [
+            entry for entry in entries if str(entry.get("provider") or "") == provider
+        ]
+        usable = [
+            entry
+            for entry in matching
+            if entry.get("status") not in {"invalid", "untested"}
+            and not self._custom_unreachable_reason(entry)
+        ]
+        if usable:
+            waiting = [
+                float(entry.get("cooldown_until", 0) or 0) - now
+                for entry in usable
+                if float(entry.get("cooldown_until", 0) or 0) > now
+            ]
+            if len(waiting) == len(usable) and waiting:
+                remaining = max(1, int(math.ceil(min(waiting))))
+                return {
+                    **metrics,
+                    "state": "cooling_down",
+                    "label": "Cooling down",
+                    "detail": f"Rate limited. Tries again in about {remaining}s.",
+                    "cooldown_remaining": remaining,
+                }
+        return {
+            **metrics,
+            "state": "healthy",
+            "label": "Healthy",
+            "detail": "Ready for requests.",
+        }
+
+    # ------------------------------------------------------- candidate routes
+
+    def _legacy_candidates(
+        self, chosen_mode: str, capability: str
+    ) -> list[tuple[dict[str, Any], dict[str, Any], str, bool]]:
         state, entries = self._entries()
-        chosen_mode = (mode or state["mode"] or "fast").strip().lower()
-        if chosen_mode not in MODES:
-            raise RouterError(f"Unknown routing mode “{chosen_mode}”.")
         enabled_keyless = [
             provider
             for provider in self._keyless_providers(state)
@@ -2054,8 +2542,6 @@ class NexusRouter:
         tick = self._round_robin
         self._round_robin += 1
 
-        # Keys rotate inside the pool; providers take turns by weight so one
-        # provider with a single key cannot starve the rest.
         schedule: list[str] = []
         for provider in order:
             schedule.extend([provider] * PROVIDER_WEIGHTS[chosen_mode].get(provider, 1))
@@ -2066,8 +2552,6 @@ class NexusRouter:
         if available:
             start = tick % len(available)
             rotated = available[start:] + available[:start]
-            # Stable sort keeps the rotated order inside one provider. A custom
-            # provider is primary only when its owner marked it primary.
             rotated.sort(
                 key=lambda entry: (
                     0 if entry.get("primary") else 1,
@@ -2079,7 +2563,7 @@ class NexusRouter:
         else:
             rotated = []
 
-        chosen: list[tuple[dict[str, Any], dict[str, str], str]] = []
+        chosen: list[tuple[dict[str, Any], dict[str, Any], str, bool]] = []
         catalog_models = self.free_models()
         catalog_vision = self.vision_models()
         for entry in rotated:
@@ -2092,9 +2576,8 @@ class NexusRouter:
                 continue
 
             if capability == "vision":
-                # Discovered vision models come first, so one key unlocks every
-                # free vision model without a hard-coded name. The provider's
-                # configured model stays as a fallback.
+                if entry.get("custom") or provider == "custom":
+                    continue
                 known = catalog_vision.get(provider, [])
                 configured = self._model_for(entry, config, chosen_mode, capability)
                 models = list(known)
@@ -2102,16 +2585,14 @@ class NexusRouter:
                     models.append(configured)
                 if not models:
                     continue
-                chosen.append((entry, config, models[0]))
-                chosen.extend((entry, config, name) for name in models[1:])
+                chosen.append((entry, config, models[0], False))
+                chosen.extend((entry, config, name, False) for name in models[1:])
                 continue
 
             model = self._model_for(entry, config, chosen_mode, capability)
             if not model:
                 continue
-            chosen.append((entry, config, model))
-            # A custom provider lists its own models. Built-in providers use
-            # the synced catalog so one key unlocks their other free models.
+            chosen.append((entry, config, model, False))
             if capability == "chat":
                 if entry.get("custom"):
                     extras = [
@@ -2125,7 +2606,7 @@ class NexusRouter:
                     ]
                 else:
                     extras = []
-                chosen.extend((entry, config, name) for name in extras)
+                chosen.extend((entry, config, name, False) for name in extras)
 
         if capability == "chat":
             added_keyless: set[str] = set()
@@ -2146,12 +2627,9 @@ class NexusRouter:
                 ) or keyless_config.get("fast_model") or keyless_config.get("smart_model")
                 if not keyless_model:
                     return
-                chosen.append((keyless_entry, keyless_config, str(keyless_model)))
+                chosen.append((keyless_entry, keyless_config, str(keyless_model), False))
                 added_keyless.add(provider_id)
 
-            # Explicitly enabled keyless providers first, then the legacy
-            # Pollinations fallback that keeps chat alive with an empty pool
-            # unless the account has removed Pollinations.
             for provider_id in enabled_keyless:
                 append_keyless(provider_id)
             if self._keyless_enabled("pollinations", state):
@@ -2165,7 +2643,422 @@ class NexusRouter:
                 f"No key in the pool can handle {capability} requests. "
                 "Add a Gemini, Mistral, OpenRouter or custom key."
             )
-        return chosen_mode, chosen
+        return chosen
+
+    def _strategy_candidates(
+        self,
+        state: Mapping[str, Any],
+        entries: Sequence[Mapping[str, Any]],
+        strategy: str,
+        capability: str,
+        task: str,
+        tick: int,
+        now: float,
+    ) -> list[tuple[dict[str, Any], dict[str, Any], str, bool]]:
+        enabled_keyless = [
+            provider
+            for provider in self._keyless_providers(state)
+            if self._keyless_enabled(provider, state)
+            and (self._catalog_provider(provider) or {}).get("keyless")
+        ]
+        has_keyless = bool(enabled_keyless) or self._pollinations_fallback(state)
+
+        if not entries and not has_keyless:
+            raise RouterError(
+                "The key pool is empty. Add a provider key on the NexusRoute page "
+                "or set GROQ_API_KEY (or another provider key) in .env."
+            )
+
+        blocked = [entry for entry in entries if self._custom_unreachable_reason(entry)]
+        available = [
+            entry
+            for entry in entries
+            if entry.get("status") not in {"invalid", "untested"}
+            and float(entry.get("cooldown_until", 0) or 0) <= now
+            and not self._custom_unreachable_reason(entry)
+        ]
+        if not available:
+            if not has_keyless:
+                if blocked and len(blocked) == len(entries):
+                    raise RouterError(str(self._custom_unreachable_reason(blocked[0])))
+                if all(
+                    entry.get("status") in {"invalid", "untested"}
+                    for entry in entries
+                ):
+                    raise RouterError(
+                        "Every key in the pool was rejected or is not tested. "
+                        "Test the custom provider or add a new key."
+                    )
+                waiting = [
+                    float(entry.get("cooldown_until", 0) or 0) - now
+                    for entry in entries
+                    if entry.get("status") not in {"invalid", "untested"}
+                    and not self._custom_unreachable_reason(entry)
+                ]
+                if not waiting:
+                    if blocked:
+                        raise RouterError(str(self._custom_unreachable_reason(blocked[0])))
+                    raise RouterError(
+                        "No tested key is available. Test the custom provider "
+                        "or add a new key."
+                    )
+                raise RouterError(
+                    "Every key is cooling down after a rate limit. "
+                    f"Try again in about {max(1, int(round(min(waiting))))} seconds."
+                )
+            available = []
+
+        groups: dict[str, list[dict[str, Any]]] = {}
+        for entry in available:
+            provider = str(entry.get("provider") or "")
+            if provider:
+                groups.setdefault(provider, []).append(entry)
+        for provider, provider_entries in groups.items():
+            start = tick % len(provider_entries)
+            groups[provider] = (
+                provider_entries[start:] + provider_entries[:start]
+            )
+
+        primary_ids = [
+            provider
+            for provider, provider_entries in groups.items()
+            if any(entry.get("primary") for entry in provider_entries)
+        ]
+
+        eligible: dict[str, list[dict[str, Any]]] = {}
+        open_but_healthy: dict[str, list[dict[str, Any]]] = {}
+        for provider, provider_entries in groups.items():
+            config = self._config_for(provider_entries[0])
+            if config is None:
+                continue
+            if self._breaker_allows(provider, now):
+                eligible[provider] = provider_entries
+            else:
+                breaker_state = self._breaker_state(provider)
+                # A rate-limited provider is skipped, never hammered. A
+                # breaker-open provider can be a last-resort fail-open try.
+                if breaker_state == "open":
+                    open_but_healthy[provider] = provider_entries
+
+        # Drop providers that cannot serve this capability at all.
+        def provider_models(provider: str) -> list[str]:
+            sample = (eligible.get(provider) or open_but_healthy.get(provider) or [None])[0]
+            config = (
+                self._config_for(sample)
+                if sample is not None
+                else self._provider_config(provider)
+            )
+            return self._task_model_order(task, provider, sample, config, capability)
+
+        usable_providers = [provider for provider in eligible if provider_models(provider)]
+        fail_open_providers = [
+            provider for provider in open_but_healthy if provider_models(provider)
+        ]
+
+        base_order = list(FAST_ORDER)
+        for catalog_entry in omniroute_catalog.effective_catalog(self.catalog_file):
+            catalog_id = str(catalog_entry.get("id") or "")
+            if catalog_id and not catalog_entry.get("keyless") and catalog_id not in base_order:
+                base_order.append(catalog_id)
+        custom_ids: list[str] = []
+        for provider in groups:
+            if provider not in base_order and provider not in custom_ids:
+                custom_ids.append(provider)
+        fallback_order = list(
+            dict.fromkeys([*primary_ids, *base_order, *custom_ids])
+        )
+
+        def ordered_providers_for(providers: list[str]) -> list[str]:
+            if strategy == "cheapest":
+                return sorted(
+                    providers,
+                    key=lambda provider: (
+                        0 if provider in primary_ids else 1,
+                        self._provider_cost_rank(provider),
+                        self._task_provider_rank(task, provider),
+                        fallback_order.index(provider)
+                        if provider in fallback_order
+                        else 99,
+                    ),
+                )
+            if strategy == "round_robin":
+                if not providers:
+                    return []
+                # Keep the stable task/priority order, then rotate by one
+                # provider per request.
+                stable = [
+                    provider
+                    for provider in routing_brain.provider_task_order(task)
+                    if provider in providers
+                ]
+                for provider in fallback_order:
+                    if provider in providers and provider not in stable:
+                        stable.append(provider)
+                for provider in providers:
+                    if provider not in stable:
+                        stable.append(provider)
+                for provider in primary_ids:
+                    if provider in stable:
+                        stable.remove(provider)
+                        stable.insert(0, provider)
+                begin = tick % len(stable)
+                return stable[begin:] + stable[:begin]
+            if strategy == "priority":
+                return sorted(
+                    providers,
+                    key=lambda provider: (
+                        0 if provider in primary_ids else 1,
+                        fallback_order.index(provider)
+                        if provider in fallback_order
+                        else 99,
+                    ),
+                )
+            # task-aware: providers ordered by the task preference list first.
+            return sorted(
+                providers,
+                key=lambda provider: (
+                    0 if provider in primary_ids else 1,
+                    self._task_provider_rank(task, provider),
+                    fallback_order.index(provider)
+                    if provider in fallback_order
+                    else 99,
+                ),
+            )
+
+        chosen: list[tuple[dict[str, Any], dict[str, Any], str, bool]] = []
+        used_pairs: set[tuple[str, str]] = set()
+
+        def append_pair(
+            provider: str,
+            model: str,
+            *,
+            allow_open: bool = False,
+            candidate_groups: Mapping[str, list[dict[str, Any]]] | None = None,
+        ) -> None:
+            source_groups = candidate_groups if candidate_groups is not None else eligible
+            provider_entries = source_groups.get(provider) or []
+            config = (
+                self._config_for(provider_entries[0])
+                if provider_entries
+                else self._provider_config(provider)
+            )
+            if config is None:
+                return
+            for entry in provider_entries:
+                if self._base_url(entry, config) or not (
+                    entry.get("custom") or provider == "custom"
+                ):
+                    chosen.append((entry, config, model, allow_open))
+            used_pairs.add((provider, model))
+
+        if strategy == "task":
+            # 1) Explicit task preferences, in order.
+            for preferred_provider, preferred_model in routing_brain.TASK_PREFERENCES.get(
+                task, routing_brain.TASK_PREFERENCES["quick_chat"]
+            ):
+                if preferred_provider in eligible and (preferred_provider, preferred_model) not in used_pairs:
+                    models = provider_models(preferred_provider)
+                    if capability == "vision":
+                        live_models = self.vision_models().get(preferred_provider) or []
+                        if live_models and preferred_model not in live_models:
+                            continue
+                    if preferred_model in models:
+                        append_pair(preferred_provider, preferred_model)
+            # 2) Any other connected model that can take the request.
+            for provider in ordered_providers_for(usable_providers):
+                for model in provider_models(provider):
+                    if (provider, model) not in used_pairs:
+                        append_pair(provider, model)
+        else:
+            for provider in ordered_providers_for(usable_providers):
+                for model in provider_models(provider):
+                    if (provider, model) not in used_pairs:
+                        append_pair(provider, model)
+
+        added_keyless: set[str] = set()
+        keyless_candidates: list[tuple[dict[str, Any], dict[str, Any], str, bool]] = []
+
+        def append_keyless(provider_id: str, *, allow_open: bool = False) -> None:
+            if provider_id in added_keyless:
+                return
+            keyless_entry = self._keyless_entry(provider_id)
+            if float(keyless_entry.get("cooldown_until", 0) or 0) > now:
+                return
+            if not allow_open and not self._breaker_allows(provider_id, now):
+                return
+            keyless_config = self._provider_config(provider_id)
+            if keyless_config is None:
+                return
+            keyless_model = (
+                keyless_config.get("fast_model")
+                if task == "quick_chat"
+                else keyless_config.get("smart_model")
+            ) or keyless_config.get("fast_model") or keyless_config.get("smart_model")
+            if not keyless_model:
+                return
+            keyless_candidates.append(
+                (keyless_entry, keyless_config, str(keyless_model), allow_open)
+            )
+            added_keyless.add(provider_id)
+
+        if capability == "chat":
+            for provider_id in enabled_keyless:
+                append_keyless(provider_id)
+            if self._keyless_enabled("pollinations", state):
+                append_keyless("pollinations")
+
+        if keyless_candidates:
+            if strategy == "cheapest":
+                # Cheapest puts free keyless routes before the first paid
+                # provider, while connected free providers still come first.
+                insert_at = len(chosen)
+                for index, (entry, _config, _model, _allow_open) in enumerate(chosen):
+                    if self._provider_cost_rank(str(entry.get("provider") or "")) >= 2:
+                        insert_at = index
+                        break
+                chosen[insert_at:insert_at] = keyless_candidates
+            else:
+                chosen.extend(keyless_candidates)
+
+        # Fail open: if every connected keyed provider is breaker-open and no
+        # keyless route was available, try one request on the open providers.
+        if not chosen and fail_open_providers:
+            if strategy == "cheapest":
+                fail_open_order = sorted(
+                    fail_open_providers,
+                    key=lambda provider: (
+                        self._provider_cost_rank(provider),
+                        self._task_provider_rank(task, provider),
+                    ),
+                )
+            else:
+                fail_open_order = ordered_providers_for(fail_open_providers)
+            for provider in fail_open_order:
+                models = provider_models(provider)
+                source = {provider: open_but_healthy[provider]}
+                for model in models:
+                    if (provider, model) not in used_pairs:
+                        append_pair(
+                            provider,
+                            model,
+                            allow_open=True,
+                            candidate_groups=source,
+                        )
+                if chosen:
+                    break
+
+        if not chosen:
+            wait = self._keyless_wait_seconds()
+            if has_keyless and wait > 0:
+                raise RouterCooldownError("Keyless limit reached.", wait)
+            if not available:
+                raise RouterError(
+                    "Every key is cooling down after a rate limit. "
+                    "Try again in a moment."
+                )
+            raise RouterError(
+                f"No key in the pool can handle {capability} requests. "
+                "Add a Gemini, Mistral, OpenRouter or custom key."
+            )
+        return chosen
+
+    def _candidates(
+        self,
+        mode: str | None,
+        capability: str,
+        *,
+        task: str | None = None,
+        advance: bool = True,
+    ) -> tuple[str, list[tuple[dict[str, Any], dict[str, Any], str, bool]]]:
+        state, _entries = self._entries()
+        chosen_mode = (mode or state["mode"] or "task").strip().lower()
+        if chosen_mode not in MODES:
+            raise RouterError(f"Unknown routing mode “{chosen_mode}”.")
+        if capability in {"audio", "video"}:
+            legacy_mode = "smart" if chosen_mode in {"smart", "task"} else "fast"
+            return chosen_mode, self._legacy_candidates(legacy_mode, capability)
+        if chosen_mode in LEGACY_MODES:
+            return chosen_mode, self._legacy_candidates(chosen_mode, capability)
+        if capability == "vision":
+            task = "vision"
+        elif not task:
+            task = "quick_chat"
+        tick = self._round_robin
+        if advance:
+            self._round_robin += 1
+        candidates = self._strategy_candidates(
+            state,
+            _entries,
+            chosen_mode,
+            capability,
+            task,
+            tick,
+            time.time(),
+        )
+        return chosen_mode, candidates
+
+    def get_routing_overview(self) -> dict[str, Any]:
+        """Current strategy, top model per task and provider health for the UI."""
+        state, entries = self._entries()
+        strategy = str(state.get("mode") or "task")
+        preview_strategy = strategy if strategy in ROUTING_STRATEGIES else "task"
+        now = time.time()
+        tasks: list[dict[str, Any]] = []
+        for task_id in routing_brain.TASKS:
+            capability = "vision" if task_id == "vision" else "chat"
+            provider = None
+            provider_name = None
+            model = None
+            try:
+                candidates = self._strategy_candidates(
+                    state,
+                    entries,
+                    preview_strategy,
+                    capability,
+                    task_id,
+                    0,
+                    now,
+                )
+            except RouterError:
+                candidates = []
+            for entry, config, candidate_model, _allow_open in candidates:
+                provider = str(entry.get("provider") or "")
+                provider_name = str(config.get("name") or provider)
+                model = candidate_model
+                break
+            tasks.append(
+                {
+                    "id": task_id,
+                    "label": routing_brain.TASK_INFO[task_id]["label"],
+                    "detail": routing_brain.TASK_INFO[task_id]["detail"],
+                    "provider": provider,
+                    "provider_name": provider_name,
+                    "model": model,
+                    "summary": (
+                        f"{provider_name} · {model}"
+                        if provider_name and model
+                        else "No connected model"
+                    ),
+                }
+            )
+        health = {
+            str(provider.get("id") or ""): self._catalog_health(
+                str(provider.get("id") or ""),
+                self._catalog_status(str(provider.get("id") or ""), state, entries),
+                state,
+                entries,
+                provider_def=provider,
+            )
+            for provider in omniroute_catalog.effective_catalog(self.catalog_file)
+            if provider.get("id")
+        }
+        return {
+            "strategy": strategy,
+            "strategy_label": routing_brain.strategy_label(strategy),
+            "strategies": [dict(item) for item in routing_brain.STRATEGIES],
+            "tasks": tasks,
+            "provider_health": health,
+        }
 
     def _keyless_wait_seconds(self) -> int:
         remaining = float(self._keyless_entry().get("cooldown_until", 0) or 0) - time.time()
@@ -2240,6 +3133,36 @@ class NexusRouter:
             # memory instead of writing to the stored pool.
             self._last_provider = provider
 
+    def _routing_metadata(
+        self,
+        decision: Mapping[str, Any],
+        chosen_mode: str,
+        provider: str,
+        provider_name: str,
+        model: str,
+        capability: str,
+        attempts: int,
+    ) -> dict[str, Any]:
+        task = str(decision.get("task") or "quick_chat")
+        return {
+            "task": task,
+            "task_label": str(
+                decision.get("label")
+                or routing_brain.TASK_INFO.get(task, routing_brain.TASK_INFO["quick_chat"])["label"]
+            ),
+            "task_reason": str(decision.get("reason") or "local task classifier"),
+            "task_scores": dict(decision.get("scores") or {}),
+            "task_duration_ms": float(decision.get("duration_ms") or 0.0),
+            "strategy": chosen_mode,
+            "strategy_label": routing_brain.strategy_label(chosen_mode),
+            "provider": provider,
+            "provider_name": provider_name,
+            "model": model,
+            "capability": capability,
+            "attempts": max(1, attempts),
+            "fallback_used": attempts > 1,
+        }
+
     def _chat_attempts(
         self,
         messages: Sequence[Mapping[str, Any]],
@@ -2247,13 +3170,41 @@ class NexusRouter:
         capability: str,
         *,
         tools: Sequence[Mapping[str, Any]] | None = None,
+        decision: Mapping[str, Any] | None = None,
+        task: str | None = None,
     ) -> dict[str, Any]:
-        chosen_mode, candidates = self._candidates(mode, capability)
+        if capability == "vision":
+            decision = {
+                "task": "vision",
+                "label": routing_brain.TASK_INFO["vision"]["label"],
+                "reason": "image in the request",
+                "scores": {"vision": 10},
+                "duration_ms": 0.0,
+            }
+        elif decision is None:
+            decision = routing_brain.classify_task(messages, tools=bool(tools))
+        decision = dict(decision)
+        if capability == "chat" and decision.get("task") == "vision":
+            capability = "vision"
+        chosen_mode, candidates = self._candidates(
+            mode,
+            capability,
+            task=str(decision.get("task") or task or ("vision" if capability == "vision" else "quick_chat")),
+        )
         last_error: str | None = None
+        blocked_entries: set[str] = set()
+        blocked_providers: set[str] = set()
+        attempts = 0
 
-        for entry, config, model in candidates:
+        for entry, config, model, allow_open in candidates:
             provider = entry.get("provider", "")
+            entry_id = str(entry.get("id") or "")
+            if provider in blocked_providers or entry_id in blocked_entries:
+                continue
+            if not self._claim_provider_attempt(provider, allow_open=allow_open):
+                continue
             started = time.time()
+            attempts += 1
             if tools:
                 try:
                     status, data, detail = self._send(
@@ -2282,6 +3233,11 @@ class NexusRouter:
                 )
 
             if self._handle_failure(entry, status, detail):
+                self._record_provider_failure(provider, status, detail)
+                if self._failure_blocks_entry(status):
+                    blocked_entries.add(entry_id)
+                if status in (402, 429):
+                    blocked_providers.add(provider)
                 if status == 402 and entry.get("keyless"):
                     raise RouterCooldownError(
                         "Keyless limit reached.", self._keyless_wait_seconds()
@@ -2289,18 +3245,34 @@ class NexusRouter:
                 last_error = detail or f"{config['name']} returned {status}."
                 continue
             if not data:
+                self._record_provider_failure(
+                    provider, 502, f"{config['name']} returned an empty reply."
+                )
                 last_error = f"{config['name']} returned an empty reply."
                 continue
 
             text = _extract_text(data)
             tool_calls = _extract_tool_calls(data)
             if not text and not tool_calls:
+                self._record_provider_failure(
+                    provider, 502, f"{config['name']} returned an empty reply."
+                )
                 last_error = f"{config['name']} returned an empty reply."
                 continue
 
             latency_ms = int((time.time() - started) * 1000)
             used_tokens = _extract_tokens(data)
             self._record_success(entry, latency_ms, used_tokens, provider)
+            self._record_provider_success(provider, latency_ms)
+            routing = self._routing_metadata(
+                decision,
+                chosen_mode,
+                provider,
+                str(config["name"]),
+                model,
+                capability,
+                attempts,
+            )
 
             return {
                 "reply": text,
@@ -2310,6 +3282,13 @@ class NexusRouter:
                 "key_label": entry.get("label", ""),
                 "model": model,
                 "mode": chosen_mode,
+                "strategy": chosen_mode,
+                "task": routing["task"],
+                "task_label": routing["task_label"],
+                "task_reason": routing["task_reason"],
+                "task_scores": routing["task_scores"],
+                "task_duration_ms": routing["task_duration_ms"],
+                "routing": routing,
                 "latency_ms": latency_ms,
                 "tokens": used_tokens,
                 "capability": capability,
@@ -2321,18 +3300,37 @@ class NexusRouter:
         )
 
     def _stream_chat(
-        self, messages: Sequence[Mapping[str, Any]], mode: str | None
+        self,
+        messages: Sequence[Mapping[str, Any]],
+        mode: str | None,
+        decision: Mapping[str, Any] | None = None,
     ) -> Iterator[str]:
-        chosen_mode, candidates = self._candidates(mode, "chat")
+        if decision is None:
+            decision = routing_brain.classify_task(messages)
+        decision = dict(decision)
+        stream_capability = "vision" if decision.get("task") == "vision" else "chat"
+        chosen_mode, candidates = self._candidates(
+            mode,
+            stream_capability,
+            task=str(decision.get("task") or "quick_chat"),
+        )
         last_error: str | None = None
+        blocked_entries: set[str] = set()
+        blocked_providers: set[str] = set()
 
-        for entry, config, model in candidates:
+        for entry, config, model, allow_open in candidates:
+            provider = str(entry.get("provider") or "")
+            entry_id = str(entry.get("id") or "")
+            if provider in blocked_providers or entry_id in blocked_entries:
+                continue
+            if not self._claim_provider_attempt(provider, allow_open=allow_open):
+                continue
             url = f"{self._base_url(entry, config)}/chat/completions"
             headers = {
                 "Authorization": f"Bearer {entry['api_key']}",
                 "Content-Type": "application/json",
             }
-            if entry["provider"] == "openrouter":
+            if provider == "openrouter":
                 headers["X-Title"] = "NexusCore"
             body = {"model": model, "messages": list(messages), "temperature": 0.4, "stream": True}
             produced = False
@@ -2353,6 +3351,18 @@ class NexusRouter:
                             self._handle_failure(
                                 entry, response.status_code, detail
                             )
+                            self._record_provider_failure(
+                                provider, response.status_code, detail
+                            )
+                            if self._failure_blocks_entry(response.status_code):
+                                blocked_entries.add(entry_id)
+                            if response.status_code in (402, 429):
+                                blocked_providers.add(provider)
+                            if response.status_code == 402 and entry.get("keyless"):
+                                raise RouterCooldownError(
+                                    "Keyless limit reached.",
+                                    self._keyless_wait_seconds(),
+                                )
                             last_error = (
                                 detail
                                 or f"{config['name']} returned {response.status_code}."
@@ -2377,16 +3387,21 @@ class NexusRouter:
                                 produced = True
                                 yield delta
             except httpx.HTTPError as exc:
+                self._record_provider_failure(
+                    provider, 0, exc.__class__.__name__
+                )
                 if produced:
                     raise RouterError(
                         "The stream stopped early. Try again."
                     ) from exc
                 self._handle_failure(entry, 0, exc.__class__.__name__)
+                blocked_entries.add(entry_id)
                 last_error = f"Could not reach {config['name']}."
                 continue
 
             if produced:
                 self._record_success(entry, 0, 0, entry["provider"])
+                self._record_provider_success(provider, 0)
                 return
 
             # A custom endpoint may implement chat-completions without SSE, or
@@ -2403,12 +3418,28 @@ class NexusRouter:
                     text = _extract_text(data or {})
                     if text:
                         self._record_success(entry, 0, 0, entry["provider"])
+                        self._record_provider_success(provider, 0)
                         yield text
                         return
+                    self._record_provider_failure(
+                        provider, 502, f"{config['name']} returned an empty reply."
+                    )
                     last_error = f"{config['name']} returned an empty reply."
                 else:
+                    self._record_provider_failure(provider, status, detail)
+                    if self._failure_blocks_entry(status):
+                        blocked_entries.add(entry_id)
+                    if status in (402, 429):
+                        blocked_providers.add(provider)
+                    if status == 402 and entry.get("keyless"):
+                        raise RouterCooldownError(
+                            "Keyless limit reached.", self._keyless_wait_seconds()
+                        )
                     last_error = detail or f"{config['name']} returned {status}."
                 continue
+            self._record_provider_failure(
+                provider, 502, f"{config['name']} returned an empty stream."
+            )
             last_error = f"{config['name']} returned an empty reply."
 
         raise RouterError(
@@ -2440,14 +3471,14 @@ class NexusRouter:
         mime = mimetypes.guess_type(path.name)[0] or "video/mp4"
         encoded = base64.b64encode(payload_bytes).decode("ascii")
 
-        candidates: list[tuple[dict[str, Any], dict[str, str], str]] = []
+        candidates: list[tuple[dict[str, Any], dict[str, Any], str, bool]] = []
         try:
             _, candidates = self._candidates(mode, "video")
         except RouterError:
             candidates = []
 
         last_error: str | None = None
-        for entry, config, model in candidates:
+        for entry, config, model, _allow_open in candidates:
             api_key = entry["api_key"]
             url = (
                 "https://generativelanguage.googleapis.com/v1beta/"

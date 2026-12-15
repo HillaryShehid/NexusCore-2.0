@@ -12,6 +12,7 @@ import {
   type OmniRoutePendingUpdate,
   type RouterCatalogProvider,
   type RouterProviderCatalog,
+  type RouterProviderHealth,
 } from '../lib/api'
 import BrandMark from './BrandMark'
 
@@ -48,6 +49,13 @@ const TIER_STYLES: Record<string, string> = {
   paid: 'border-slate-400/25 bg-slate-400/[0.08] text-slate-300',
 }
 
+const HEALTH_STYLES: Record<string, string> = {
+  healthy: 'border-teal/25 bg-teal/10 text-teal',
+  cooling_down: 'border-amber-400/30 bg-amber-400/10 text-amber-300',
+  no_models: 'border-slate-400/25 bg-slate-400/10 text-slate-400',
+  trial: 'border-sky-400/25 bg-sky-400/10 text-sky-300',
+}
+
 const UPDATE_KIND_LABELS: Record<string, string> = {
   new_provider: 'New provider',
   key_url_changed: 'New key URL',
@@ -72,6 +80,19 @@ function StatePill({ state }: { state: CatalogProviderState }) {
       className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[10px] ${STATE_STYLES[state]}`}
     >
       {STATE_LABELS[state]}
+    </span>
+  )
+}
+
+function HealthPill({ health }: { health: RouterProviderHealth }) {
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[10px] ${
+        HEALTH_STYLES[health.state] ?? 'border-slate-400/25 bg-slate-400/10 text-slate-400'
+      }`}
+      title={health.detail ?? undefined}
+    >
+      {health.label}
     </span>
   )
 }
@@ -365,6 +386,45 @@ export default function RouterProviderCatalog({ onPoolChanged }: Props) {
       )}
       {notice && <p className="mt-3 text-[11px] text-teal">{notice}</p>}
 
+      {catalog.routing && catalog.routing.tasks.length > 0 && (
+        <section
+          aria-labelledby="routing-tasks-title"
+          className="mt-5 rounded-xl border border-line bg-ink/35 p-4"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="text-sm font-medium text-slate-200" id="routing-tasks-title">
+              Model choice by task
+            </h3>
+            <p className="text-[11px] text-slate-400">
+              Current strategy:{' '}
+              <span className="text-slate-200">{catalog.routing.strategy_label}</span>
+            </p>
+          </div>
+          <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500">
+            The task is detected on each request without a model call. When a model fails,
+            NexusRoute falls back to the next connected model and then to the keyless default.
+          </p>
+          <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+            {catalog.routing.tasks.map((task) => (
+              <li
+                className="flex items-start justify-between gap-3 rounded-lg border border-line bg-panel/60 px-3 py-2"
+                key={task.id}
+              >
+                <span className="min-w-0">
+                  <span className="block text-xs font-medium text-slate-200">{task.label}</span>
+                  <span className="mt-0.5 block text-[10px] leading-relaxed text-slate-500">
+                    {task.detail}
+                  </span>
+                </span>
+                <span className="max-w-[48%] shrink-0 text-right text-[11px] leading-relaxed text-slate-300">
+                  {task.summary}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <div className="mt-5 grid gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
         <div className="space-y-5">
           {catalog.groups.map((group) => (
@@ -409,7 +469,12 @@ export default function RouterProviderCatalog({ onPoolChanged }: Props) {
                             {provider.tier_label}
                           </span>
                         </span>
-                        <StatePill state={providerState} />
+                        <span className="flex shrink-0 flex-col items-end gap-1">
+                          <StatePill state={providerState} />
+                          {provider.state === 'connected' && provider.health && (
+                            <HealthPill health={provider.health} />
+                          )}
+                        </span>
                       </button>
                     </li>
                   )
@@ -449,6 +514,12 @@ export default function RouterProviderCatalog({ onPoolChanged }: Props) {
 
               <p className="mt-3 text-xs leading-relaxed text-slate-300">{selected.good_for}</p>
               <p className="mt-1 text-[11px] leading-relaxed text-slate-500">{selected.free_note}</p>
+              {selected.state === 'connected' && selected.health && (
+                <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
+                  {selected.health.label}
+                  {selected.health.detail ? ` · ${selected.health.detail}` : ''}
+                </p>
+              )}
 
               <div className="mt-4">
                 <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">

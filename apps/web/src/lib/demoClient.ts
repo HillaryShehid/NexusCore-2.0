@@ -36,6 +36,8 @@ import type {
   RouterKey,
   RouterModelLists,
   RouterStats,
+  RoutingMode,
+  RoutingOverview,
   RouterTestResult,
   ThreadDetail,
   ThreadMember,
@@ -352,6 +354,57 @@ function findEmail(emailId: string): EmailItem {
 
 // ---------------------------------------------------------------- router helpers
 
+const DEMO_ROUTING_MODES: RoutingMode[] = [
+  'task',
+  'priority',
+  'cheapest',
+  'round_robin',
+  'fast',
+  'smart',
+]
+
+const DEMO_ROUTING_STRATEGIES = [
+  {
+    id: 'task' as RoutingMode,
+    label: 'Task-aware',
+    detail: 'Picks the best connected model for the task, then falls back automatically.',
+  },
+  { id: 'priority' as RoutingMode, label: 'Priority', detail: 'Uses the provider priority order first.' },
+  { id: 'cheapest' as RoutingMode, label: 'Cheapest first', detail: 'Tries free and keyless providers before paid ones.' },
+  { id: 'round_robin' as RoutingMode, label: 'Round robin', detail: 'Spreads requests across connected providers in turn.' },
+]
+
+function demoRoutingOverview(): RoutingOverview {
+  const strategy = DEMO_ROUTING_STRATEGIES.find((item) => item.id === state.routerMode)
+  const pick = (label: string, summary: string) => {
+    const [providerName = '', model = ''] = summary.split(' · ')
+    return {
+      id: label.toLowerCase().replace(/[^a-z]+/g, '_'),
+      label,
+      detail: '',
+      provider: providerName.toLowerCase().replace(/[^a-z]+/g, ''),
+      provider_name: providerName,
+      model: model || null,
+      summary,
+    }
+  }
+  return {
+    strategy: state.routerMode,
+    strategy_label: strategy?.label ?? 'Task-aware',
+    strategies: DEMO_ROUTING_STRATEGIES.map((item) => ({ ...item })),
+    tasks: [
+      pick('Coding', 'OpenRouter · qwen/qwen3-coder:free'),
+      pick('Website building', 'OpenRouter · qwen/qwen3-coder:free'),
+      pick('Writing', 'Google Gemini · gemini-2.5-pro'),
+      pick('Quick chat', 'Groq · llama-3.1-8b-instant'),
+      pick('Research and long context', 'Google Gemini · gemini-2.5-pro'),
+      pick('Reasoning and math', 'Google Gemini · gemini-2.5-pro'),
+      pick('Vision', 'Google Gemini · gemini-2.5-flash'),
+    ],
+    provider_health: {},
+  }
+}
+
 function routerStats(): RouterStats {
   const activeKeys = state.keys.filter((key) => key.status === 'active')
   const lastProvider = 'groq'
@@ -359,6 +412,7 @@ function routerStats(): RouterStats {
   const openrouterFree = DEMO_MODEL_LISTS.openrouter.filter((model) => model.free)
   return {
     mode: state.routerMode,
+    routing: demoRoutingOverview(),
     last_provider: lastProvider,
     total_keys: state.keys.length,
     active_keys: activeKeys.length,
@@ -586,6 +640,23 @@ function demoCatalogProvider(seed: (typeof DEMO_CATALOG_PROVIDERS)[number]) {
     connected_keys: matching.length,
     last_error: lastError,
     source: 'curated',
+    health: {
+      state: providerState === 'connected' ? 'healthy' : 'not_connected',
+      label: providerState === 'connected' ? 'Healthy' : 'Not connected',
+      detail: providerState === 'connected' ? 'Ready for requests.' : null,
+      cooldown_remaining: 0,
+      successes: 0,
+      failures: 0,
+      timeouts: 0,
+      rate_limits: 0,
+      consecutive_failures: 0,
+      last_success_at: null,
+      last_failure_at: null,
+      last_timeout_at: null,
+      last_rate_limit_at: null,
+      last_error: null,
+      last_latency_ms: 0,
+    },
   }
 }
 
@@ -631,6 +702,7 @@ function routerProviderCatalog() {
       paid: providers.filter((provider) => provider.tier === 'paid').length,
       total: providers.length,
     },
+    routing: demoRoutingOverview(),
     sync: demoCatalogSyncState(),
     can_manage: true,
     notice:
@@ -2228,13 +2300,16 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
       }
     }
     if (id === 'mode' && !sub && method === 'POST') {
-      const mode = text(payload.mode) === 'fast' ? 'fast' : 'smart'
+      const requested = text(payload.mode) as RoutingMode
+      const mode: RoutingMode = DEMO_ROUTING_MODES.includes(requested) ? requested : 'task'
       state.routerMode = mode
       return { mode }
     }
     if (id === 'test' && !sub && method === 'POST') {
-      const requested = text(payload.mode)
-      const mode = requested === 'fast' || requested === 'smart' ? requested : state.routerMode
+      const requested = text(payload.mode) as RoutingMode
+      const mode: RoutingMode = DEMO_ROUTING_MODES.includes(requested)
+        ? requested
+        : state.routerMode
       const key = state.keys.find((item) => item.status === 'active') ?? state.keys[0]
       const custom = state.customProviders.find((item) => item.status === 'active')
       if (custom) {

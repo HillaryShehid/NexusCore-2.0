@@ -227,10 +227,10 @@ async def test_model_lists_stay_empty_without_a_catalog_or_a_grab(pool) -> None:
 
 @pytest.mark.anyio
 async def test_vision_endpoint_returns_the_reply(pool, monkeypatch) -> None:
-    def fake_vision(prompt, images, mode="smart", compress=True):
+    def fake_vision(prompt, images, mode=None, compress=True):
         assert prompt == "What is this?"
         assert images == ["https://example.test/a.png"]
-        assert mode == "smart"
+        assert mode is None
         return {
             "reply": "A blue orb.",
             "provider": "gemini",
@@ -406,3 +406,31 @@ async def test_test_endpoint_returns_provider_and_latency(pool, monkeypatch) -> 
     assert body["reply"] == "OK"
     assert body["latency_ms"] == 240
     assert body["provider"] == "groq"
+
+
+@pytest.mark.anyio
+async def test_routing_strategy_mode_stats_and_catalog_show_task_picks_and_health(pool) -> None:
+    pool.add_key("Groq", "groq", "gsk_strategy_key_123456")
+    async with make_client() as client:
+        saved = await client.post("/api/router/mode", json={"mode": "cheapest"})
+        task_saved = await client.post("/api/router/mode", json={"mode": "task"})
+        stats = await client.get("/api/router/stats")
+        catalog = await client.get("/api/router/catalog")
+
+    assert saved.status_code == 200
+    assert saved.json()["mode"] == "cheapest"
+    assert task_saved.status_code == 200
+    assert task_saved.json()["mode"] == "task"
+    body = stats.json()
+    assert body["mode"] == "task"
+    assert body["routing"]["strategy"] == "task"
+    tasks = {item["id"]: item for item in body["routing"]["tasks"]}
+    assert set(tasks) == {"coding", "website", "writing", "quick_chat", "research", "reasoning", "vision"}
+    assert tasks["coding"]["model"]
+    assert tasks["vision"]["model"] == "meta-llama/llama-4-scout-17b-16e-instruct"
+    catalog_body = catalog.json()
+    assert catalog_body["routing"]["strategy"] == "task"
+    assert len(catalog_body["routing"]["tasks"]) == 7
+    groq = next(row for row in catalog_body["providers"] if row["id"] == "groq")
+    assert groq["health"]["label"] == "Healthy"
+    assert groq["health"]["state"] == "healthy"

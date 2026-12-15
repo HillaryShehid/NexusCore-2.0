@@ -112,7 +112,8 @@ def _normalize_provider_list(raw: Any) -> list[str]:
 
 def _empty_state() -> dict[str, Any]:
     return {
-        "mode": "fast",
+        "mode": "task",
+        "routing_v2": True,
         "last_provider": None,
         "keys": [],
         "keyless_providers": [],
@@ -123,7 +124,8 @@ def _empty_state() -> dict[str, Any]:
 def _shape(raw: Any) -> dict[str, Any]:
     if isinstance(raw, list):
         return {
-            "mode": "fast",
+            "mode": "task",
+            "routing_v2": True,
             "last_provider": None,
             "keys": raw,
             "keyless_providers": [],
@@ -131,9 +133,19 @@ def _shape(raw: Any) -> dict[str, Any]:
         }
     if not isinstance(raw, dict) or not isinstance(raw.get("keys", []), list):
         raise KeyVaultError("The old key pool has an unexpected shape.")
-    mode = raw.get("mode")
+    raw_mode = raw.get("mode")
+    if raw_mode in {"task", "priority", "cheapest", "round_robin"}:
+        mode = raw_mode
+    elif raw_mode in {"fast", "smart"} and raw.get("routing_v2"):
+        # An explicit legacy choice made after phase 2 keeps working.
+        mode = raw_mode
+    else:
+        # Phase 1 pools stored "fast"/"smart" by default; move them to the
+        # new task-aware default on first read.
+        mode = "task"
     return {
-        "mode": mode if mode in {"fast", "smart"} else "fast",
+        "mode": mode,
+        "routing_v2": True,
         "last_provider": raw.get("last_provider"),
         "keys": raw["keys"],
         "keyless_providers": _normalize_provider_list(raw.get("keyless_providers")),
@@ -201,7 +213,7 @@ def migrate_legacy_keys(
         if isinstance(entry, dict) and entry.get("api_key") not in known:
             state["keys"].append(entry)
             known.add(entry.get("api_key"))
-    if old_state.get("mode") in {"fast", "smart"}:
+    if old_state.get("mode") in {"task", "priority", "cheapest", "round_robin", "fast", "smart"}:
         state["mode"] = old_state["mode"]
     if old_state.get("last_provider"):
         state["last_provider"] = old_state["last_provider"]

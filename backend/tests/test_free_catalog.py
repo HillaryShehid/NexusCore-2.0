@@ -396,7 +396,7 @@ def test_catalog_models_are_tried_when_the_primary_fails(tmp_path) -> None:
     pool = FakeRouter(tmp_path / "keys.json")
     pool.add_key("Groq", "groq", "gsk_catalog_key_123456789")
 
-    result = pool.chat([{"role": "user", "content": "Hello"}], compress=False)
+    result = pool.chat([{"role": "user", "content": "Hello"}], compress=False, mode="fast")
 
     assert result["model"] == "llama-3.1-8b-instant"
     assert pool.calls[:2] == ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]

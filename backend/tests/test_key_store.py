@@ -111,7 +111,7 @@ def test_old_key_files_are_imported_once_then_deleted(tmp_path) -> None:
     assert not per_person.exists()
     assert not legacy.exists()
     state = DatabaseKeyStore(database, LOCAL_USER_ID, codec).read()
-    assert state["mode"] == "smart"
+    assert state["mode"] == "task"
     assert {entry["id"] for entry in state["keys"]} == {
         "key_person",
         "key_legacy",

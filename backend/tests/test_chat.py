@@ -68,6 +68,8 @@ async def test_mock_mode_replies_and_persists_messages(tmp_path) -> None:
     assert body["source"] == "mock"
     assert "placeholder reply" in body["reply"].lower()
     assert "Hello Nexus" in body["reply"]
+    assert body["routing"]["task"] == "quick_chat"
+    assert body["routing"]["strategy"] == "mock"
 
     stored = store.get_conversation(body["conversation_id"])
     assert stored is not None
@@ -231,3 +233,33 @@ async def test_conversations_are_listed_most_recent_first(tmp_path) -> None:
     titles = [item["title"] for item in listing.json()]
     assert titles[0] == "Second question"
     assert set(titles) == {"First question", "Second question"}
+
+
+@pytest.mark.anyio
+async def test_chat_response_exposes_routing_metadata(tmp_path) -> None:
+    use_store(tmp_path)
+    routing = {
+        "task": "coding",
+        "task_label": "Coding",
+        "task_reason": "code words: python, function",
+        "strategy": "task",
+        "provider": "openrouter",
+        "provider_name": "OpenRouter",
+        "model": "qwen/qwen3-coder:free",
+    }
+    gateway = StubGateway(
+        reply=ModelReply(
+            text="Here is the function.",
+            source="model",
+            routing=routing,
+        )
+    )
+    app.dependency_overrides[get_gateway] = lambda: gateway
+
+    async with make_client() as client:
+        response = await client.post(
+            "/api/chat", json={"message": "Write a Python function to reverse a list"}
+        )
+
+    assert response.status_code == 200
+    assert response.json()["routing"] == routing

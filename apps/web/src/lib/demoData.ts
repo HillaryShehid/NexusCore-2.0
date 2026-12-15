@@ -2174,7 +2174,7 @@ export function createDemoState(now: Date = new Date()): DemoState {
       password_set: false,
       masked_password: '',
     },
-    routerMode: 'smart',
+    routerMode: 'task',
     keys: router.keys,
     customProviders: router.customProviders,
     grab: router.grab,

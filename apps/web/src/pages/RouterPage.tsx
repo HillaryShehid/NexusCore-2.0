@@ -20,6 +20,7 @@ import {
   type RouterStats,
   type RouterTestResult,
   type RoutingMode,
+  type RoutingStrategyOption,
 } from '../lib/api'
 import BrandMark from '../components/BrandMark'
 import PageHeaderIcon from '../components/PageHeaderIcon'
@@ -67,9 +68,15 @@ const FALLBACK_PROVIDERS: RouterProvider[] = [
   { id: 'openrouter', name: 'OpenRouter' },
 ]
 
-const MODES: { id: RoutingMode; title: string; detail: string }[] = [
-  { id: 'fast', title: 'Fastest', detail: 'Groq and Cerebras first' },
-  { id: 'smart', title: 'Smartest', detail: 'Gemini, Mistral and Qwen first' },
+const STRATEGY_OPTIONS: RoutingStrategyOption[] = [
+  {
+    id: 'task',
+    label: 'Task-aware',
+    detail: 'Best connected model for the task, with automatic fallback.',
+  },
+  { id: 'priority', label: 'Priority', detail: 'Uses the provider priority order first.' },
+  { id: 'cheapest', label: 'Cheapest first', detail: 'Tries free providers and keyless fallback before paid ones.' },
+  { id: 'round_robin', label: 'Round robin', detail: 'Spreads requests across providers in turn.' },
 ]
 
 const statusStyles: Record<KeyStatus, string> = {
@@ -186,7 +193,7 @@ export default function RouterPage() {
       await setRouterMode(mode)
       await refresh()
     } catch (cause) {
-      setActionError(message(cause, 'Could not save the routing mode.'))
+      setActionError(message(cause, 'Could not save the routing strategy.'))
     }
   }
 
@@ -486,6 +493,11 @@ export default function RouterPage() {
           .includes(providerSearch),
       )
     : FREE_PROVIDERS
+  const strategyOptions = stats?.routing?.strategies ?? STRATEGY_OPTIONS
+  const currentStrategyLabel =
+    strategyOptions.find((item) => item.id === stats?.mode)?.label ??
+    stats?.routing?.strategy_label ??
+    'Task-aware'
 
   return (
     <section aria-labelledby="router-title" className="section-page">
@@ -499,10 +511,10 @@ export default function RouterPage() {
           <span className="status-pill">Key pool · live</span>
         </div>
         <p className="section-lede">
-          NexusRoute draws every message from the keys below. Fast mode favours Groq and Cerebras,
-          smart mode
-          favours Gemini, Mistral and OpenRouter. A rate-limited key sleeps for 60 seconds, and a
-          rejected key is marked invalid so Nexus stops using it.
+          NexusRoute draws every message from the keys below. Task-aware is the default: it detects
+          the task locally, picks the best connected model and falls back automatically. A
+          rate-limited provider is skipped, and one that keeps failing cools down before a single
+          trial request.
         </p>
       </header>
 
@@ -540,17 +552,19 @@ export default function RouterPage() {
       <div className="mt-8 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
         <div className="space-y-4">
           <article className="rounded-2xl border border-line bg-panel p-5">
-            <h2 className="text-sm font-medium text-slate-200">Routing mode</h2>
+            <h2 className="text-sm font-medium text-slate-200">Routing strategy</h2>
             <p className="mt-1 text-xs text-slate-500">
-              The mode is saved in the pool, so Nexus chat uses it too.
+              Current strategy:{' '}
+              <span className="text-slate-300">{currentStrategyLabel}</span>. Saved in the pool,
+              so Nexus chat uses it too.
             </p>
             <div
-              aria-label="Routing mode"
-              className="mt-4 grid grid-cols-2 gap-1 rounded-xl border border-line bg-ink/60 p-1"
+              aria-label="Routing strategy"
+              className="mt-4 grid grid-cols-1 gap-1 rounded-xl border border-line bg-ink/60 p-1 sm:grid-cols-2"
               role="group"
             >
-              {MODES.map((mode) => {
-                const selected = stats?.mode === mode.id
+              {strategyOptions.map((strategy) => {
+                const selected = stats?.mode === strategy.id
                 return (
                   <button
                     aria-pressed={selected}
@@ -559,12 +573,12 @@ export default function RouterPage() {
                         ? 'bg-teal/15 text-teal shadow-[inset_0_0_0_1px_rgb(76_224_193/25%)]'
                         : 'text-slate-400 hover:text-slate-200'
                     }`}
-                    key={mode.id}
-                    onClick={() => void changeMode(mode.id)}
+                    key={strategy.id}
+                    onClick={() => void changeMode(strategy.id)}
                     type="button"
                   >
-                    <span className="block text-xs font-medium">{mode.title}</span>
-                    <span className="mt-0.5 block text-[10px] text-slate-500">{mode.detail}</span>
+                    <span className="block text-xs font-medium">{strategy.label}</span>
+                    <span className="mt-0.5 block text-[10px] text-slate-500">{strategy.detail}</span>
                   </button>
                 )
               })}

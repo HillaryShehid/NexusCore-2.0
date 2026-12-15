@@ -20,6 +20,7 @@ from app.services.omniroute_catalog import CatalogSyncError
 router = APIRouter(prefix="/router", tags=["router"])
 
 MAX_TEST_TOKENS = 32
+RoutingMode = Literal["task", "priority", "cheapest", "round_robin", "fast", "smart"]
 
 
 class KeyOut(BaseModel):
@@ -132,7 +133,8 @@ class RouterModelLists(BaseModel):
 
 
 class RouterStats(BaseModel):
-    mode: Literal["fast", "smart"]
+    mode: RoutingMode
+    routing: dict[str, Any] | None = None
     last_provider: str | None
     total_keys: int
     active_keys: int
@@ -155,6 +157,24 @@ class KeyCreate(BaseModel):
     model: str | None = Field(default=None, max_length=120)
 
 
+class CatalogHealthOut(BaseModel):
+    state: str
+    label: str
+    detail: str | None = None
+    cooldown_remaining: int = 0
+    successes: int = 0
+    failures: int = 0
+    timeouts: int = 0
+    rate_limits: int = 0
+    consecutive_failures: int = 0
+    last_success_at: str | None = None
+    last_failure_at: str | None = None
+    last_timeout_at: str | None = None
+    last_rate_limit_at: str | None = None
+    last_error: str | None = None
+    last_latency_ms: int = 0
+
+
 class CatalogProviderOut(BaseModel):
     id: str
     name: str
@@ -171,6 +191,7 @@ class CatalogProviderOut(BaseModel):
     connected_keys: int = 0
     last_error: str | None = None
     source: str = "curated"
+    health: CatalogHealthOut | None = None
 
 
 class CatalogGroupOut(BaseModel):
@@ -212,6 +233,7 @@ class RouterProviderCatalogOut(BaseModel):
     groups: list[CatalogGroupOut]
     providers: list[CatalogProviderOut] = []
     counts: dict[str, int] = {}
+    routing: dict[str, Any] = {}
     sync: RouterCatalogSyncOut
     notice: str
     rule: str
@@ -274,11 +296,11 @@ class CustomProviderModel(BaseModel):
 
 
 class ModeUpdate(BaseModel):
-    mode: Literal["fast", "smart"]
+    mode: RoutingMode
 
 
 class TestRequest(BaseModel):
-    mode: Literal["fast", "smart"] | None = None
+    mode: RoutingMode | None = None
 
 
 class GrabRequest(BaseModel):
@@ -302,7 +324,7 @@ class CatalogSyncResult(BaseModel):
 class VisionRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=4000)
     images: list[str] = Field(min_length=1, max_length=4)
-    mode: Literal["fast", "smart"] = "smart"
+    mode: RoutingMode | None = None
 
 
 class VisionResult(BaseModel):
@@ -312,6 +334,11 @@ class VisionResult(BaseModel):
     model: str
     latency_ms: int
     tokens: int
+    mode: str | None = None
+    task: str | None = None
+    task_label: str | None = None
+    task_reason: str | None = None
+    routing: dict[str, Any] | None = None
 
 
 class ImageRequest(BaseModel):
@@ -330,6 +357,10 @@ class TestResult(BaseModel):
     mode: str
     latency_ms: int
     tokens: int
+    task: str | None = None
+    task_label: str | None = None
+    task_reason: str | None = None
+    routing: dict[str, Any] | None = None
 
 
 @router.get("/stats", response_model=RouterStats)
