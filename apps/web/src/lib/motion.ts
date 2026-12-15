@@ -53,14 +53,21 @@ export function loadGsap() {
   return loader
 }
 
-/** A short fade for a new page. Opacity only, so layout does not move. */
+/**
+ * A short fade for a new page. Opacity only, so layout does not move.
+ * The Web Animations API keeps GSAP off the first-paint path; browsers
+ * without it simply show the page at full opacity.
+ */
 export async function animatePageIn(element: HTMLElement): Promise<void> {
-  const { gsap } = await loadGsap()
-  await gsap.to(element, {
-    autoAlpha: 1,
-    duration: 0.24,
-    ease: 'power2.out',
-    clearProps: 'opacity,visibility',
+  if (typeof element.animate !== 'function') return
+  const animation = element.animate([{ opacity: 0.7 }, { opacity: 1 }], {
+    duration: 240,
+    easing: 'cubic-bezier(0.215, 0.61, 0.355, 1)',
+    fill: 'backwards',
+  })
+  await new Promise<void>((resolve) => {
+    animation.onfinish = () => resolve()
+    animation.oncancel = () => resolve()
   })
 }
 

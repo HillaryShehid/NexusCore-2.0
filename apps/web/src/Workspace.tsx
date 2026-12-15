@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, type RouteObject } from 'react-router-dom'
 import Icon from './components/Icon'
 import NexusPanel from './components/NexusPanel'
@@ -11,26 +11,30 @@ import { useAuth } from './lib/auth'
 import { describeModel, useModelStatus } from './lib/useModelStatus'
 import { focusComposer } from './lib/nexusBus'
 import { supportsViewTransition, withBase } from './lib/paths'
-import BuilderPage from './pages/BuilderPage'
-import BusinessPage from './pages/BusinessPage'
-import CallsPage from './pages/CallsPage'
 import ChatHomePage from './pages/ChatHomePage'
-import ConversationPage from './pages/ConversationPage'
-import EmailPage from './pages/EmailPage'
-import FinderPage from './pages/FinderPage'
-import HelpPage from './pages/HelpPage'
-import LeaderboardPage from './pages/LeaderboardPage'
-import NotFoundPage from './pages/NotFoundPage'
-import OverviewPage from './pages/OverviewPage'
-import PartnersPage from './pages/PartnersPage'
-import PaymentsPage from './pages/PaymentsPage'
-import PersonalPage from './pages/PersonalPage'
-import ResearchPage from './pages/ResearchPage'
-import RouterPage from './pages/RouterPage'
-import SettingsPage from './pages/SettingsPage'
-import TeamPage from './pages/TeamPage'
-import ThreadsPage from './pages/ThreadsPage'
-import WebsitesPage from './pages/WebsitesPage'
+import RouteFallback from './components/RouteFallback'
+
+// Every non-chat page is its own chunk. The chat home stays eager so its
+// first load never waits for another page's code.
+const OverviewPage = lazy(() => import('./pages/OverviewPage'))
+const RouterPage = lazy(() => import('./pages/RouterPage'))
+const CallsPage = lazy(() => import('./pages/CallsPage'))
+const ThreadsPage = lazy(() => import('./pages/ThreadsPage'))
+const EmailPage = lazy(() => import('./pages/EmailPage'))
+const TeamPage = lazy(() => import('./pages/TeamPage'))
+const LeaderboardPage = lazy(() => import('./pages/LeaderboardPage'))
+const BuilderPage = lazy(() => import('./pages/BuilderPage'))
+const ResearchPage = lazy(() => import('./pages/ResearchPage'))
+const WebsitesPage = lazy(() => import('./pages/WebsitesPage'))
+const BusinessPage = lazy(() => import('./pages/BusinessPage'))
+const PaymentsPage = lazy(() => import('./pages/PaymentsPage'))
+const PartnersPage = lazy(() => import('./pages/PartnersPage'))
+const PersonalPage = lazy(() => import('./pages/PersonalPage'))
+const FinderPage = lazy(() => import('./pages/FinderPage'))
+const ConversationPage = lazy(() => import('./pages/ConversationPage'))
+const SettingsPage = lazy(() => import('./pages/SettingsPage'))
+const HelpPage = lazy(() => import('./pages/HelpPage'))
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
 import {
   chatPage,
   railGroups,
@@ -182,9 +186,11 @@ export function AppLayout({
           />
 
           <main className={`nx-page${chatHome ? ' nx-page-chat' : ''}`}>
-            <PageTransition disabled={chatHome}>
-              <Outlet />
-            </PageTransition>
+            <Suspense fallback={<RouteFallback />}>
+              <PageTransition disabled={chatHome}>
+                <Outlet />
+              </PageTransition>
+            </Suspense>
             {!chatHome && (
               <footer className="nx-footer">
                 <span>NEXUSCORE 2.0</span>

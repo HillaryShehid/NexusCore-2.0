@@ -207,7 +207,7 @@ describe('public /demo route', () => {
     const { router } = renderAt('/demo/finder')
     expect(await screen.findByText('Demo — sample data')).toBeInTheDocument()
 
-    fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'wholesale' } })
+    fireEvent.change(await screen.findByLabelText('Search'), { target: { value: 'wholesale' } })
     fireEvent.click(screen.getByRole('button', { name: 'Search' }))
 
     expect(await screen.findByText('Results for “wholesale”')).toBeInTheDocument()

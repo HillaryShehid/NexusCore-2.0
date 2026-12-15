@@ -1,0 +1,524 @@
+/* ------------------------------------------------------------ responsive */
+
+@media (max-width: 1180px) {
+  .nx-bento {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .nx-tile-span-6,
+  .nx-tile-span-8,
+  .nx-tile-span-12 {
+    grid-column: span 6;
+  }
+
+  .nx-tile-span-4 {
+    grid-column: span 3;
+  }
+
+  .nx-tile-span-3 {
+    grid-column: span 3;
+  }
+
+  .nx-tile-tall {
+    grid-row: auto;
+  }
+
+  .nx-tile-activity {
+    min-height: 0;
+  }
+}
+
+@media (max-width: 1023px) {
+  :root {
+    --nx-cmd-h: 62px;
+    --nx-tab-h: calc(64px + env(safe-area-inset-bottom));
+  }
+
+  .nx-app {
+    display: block;
+  }
+
+  .nx-rail {
+    display: none;
+  }
+
+  .nx-main {
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  .nx-command {
+    padding: 10px 16px;
+  }
+
+  .nx-page {
+    padding: 22px 18px calc(var(--nx-tab-h) + 26px);
+  }
+
+  .nx-page-chat {
+    height: calc(100vh - var(--nx-cmd-h) - var(--nx-tab-h));
+    height: calc(100dvh - var(--nx-cmd-h) - var(--nx-tab-h));
+    padding: 0;
+  }
+
+  .nx-chat-page {
+    padding: 16px 16px 12px;
+  }
+
+  .nx-chat-hero-chip {
+    display: none;
+  }
+
+  .nx-tabbar {
+    position: fixed;
+    z-index: 50;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    align-items: center;
+    height: var(--nx-tab-h);
+    padding: 5px 8px calc(5px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line-soft);
+    background: rgba(6, 13, 16, 0.88);
+    -webkit-backdrop-filter: var(--nx-blur-1);
+    backdrop-filter: var(--nx-blur-1);
+  }
+
+  .nx-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    height: 52px;
+    padding: 4px 2px;
+    border: 0;
+    border-radius: 14px;
+    background: transparent;
+    color: var(--text-2);
+    font-family: var(--font-sans);
+    font-size: 10.5px;
+    font-weight: 500;
+    line-height: 1.1;
+    cursor: pointer;
+    transition: color 160ms ease, background 160ms ease, transform 160ms var(--nx-ease);
+  }
+
+  .nx-tab .nav-icon {
+    display: grid;
+    width: 22px;
+    height: 22px;
+    place-items: center;
+  }
+
+  .nx-tab-label {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .nx-tab:active {
+    transform: scale(0.94);
+  }
+
+  .nx-tab-active {
+    background: rgba(95, 240, 211, 0.08);
+    color: var(--teal);
+  }
+
+  .nx-app .nexus-panel:not(.nexus-panel-page) {
+    right: 14px;
+    bottom: calc(var(--nx-tab-h) + 16px);
+    left: 14px;
+    width: auto;
+    max-width: 430px;
+    height: min(68vh, 560px);
+    margin: 0 auto;
+  }
+
+  .nx-footer {
+    padding-bottom: 8px;
+  }
+}
+
+@media (max-width: 760px) {
+  .nx-bento {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .nx-tile-span-3 {
+    grid-column: span 1;
+  }
+
+  .nx-tile-span-4,
+  .nx-tile-span-6,
+  .nx-tile-span-8,
+  .nx-tile-span-12 {
+    grid-column: span 2;
+  }
+
+  .nx-tile-value {
+    font-size: clamp(2.4rem, 11vw, 3.2rem);
+  }
+
+  .nx-tile-value-hero {
+    font-size: clamp(3rem, 15vw, 4.4rem);
+  }
+
+  .nx-tile {
+    padding: 18px;
+    border-radius: 22px;
+  }
+
+  .nx-pulse-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .nx-chat-title {
+    font-size: clamp(1.9rem, 8vw, 2.7rem);
+  }
+
+  .nx-chat-sub {
+    font-size: 13.5px;
+    margin-top: 7px;
+  }
+
+  .nx-chat-page {
+    gap: 12px;
+    padding: 12px 10px 8px;
+  }
+
+  .nx-chat-hero {
+    padding: 0 6px;
+  }
+
+  .nx-chat-page .nexus-panel-page {
+    border-radius: 24px;
+  }
+
+  .nx-chat-panel-head {
+    padding: 11px 14px 4px;
+  }
+
+  .nexus-panel-page .nx-chat-tabs {
+    gap: 4px;
+    padding: 7px 12px 10px;
+  }
+
+  .nexus-panel-page .nx-chat-tab {
+    height: 32px;
+    padding: 0 11px;
+    font-size: 11.5px;
+  }
+
+  .nexus-panel-page .nx-messages {
+    padding: 14px 12px 10px;
+  }
+
+  .nexus-panel-page .nx-bubble {
+    max-width: 88%;
+    padding: 11px 14px;
+    font-size: 13.5px;
+  }
+
+  .nexus-panel-page .nx-greeting {
+    padding: 16px 16px;
+    border-radius: 18px;
+  }
+
+  .nexus-panel-page .nx-greeting .text-xs {
+    font-size: 14px;
+  }
+
+  .nexus-panel-page .nx-composer {
+    gap: 6px;
+    margin: 6px 8px 8px;
+    padding: 7px;
+    border-radius: 18px;
+  }
+
+  .nexus-panel-page .nx-composer > button {
+    height: 40px;
+    padding: 0 9px;
+    border-radius: 12px;
+    font-size: 11px;
+  }
+
+  .nexus-panel-page .nx-composer > button[type="submit"] {
+    padding: 0 13px;
+  }
+
+  .nexus-panel-page .nx-composer-input {
+    height: 40px;
+    padding: 0 11px;
+    border-radius: 12px;
+    font-size: 14px;
+  }
+
+  .nx-page-title {
+    font-size: clamp(2.3rem, 11vw, 3.3rem);
+  }
+
+  .nx-page-lede {
+    font-size: 14.5px;
+  }
+
+  .nx-sheet-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .nx-palette-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .nx-palette {
+    width: min(100%, 620px);
+    max-height: min(78vh, 640px);
+    max-height: min(78dvh, 640px);
+    padding-bottom: env(safe-area-inset-bottom);
+    overflow: hidden;
+    border-bottom: 0;
+    border-radius: 28px 28px 0 0;
+    box-shadow: 0 -28px 80px -24px rgba(0, 0, 0, 0.95);
+    animation-name: nx-sheet-up;
+  }
+
+  .nx-palette-list {
+    overscroll-behavior: contain;
+  }
+
+  .nx-palette-input-row {
+    padding: 13px 14px;
+  }
+
+  .nx-palette-foot {
+    gap: 12px;
+    padding: 9px 12px 10px;
+  }
+}
+
+@media (max-width: 767px) {
+  .nx-command {
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .nx-orb {
+    width: 36px;
+    height: 36px;
+  }
+
+  .nx-command-trigger {
+    flex: 1 1 0;
+    height: 38px;
+    padding: 0 10px;
+    gap: 8px;
+    font-size: 12.5px;
+  }
+
+  .nx-command-right {
+    gap: 6px;
+  }
+
+  .nx-app .demo-pill {
+    height: 28px;
+    padding: 0 9px;
+    font-size: 10.5px;
+  }
+
+  .demo-shell .nx-status-pill {
+    display: none;
+  }
+
+  .nx-status-pill {
+    height: 28px;
+    padding: 0 9px;
+    font-size: 11px;
+  }
+
+  .nx-app .avatar {
+    width: 30px;
+    height: 30px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 540px) {
+  .nx-bento {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .nx-tile-span-3,
+  .nx-tile-span-4 {
+    grid-column: span 1;
+  }
+
+  .nx-tile-span-6,
+  .nx-tile-span-8,
+  .nx-tile-span-12 {
+    grid-column: span 2;
+  }
+
+  .nx-command-text {
+    font-size: 12px;
+  }
+
+  .nx-command-trigger .nx-kbd {
+    display: none;
+  }
+
+  .nx-chat-hero .eyebrow {
+    font-size: 10px;
+  }
+
+  .nx-chat-sub {
+    display: none;
+  }
+
+  .nx-chat-hero {
+    align-items: center;
+  }
+
+  .nexus-panel-page .nx-chat-panel-status {
+    font-size: 11px;
+  }
+
+  .nx-page {
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+
+  .nx-page-chat {
+    padding: 0;
+  }
+
+  .nx-command-trigger {
+    height: 36px;
+  }
+
+  .nx-tabbar {
+    padding-right: 4px;
+    padding-left: 4px;
+  }
+
+  .nx-palette-input {
+    font-size: 15px;
+  }
+
+  .nx-palette-foot {
+    display: none;
+  }
+}
+
+@media (max-width: 389px) {
+  .nx-app .demo-pill {
+    padding: 0 7px;
+    font-size: 9.5px;
+  }
+
+  .nx-orb {
+    width: 34px;
+    height: 34px;
+  }
+
+  .nx-orb-rings {
+    inset: 3px;
+  }
+
+  .nx-command-trigger {
+    padding: 0 8px;
+    gap: 6px;
+  }
+
+  .nx-command-icon {
+    display: none;
+  }
+
+  .nx-tab {
+    font-size: 10px;
+  }
+}
+
+/* Keep the composer above the phone keyboard. */
+body.nx-keyboard-open .nx-command,
+body.nx-keyboard-open .nx-tabbar,
+body.nx-keyboard-open .nx-rail {
+  display: none;
+}
+
+body.nx-keyboard-open .nx-app {
+  display: block;
+}
+
+body.nx-keyboard-open .nx-page-chat {
+  height: var(--nx-vh, 100dvh);
+}
+
+body.nx-keyboard-open .nx-chat-page {
+  gap: 6px;
+  padding: 6px 8px;
+}
+
+body.nx-keyboard-open .nx-chat-hero {
+  display: none;
+}
+
+body.nx-keyboard-open .nexus-panel-page .nx-chat-panel-head {
+  padding-top: 8px;
+  padding-bottom: 2px;
+}
+
+body.nx-keyboard-open .nexus-panel-page .nx-messages {
+  padding-top: 10px;
+}
+
+/* ------------------------------------------------------------ reduced motion */
+
+@media (prefers-reduced-motion: reduce) {
+  .nx-tile,
+  .nx-palette,
+  .nx-palette-backdrop,
+  .nx-sheet,
+  .nx-sheet-backdrop,
+  .nx-account-menu,
+  .nx-orb-core {
+    animation: none !important;
+  }
+
+  .nx-tile:hover,
+  .nx-btn:hover,
+  .nx-command-trigger:hover,
+  .nx-orb:hover,
+  .nx-avatar-button:hover .avatar,
+  .nx-tile-link:hover svg,
+  .nx-page-chip:hover {
+    transform: none !important;
+  }
+
+  ::view-transition-old(nx-page),
+  ::view-transition-new(nx-page),
+  ::view-transition-group(nx-page) {
+    animation: none !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .nx-tile,
+  .nx-palette,
+  .nx-sheet,
+  .nx-command {
+    border: 1px solid CanvasText;
+  }
+
+  .nx-tile-value,
+  .nx-page-title,
+  .nx-chat-title {
+    color: CanvasText;
+    -webkit-text-fill-color: CanvasText;
+  }
+}
+

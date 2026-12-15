@@ -20,15 +20,17 @@ export default function PageTransition({
     if (!node || reduced || disabled) {
       return
     }
-    // Start partly visible, not blank, while the GSAP chunk loads.
+    // Start partly visible, not blank, while the fade runs.
     node.style.opacity = '0.7'
     let active = true
 
-    void animatePageIn(node).catch(() => {
-      if (active) {
-        node.style.opacity = ''
-      }
-    })
+    void animatePageIn(node)
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) {
+          node.style.opacity = ''
+        }
+      })
 
     return () => {
       active = false

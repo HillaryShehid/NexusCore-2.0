@@ -24,22 +24,45 @@ export default function Reveal({
     node.style.transform = 'translateY(16px)'
     let cancelled = false
     let stop: (() => void) | undefined
+    let observer: IntersectionObserver | null = null
 
-    void revealOnScroll(node)
-      .then((cleanup) => {
-        if (cancelled) {
-          cleanup()
-        } else {
-          stop = cleanup
-        }
-      })
-      .catch(() => {
-        node.style.opacity = ''
-        node.style.transform = ''
-      })
+    const start = () => {
+      void revealOnScroll(node)
+        .then((cleanup) => {
+          if (cancelled) {
+            cleanup()
+          } else {
+            stop = cleanup
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            node.style.opacity = ''
+            node.style.transform = ''
+          }
+        })
+    }
+
+    if (typeof IntersectionObserver === 'undefined') {
+      start()
+    } else {
+      // GSAP loads only when the section nears the viewport, not on first paint.
+      observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) {
+            observer?.disconnect()
+            observer = null
+            start()
+          }
+        },
+        { rootMargin: '0px 0px -12% 0px', threshold: 0 },
+      )
+      observer.observe(node)
+    }
 
     return () => {
       cancelled = true
+      observer?.disconnect()
       stop?.()
       node.style.opacity = ''
       node.style.transform = ''

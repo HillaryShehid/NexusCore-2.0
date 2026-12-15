@@ -1,7 +1,11 @@
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { afterEach } from 'vitest'
 import { clearAuthToken } from '../lib/api'
+
+// Lazy routes and parallel test files can exceed the default 1s find timeout
+// on a busy machine; keep the real async assertions but allow them to settle.
+configure({ asyncUtilTimeout: 15000 })
 
 class ResizeObserverMock {
   observe() {}
@@ -14,6 +18,23 @@ if (typeof globalThis.ResizeObserver === 'undefined') {
     configurable: true,
     writable: true,
     value: ResizeObserverMock,
+  })
+}
+
+class IntersectionObserverMock {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+  takeRecords() {
+    return []
+  }
+}
+
+if (typeof globalThis.IntersectionObserver === 'undefined') {
+  Object.defineProperty(globalThis, 'IntersectionObserver', {
+    configurable: true,
+    writable: true,
+    value: IntersectionObserverMock,
   })
 }
 

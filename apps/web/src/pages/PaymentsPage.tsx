@@ -1,6 +1,4 @@
 import {
-  lazy,
-  Suspense,
   useCallback,
   useEffect,
   useState,
@@ -22,9 +20,7 @@ import { amountToCents, formatCents } from '../lib/money'
 import { useHashScroll } from '../lib/useHashScroll'
 import PageHeaderIcon from '../components/PageHeaderIcon'
 import { paymentsPage } from './destinations'
-import Reveal from '../components/Reveal'
-
-const ChartPanel = lazy(() => import('../components/charts/ChartPanel'))
+import DeferredChart from '../components/charts/DeferredChart'
 
 const STATUS_LABELS: Record<PaymentStatus, string> = {
   pending: 'Pending',
@@ -253,9 +249,7 @@ function PaymentsPage() {
         </article>
       </section>
 
-      <Reveal>
-        <Suspense fallback={<p className="empty-state">Loading chart…</p>}>
-          <ChartPanel
+      <DeferredChart
             data={chartRows}
             description="Paid charges for the current month, grouped by currency. Currencies are never added together."
             emptyMessage={
@@ -265,6 +259,7 @@ function PaymentsPage() {
                   ? 'Reading the payments…'
                   : 'No paid charges this month yet.'
             }
+            pending={loading}
             formatValue={(value, row) =>
               formatCents(Math.round(value * 100), String(row.label))
             }
@@ -278,9 +273,7 @@ function PaymentsPage() {
             ]}
             title="Money in and out by currency"
             valueHeading="Currency"
-          />
-        </Suspense>
-      </Reveal>
+      />
 
       {loading ? (
         <p className="empty-state">Loading the payments…</p>

@@ -1,0 +1,466 @@
+/* ---------------------------------------------------------------- section pages */
+
+.section-page {
+  width: 100%;
+}
+
+.section-hero {
+  position: relative;
+  overflow: hidden;
+  padding: 38px 42px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background:
+    radial-gradient(ellipse at 88% 14%, rgb(32 104 99 / 16%), transparent 46%),
+    linear-gradient(120deg, #0b1418 0%, #0a1115 60%, #0c191d 100%);
+}
+
+.section-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 18px;
+}
+
+.section-heading {
+  max-width: 640px;
+  margin: 0;
+  font-size: clamp(1.9rem, 3vw, 2.5rem);
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  color: #f2fbf9;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 10px;
+  border: 1px solid rgb(95 240 211 / 22%);
+  border-radius: 999px;
+  background: rgb(95 240 211 / 6%);
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--teal);
+  white-space: nowrap;
+}
+
+.status-pill-quiet {
+  border-color: var(--line);
+  background: rgb(255 255 255 / 2%);
+  color: #8b9ea3;
+}
+
+.section-lede {
+  max-width: 660px;
+  margin: 16px 0 0;
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--muted);
+}
+
+.state-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.state-card {
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgb(12 20 24 / 60%);
+}
+
+.state-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #6e838a;
+}
+
+.state-text {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.8;
+  color: #c2d1d3;
+}
+
+.state-label {
+  font-weight: 500;
+  color: #ffffff;
+}
+
+.roadmap {
+  margin-top: 40px;
+}
+
+.roadmap .section-head {
+  margin-bottom: 16px;
+}
+
+.roadmap-list {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+
+.roadmap-list li {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 18px 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.roadmap-index {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  color: rgb(95 240 211 / 64%);
+}
+
+.roadmap-list p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #c6d4d6;
+}
+
+.not-found {
+  max-width: 720px;
+  padding: 46px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: rgb(12 20 24 / 60%);
+}
+
+.not-found .section-heading {
+  margin-top: 16px;
+}
+
+.not-found .button {
+  margin-top: 26px;
+}
+
+/* ---------------------------------------------------------------- nexus panel */
+
+.nexus-orb-button {
+  position: fixed;
+  z-index: 40;
+  right: 16px;
+  bottom: 24px;
+  display: grid;
+  width: 60px;
+  height: 60px;
+  border: 1px solid rgb(95 240 211 / 30%);
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, #0d2a2c, #071013 70%);
+  box-shadow: 0 0 0 1px rgb(6 9 11 / 70%), 0 0 34px rgb(76 224 193 / 25%);
+  transition: transform 180ms ease, box-shadow 180ms ease;
+  place-items: center;
+}
+
+.nexus-orb-button:hover {
+  box-shadow: 0 0 0 1px rgb(6 9 11 / 70%), 0 0 44px rgb(76 224 193 / 34%);
+  transform: translateY(-2px) scale(1.03);
+}
+
+.nexus-orb-rings {
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  animation: orb-breathe 7s ease-in-out infinite;
+}
+
+.nexus-orb-rings span {
+  position: absolute;
+  inset: 0;
+  border: 1px solid rgb(95 240 211 / 22%);
+  border-radius: 50%;
+}
+
+.nexus-orb-rings span:nth-child(1) {
+  transform: rotate(0deg) scaleY(0.42);
+}
+
+.nexus-orb-rings span:nth-child(2) {
+  border-color: rgb(122 212 244 / 28%);
+  transform: rotate(60deg) scaleY(0.42);
+}
+
+.nexus-orb-rings span:nth-child(3) {
+  transform: rotate(120deg) scaleY(0.42);
+}
+
+.nexus-orb-core {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 32%, #eafffa, #5ff0d3 45%, #14696a 100%);
+  box-shadow: 0 0 18px rgb(95 240 211 / 60%);
+}
+
+.nexus-panel {
+  position: fixed;
+  z-index: 40;
+  right: 20px;
+  bottom: 96px;
+  display: flex;
+  flex-direction: column;
+  width: min(94vw, 420px);
+  height: min(72vh, 560px);
+  overflow: hidden;
+  border: 1px solid #263a42;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgb(13 22 26 / 98%), rgb(8 13 16 / 98%));
+  box-shadow: 0 30px 80px rgb(0 0 0 / 55%), 0 0 0 1px rgb(95 240 211 / 5%);
+}
+
+/* ---------------------------------------------------------------- motion */
+
+@keyframes core-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes orb-breathe {
+  0%,
+  100% {
+    opacity: 0.75;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
+/* ---------------------------------------------------------------- responsive */
+
+@media (max-width: 1279px) {
+  .roles {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 26px;
+  }
+
+  .roles-intro {
+    position: static;
+  }
+
+  .roles-lede {
+    max-width: 560px;
+  }
+}
+
+@media (min-width: 1024px) {
+  /* The floating Nexus orb owns a lane on the right edge, so cards stop short
+     of it instead of running underneath. */
+  .page-frame {
+    padding-right: 84px;
+  }
+}
+
+@media (max-width: 1023px) {
+  .system-rail {
+    display: none;
+  }
+
+  .command-brand {
+    display: flex;
+  }
+
+  .command-bar {
+    padding: 0 20px;
+  }
+
+  .page-frame {
+    padding: 22px 20px 36px;
+  }
+
+  .mobile-navigation {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 9px 16px;
+    border-bottom: 1px solid var(--line-soft);
+    background: rgb(6 9 11 / 60%);
+    scrollbar-width: none;
+  }
+
+  .mobile-navigation::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mobile-nav-item {
+    flex: 0 0 auto;
+    gap: 7px;
+    padding: 8px 10px;
+    white-space: nowrap;
+  }
+
+  .mobile-nav-item .nav-index,
+  .mobile-nav-item .nav-tag {
+    display: none;
+  }
+
+  .mobile-nav-nexus {
+    border-color: rgb(95 240 211 / 24%);
+    background: rgb(95 240 211 / 6%);
+    color: var(--teal);
+    cursor: pointer;
+    font: inherit;
+    font-size: 12px;
+  }
+
+  /* No floating orb over the page on small screens; thanks to the mobile nav
+     row it has a home. */
+  .nexus-orb-button {
+    display: none;
+  }
+
+  .nexus-panel {
+    right: 12px;
+    bottom: 12px;
+  }
+}
+
+@media (max-width: 767px) {
+  /* With 17 destinations a grid would take five rows. Keep one short strip and
+     let the active item bring itself into view instead. */
+  .mobile-navigation {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 4px;
+    overflow-x: auto;
+    padding: 8px 10px;
+  }
+
+  .mobile-nav-item {
+    flex: 0 0 auto;
+    flex-direction: row;
+    justify-content: center;
+    gap: 6px;
+    min-height: 38px;
+    padding: 8px 10px;
+    font-size: 11px;
+  }
+
+  .mobile-nav-item .nav-icon {
+    width: 14px;
+    font-size: 13px;
+    line-height: 1;
+  }
+
+  .mobile-nav-item .nav-label {
+    max-width: none;
+    overflow: visible;
+    font-size: 11px;
+    line-height: 1.15;
+    text-overflow: clip;
+    white-space: nowrap;
+  }
+
+  .mobile-nav-nexus {
+    font-size: 11px;
+  }
+
+  .command-bar {
+    height: 58px;
+  }
+
+  .breadcrumb {
+    display: none;
+  }
+
+  .status-chip-quiet {
+    display: none;
+  }
+
+  .state-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .section-hero {
+    padding: 28px 22px;
+  }
+
+  .nexus-panel {
+    right: 12px;
+    bottom: 12px;
+    width: calc(100vw - 24px);
+  }
+
+  .site-footer {
+    flex-direction: column;
+    gap: 6px;
+  }
+}
+
+@media (max-width: 359px) {
+  /* Tightest phones: buy the labels their last few pixels back. */
+  .mobile-navigation {
+    gap: 2px;
+  }
+
+  .mobile-nav-item {
+    padding: 8px 0 7px;
+  }
+
+  .mobile-nav-item,
+  .mobile-nav-item .nav-label,
+  .mobile-nav-nexus {
+    font-size: 8.5px;
+    letter-spacing: 0;
+  }
+}
+
+@media (max-width: 479px) {
+  /* The gateway status has to stay legible, so on phone widths the wordmark
+     yields instead of the label: the logo mark still links home. */
+  .command-bar {
+    gap: 10px;
+    padding: 0 12px;
+  }
+
+  .command-brand .brand-text {
+    display: none;
+  }
+
+  .command-actions {
+    gap: 6px;
+  }
+
+  .role-row {
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+    gap: 12px;
+  }
+
+  .not-found {
+    padding: 30px 22px;
+  }
+
+  .mobile-nav-item {
+    padding-left: 0;
+    padding-right: 0;
+  }
+}
+

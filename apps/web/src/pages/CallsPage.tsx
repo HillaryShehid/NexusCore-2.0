@@ -239,9 +239,8 @@ function CallsPage() {
         </article>
       </section>
 
-      {loading ? (
-        <p className="empty-state">Loading call records…</p>
-      ) : (
+      <div className={`calls-form-wrap${loading ? ' is-loading' : ''}`}>
+        {loading && <p className="empty-state calls-form-loading">Loading call records…</p>}
         <div className="dash-grid">
           <section className="panel" aria-labelledby="add-business">
             <div className="panel-head">
@@ -370,7 +369,7 @@ function CallsPage() {
             </form>
           </section>
         </div>
-      )}
+      </div>
 
       <section className="panel" aria-labelledby="due-follow-ups">
         <div className="panel-head">

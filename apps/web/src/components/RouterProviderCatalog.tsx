@@ -410,9 +410,11 @@ export default function RouterProviderCatalog({ onPoolChanged }: Props) {
   if (!catalog) {
     if (!loadError) {
       return (
-        <article className="mt-6 rounded-2xl border border-line bg-panel p-5">
+        <article className="router-catalog-loading mt-6 rounded-2xl border border-line bg-panel p-5">
           <h2 className="text-sm font-medium text-slate-200">Provider catalog</h2>
-          <p className="mt-2 text-xs text-slate-500">Loading providers…</p>
+          <p className="mt-2 text-xs text-slate-500" key="catalog-loading">
+            Loading providers…
+          </p>
         </article>
       )
     }
@@ -472,7 +474,7 @@ export default function RouterProviderCatalog({ onPoolChanged }: Props) {
         </div>
       </div>
 
-      <p className="mt-2 text-[10px] leading-relaxed text-slate-600">{catalog.rule}</p>
+      <p className="mt-2 text-[10px] leading-relaxed text-slate-600" key="catalog-rule">{catalog.rule}</p>
 
       {actionError && (
         <p className="mt-3 rounded-xl border border-rose-400/25 bg-rose-400/[0.07] px-3 py-2 text-[11px] text-rose-200">

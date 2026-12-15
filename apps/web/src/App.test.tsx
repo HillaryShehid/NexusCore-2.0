@@ -206,11 +206,13 @@ describe('NexusCore navigation', () => {
   it('shows the bento overview with stored numbers and no placeholder claims', async () => {
     await renderWithRouter('/overview')
 
-    expect(screen.getByRole('heading', { name: /hilal/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /hilal/i })).toBeInTheDocument()
     expect(await screen.findByText('No model connected')).toBeInTheDocument()
     expect(screen.getByText(/every number below is counted from records/i)).toBeInTheDocument()
-    expect(screen.getByText('Maple Roofing')).toBeInTheDocument()
-    expect(screen.getByText('Calls today').closest('article')).toHaveTextContent('2')
+    expect(await screen.findByText('Maple Roofing')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByText('Calls today').closest('article')).toHaveTextContent('2'),
+    )
     expect(await screen.findByText('4 recorded in total')).toBeInTheDocument()
     expect(screen.getByText('Money in')).toBeInTheDocument()
     expect(screen.getByText('Follow-ups due')).toBeInTheDocument()
@@ -253,8 +255,13 @@ describe('NexusCore navigation', () => {
 
     fireEvent.click(link)
 
-    expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument()
-    expect(link).toHaveAttribute('aria-current', 'page')
+    await waitFor(() => expect(link).toHaveAttribute('aria-current', 'page'))
+    if (label === 'Overview') {
+      expect(await screen.findByText(/every number below is counted from records/i)).toBeInTheDocument()
+      expect(await screen.findByRole('heading', { name: /hilal/i })).toBeInTheDocument()
+    } else {
+      expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument()
+    }
   })
 
   it('lists every real page and leaves no placeholder route in the rail', async () => {
@@ -305,7 +312,7 @@ describe('NexusCore navigation', () => {
   it('draws a vector icon in the page header without text glyphs', async () => {
     await renderWithRouter('/calls')
 
-    const header = screen.getByRole('heading', { name: 'Calls' }).closest('header')
+    const header = (await screen.findByRole('heading', { name: 'Calls' })).closest('header')
     expect(header?.querySelector('.section-icon svg')).not.toBeNull()
     expect(header?.querySelector('.section-icon')?.textContent?.trim()).toBe('')
   })
@@ -354,7 +361,7 @@ describe('NexusCore navigation', () => {
 
     await renderWithRouter('/leaderboard')
 
-    expect(screen.getByRole('heading', { name: 'Leaderboard' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Leaderboard' })).toBeInTheDocument()
     await screen.findAllByText('Hilal', undefined, { timeout: 3000 })
     const table = screen.getByRole('table', { name: /team activity for/i })
     expect(within(table).getByText('Hilal')).toBeInTheDocument()
@@ -379,25 +386,25 @@ describe('NexusCore navigation', () => {
 
     fireEvent.click(screen.getAllByRole('link', { name: 'Calls' })[0])
     fireEvent.click(screen.getAllByRole('link', { name: 'Messages' })[0])
-    expect(screen.getByRole('heading', { name: 'Messages' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Messages' })).toBeInTheDocument()
 
     await act(async () => {
       await router.navigate(-1)
     })
-    expect(screen.getByRole('heading', { name: 'Calls' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Calls' })).toBeInTheDocument()
 
     await act(async () => {
       await router.navigate(1)
     })
-    expect(screen.getByRole('heading', { name: 'Messages' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Messages' })).toBeInTheDocument()
   })
 
   it('shows a useful not-found page for unknown paths', async () => {
     await renderWithRouter('/unknown-area')
 
-    expect(screen.getByRole('heading', { name: 'This page isn’t here' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'This page isn’t here' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('link', { name: 'Return to Overview' }))
-    expect(screen.getByRole('heading', { name: /hilal/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /hilal/i })).toBeInTheDocument()
   })
 
   it('retries the session without a stale token so the cookie can sign in', async () => {
@@ -877,6 +884,7 @@ describe('New shell: chat home, command palette and bento', () => {
 
   it('traps focus in the palette, locks page scroll and returns focus on Escape', async () => {
     await renderWithRouter('/overview')
+    await screen.findByRole('heading', { name: /hilal/i })
     const trigger = screen.getByRole('button', { name: 'Open command palette' })
     trigger.focus()
     fireEvent.click(trigger)
@@ -951,6 +959,7 @@ describe('New shell: chat home, command palette and bento', () => {
 
   it('shows the orb in the command bar and returns to a fresh chat with the New chat action', async () => {
     const router = await renderWithRouter('/overview')
+    await screen.findByRole('heading', { name: /hilal/i })
 
     expect(screen.getByRole('button', { name: 'Nexus assistant' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Open command palette' }))

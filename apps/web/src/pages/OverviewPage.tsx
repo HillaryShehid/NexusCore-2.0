@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useDisplayName } from '../lib/auth'
 import {
@@ -26,11 +26,8 @@ import { describeModel, useModelStatus } from '../lib/useModelStatus'
 import { supportsViewTransition } from '../lib/paths'
 import { useTour } from '../components/AppTour'
 import Icon from '../components/Icon'
-import Reveal from '../components/Reveal'
 import { chatPage, livePages } from './destinations'
-
-// Chart code is a separate chunk. The chat home and sign-in screen never download it.
-const ChartPanel = lazy(() => import('../components/charts/ChartPanel'))
+import DeferredChart from '../components/charts/DeferredChart'
 
 const OUTCOME_LABELS: Record<string, string> = {
   connected: 'Connected',
@@ -257,7 +254,7 @@ function OverviewPage() {
           </div>
           <p className="nx-tile-value nx-tile-value-hero">{moneyValue}</p>
           <p className="nx-tile-foot">{moneyNote}</p>
-          {moneyTotals.length > 1 && (
+          {moneyTotals.length > 1 ? (
             <ul aria-label="Other currencies this month" className="nx-money-list">
               {moneyTotals.slice(1).map((total) => (
                 <li key={total.currency}>
@@ -266,6 +263,14 @@ function OverviewPage() {
                   <span>in</span>
                 </li>
               ))}
+            </ul>
+          ) : (
+            <ul aria-hidden="true" className="nx-money-list nx-money-list-reserve">
+              <li>
+                <span>&nbsp;</span>
+                <strong>&nbsp;</strong>
+                <span>&nbsp;</span>
+              </li>
             </ul>
           )}
           <Link className="nx-tile-link" to="/payments" viewTransition={vt}>
@@ -319,26 +324,21 @@ function OverviewPage() {
             <span className="nx-tile-tag">{board?.window_label ?? 'Stored records'}</span>
           </div>
           <div className="nx-chart-wrap">
-            <Reveal>
-              <Suspense fallback={<p className="empty-state">Loading chart…</p>}>
-                <ChartPanel
-                  data={monthlyActivity}
-                  description="Counted from chats, team messages and reminders recorded in the last 30 days."
-                  emptyMessage={
-                    loadError
-                      ? 'The stored activity could not be read.'
-                      : monthlyBoard
-                        ? 'No activity is stored for the last 30 days yet.'
-                        : 'Reading stored activity…'
-                  }
-                  series={[
-                    { key: 'value', label: 'Count', color: 'var(--chart-line-primary)' },
-                  ]}
-                  title="Activity, last 30 days"
-                  valueHeading="Action"
-                />
-              </Suspense>
-            </Reveal>
+            <DeferredChart
+              data={monthlyActivity}
+              description="Counted from chats, team messages and reminders recorded in the last 30 days."
+              emptyMessage={
+                loadError
+                  ? 'The stored activity could not be read.'
+                  : monthlyBoard
+                    ? 'No activity is stored for the last 30 days yet.'
+                    : 'Reading stored activity…'
+              }
+              pending={!monthlyBoard && !loadError}
+              series={[{ key: 'value', label: 'Count', color: 'var(--chart-line-primary)' }]}
+              title="Activity, last 30 days"
+              valueHeading="Action"
+            />
           </div>
           <dl className="nx-pulse-row">
             <div>

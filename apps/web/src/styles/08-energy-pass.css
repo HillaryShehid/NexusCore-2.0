@@ -1,0 +1,347 @@
+/* ================================================================ energy pass
+   The layout stays the same. Darker page, raised cards, one slow ambient
+   layer, teal-to-violet on the few things that should lead the eye, and
+   short 140-160ms hover/press feedback. */
+
+@keyframes ambient-drift {
+  from {
+    transform: translate3d(-1.2%, -0.8%, 0) scale(1.02);
+  }
+
+  to {
+    transform: translate3d(1.2%, 1%, 0) scale(1.055);
+  }
+}
+
+@keyframes button-sheen {
+  from {
+    transform: translateX(-180%) skewX(-18deg);
+  }
+
+  to {
+    transform: translateX(240%) skewX(-18deg);
+  }
+}
+
+/* ---------- header rules ---------- */
+
+.section-hero::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 1px;
+  background: var(--gradient-rule);
+  content: "";
+  box-shadow: 0 0 18px rgba(95, 240, 211, 0.24);
+  pointer-events: none;
+}
+
+.dashboard-head {
+  position: relative;
+}
+
+.dashboard-head::after {
+  position: absolute;
+  right: 0;
+  bottom: -16px;
+  left: 0;
+  height: 1px;
+  background: var(--gradient-rule);
+  content: "";
+  box-shadow: 0 0 18px rgba(95, 240, 211, 0.2);
+  pointer-events: none;
+}
+
+.eyebrow {
+  text-shadow: 0 0 18px rgba(95, 240, 211, 0.24);
+}
+
+/* ---------- hero card edge, stat cards and stat numbers ---------- */
+
+.core-card {
+  border-color: rgba(95, 240, 211, 0.2);
+  box-shadow: var(--shadow-raised), 0 0 34px rgba(95, 240, 211, 0.08);
+}
+
+.stat-card::before {
+  transition: opacity 160ms ease;
+}
+
+.stat-card::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(120px 90px at 100% 0%, rgba(95, 240, 211, 0.09), transparent 72%);
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+.stat-card:hover::before,
+.stat-card:hover::after {
+  opacity: 1;
+}
+
+.core-card:hover {
+  border-color: rgba(95, 240, 211, 0.36);
+  box-shadow: var(--shadow-raised), 0 0 38px rgba(95, 240, 211, 0.16);
+}
+
+/* ---------- hero assistant strip and active selections ---------- */
+
+.nexus-strip {
+  border-color: rgba(95, 240, 211, 0.22);
+  background: linear-gradient(100deg, rgba(95, 240, 211, 0.10), rgba(95, 240, 211, 0.03) 55%, var(--surface-2) 100%);
+  box-shadow: var(--shadow-card);
+}
+
+.nexus-strip-orb {
+  box-shadow: 0 0 18px rgba(95, 240, 211, 0.5), 0 0 30px rgba(139, 124, 246, 0.28);
+}
+
+.status-pill:not(.status-pill-quiet) {
+  border-color: rgba(95, 240, 211, 0.3);
+  background: rgba(95, 240, 211, 0.10);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 0 18px rgba(95, 240, 211, 0.08);
+}
+
+.thread-row-active {
+  border-color: rgba(95, 240, 211, 0.22);
+  background: linear-gradient(90deg, rgba(95, 240, 211, 0.13), rgba(95, 240, 211, 0.035));
+  box-shadow: inset 2px 0 0 rgba(95, 240, 211, 0.55);
+}
+
+.period-button-active {
+  background: linear-gradient(105deg, rgba(95, 240, 211, 0.2), rgba(95, 240, 211, 0.08));
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px rgba(95, 240, 211, 0.22), 0 4px 14px rgba(95, 240, 211, 0.1);
+}
+
+/* ---------- role rows ---------- */
+
+.role-row:hover .role-title {
+  color: #ffffff;
+}
+
+.role-row:hover .role-icon,
+.role-row:hover .role-arrow {
+  color: var(--accent);
+}
+
+.role-row:hover .role-state {
+  border-color: rgba(95, 240, 211, 0.28);
+  color: var(--accent);
+}
+
+/* ---------- utility cards used by Router, Email and the tour ---------- */
+
+.bg-card,
+.bg-panel {
+  box-shadow: var(--shadow-card);
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.bg-card:hover,
+.bg-panel:hover {
+  border-color: rgba(95, 240, 211, 0.26);
+  box-shadow: var(--shadow-raised);
+  transform: translateY(-2px);
+}
+
+/* ---------- focus glow on fields ---------- */
+
+.field input:focus-visible,
+.field select:focus-visible,
+.field textarea:focus-visible,
+.thread-composer textarea:focus-visible,
+.auth-field input:focus {
+  border-color: rgba(95, 240, 211, 0.65);
+  box-shadow: 0 0 0 3px rgba(95, 240, 211, 0.12), 0 0 18px rgba(95, 240, 211, 0.14);
+}
+
+/* ---------- glowing empty-state icon ---------- */
+
+.section-page > p.empty-state,
+.section-page .page-transition > p.empty-state,
+.section-page [data-motion="reveal"] > p.empty-state,
+.dashboard [data-motion="reveal"] > p.empty-state {
+  border-color: var(--line);
+  background: linear-gradient(135deg, rgba(95, 240, 211, 0.055), rgba(139, 124, 246, 0.04) 60%, rgba(255, 255, 255, 0.015));
+}
+
+.empty-state::before {
+  display: block;
+  width: 28px;
+  height: 28px;
+  margin-bottom: 12px;
+  background: linear-gradient(130deg, #eafffa 0%, #5ff0d3 58%, #36bfae 100%);
+  content: "";
+  -webkit-mask: var(--empty-icon) center / contain no-repeat;
+  mask: var(--empty-icon) center / contain no-repeat;
+  filter: drop-shadow(0 0 11px rgba(95, 240, 211, 0.4));
+}
+
+/* ---------- floating orb button ---------- */
+
+.nexus-orb-button {
+  border-color: rgba(139, 124, 246, 0.35);
+  background: radial-gradient(circle at 36% 30%, rgba(95, 240, 211, 0.2), rgba(139, 124, 246, 0.16) 55%, #0b1216 100%);
+  box-shadow: 0 0 0 1px rgba(4, 8, 10, 0.8), 0 0 34px rgba(95, 240, 211, 0.26), 0 0 46px rgba(139, 124, 246, 0.18), 0 12px 30px rgba(0, 0, 0, 0.45);
+  transition: transform 160ms var(--ease-snappy), box-shadow 160ms ease;
+}
+
+.nexus-orb-button:hover {
+  box-shadow: 0 0 0 1px rgba(4, 8, 10, 0.8), 0 0 42px rgba(95, 240, 211, 0.36), 0 0 58px rgba(139, 124, 246, 0.26), 0 14px 34px rgba(0, 0, 0, 0.5);
+  transform: translateY(-2px) scale(1.03);
+}
+
+.nexus-orb-core {
+  box-shadow: 0 0 18px rgba(95, 240, 211, 0.55), 0 0 34px rgba(139, 124, 246, 0.35);
+}
+
+/* ---------- phone: lighter ambient layer, no backdrop blur cost ---------- */
+
+@media (max-width: 767px) {
+  .app-shell::before {
+    inset: -6%;
+    background-image:
+      radial-gradient(42% 36% at 12% 6%, rgba(95, 240, 211, 0.13), transparent 70%),
+      radial-gradient(46% 40% at 92% 86%, rgba(139, 124, 246, 0.12), transparent 72%);
+    background-size: auto, auto;
+    animation-duration: 58s;
+  }
+
+  .command-bar {
+    background: rgba(4, 8, 10, 0.97);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .stat-row {
+    gap: 12px;
+  }
+
+  .stat-card {
+    container-type: inline-size;
+    padding: 16px 14px;
+  }
+
+  .stat-value {
+    font-size: clamp(1.45rem, 7vw, 1.85rem);
+    font-size: clamp(1.4rem, 21.5cqw, 2.1rem);
+    letter-spacing: -0.055em;
+    white-space: nowrap;
+  }
+}
+
+/* ---------- accessibility fallbacks ---------- */
+
+@media (forced-colors: active) {
+  .stat-value {
+    background: none;
+    color: CanvasText;
+    -webkit-text-fill-color: CanvasText;
+  }
+
+  .empty-state::before {
+    background: CanvasText !important;
+    filter: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+
+  .app-shell::before {
+    animation: none !important;
+    transform: none !important;
+    will-change: auto;
+  }
+
+  .button-primary::after {
+    display: none;
+  }
+
+  .stat-card:hover,
+  .state-card:hover,
+  .core-card:hover,
+  .button-primary:not(:disabled):hover,
+  .button-primary:not(:disabled):active,
+  .button-quiet:hover,
+  .button-quiet:active,
+  .auth-submit:hover,
+  .auth-submit:active,
+  .role-row:hover .role-arrow,
+  .nexus-orb-button:hover,
+  .bg-card:hover,
+  .bg-panel:hover {
+    transform: none !important;
+  }
+}
+
+/* ------------------------------------------------------------ public demo */
+
+.demo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid rgba(95, 240, 211, 0.24);
+  border-radius: 999px;
+  background: rgba(95, 240, 211, 0.07);
+  color: var(--accent);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.demo-pill::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 8px rgba(95, 240, 211, 0.8);
+}
+
+.demo-boot {
+  display: grid;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  place-items: center;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text-2);
+  font-size: var(--type-small);
+}
+
+@media (max-width: 479px) {
+  .demo-pill {
+    gap: 5px;
+    padding: 4px 8px;
+    font-size: 10px;
+  }
+}
+
+@media (max-width: 389px) {
+  /* The demo pill shares the header with the avatar on the tightest phones.
+     The model-status chip is the one item that yields. */
+  .demo-shell .command-actions .status-chip:not(.status-chip-quiet) {
+    display: none;
+  }
+}
+

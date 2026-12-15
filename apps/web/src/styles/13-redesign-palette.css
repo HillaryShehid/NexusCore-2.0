@@ -1,0 +1,213 @@
+/* ------------------------------------------------------------ command palette */
+
+.nx-palette-backdrop {
+  position: fixed;
+  z-index: 90;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: clamp(56px, 11vh, 132px) 16px 16px;
+  background: rgba(2, 6, 8, 0.64);
+  -webkit-backdrop-filter: var(--nx-blur-1);
+  backdrop-filter: var(--nx-blur-1);
+  animation: nx-fade-in 160ms ease-out both;
+}
+
+.nx-palette {
+  display: flex;
+  flex-direction: column;
+  width: min(680px, 100%);
+  max-height: min(72vh, 640px);
+  max-height: min(72dvh, 640px);
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 24px;
+  background: var(--nx-surface-strong);
+  -webkit-backdrop-filter: var(--nx-blur-2);
+  backdrop-filter: var(--nx-blur-2);
+  box-shadow: var(--nx-shadow-float);
+  animation: nx-palette-in 220ms var(--nx-ease) both;
+}
+
+@keyframes nx-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes nx-palette-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.nx-palette-input-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.nx-palette-search-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--teal);
+}
+
+.nx-palette-input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  outline: none;
+}
+
+.nx-palette .nx-palette-input:focus,
+.nx-palette .nx-palette-input:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.nx-palette-input::placeholder {
+  color: var(--faint);
+}
+
+.nx-palette-list {
+  flex: 1;
+  min-height: 0;
+  padding: 8px;
+  overflow-y: auto;
+}
+
+.nx-palette-section + .nx-palette-section {
+  margin-top: 6px;
+}
+
+.nx-palette-section-label {
+  margin: 0;
+  padding: 8px 12px 6px;
+  color: var(--faint);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.nx-palette-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.nx-palette-item.is-active {
+  border-color: rgba(95, 240, 211, 0.2);
+  background: rgba(95, 240, 211, 0.085);
+}
+
+.nx-palette-item-icon {
+  display: grid;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1px solid var(--line-soft);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--text-2);
+}
+
+.nx-palette-item.is-active .nx-palette-item-icon {
+  border-color: rgba(95, 240, 211, 0.22);
+  color: var(--teal);
+}
+
+.nx-palette-item-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.nx-palette-item-label {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nx-palette-item-hint {
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nx-palette-item-arrow {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--faint);
+  opacity: 0;
+  transition: opacity 140ms ease, transform 160ms var(--nx-ease);
+}
+
+.nx-palette-item.is-active .nx-palette-item-arrow {
+  color: var(--teal);
+  opacity: 1;
+  transform: translateX(2px);
+}
+
+.nx-palette-empty {
+  margin: 0;
+  padding: 22px 14px;
+  color: var(--text-2);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.nx-palette-foot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex: none;
+  padding: 10px 16px 12px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.nx-palette-foot span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+

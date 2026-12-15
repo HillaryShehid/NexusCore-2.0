@@ -1,6 +1,4 @@
 import {
-  lazy,
-  Suspense,
   useCallback,
   useEffect,
   useState,
@@ -20,9 +18,7 @@ import {
 import { amountToCents, formatCents } from '../lib/money'
 import PageHeaderIcon from '../components/PageHeaderIcon'
 import { businessPage } from './destinations'
-import Reveal from '../components/Reveal'
-
-const ChartPanel = lazy(() => import('../components/charts/ChartPanel'))
+import DeferredChart from '../components/charts/DeferredChart'
 
 function localToday(): string {
   const now = new Date()
@@ -236,9 +232,7 @@ function BusinessPage() {
         </article>
       </section>
 
-      <Reveal>
-        <Suspense fallback={<p className="empty-state">Loading chart…</p>}>
-          <ChartPanel
+      <DeferredChart
             data={chartRows}
             description="Revenue and cost from the stored ledger entries. Empty months show zero."
             emptyMessage={
@@ -248,6 +242,7 @@ function BusinessPage() {
                   ? 'Reading the ledger…'
                   : 'No ledger entries yet. Add one to start the chart.'
             }
+            pending={loading}
             formatValue={(value) => formatCents(Math.round(value * 100))}
             series={[
               {
@@ -259,9 +254,7 @@ function BusinessPage() {
             ]}
             title="Revenue and cost, last three months"
             valueHeading="Month"
-          />
-        </Suspense>
-      </Reveal>
+      />
 
       {loading ? (
         <p className="empty-state">Loading the ledger…</p>

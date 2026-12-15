@@ -25,14 +25,7 @@ import {
   type Memory,
   type Reminder,
 } from '../lib/api'
-import {
-  currentPushState,
-  disablePush,
-  isStandalone,
-  pushSupported,
-  subscribeToPush,
-  type PushState,
-} from '../lib/push'
+import { isStandalone } from '../lib/push'
 import { createSpeechRecognition, speechSupport, type SpeechRecognitionLike } from '../lib/speech'
 import { readStored, writeStored } from '../lib/storage'
 import { useAccountTimezone, useDisplayName } from '../lib/auth'
@@ -43,132 +36,26 @@ import {
   NEXUS_FOCUS_COMPOSER_EVENT,
   NEXUS_NEW_CHAT_EVENT,
 } from '../lib/nexusBus'
+import ChatComposer from './nexus/ChatComposer'
+import ChatHeader from './nexus/ChatHeader'
+import MemoryView from './nexus/MemoryView'
+import MessageBubble from './nexus/MessageBubble'
+import RemindersView from './nexus/RemindersView'
+import usePushNotifications from './nexus/usePushNotifications'
+import {
+  CONVERSATION_STORAGE_KEY,
+  IMAGE_ONLY_PROMPT,
+  MAX_IMAGE_BYTES,
+  POLL_MS,
+  REMINDER_VOICE_STORAGE_KEY,
+  asSource,
+  currentGreeting,
+  dateLine,
+  dueLabel,
+  type View,
+} from './nexus/panelModel'
 
-export const CONVERSATION_STORAGE_KEY = 'nexuscore.conversation_id'
-export const REMINDER_VOICE_STORAGE_KEY = 'nexuscore.reminder_voice'
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024
-const POLL_MS = 5000
-// The backend stores this marker so a saved conversation is honest about the
-// image. It is rendered as a label, never as body text.
-const ATTACHMENT_MARKER = '[image attached]'
-const IMAGE_ONLY_PROMPT = 'What is in this image?'
-
-type View = 'chat' | 'memory' | 'reminders'
-
-function asSource(value: string | null): ChatSource | null {
-  return value === 'mock' || value === 'model' || value === 'reminder' ? value : null
-}
-
-function currentNotificationPermission(): NotificationPermission | 'unsupported' {
-  return typeof Notification === 'undefined' ? 'unsupported' : Notification.permission
-}
-
-function dueLabel(value: string, timeZone?: string): string {
-  const due = new Date(value)
-  if (Number.isNaN(due.getTime())) {
-    return value
-  }
-  try {
-    return due.toLocaleString(undefined, {
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-      ...(timeZone ? { timeZone } : {}),
-    })
-  } catch {
-    return due.toLocaleString(undefined, {
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-    })
-  }
-}
-
-function tabClass(active: boolean): string {
-  return `nx-chat-tab rounded-lg px-2.5 py-1 text-[10px] font-medium transition ${
-    active ? 'bg-teal/10 text-teal' : 'text-slate-500 hover:text-slate-300'
-  }`
-}
-
-function hourInZone(date: Date, timeZone?: string): number {
-  if (!timeZone) return date.getHours()
-  try {
-    const formatted = new Intl.DateTimeFormat('en-US', {
-      hour: 'numeric',
-      hour12: false,
-      timeZone,
-    }).format(date)
-    return Number(formatted) % 24
-  } catch {
-    return date.getHours()
-  }
-}
-
-function currentGreeting(date = new Date(), timeZone?: string): string {
-  const hour = hourInZone(date, timeZone)
-  if (hour < 12) return 'Good morning'
-  if (hour < 18) return 'Good afternoon'
-  return 'Good evening'
-}
-
-/** Plain date and local time in the account timezone for the chat header. */
-function dateLine(date: Date, timeZone: string): string {
-  const zone = timeZone.trim()
-  try {
-    const day = new Intl.DateTimeFormat(undefined, {
-      weekday: 'long',
-      month: 'long',
-      day: 'numeric',
-      year: 'numeric',
-      timeZone: zone,
-    }).format(date)
-    const time = new Intl.DateTimeFormat(undefined, {
-      hour: 'numeric',
-      minute: '2-digit',
-      timeZone: zone,
-      timeZoneName: 'short',
-    }).format(date)
-    return `${day} · ${time} · ${zone}`
-  } catch {
-    return new Intl.DateTimeFormat(undefined, { dateStyle: 'full' }).format(date)
-  }
-}
-
-function MessageBubble({ message }: { message: ChatMessage }) {
-  const isUser = message.role === 'user'
-  const suffix = `\n\n${ATTACHMENT_MARKER}`
-  const hasAttachment = isUser && message.content.endsWith(suffix)
-  const body = hasAttachment ? message.content.slice(0, -suffix.length) : message.content
-  return (
-    <div className={`nx-message-row flex ${isUser ? 'justify-end' : 'justify-start'}`}>
-      <div
-        className={`nx-bubble max-w-[86%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
-          isUser ? 'nx-bubble-user' : 'nx-bubble-assistant'
-        } ${
-          isUser
-            ? 'border border-teal/20 bg-teal/10 text-slate-100'
-            : 'border border-line bg-ink/70 text-slate-300'
-        }`}
-      >
-        <p className="whitespace-pre-wrap">{body}</p>
-        {hasAttachment && (
-          <p className="mt-1 text-[9px] uppercase tracking-[0.14em] text-teal/60">
-            Image attached
-          </p>
-        )}
-        {message.unread && message.source === 'reminder' && (
-          <p className="mt-1 text-[9px] uppercase tracking-[0.14em] text-teal/70">
-            New reminder
-          </p>
-        )}
-      </div>
-    </div>
-  )
-}
+export { CONVERSATION_STORAGE_KEY, REMINDER_VOICE_STORAGE_KEY } from './nexus/panelModel'
 
 type NexusPanelProps = {
   /** 'panel' is the floating assistant; 'page' is the full-width chat home. */
@@ -182,6 +69,15 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
   const demo = isDemoMode()
   const displayName = useDisplayName()
   const accountTimezone = useAccountTimezone()
+  const {
+    notificationPermission,
+    pushState,
+    pushBusy,
+    pushError,
+    enableNotifications,
+    enablePush,
+    turnOffPush,
+  } = usePushNotifications()
   const [clockInfo, setClockInfo] = useState<ClockInfo | null>(null)
   const [open, setOpen] = useState(isPage)
   const visible = isPage || open
@@ -203,15 +99,6 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
   const [reminderVoice, setReminderVoice] = useState(
     () => readStored(REMINDER_VOICE_STORAGE_KEY) === 'on',
   )
-  const [notificationPermission, setNotificationPermission] = useState<
-    NotificationPermission | 'unsupported'
-  >(() => currentNotificationPermission())
-  const [pushAvailable] = useState(() => pushSupported())
-  const [pushState, setPushState] = useState<PushState>(() =>
-    pushSupported() ? 'off' : 'unsupported',
-  )
-  const [pushBusy, setPushBusy] = useState(false)
-  const [pushError, setPushError] = useState<string | null>(null)
   const [returnedLate, setReturnedLate] = useState<{ due: string } | null>(null)
   const [greeting, setGreeting] = useState<Greeting | null>(null)
   const [image, setImage] = useState<string | null>(null)
@@ -412,23 +299,6 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
   useEffect(() => {
     reminderVoiceRef.current = reminderVoice
   }, [reminderVoice])
-
-  useEffect(() => {
-    if (!pushAvailable) {
-      return
-    }
-    let cancelled = false
-    void currentPushState()
-      .then((state) => {
-        if (!cancelled) setPushState(state)
-      })
-      .catch(() => {
-        if (!cancelled) setPushState('off')
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [pushAvailable])
 
   // A notification tap on an already-open page posts the reminder here. Speak
   // it only when the reminder voice setting is on.
@@ -991,58 +861,6 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
     }
   }
 
-  async function enableNotifications() {
-    if (typeof Notification === 'undefined') {
-      return
-    }
-    try {
-      setNotificationPermission(await Notification.requestPermission())
-    } catch {
-      setNotificationPermission(currentNotificationPermission())
-    }
-  }
-
-  async function enablePush() {
-    if (pushBusy || !pushAvailable) {
-      return
-    }
-    setPushBusy(true)
-    setPushError(null)
-    setPushState('asking')
-    try {
-      const next = await subscribeToPush()
-      setPushState(next)
-      setNotificationPermission(currentNotificationPermission())
-      if (next === 'off') {
-        setPushError('Phone ringing is off. Allow notifications to turn it on.')
-      }
-    } catch (caught) {
-      setPushState('off')
-      setPushError(
-        caught instanceof ApiError ? caught.message : 'Could not turn on phone ringing.',
-      )
-    } finally {
-      setPushBusy(false)
-    }
-  }
-
-  async function turnOffPush() {
-    if (pushBusy || !pushAvailable) {
-      return
-    }
-    setPushBusy(true)
-    setPushError(null)
-    try {
-      setPushState(await disablePush())
-    } catch (caught) {
-      setPushError(
-        caught instanceof ApiError ? caught.message : 'Could not turn off phone ringing.',
-      )
-    } finally {
-      setPushBusy(false)
-    }
-  }
-
   function toggleReminderVoice() {
     const next = !reminderVoice
     setReminderVoice(next)
@@ -1090,488 +908,132 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
         ? 'Spoken replies are not supported in this browser.'
         : null
 
+  function selectView(next: View) {
+    if (next !== 'chat') cancelListening()
+    setView(next)
+    if (next === 'memory') void refreshMemories()
+    if (next === 'reminders') void refreshReminders()
+  }
+
   const conversation = (
     <section
       aria-label="Nexus conversation"
       className={isPage ? 'nexus-panel nexus-panel-page' : 'nexus-panel'}
       id="nexus-panel"
     >
-      <header
-        className={
-          isPage
-            ? 'nx-chat-panel-head'
-            : 'nx-chat-panel-head flex items-center justify-between gap-3 border-b border-line/80 px-4 py-3'
-        }
-      >
-        <div>
-          <p className="nx-chat-panel-kicker text-[10px] font-semibold uppercase tracking-[0.18em] text-teal/80">
-            Nexus
-          </p>
-          <p className="nx-chat-panel-status mt-0.5 text-[10px] text-slate-500">
-            {statusLabel}
-          </p>
-          {!isPage && (
-            <p className="nx-chat-panel-date mt-0.5 text-[10px] text-slate-500">
-              {todayLine}
-            </p>
-          )}
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            className="nx-new-chat-button rounded-lg border border-line px-2.5 py-1.5 text-[10px] text-slate-400 transition hover:border-teal/30 hover:text-slate-200"
-            onClick={startNewConversation}
-            type="button"
-          >
-            New chat
-          </button>
-          {!isPage && (
-            <button
-              aria-label="Close Nexus panel"
-              className="rounded-lg border border-line px-2.5 py-1.5 text-[10px] text-slate-400 transition hover:border-teal/30 hover:text-slate-200"
-              onClick={() => {
-                cancelListening()
-                setOpen(false)
-              }}
-              type="button"
-            >
-              Close
-            </button>
-          )}
-        </div>
-      </header>
-
-      <div
-        className="nx-chat-tabs flex flex-wrap items-center gap-1 border-b border-line/70 px-3 py-2"
-        role="group"
-        aria-label="Nexus views"
-      >
-            <button
-              aria-pressed={view === 'chat'}
-              className={tabClass(view === 'chat')}
-              onClick={() => setView('chat')}
-              type="button"
-            >
-              Chat{unreadReminders > 0 ? ` (${unreadReminders})` : ''}
-            </button>
-            <button
-              aria-pressed={view === 'memory'}
-              className={tabClass(view === 'memory')}
-              onClick={() => {
-                cancelListening()
-                setView('memory')
-                void refreshMemories()
-              }}
-              type="button"
-            >
-              Remembers ({memories.length})
-            </button>
-            <button
-              aria-pressed={view === 'reminders'}
-              className={tabClass(view === 'reminders')}
-              data-tour="reminders"
-              onClick={() => {
-                cancelListening()
-                setView('reminders')
-                void refreshReminders()
-              }}
-              type="button"
-            >
-              Reminders ({reminders.length})
-            </button>
-      </div>
+      <ChatHeader
+        isPage={isPage}
+        memoryCount={memories.length}
+        onClose={() => {
+          cancelListening()
+          setOpen(false)
+        }}
+        onNewChat={startNewConversation}
+        onSelectView={selectView}
+        reminderCount={reminders.length}
+        statusLabel={statusLabel}
+        todayLine={todayLine}
+        unreadReminders={unreadReminders}
+        view={view}
+      />
 
       {view === 'chat' ? (
         <>
-          <div
-            aria-live="polite"
-            className="nx-messages flex-1 space-y-3 overflow-y-auto px-4 py-4"
-            ref={scroller}
-          >
-                {returnedLate && (
-                  <div
-                    className="rounded-2xl border border-amber-400/25 bg-amber-400/[0.06] px-3.5 py-2.5"
-                    role="status"
-                  >
-                    <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-amber-200/80">
-                      You were away
-                    </p>
-                    <p className="mt-1 text-xs leading-relaxed text-amber-100">
-                      This reminder reached you late. It was due at{' '}
-                      {dueLabel(returnedLate.due, accountTimezone)}.
-                    </p>
-                  </div>
-                )}
-                {greeting && messages.length === 0 && !restoring && (
-                  <div className="nx-greeting rounded-2xl border border-teal/20 bg-teal/[0.06] px-3.5 py-2.5">
-                    <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-teal/70">
-                      Nexus spoke first
-                    </p>
-                    <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-slate-200">
-                      {greeting.text}
-                    </p>
-                  </div>
-                )}
-                {!greeting && messages.length === 0 && !restoring && (
-                  <p className="text-xs leading-relaxed text-slate-500">
-                    Ask Nexus anything. This conversation is saved, so it survives a restart.
-                  </p>
-                )}
-                {restoring && (
-                  <p className="text-xs text-slate-500">Restoring your last conversation…</p>
-                )}
-                {messages.map((message) => (
-                  <MessageBubble key={message.id} message={message} />
-                ))}
-                {sending && <p className="text-xs text-slate-500">Nexus is thinking…</p>}
-              </div>
-
-              {error && (
-                <p
-                  className="border-t border-rose-500/20 bg-rose-500/10 px-4 py-2.5 text-[11px] leading-relaxed text-rose-200"
-                  role="alert"
-                >
-                  {error}
-                  {retryLeft > 0
-                    ? ` Retry in ${retryLeft} second${retryLeft === 1 ? '' : 's'}.`
-                    : ''}
-                </p>
-              )}
-
-              {image && (
-                <div className="flex items-center gap-2 border-t border-line px-3 py-2">
-                  <img
-                    alt="Attached preview"
-                    className="h-10 w-10 rounded-lg border border-line object-cover"
-                    src={image}
-                  />
-                  <p className="min-w-0 flex-1 truncate text-[10px] text-slate-500">{imageName}</p>
-                  <button
-                    aria-label="Remove image"
-                    className="rounded-lg border border-line px-2 py-1 text-[10px] text-slate-400 hover:border-rose-400/40 hover:text-rose-200"
-                    onClick={removeImage}
-                    type="button"
-                  >
-                    Remove
-                  </button>
-                </div>
-              )}
-
-              {imageError && (
-                <p className="border-t border-amber-400/20 bg-amber-400/10 px-3 py-1.5 text-[10px] text-amber-200">
-                  {imageError}
-                </p>
-              )}
-
-              {speaking && (
-                <div className="flex items-center justify-between gap-2 border-t border-teal/15 bg-teal/[0.04] px-3 py-2">
-                  <p className="text-[10px] text-teal/80">Nexus is speaking…</p>
-                  <button
-                    aria-label="Stop voice"
-                    className="rounded-lg border border-teal/30 px-2 py-1 text-[10px] text-teal transition hover:bg-teal/10"
-                    onClick={stopSpeaking}
-                    type="button"
-                  >
-                    Stop voice
-                  </button>
-                </div>
-              )}
-
-              {voiceError ? (
-                <p
-                  className="border-t border-amber-400/20 bg-amber-400/10 px-3 py-1.5 text-[10px] text-amber-200"
+        <div
+          aria-live="polite"
+          className="nx-messages flex-1 space-y-3 overflow-y-auto px-4 py-4"
+          ref={scroller}
+        >
+              {returnedLate && (
+                <div
+                  className="rounded-2xl border border-amber-400/25 bg-amber-400/[0.06] px-3.5 py-2.5"
                   role="status"
                 >
-                  {voiceError}
-                </p>
-              ) : speechNote ? (
-                <p className="border-t border-line px-3 py-1.5 text-[10px] text-slate-500">
-                  {speechNote}
-                </p>
-              ) : null}
-
-              <form
-                className="nx-composer flex items-end gap-2 border-t border-line px-3 py-3"
-                data-tour="chat-composer"
-                onSubmit={handleSubmit}
-              >
-                <input
-                  accept="image/png,image/jpeg,image/webp,image/gif"
-                  aria-label="Image file"
-                  className="sr-only"
-                  onChange={pickImage}
-                  ref={filePicker}
-                  type="file"
-                />
-                <button
-                  aria-label="Attach image"
-                  className="shrink-0 rounded-xl border border-line px-2.5 py-2 text-xs text-slate-400 transition hover:border-teal/30 hover:text-teal"
-                  onClick={() => filePicker.current?.click()}
-                  type="button"
-                >
-                  Image
-                </button>
-                <button
-                  aria-label={listening ? 'Stop voice input' : 'Start voice input'}
-                  className={`shrink-0 rounded-xl border px-2.5 py-2 text-[10px] transition disabled:cursor-not-allowed disabled:opacity-40 ${
-                    listening
-                      ? 'border-teal/40 bg-teal/15 text-teal'
-                      : 'border-line text-slate-400 hover:border-teal/30 hover:text-teal'
-                  }`}
-                  disabled={!speech.recognition || sending || retryLeft > 0}
-                  onClick={() => (listening ? stopListening() : startListening())}
-                  type="button"
-                >
-                  {listening ? 'Stop' : 'Mic'}
-                </button>
-                <input
-                  aria-label="Message Nexus"
-                  className="nx-composer-input min-w-0 flex-1 rounded-xl border border-line bg-ink/70 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-600 focus:border-teal/40 focus:outline-none"
-                  onChange={(event) => setInput(event.target.value)}
-                  placeholder="Message Nexus…"
-                  ref={composerInput}
-                  value={input}
-                />
-                <button
-                  className="shrink-0 rounded-xl border border-teal/30 bg-teal/10 px-3.5 py-2 text-xs font-medium text-teal transition hover:bg-teal/20 disabled:cursor-not-allowed disabled:opacity-40"
-                  disabled={sending || retryLeft > 0 || (input.trim().length === 0 && !image)}
-                  type="submit"
-                >
-                  Send
-                </button>
-              </form>
-            </>
-          ) : view === 'memory' ? (
-            <div className="flex-1 overflow-y-auto px-3 py-3">
-              <p className="px-1 pb-2 text-[10px] leading-relaxed text-slate-500">
-                Facts Nexus keeps between conversations. It saves one only when the model
-                explicitly marks it, so mock replies never write memory.
-              </p>
-
-              {loadingMemories && (
-                <p className="px-1 text-[11px] text-slate-500">Loading memories…</p>
-              )}
-
-              {!loadingMemories && memories.length === 0 && (
-                <p className="px-1 text-[11px] leading-relaxed text-slate-500">
-                  Nothing remembered yet. Replies only mark a fact when a real model writes one,
-                  so add a key on the NexusRoute page and tell Nexus something durable — it should
-                  appear here.
-                </p>
-              )}
-
-              <ul className="space-y-2">
-                {memories.map((memory) => (
-                  <li
-                    className="flex items-start gap-2 rounded-xl border border-line bg-ink/50 px-3 py-2"
-                    key={memory.id}
-                  >
-                    <p className="flex-1 text-[11px] leading-relaxed text-slate-300">
-                      {memory.fact}
-                    </p>
-                    <button
-                      aria-label={`Forget ${memory.fact}`}
-                      className="rounded-lg border border-line px-1.5 py-0.5 text-[10px] text-slate-500 transition hover:border-rose-400/40 hover:text-rose-200 disabled:opacity-40"
-                      disabled={forgettingId === memory.id}
-                      onClick={() => void forgetMemory(memory.id)}
-                      type="button"
-                    >
-                      Forget
-                    </button>
-                  </li>
-                ))}
-              </ul>
-
-              {memoryError && (
-                <p
-                  className="mt-2 rounded-lg border border-rose-500/20 bg-rose-500/10 px-3 py-2 text-[11px] leading-relaxed text-rose-200"
-                  role="alert"
-                >
-                  {memoryError}
-                </p>
-              )}
-            </div>
-          ) : (
-            <div className="flex-1 overflow-y-auto px-3 py-3">
-              <p className="px-1 pb-2 text-[10px] leading-relaxed text-slate-500">
-                Reminders Nexus will speak first with. Set one in chat by typing
-                “remind me in 10 minutes to take the chicken out”. Times follow your
-                account timezone ({accountTimezone}).
-              </p>
-
-              <div className="mb-3 space-y-2 rounded-xl border border-line bg-ink/50 px-3 py-2.5">
-                {demo ? (
-                  <p className="text-[10px] leading-relaxed text-slate-500">
-                    Demo mode keeps alerts quiet. Browser notifications, spoken reminders
-                    and phone ringing are off; you can still cancel a sample reminder below.
+                  <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-amber-200/80">
+                    You were away
                   </p>
-                ) : (
-                  <>
-                {notificationPermission === 'unsupported' && (
-                  <p className="text-[10px] leading-relaxed text-slate-500">
-                    Browser notifications are not supported here. The reminder still
-                    appears in the chat.
+                  <p className="mt-1 text-xs leading-relaxed text-amber-100">
+                    This reminder reached you late. It was due at{' '}
+                    {dueLabel(returnedLate.due, accountTimezone)}.
                   </p>
-                )}
-                {notificationPermission === 'default' && (
-                  <button
-                    className="rounded-lg border border-teal/30 bg-teal/10 px-2.5 py-1.5 text-[10px] font-medium text-teal transition hover:bg-teal/20"
-                    onClick={() => void enableNotifications()}
-                    type="button"
-                  >
-                    Enable browser notifications
-                  </button>
-                )}
-                {notificationPermission === 'granted' && (
-                  <p className="text-[10px] text-teal/80">Browser notifications are on.</p>
-                )}
-                {notificationPermission === 'denied' && (
-                  <p className="text-[10px] leading-relaxed text-amber-200">
-                    Browser notifications are blocked in this browser. Allow them in
-                    site settings to see reminders outside this tab.
-                  </p>
-                )}
-                {speech.synthesis ? (
-                  <label className="flex items-center gap-2 text-[11px] text-slate-300">
-                    <input
-                      aria-label="Speak reminders aloud"
-                      checked={reminderVoice}
-                      className="accent-teal"
-                      onChange={toggleReminderVoice}
-                      type="checkbox"
-                    />
-                    Speak reminders aloud
-                  </label>
-                ) : (
-                  <p className="text-[10px] leading-relaxed text-slate-500">
-                    Spoken reminders are not supported in this browser.
-                  </p>
-                )}
-
-                <div className="mt-2 border-t border-line/70 pt-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-[11px] font-medium text-slate-300">Ring my phone</p>
-                    {pushState === 'on' ? (
-                      <button
-                        className="rounded-lg border border-line px-2 py-1 text-[10px] text-slate-400 transition hover:border-rose-400/40 hover:text-rose-200 disabled:opacity-40"
-                        disabled={pushBusy}
-                        onClick={() => void turnOffPush()}
-                        type="button"
-                      >
-                        Turn off
-                      </button>
-                    ) : pushState === 'off' || pushState === 'blocked' ? (
-                      <button
-                        className="rounded-lg border border-teal/30 bg-teal/10 px-2.5 py-1.5 text-[10px] font-medium text-teal transition hover:bg-teal/20 disabled:cursor-not-allowed disabled:opacity-40"
-                        disabled={pushBusy}
-                        onClick={() => void enablePush()}
-                        type="button"
-                      >
-                        {pushState === 'blocked' ? 'Try again' : 'Turn on'}
-                      </button>
-                    ) : pushState === 'asking' ? (
-                      <button
-                        className="rounded-lg border border-line px-2.5 py-1.5 text-[10px] text-slate-500"
-                        disabled
-                        type="button"
-                      >
-                        Asking…
-                      </button>
-                    ) : null}
-                  </div>
-                  {pushState === 'on' && (
-                    <p className="mt-1 text-[10px] leading-relaxed text-teal/80">
-                      On. A due reminder rings this phone even when Nexus is closed.
-                    </p>
-                  )}
-                  {pushState === 'off' && (
-                    <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
-                      Off. Turn it on to let a due reminder ring this phone.
-                    </p>
-                  )}
-                  {pushState === 'asking' && (
-                    <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
-                      Asking this browser for notification permission…
-                    </p>
-                  )}
-                  {pushState === 'unsupported' && (
-                    <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
-                      This browser cannot ring your phone yet. On iPhone, add Nexus to
-                      your home screen first. Reminders still appear in the chat.
-                    </p>
-                  )}
-                  {pushState === 'unavailable' && (
-                    <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
-                      Phone ringing is not set up on this server.
-                    </p>
-                  )}
-                  {pushState === 'blocked' && (
-                    <p className="mt-1 text-[10px] leading-relaxed text-amber-200">
-                      Notifications are blocked. Allow them in site settings, then try
-                      again.
-                    </p>
-                  )}
-                  {pushError && (
-                    <p className="mt-1 text-[10px] leading-relaxed text-amber-200" role="alert">
-                      {pushError}
-                    </p>
-                  )}
-                  {!isStandalone() && (
-                    <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
-                      Add Nexus to your home screen to let it ring your phone.
-                    </p>
-                  )}
                 </div>
-                  </>
-                )}
-              </div>
-
-              {loadingReminders && (
-                <p className="px-1 text-[11px] text-slate-500">Loading reminders…</p>
               )}
-
-              {!loadingReminders && reminders.length === 0 && (
-                <p className="px-1 text-[11px] leading-relaxed text-slate-500">
-                  No reminders waiting. Try “remind me in 10 minutes to take the
-                  chicken out”, “remind me at 6pm to call Sam”, or “remind me tomorrow
-                  at 9am to send the invoice”.
+              {greeting && messages.length === 0 && !restoring && (
+                <div className="nx-greeting rounded-2xl border border-teal/20 bg-teal/[0.06] px-3.5 py-2.5">
+                  <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-teal/70">
+                    Nexus spoke first
+                  </p>
+                  <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-slate-200">
+                    {greeting.text}
+                  </p>
+                </div>
+              )}
+              {!greeting && messages.length === 0 && !restoring && (
+                <p className="text-xs leading-relaxed text-slate-500">
+                  Ask Nexus anything. This conversation is saved, so it survives a restart.
                 </p>
               )}
-
-              <ul className="space-y-2">
-                {reminders.map((reminder) => (
-                  <li
-                    className="rounded-xl border border-line bg-ink/50 px-3 py-2"
-                    key={reminder.id}
-                  >
-                    <p className="text-[11px] leading-relaxed text-slate-300">
-                      {reminder.text}
-                    </p>
-                    <div className="mt-1 flex items-center justify-between gap-2">
-                      <p className="text-[10px] text-slate-500">{dueLabel(reminder.due_at, reminder.timezone)}</p>
-                      <button
-                        aria-label={`Cancel reminder: ${reminder.text}`}
-                        className="rounded-lg border border-line px-1.5 py-0.5 text-[10px] text-slate-500 transition hover:border-rose-400/40 hover:text-rose-200 disabled:opacity-40"
-                        disabled={cancellingId === reminder.id}
-                        onClick={() => void removeReminder(reminder.id)}
-                        type="button"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-
-              {reminderError && (
-                <p
-                  className="mt-2 rounded-lg border border-rose-500/20 bg-rose-500/10 px-3 py-2 text-[11px] leading-relaxed text-rose-200"
-                  role="alert"
-                >
-                  {reminderError}
-                </p>
+              {restoring && (
+                <p className="text-xs text-slate-500">Restoring your last conversation…</p>
               )}
+              {messages.map((message) => (
+                <MessageBubble key={message.id} message={message} />
+              ))}
+              {sending && <p className="text-xs text-slate-500">Nexus is thinking…</p>}
             </div>
-          )}
+          <ChatComposer
+            composerInputRef={composerInput}
+            error={error}
+            filePickerRef={filePicker}
+            image={image}
+            imageError={imageError}
+            imageName={imageName}
+            input={input}
+            listening={listening}
+            onInputChange={setInput}
+            onPickImage={pickImage}
+            onRemoveImage={removeImage}
+            onStopSpeaking={stopSpeaking}
+            onSubmit={handleSubmit}
+            onToggleVoice={() => (listening ? stopListening() : startListening())}
+            retryLeft={retryLeft}
+            sending={sending}
+            speaking={speaking}
+            speechNote={speechNote}
+            speechRecognitionAvailable={Boolean(speech.recognition)}
+            voiceError={voiceError}
+          />
+        </>
+      ) : view === 'memory' ? (
+        <MemoryView
+          error={memoryError}
+          forgettingId={forgettingId}
+          loading={loadingMemories}
+          memories={memories}
+          onForget={(id) => void forgetMemory(id)}
+        />
+      ) : (
+        <RemindersView
+          accountTimezone={accountTimezone}
+          cancellingId={cancellingId}
+          demo={demo}
+          error={reminderError}
+          loading={loadingReminders}
+          notificationPermission={notificationPermission}
+          onCancelReminder={(id) => void removeReminder(id)}
+          onEnableNotifications={() => void enableNotifications()}
+          onEnablePush={() => void enablePush()}
+          onToggleReminderVoice={toggleReminderVoice}
+          onTurnOffPush={() => void turnOffPush()}
+          pushBusy={pushBusy}
+          pushError={pushError}
+          pushState={pushState}
+          reminderVoice={reminderVoice}
+          reminders={reminders}
+          speechSynthesisAvailable={Boolean(speech.synthesis)}
+          standalone={isStandalone()}
+        />
+      )}
     </section>
   )
 

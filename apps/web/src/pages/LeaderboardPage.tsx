@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ApiError,
   getLeaderboard,
@@ -7,9 +7,7 @@ import {
 } from '../lib/api'
 import PageHeaderIcon from '../components/PageHeaderIcon'
 import { leaderboardPage } from './destinations'
-import Reveal from '../components/Reveal'
-
-const ChartPanel = lazy(() => import('../components/charts/ChartPanel'))
+import DeferredChart from '../components/charts/DeferredChart'
 
 const periods: { id: LeaderboardPeriod; label: string }[] = [
   { id: 'daily', label: 'Daily' },
@@ -151,9 +149,7 @@ function LeaderboardPage() {
         </article>
       </section>
 
-      <Reveal>
-        <Suspense fallback={<p className="empty-state">Loading chart…</p>}>
-          <ChartPanel
+      <DeferredChart
             data={chartRows}
             description={`Top accounts by total activity for ${data?.window_label.toLowerCase() ?? 'this period'}. Counted from stored records.`}
             emptyMessage={
@@ -163,6 +159,7 @@ function LeaderboardPage() {
                   ? 'Reading stored activity…'
                   : 'No activity is stored for this period yet.'
             }
+            pending={loading}
             series={[
               {
                 key: 'value',
@@ -172,9 +169,7 @@ function LeaderboardPage() {
             ]}
             title="Activity by account"
             valueHeading="Account"
-          />
-        </Suspense>
-      </Reveal>
+      />
 
       <section className="panel" aria-labelledby="team-performance">
         <div className="panel-head">
