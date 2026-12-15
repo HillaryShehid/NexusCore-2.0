@@ -31,10 +31,22 @@ type SpeechScope = Window & {
   webkitSpeechRecognition?: RecognitionConstructor
 }
 
+import { isDemoMode, isDemoPath } from './api'
+
 export type SpeechSupport = { recognition: boolean; synthesis: boolean }
 
-export function speechSupport(): SpeechSupport {
+function voiceDisabled(): boolean {
+  if (isDemoMode()) {
+    return true
+  }
   if (typeof window === 'undefined') {
+    return true
+  }
+  return isDemoPath()
+}
+
+export function speechSupport(): SpeechSupport {
+  if (voiceDisabled()) {
     return { recognition: false, synthesis: false }
   }
   const scope = window as SpeechScope
@@ -49,7 +61,7 @@ export function speechSupport(): SpeechSupport {
 }
 
 export function createSpeechRecognition(): SpeechRecognitionLike | null {
-  if (typeof window === 'undefined') {
+  if (voiceDisabled()) {
     return null
   }
   const scope = window as SpeechScope

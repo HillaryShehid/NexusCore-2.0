@@ -12,6 +12,7 @@ import {
   deleteMemory,
   getConversation,
   getGreeting,
+  isDemoMode,
   listMemories,
   listReminders,
   markConversationRead,
@@ -103,6 +104,7 @@ function MessageBubble({ message }: { message: ChatMessage }) {
 }
 
 function NexusPanel() {
+  const demo = isDemoMode()
   const [open, setOpen] = useState(false)
   const [view, setView] = useState<View>('chat')
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -896,13 +898,15 @@ function NexusPanel() {
   const unreadReminders = messages.filter(
     (message) => message.unread && message.source === 'reminder',
   ).length
-  const speechNote = !speech.recognition
-    ? speech.synthesis
-      ? 'Voice input is not supported in this browser. Use Chrome or Edge.'
-      : 'Voice is not supported in this browser. Use Chrome or Edge.'
-    : !speech.synthesis
-      ? 'Spoken replies are not supported in this browser.'
-      : null
+  const speechNote = demo
+    ? 'Voice input and spoken replies are off in demo mode.'
+    : !speech.recognition
+      ? speech.synthesis
+        ? 'Voice input is not supported in this browser. Use Chrome or Edge.'
+        : 'Voice is not supported in this browser. Use Chrome or Edge.'
+      : !speech.synthesis
+        ? 'Spoken replies are not supported in this browser.'
+        : null
 
   return (
     <>
@@ -1212,6 +1216,13 @@ function NexusPanel() {
               </p>
 
               <div className="mb-3 space-y-2 rounded-xl border border-line bg-ink/50 px-3 py-2.5">
+                {demo ? (
+                  <p className="text-[10px] leading-relaxed text-slate-500">
+                    Demo mode keeps alerts quiet. Browser notifications, spoken reminders
+                    and phone ringing are off; you can still cancel a sample reminder below.
+                  </p>
+                ) : (
+                  <>
                 {notificationPermission === 'unsupported' && (
                   <p className="text-[10px] leading-relaxed text-slate-500">
                     Browser notifications are not supported here. The reminder still
@@ -1327,6 +1338,8 @@ function NexusPanel() {
                     </p>
                   )}
                 </div>
+                  </>
+                )}
               </div>
 
               {loadingReminders && (

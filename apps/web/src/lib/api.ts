@@ -1,4 +1,4 @@
-import { readStored, writeStored } from './storage'
+import { readStored, setStorageScope, writeStored } from './storage'
 
 export type ChatRole = 'user' | 'assistant'
 export type ChatSource = 'mock' | 'model' | 'reminder'
@@ -654,11 +654,44 @@ type RequestOptions = {
   keepTokenOn401?: boolean
 }
 
+/** The public /demo route swaps this transport in behind request(). */
+export const DEMO_PATH = '/demo'
+
+export type DemoTransport = <T>(path: string, init?: RequestInit) => Promise<T>
+
+let demoTransport: DemoTransport | null = null
+
+export function setDemoTransport(transport: DemoTransport | null): void {
+  demoTransport = transport
+}
+
+export function isDemoMode(): boolean {
+  return demoTransport !== null
+}
+
+/** True on /demo and any path under it, even before the demo chunk loads. */
+export function isDemoPath(pathname?: string): boolean {
+  const path =
+    pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '')
+  return path === DEMO_PATH || path.startsWith(`${DEMO_PATH}/`)
+}
+
+/** Leave the demo transport and its storage namespace behind. */
+export function leaveDemoMode(): void {
+  demoTransport = null
+  setStorageScope(null)
+}
+
 async function request<T>(
   path: string,
   init?: RequestInit,
   options: RequestOptions = {},
 ): Promise<T> {
+  // Demo mode answers every API path in memory and never falls through to fetch.
+  if (demoTransport) {
+    return demoTransport<T>(path, init)
+  }
+
   const headers = new Headers(init?.headers)
   const token = readAuthToken()
   if (token && !headers.has('Authorization')) {
@@ -712,6 +745,9 @@ function browserTimezone(): string {
 }
 
 export async function getAuthSession(): Promise<AuthSession> {
+  if (isDemoMode()) {
+    return request<AuthSession>('/api/auth/session')
+  }
   const session = await request<AuthSession>('/api/auth/session')
   if (session.token) {
     storeAuthToken(session.token)
@@ -819,6 +855,17 @@ export async function signUp(
   password: string,
   setupToken?: string,
 ): Promise<AuthSession> {
+  if (isDemoMode()) {
+    return request<AuthSession>('/api/auth/signup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email,
+        password,
+        setup_token: setupToken?.trim() || null,
+      }),
+    })
+  }
   const session = await request<AuthSession>(
     '/api/auth/signup',
     {
@@ -839,6 +886,13 @@ export async function signUp(
 }
 
 export async function signIn(email: string, password: string): Promise<AuthSession> {
+  if (isDemoMode()) {
+    return request<AuthSession>('/api/auth/signin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    })
+  }
   const session = await request<AuthSession>(
     '/api/auth/signin',
     {
@@ -855,6 +909,9 @@ export async function signIn(email: string, password: string): Promise<AuthSessi
 }
 
 export async function signOut(): Promise<{ ok: boolean }> {
+  if (isDemoMode()) {
+    return request<{ ok: boolean }>('/api/auth/signout', { method: 'POST' })
+  }
   try {
     return await request<{ ok: boolean }>('/api/auth/signout', { method: 'POST' })
   } finally {

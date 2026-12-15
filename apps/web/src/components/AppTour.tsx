@@ -185,7 +185,13 @@ const PRIMARY_BUTTON =
 const SECONDARY_BUTTON =
   'rounded-xl border border-line bg-ink/60 px-4 py-2 text-xs font-medium text-slate-300 transition hover:border-teal/25 disabled:opacity-40'
 
-export function TourProvider({ children }: { children: ReactNode }) {
+export function TourProvider({
+  children,
+  basePath = '',
+}: {
+  children: ReactNode
+  basePath?: string
+}) {
   const { session } = useAuth()
   const navigate = useNavigate()
   const { pathname } = useLocation()
@@ -318,10 +324,15 @@ export function TourProvider({ children }: { children: ReactNode }) {
     }
     // A step change must not keep the previous step's spotlight visible.
     setRect(null)
-    if (pathname !== currentStep.page) {
+    const targetPath = basePath
+      ? currentStep.page === '/'
+        ? basePath
+        : `${basePath}${currentStep.page}`
+      : currentStep.page
+    if (pathname !== targetPath) {
       // Replace the history entry: Back should leave the tour, not walk
       // through every stop again.
-      navigate(currentStep.page, { replace: true })
+      navigate(targetPath, { replace: true })
       return
     }
     let cancelled = false
@@ -365,7 +376,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('resize', onViewport)
       window.removeEventListener('scroll', onViewport, true)
     }
-  }, [currentStep, mode, navigate, pathname])
+  }, [basePath, currentStep, mode, navigate, pathname])
 
   // Keep the card usable while the tour is open, then put focus back.
   useEffect(() => {

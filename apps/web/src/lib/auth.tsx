@@ -20,14 +20,14 @@ import {
 } from './api'
 import { resetModelStatus } from './useModelStatus'
 
-type AuthContextValue = {
+export type AuthContextValue = {
   session: AuthSession
   signOut: () => Promise<void>
   updateName: (name: string) => Promise<void>
   updatePersonality: (personality: string) => Promise<void>
 }
 
-const AuthContext = createContext<AuthContextValue | null>(null)
+export const AuthContext = createContext<AuthContextValue | null>(null)
 
 export function useAuth(): AuthContextValue {
   const value = useContext(AuthContext)

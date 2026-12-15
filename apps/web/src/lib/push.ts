@@ -1,6 +1,8 @@
 import {
   deletePushSubscription,
   getPushConfig,
+  isDemoMode,
+  isDemoPath,
   savePushSubscription,
   type PushSubscriptionPayload,
 } from './api'
@@ -14,6 +16,9 @@ export type PushState =
   | 'unavailable'
 
 export function pushSupported(): boolean {
+  if (isDemoMode() || isDemoPath()) {
+    return false
+  }
   return (
     typeof window !== 'undefined' &&
     'serviceWorker' in navigator &&
@@ -40,6 +45,10 @@ export function isStandalone(): boolean {
 }
 
 export async function registerServiceWorker(): Promise<ServiceWorkerRegistration | null> {
+  // The public demo never registers a service worker or asks for push.
+  if (isDemoMode() || isDemoPath()) {
+    return null
+  }
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
     return null
   }

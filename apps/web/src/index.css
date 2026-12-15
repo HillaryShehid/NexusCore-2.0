@@ -5425,3 +5425,56 @@ input[type="radio"] {
     transform: none !important;
   }
 }
+
+/* ------------------------------------------------------------ public demo */
+
+.demo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid rgba(95, 240, 211, 0.24);
+  border-radius: 999px;
+  background: rgba(95, 240, 211, 0.07);
+  color: var(--accent);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.demo-pill::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 8px rgba(95, 240, 211, 0.8);
+}
+
+.demo-boot {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  background: var(--bg);
+  color: var(--text-2);
+  font-size: var(--type-small);
+}
+
+@media (max-width: 479px) {
+  .demo-pill {
+    gap: 5px;
+    padding: 4px 8px;
+    font-size: 10px;
+  }
+}
+
+@media (max-width: 389px) {
+  /* The demo pill shares the header with the avatar on the tightest phones.
+     The model-status chip is the one item that yields. */
+  .demo-shell .command-actions .status-chip:not(.status-chip-quiet) {
+    display: none;
+  }
+}

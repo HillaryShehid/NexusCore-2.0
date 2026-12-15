@@ -9,8 +9,10 @@ import {
   type AdminMessage,
 } from '../lib/api'
 
+const PLURALS: Record<string, string> = { memory: 'memories' }
+
 function count(value: number, word: string): string {
-  return `${value} ${word}${value === 1 ? '' : 's'}`
+  return `${value} ${value === 1 ? word : (PLURALS[word] ?? `${word}s`)}`
 }
 
 function formatWhen(value: string): string {
