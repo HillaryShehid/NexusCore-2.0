@@ -325,7 +325,7 @@ describe('public /demo route', () => {
     expect(localStorage.getItem('nexuscore.conversation_id')).toBeNull()
   })
 
-  it('leaves / on the real sign-in path after a demo visit', async () => {
+  it('leaves / on the real landing page after a demo visit', async () => {
     localStorage.setItem('nexuscore.auth_token', 'real-session-token')
     renderAt('/demo')
     expect(await screen.findByText('Demo — sample data')).toBeInTheDocument()
@@ -349,7 +349,7 @@ describe('public /demo route', () => {
     renderAt('/')
 
     expect(
-      await screen.findByRole('heading', { name: 'Sign in to NexusCore' }),
+      await screen.findByRole('heading', { name: /your work,\s*in one place/i }),
     ).toBeInTheDocument()
     expect(screen.queryByText('Demo — sample data')).not.toBeInTheDocument()
     expect(screen.queryByText('Willow & Stone Coffee')).not.toBeInTheDocument()
@@ -357,5 +357,10 @@ describe('public /demo route', () => {
       '/api/auth/session',
       expect.objectContaining({ credentials: 'include' }),
     )
+
+    fireEvent.click(screen.getByRole('link', { name: 'Sign in' }))
+    expect(
+      await screen.findByRole('heading', { name: 'Sign in to NexusCore' }),
+    ).toBeInTheDocument()
   })
 })

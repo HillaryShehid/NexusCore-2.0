@@ -1,22 +1,93 @@
-import { lazy, Suspense } from 'react'
-import { useRoutes, type RouteObject } from 'react-router-dom'
+import { lazy, Suspense, type ReactNode } from 'react'
+import {
+  Navigate,
+  useLocation,
+  useRoutes,
+  type RouteObject,
+} from 'react-router-dom'
 import { AppLayout, workspaceRoutes } from './Workspace'
-import { AuthGate } from './lib/auth'
+import { AuthGate, AuthPage } from './lib/auth'
 import { DEMO_PATH, isDemoMode, leaveDemoMode } from './lib/api'
 import { resetModelStatus } from './lib/useModelStatus'
 
-// The public demo and its sample data stay in their own chunk, so the login
-// screen never downloads them.
+// Public routes and the live 3D hero stay off the signed-in app path: the
+// landing chunk only loads for a logged-out visitor at /, and the three.js
+// scene is a second lazy chunk inside it.
+const LandingPage = lazy(() => import('./pages/LandingPage'))
 const DemoShell = lazy(() => import('./DemoShell'))
 
+function LandingBoot() {
+  return (
+    <div className="nx-landing-boot" role="status">
+      <span aria-hidden="true" className="nx-landing-boot-mark" />
+      <span className="nx-landing-boot-text">NexusCore</span>
+    </div>
+  )
+}
+
+function safeReturnPath(state: unknown): string {
+  const from = (state as { from?: unknown } | null)?.from
+  if (
+    typeof from === 'string' &&
+    from.startsWith('/') &&
+    !from.startsWith('//') &&
+    !from.startsWith('/login')
+  ) {
+    return from
+  }
+  return '/'
+}
+
+/** Signed-in visitors never stay on /login; deep links return to their page. */
+function LoginRedirect() {
+  const location = useLocation()
+  return <Navigate replace to={safeReturnPath(location.state)} />
+}
+
 function RealWorkspace() {
+  const location = useLocation()
+
   if (isDemoMode()) {
     leaveDemoMode()
     resetModelStatus()
   }
+
+  const isHome = location.pathname === '/'
+  const isLogin = location.pathname === '/login'
+  const returnPath = `${location.pathname}${location.search}${location.hash}`
+  const landing = (
+    <Suspense fallback={<LandingBoot />}>
+      <LandingPage />
+    </Suspense>
+  )
+
+  let unauthenticated: ReactNode
+  if (isHome) {
+    unauthenticated = landing
+  } else if (isLogin) {
+    unauthenticated = null
+  } else {
+    unauthenticated = (
+      <Navigate replace state={{ from: returnPath }} to="/login" />
+    )
+  }
+
   return (
-    <AuthGate>
-      <AppLayout />
+    <AuthGate
+      errorFallback={isHome ? landing : undefined}
+      loadingFallback={isHome ? <LandingBoot /> : undefined}
+      unauthenticated={
+        isLogin
+          ? ({ setupRequired, onAuthenticated }) => (
+              <AuthPage
+                onAuthenticated={onAuthenticated}
+                setupRequired={setupRequired}
+              />
+            )
+          : () => unauthenticated
+      }
+    >
+      {isLogin ? <LoginRedirect /> : <AppLayout />}
     </AuthGate>
   )
 }

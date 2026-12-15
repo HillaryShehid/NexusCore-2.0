@@ -1,0 +1,767 @@
+/* =======================================================================
+   PUBLIC LANDING PAGE
+   Scoped to .nx-landing and loaded only with the landing page chunk.
+   Teal leads; the 3D scene carries the only violet bead. Tokens and fonts
+   come from the shared root so type and colour match the workspace.
+   ======================================================================= */
+
+.nx-landing {
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  min-height: 100svh;
+  overflow-x: clip;
+  background:
+    radial-gradient(58% 68% at 72% 34%, rgba(30, 134, 124, 0.2), transparent 68%),
+    radial-gradient(42% 52% at 14% 0%, rgba(95, 240, 211, 0.08), transparent 72%),
+    linear-gradient(180deg, #020708 0%, #030c0e 38%, #020809 72%, #020607 100%);
+  color: var(--text);
+  font-family: var(--font-sans);
+}
+
+.nx-landing ::selection {
+  color: #02110f;
+  background: rgba(95, 240, 211, 0.72);
+}
+
+.nx-landing-canvas {
+  position: fixed;
+  z-index: 0;
+  inset: 0;
+  pointer-events: none;
+}
+
+.nx-landing-hero-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 420ms var(--nx-ease);
+}
+
+.nx-landing-hero-canvas[data-ready="true"] {
+  opacity: 1;
+}
+
+.nx-landing-scrim {
+  position: fixed;
+  z-index: 1;
+  inset: 0;
+  background:
+    linear-gradient(
+      90deg,
+      rgba(2, 8, 9, 0.94) 0%,
+      rgba(2, 8, 9, 0.82) 26%,
+      rgba(2, 8, 9, 0.34) 48%,
+      rgba(2, 8, 9, 0) 66%
+    ),
+    radial-gradient(
+      72% 64% at 68% 46%,
+      transparent 0%,
+      rgba(2, 8, 9, 0.28) 74%,
+      rgba(2, 8, 9, 0.66) 100%
+    );
+  pointer-events: none;
+}
+
+/* CSS-only core shown while the lazy three.js chunk loads, or without WebGL. */
+.nx-landing-hero-fallback {
+  position: absolute;
+  top: 49%;
+  left: 69%;
+  width: min(46vw, 640px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+}
+
+.nx-landing-fallback-core {
+  position: absolute;
+  inset: 31%;
+  border: 1px solid rgba(151, 246, 228, 0.36);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 28%, rgba(224, 255, 251, 0.88) 0%, rgba(95, 240, 211, 0.44) 22%, rgba(22, 104, 96, 0.78) 54%, #051a1a 86%);
+  box-shadow:
+    inset -18px -22px 42px rgba(0, 0, 0, 0.52),
+    0 28px 70px -18px rgba(0, 0, 0, 0.9);
+}
+
+.nx-landing-fallback-ring {
+  position: absolute;
+  inset: 17%;
+  border: 1px solid rgba(95, 240, 211, 0.34);
+  border-radius: 50%;
+}
+
+.nx-landing-fallback-ring-a {
+  transform: rotateX(63deg) rotateZ(-18deg);
+}
+
+.nx-landing-fallback-ring-b {
+  inset: 11%;
+  border-color: rgba(95, 240, 211, 0.18);
+  transform: rotateY(64deg) rotateZ(24deg);
+}
+
+.nx-landing-fallback-bead {
+  position: absolute;
+  top: 26%;
+  left: 22%;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--violet);
+  box-shadow: 0 0 14px rgba(139, 124, 246, 0.55);
+}
+
+/* --------------------------------------------------------------- header */
+
+.nx-landing-header {
+  position: absolute;
+  z-index: 6;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 26px clamp(20px, 5vw, 72px);
+}
+
+.nx-landing-brand {
+  gap: 12px;
+  color: var(--text);
+}
+
+.nx-landing-brand .brand-mark {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-color: rgba(95, 240, 211, 0.24);
+  border-radius: 11px;
+  background:
+    linear-gradient(145deg, rgba(95, 240, 211, 0.14), rgba(122, 212, 244, 0.03));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 0 18px rgba(95, 240, 211, 0.05);
+}
+
+.nx-landing-brand .brand-text {
+  gap: 4px;
+}
+
+.nx-landing-brand .brand-name {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  color: #f4fbf9;
+  text-transform: none;
+}
+
+.nx-landing-brand .brand-sub {
+  margin-top: 0;
+  font-family: var(--font-sans);
+  font-size: 8.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: 0.11em;
+  color: #7d9c99;
+  text-transform: none;
+}
+
+.nx-landing-nav {
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 2.4vw, 32px);
+}
+
+.nx-landing-nav a {
+  position: relative;
+  padding: 6px 0;
+  color: #9eb4b3;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  transition: color 180ms ease;
+}
+
+.nx-landing-nav a::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 1px;
+  background: var(--teal);
+  content: "";
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 220ms var(--nx-ease);
+}
+
+.nx-landing-nav a:hover {
+  color: var(--text);
+}
+
+.nx-landing-nav a:hover::after {
+  transform: scaleX(1);
+}
+
+/* ------------------------------------------------------------- hero copy */
+
+.nx-landing-main {
+  position: relative;
+  z-index: 2;
+}
+
+.nx-landing-hero {
+  display: flex;
+  align-items: center;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: clamp(112px, 16vh, 160px) clamp(20px, 5vw, 76px) clamp(56px, 9vh, 96px);
+}
+
+.nx-landing-hero-copy {
+  width: 100%;
+  max-width: 620px;
+}
+
+.nx-landing-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 24px;
+  color: #9bc4bf;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.17em;
+  text-transform: uppercase;
+}
+
+.nx-landing-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--teal);
+  box-shadow: 0 0 14px rgba(95, 240, 211, 0.75);
+}
+
+.nx-landing-hero h1 {
+  margin: 0;
+  color: #f3fbf9;
+  font-family: var(--font-display);
+  font-size: clamp(3.5rem, 6.15vw, 5.9rem);
+  font-weight: 600;
+  line-height: 0.93;
+  letter-spacing: -0.06em;
+  text-wrap: balance;
+}
+
+.nx-landing-hero h1 span {
+  color: #a8ded5;
+}
+
+.nx-landing-lede {
+  max-width: 46ch;
+  margin: 26px 0 0;
+  color: #a9bebd;
+  font-size: clamp(15.5px, 1.25vw, 17.5px);
+  line-height: 1.65;
+}
+
+.nx-landing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 32px;
+}
+
+.nx-landing-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 50px;
+  padding: 0 24px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(8, 20, 21, 0.58);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform 180ms var(--nx-ease),
+    border-color 180ms ease,
+    background 180ms ease,
+    box-shadow 200ms ease;
+}
+
+.nx-landing-button svg {
+  transition: transform 220ms var(--nx-ease);
+}
+
+.nx-landing-button:hover {
+  border-color: rgba(95, 240, 211, 0.36);
+  background: rgba(255, 255, 255, 0.055);
+  transform: translateY(-2px);
+}
+
+.nx-landing-button:hover svg {
+  transform: translateX(3px);
+}
+
+.nx-landing-button:active {
+  transform: translateY(0) scale(0.985);
+}
+
+.nx-landing-button-primary {
+  border-color: transparent;
+  background: var(--teal);
+  color: #031310;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 18px 36px -14px rgba(95, 240, 211, 0.62);
+}
+
+.nx-landing-button-primary:hover {
+  border-color: transparent;
+  background: #7df6df;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    0 22px 44px -14px rgba(95, 240, 211, 0.7);
+}
+
+.nx-landing-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 30px 0 0;
+  padding: 0;
+  list-style: none;
+  color: #9ab3b0;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+
+.nx-landing-facts li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.nx-landing-facts li::before {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(95, 240, 211, 0.7);
+  content: "";
+}
+
+.nx-landing-scroll-cue {
+  position: absolute;
+  bottom: clamp(22px, 4vh, 40px);
+  left: clamp(20px, 5vw, 76px);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  color: #6f8b89;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.17em;
+  text-transform: uppercase;
+}
+
+.nx-landing-scroll-cue span {
+  display: block;
+  width: 30px;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(95, 240, 211, 0.8), transparent);
+  transform-origin: left;
+  animation: nx-landing-cue 3.2s ease-in-out infinite;
+}
+
+@keyframes nx-landing-cue {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scaleX(0.55);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+/* ------------------------------------------------------------- chapters */
+
+.nx-landing-chapter {
+  position: relative;
+  min-height: 148vh;
+  min-height: 148svh;
+}
+
+.nx-landing-chapter-stage {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: clamp(96px, 11vh, 132px) clamp(20px, 5vw, 76px) clamp(56px, 8vh, 88px);
+}
+
+.nx-landing-chapter[data-chapter="router"] .nx-landing-chapter-stage,
+.nx-landing-chapter[data-chapter="websites"] .nx-landing-chapter-stage {
+  justify-content: flex-end;
+}
+
+.nx-landing-card {
+  position: relative;
+  width: min(476px, 100%);
+  padding: clamp(25px, 3vw, 36px);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 24px;
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgba(95, 240, 211, 0.075), transparent 46%),
+    linear-gradient(155deg, rgba(9, 20, 22, 0.9), rgba(4, 11, 13, 0.95));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.065),
+    0 34px 80px -30px rgba(0, 0, 0, 0.92);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.nx-landing-card::before {
+  position: absolute;
+  top: 0;
+  left: 36px;
+  width: 54px;
+  height: 1px;
+  background: linear-gradient(90deg, var(--teal), transparent);
+  content: "";
+}
+
+.nx-landing-card-index {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin: 0 0 18px;
+  color: #8ba7a5;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.17em;
+  text-transform: uppercase;
+}
+
+.nx-landing-card-index span {
+  color: var(--teal);
+  font-variant-numeric: tabular-nums;
+}
+
+.nx-landing-card h2 {
+  margin: 0;
+  color: #f1faf8;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 3.25vw, 2.9rem);
+  font-weight: 600;
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+.nx-landing-card-body {
+  margin: 17px 0 0;
+  color: #a6bcba;
+  font-size: 15.5px;
+  line-height: 1.65;
+}
+
+.nx-landing-route-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 24px 0 0;
+  padding: 18px 0 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.075);
+  list-style: none;
+}
+
+.nx-landing-route-marks li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px 6px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.085);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.028);
+  color: #a9c2bf;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+.nx-landing-route-marks .brand-svg {
+  color: var(--teal);
+}
+
+/* --------------------------------------------------------------- footer */
+
+.nx-landing-footer {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 20px;
+  padding: 30px clamp(20px, 5vw, 76px) 34px;
+  border-top: 1px solid rgba(255, 255, 255, 0.065);
+  background: linear-gradient(180deg, rgba(2, 7, 8, 0.62), rgba(2, 6, 7, 0.94));
+  color: #829a98;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.nx-landing-footer .brand-mark {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  opacity: 0.85;
+}
+
+.nx-landing-footer p {
+  margin: 0;
+}
+
+.nx-landing-footer-meta {
+  margin-left: auto;
+  color: #637b7a;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------------- phone */
+
+@media (max-width: 880px) {
+  .nx-landing-nav {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .nx-landing-header {
+    padding: 20px 20px 16px;
+  }
+
+  .nx-landing-brand {
+    gap: 10px;
+  }
+
+  .nx-landing-brand .brand-mark {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+  }
+
+  .nx-landing-brand .brand-name {
+    font-size: 14px;
+  }
+
+  .nx-landing-brand .brand-sub {
+    font-size: 7.5px;
+    letter-spacing: 0.08em;
+  }
+
+  .nx-landing-scrim {
+    background:
+      linear-gradient(
+        180deg,
+        rgba(2, 8, 9, 0.9) 0%,
+        rgba(2, 8, 9, 0.68) 34%,
+        rgba(2, 8, 9, 0.24) 58%,
+        rgba(2, 8, 9, 0.54) 100%
+      ),
+      radial-gradient(
+        90% 58% at 50% 68%,
+        transparent 0%,
+        rgba(2, 8, 9, 0.3) 100%
+      );
+  }
+
+  .nx-landing-hero-fallback {
+    top: 76%;
+    left: 50%;
+    width: min(82vw, 360px);
+  }
+
+  .nx-landing-hero {
+    align-items: flex-start;
+    padding: 104px 20px 36px;
+  }
+
+  .nx-landing-hero-copy {
+    max-width: none;
+  }
+
+  .nx-landing-eyebrow {
+    margin-bottom: 18px;
+    font-size: 10px;
+    letter-spacing: 0.15em;
+  }
+
+  .nx-landing-hero h1 {
+    font-size: clamp(2.65rem, 12vw, 3.7rem);
+    line-height: 0.95;
+    letter-spacing: -0.055em;
+  }
+
+  .nx-landing-lede {
+    max-width: 34ch;
+    margin-top: 18px;
+    font-size: 15px;
+    line-height: 1.58;
+  }
+
+  .nx-landing-actions {
+    gap: 10px;
+    margin-top: 24px;
+  }
+
+  .nx-landing-button {
+    min-height: 48px;
+    padding: 0 21px;
+    font-size: 13.5px;
+  }
+
+  .nx-landing-facts {
+    gap: 6px 14px;
+    margin-top: 22px;
+    font-size: 10.5px;
+    letter-spacing: 0.025em;
+    color: #92aaa8;
+  }
+
+  .nx-landing-scroll-cue {
+    display: none;
+  }
+
+  .nx-landing-chapter {
+    min-height: 138vh;
+    min-height: 138svh;
+  }
+
+  .nx-landing-chapter-stage,
+  .nx-landing-chapter[data-chapter="router"] .nx-landing-chapter-stage,
+  .nx-landing-chapter[data-chapter="websites"] .nx-landing-chapter-stage {
+    align-items: flex-end;
+    justify-content: flex-start;
+    padding: 84px 16px max(24px, env(safe-area-inset-bottom));
+  }
+
+  .nx-landing-card {
+    width: 100%;
+    padding: 22px 20px 24px;
+    border-radius: 22px;
+    background:
+      radial-gradient(120% 90% at 0% 0%, rgba(95, 240, 211, 0.07), transparent 48%),
+      linear-gradient(160deg, rgba(7, 17, 19, 0.95), rgba(3, 9, 11, 0.98));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.065),
+      0 26px 58px -26px rgba(0, 0, 0, 0.95);
+  }
+
+  .nx-landing-card::before {
+    left: 20px;
+    width: 42px;
+  }
+
+  .nx-landing-card-index {
+    margin-bottom: 14px;
+    font-size: 10px;
+  }
+
+  .nx-landing-card h2 {
+    font-size: clamp(1.75rem, 8vw, 2.25rem);
+  }
+
+  .nx-landing-card-body {
+    margin-top: 12px;
+    font-size: 14.5px;
+    line-height: 1.6;
+  }
+
+  .nx-landing-route-marks {
+    margin-top: 17px;
+    padding-top: 14px;
+    gap: 6px;
+  }
+
+  .nx-landing-route-marks li {
+    padding: 5px 8px 5px 7px;
+    font-size: 10.5px;
+  }
+
+  .nx-landing-footer {
+    align-items: flex-start;
+    padding: 24px 20px max(26px, env(safe-area-inset-bottom));
+    font-size: 11.5px;
+  }
+
+  .nx-landing-footer p:not(.nx-landing-footer-meta) {
+    flex: 1 1 220px;
+  }
+
+  .nx-landing-footer-meta {
+    flex: 1 0 100%;
+    margin-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nx-landing-scroll-cue span,
+  .nx-landing-fallback-ring,
+  .nx-landing-fallback-bead {
+    animation: none;
+  }
+
+  .nx-landing-hero-canvas,
+  .nx-landing-button,
+  .nx-landing-button svg,
+  .nx-landing-nav a,
+  .nx-landing-nav a::after {
+    transition: none;
+  }
+
+  .nx-landing-chapter {
+    min-height: 0;
+  }
+
+  /* The static hero scrolls away with its section instead of sitting behind
+     later cards and the footer. */
+  .nx-landing-canvas,
+  .nx-landing-scrim {
+    position: absolute;
+    bottom: auto;
+    height: 100vh;
+    height: 100svh;
+  }
+
+  .nx-landing-chapter-stage,
+  .nx-landing-chapter[data-chapter="router"] .nx-landing-chapter-stage,
+  .nx-landing-chapter[data-chapter="websites"] .nx-landing-chapter-stage {
+    position: relative;
+    min-height: 0;
+    padding-top: clamp(64px, 8vh, 96px);
+    padding-bottom: clamp(64px, 8vh, 96px);
+  }
+}

@@ -115,7 +115,7 @@ function AuthProblem({ message, onRetry }: { message: string; onRetry: () => voi
   )
 }
 
-function AuthPage({
+export function AuthPage({
   setupRequired,
   onAuthenticated,
 }: {
@@ -258,7 +258,29 @@ function AuthPage({
   )
 }
 
-export function AuthGate({ children }: { children: ReactNode }) {
+type AuthGateProps = {
+  children: ReactNode
+  /**
+   * What to show when the workspace requires sign-in and no user is present.
+   * Defaults to the sign-in screen. Public routes use this to show the landing
+   * page or to redirect protected paths to /login.
+   */
+  unauthenticated?: (props: {
+    setupRequired: boolean
+    onAuthenticated: (session: AuthSession) => void
+  }) => ReactNode
+  /** A neutral boot for public routes while the session is read. */
+  loadingFallback?: ReactNode
+  /** Keep a public page available when the session check cannot finish. */
+  errorFallback?: ReactNode
+}
+
+export function AuthGate({
+  children,
+  unauthenticated,
+  loadingFallback,
+  errorFallback,
+}: AuthGateProps) {
   const [session, setSession] = useState<AuthSession | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -340,15 +362,26 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }, [])
 
   if (loading) {
-    return <AuthLoading />
+    return <>{loadingFallback ?? <AuthLoading />}</>
   }
   if (error) {
+    if (errorFallback) return <>{errorFallback}</>
     return <AuthProblem message={error} onRetry={() => void load()} />
   }
   if (!session) {
     return <AuthProblem message="The server did not return a session." onRetry={() => void load()} />
   }
   if (session.auth_required && !session.user) {
+    if (unauthenticated) {
+      return (
+        <>
+          {unauthenticated({
+            setupRequired: session.setup_required,
+            onAuthenticated: authenticated,
+          })}
+        </>
+      )
+    }
     return (
       <AuthPage
         onAuthenticated={authenticated}

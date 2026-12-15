@@ -460,7 +460,7 @@ describe('NexusCore navigation', () => {
     expect(sessionCalls).toBe(2)
   })
 
-  it('gates a hosted workspace behind account creation and signs out', async () => {
+  it('gates a hosted workspace behind account creation and signs out to the landing page', async () => {
     const account = {
       auth_required: true,
       local: false,
@@ -504,7 +504,7 @@ describe('NexusCore navigation', () => {
 
     render(
       <RouterProvider
-        router={createMemoryRouter(appRoutes, { initialEntries: ['/'] })}
+        router={createMemoryRouter(appRoutes, { initialEntries: ['/login'] })}
       />,
     )
 
@@ -538,9 +538,14 @@ describe('NexusCore navigation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Account menu' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }))
     expect(
-      await screen.findByRole('heading', { name: 'Sign in to NexusCore' }),
+      await screen.findByRole('heading', { name: /your work,\s*in one place/i }),
     ).toBeInTheDocument()
     await waitFor(() => expect(readAuthToken()).toBeNull())
+
+    fireEvent.click(screen.getByRole('link', { name: 'Sign in' }))
+    expect(
+      await screen.findByRole('heading', { name: 'Sign in to NexusCore' }),
+    ).toBeInTheDocument()
   })
 
   it('saves a new account name and shows it in the greeting', async () => {
