@@ -553,6 +553,19 @@ class NexusRouter:
                 entry["base_url"] = base
             if chosen_model:
                 entry["model"] = chosen_model
+            if provider == "custom":
+                # A custom endpoint added through the simple key form still needs
+                # the custom provider fields so stats, masking and the Custom
+                # providers list show its base URL, model and Test action.
+                entry.update(
+                    {
+                        "provider_name": name if (label or "").strip() else "Custom endpoint",
+                        "custom": True,
+                        "models": [chosen_model],
+                        "selected_model": chosen_model,
+                        "verified": True,
+                    }
+                )
             state["keys"].append(entry)
             self._write(state)
         return self._sanitize(entry)

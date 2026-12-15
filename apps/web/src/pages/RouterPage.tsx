@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   ApiError,
   addCustomProvider,
@@ -22,8 +22,16 @@ import {
   type RoutingMode,
 } from '../lib/api'
 import ModelListDialog, { type ModelListKind } from '../components/ModelListDialog'
-import KeyPageLink from '../components/KeyPageLink'
-import { ADD_KEY_STEPS, PROVIDER_KEY_PAGES } from '../lib/providerLinks'
+import AddKeyDialog from '../components/AddKeyDialog'
+import AddKeyFields from '../components/AddKeyFields'
+import FreeProvidersPanel from '../components/FreeProvidersPanel'
+import { prefersReducedMotion } from '../lib/motion'
+import {
+  ADD_KEY_STEPS,
+  FREE_PROVIDERS,
+  PROVIDER_KEY_PAGES,
+  type FreeProviderEntry,
+} from '../lib/providerLinks'
 
 const REFRESH_MS = 5000
 
@@ -123,6 +131,13 @@ export default function RouterPage() {
   const [modelListError, setModelListError] = useState<string | null>(null)
   const closeModelList = useCallback(() => setModelListKind(null), [])
 
+  const apiKeyRef = useRef<HTMLInputElement | null>(null)
+  const [addKeyOpen, setAddKeyOpen] = useState(false)
+  const [addKeyProviderLabel, setAddKeyProviderLabel] = useState<string | null>(null)
+  const [addKeyCustomHint, setAddKeyCustomHint] = useState<string | undefined>(undefined)
+  const [providerQuery, setProviderQuery] = useState('')
+  const closeAddKeyDialog = useCallback(() => setAddKeyOpen(false), [])
+
   const [customName, setCustomName] = useState('')
   const [customBaseUrl, setCustomBaseUrl] = useState('')
   const [customApiKey, setCustomApiKey] = useState('')
@@ -171,13 +186,13 @@ export default function RouterPage() {
     }
   }
 
-  async function submitKey(event: FormEvent<HTMLFormElement>) {
+  async function submitKey(event: FormEvent<HTMLFormElement>): Promise<boolean> {
     event.preventDefault()
     setActionError(null)
     setNotice(null)
     if (!apiKey.trim()) {
       setActionError('Paste the provider key first.')
-      return
+      return false
     }
 
     setAdding(true)
@@ -195,11 +210,57 @@ export default function RouterPage() {
       setModel('')
       setNotice(`Added ${created.label} (${created.provider_name}) as ${created.masked_key}.`)
       await refresh()
+      return true
     } catch (cause) {
       setActionError(message(cause, 'Could not add that key.'))
+      return false
     } finally {
       setAdding(false)
     }
+  }
+
+  async function submitDialogKey(event: FormEvent<HTMLFormElement>) {
+    const added = await submitKey(event)
+    if (added) {
+      closeAddKeyDialog()
+    }
+  }
+
+  function changeInlineProvider(next: string) {
+    setProvider(next)
+    setBaseUrl('')
+    setModel('')
+  }
+
+  function changeDialogProvider(next: string) {
+    setProvider(next)
+    setBaseUrl(PROVIDER_KEY_PAGES[next]?.baseUrl ?? '')
+    setModel('')
+    setAddKeyProviderLabel(null)
+    setAddKeyCustomHint(undefined)
+  }
+
+  function openAddKeyForProvider(entry: FreeProviderEntry) {
+    setProvider(entry.provider)
+    setBaseUrl(entry.baseUrl)
+    setModel('')
+    setApiKey('')
+    setLabel(entry.provider === 'custom' ? entry.name : '')
+    setActionError(null)
+    setNotice(null)
+    setTestError(null)
+    setTestResult(null)
+    setAddKeyProviderLabel(entry.dialogProviderLabel ?? null)
+    setAddKeyCustomHint(entry.dialogHint)
+    setAddKeyOpen(true)
+  }
+
+  function jumpToFreeProviders() {
+    document.getElementById('free-providers')?.scrollIntoView?.({
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+      block: 'start',
+    })
+    document.getElementById('free-provider-search')?.focus({ preventScroll: true })
   }
 
   async function removeKey(id: string) {
@@ -397,7 +458,30 @@ export default function RouterPage() {
   const lastProviderName = stats?.last_provider
     ? providers.find((item) => item.id === stats.last_provider)?.name ?? stats.last_provider
     : null
-  const selectedKeyPage = PROVIDER_KEY_PAGES[provider] ?? null
+  const providerOptions =
+    provider === 'custom' && !builtInProviders.some((item) => item.id === 'custom')
+      ? [...builtInProviders, { id: 'custom', name: 'Custom endpoint' }]
+      : builtInProviders
+  const dialogProviders = providerOptions.map((item) =>
+    item.id === 'custom' && addKeyProviderLabel
+      ? { ...item, name: addKeyProviderLabel }
+      : item,
+  )
+  const providerSearch = providerQuery.trim().toLowerCase()
+  const filteredFreeProviders = providerSearch
+    ? FREE_PROVIDERS.filter((entry) =>
+        [
+          entry.name,
+          entry.description,
+          entry.id,
+          entry.noSignupNote ?? '',
+          entry.keyUrl ? 'key signup' : 'local no signup page',
+        ]
+          .join(' ')
+          .toLowerCase()
+          .includes(providerSearch),
+      )
+    : FREE_PROVIDERS
 
   return (
     <section aria-labelledby="router-title" className="section-page">
@@ -484,9 +568,11 @@ export default function RouterPage() {
           </article>
 
           <form
+            aria-hidden={addKeyOpen || undefined}
             className="rounded-2xl border border-line bg-panel p-5"
             data-tour="router-add-key"
-            onSubmit={submitKey}
+            inert={addKeyOpen}
+            onSubmit={(event) => void submitKey(event)}
           >
             <h2 className="text-sm font-medium text-slate-200">Add a key</h2>
             <p className="mt-1 text-xs text-slate-500">
@@ -504,96 +590,22 @@ export default function RouterPage() {
               </ol>
             </div>
 
-            <div className="mt-4 space-y-3">
-              <label className="block">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                  Owner / label
-                </span>
-                <input
-                  className="mt-1.5 w-full rounded-xl border border-line bg-ink/70 px-3 py-2 text-sm text-slate-200 outline-none placeholder:text-slate-600 focus:border-teal/40"
-                  maxLength={60}
-                  onChange={(event) => setLabel(event.target.value)}
-                  placeholder="My Groq key"
-                  value={label}
-                />
-              </label>
-
-              <label className="block">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                  Provider
-                </span>
-                <select
-                  className="mt-1.5 w-full rounded-xl border border-line bg-ink/70 px-3 py-2 text-sm text-slate-200 outline-none focus:border-teal/40"
-                  onChange={(event) => setProvider(event.target.value)}
-                  value={provider}
-                >
-                  {builtInProviders.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              {selectedKeyPage ? (
-                <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
-                  <span>Get a key from {selectedKeyPage.name}:</span>
-                  <KeyPageLink href={selectedKeyPage.keyUrl}>
-                    {selectedKeyPage.keyLabel}
-                  </KeyPageLink>
-                  {selectedKeyPage.signupUrl && selectedKeyPage.signupLabel ? (
-                    <KeyPageLink href={selectedKeyPage.signupUrl}>
-                      {selectedKeyPage.signupLabel}
-                    </KeyPageLink>
-                  ) : null}
-                </p>
-              ) : provider === 'custom' ? (
-                <p className="text-[11px] text-slate-600">
-                  Get the key from your gateway's own dashboard, then paste it here.
-                </p>
-              ) : null}
-
-              {provider === 'custom' && (
-                <>
-                  <label className="block">
-                    <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                      Base URL
-                    </span>
-                    <input
-                      className="mt-1.5 w-full rounded-xl border border-line bg-ink/70 px-3 py-2 text-sm text-slate-200 outline-none placeholder:text-slate-600 focus:border-teal/40"
-                      onChange={(event) => setBaseUrl(event.target.value)}
-                      placeholder="http://127.0.0.1:11434/v1"
-                      value={baseUrl}
-                    />
-                  </label>
-                  <label className="block">
-                    <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                      Model
-                    </span>
-                    <input
-                      className="mt-1.5 w-full rounded-xl border border-line bg-ink/70 px-3 py-2 text-sm text-slate-200 outline-none placeholder:text-slate-600 focus:border-teal/40"
-                      onChange={(event) => setModel(event.target.value)}
-                      placeholder="llama3.1"
-                      value={model}
-                    />
-                  </label>
-                </>
-              )}
-
-              <label className="block">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                  API key
-                </span>
-                <input
-                  autoComplete="off"
-                  className="mt-1.5 w-full rounded-xl border border-line bg-ink/70 px-3 py-2 text-sm text-slate-200 outline-none placeholder:text-slate-600 focus:border-teal/40"
-                  onChange={(event) => setApiKey(event.target.value)}
-                  placeholder="Paste the key"
-                  type="password"
-                  value={apiKey}
-                />
-              </label>
-            </div>
+            <AddKeyFields
+              apiKey={apiKey}
+              baseUrl={baseUrl}
+              className="mt-4 space-y-3"
+              label={label}
+              model={model}
+              onApiKeyChange={setApiKey}
+              onBaseUrlChange={setBaseUrl}
+              onLabelChange={setLabel}
+              onModelChange={setModel}
+              onProviderChange={changeInlineProvider}
+              provider={provider}
+              providers={providerOptions}
+              showBaseUrl={provider === 'custom'}
+              showModel={provider === 'custom'}
+            />
 
             <div className="mt-4 flex flex-wrap gap-2">
               <button
@@ -656,6 +668,13 @@ export default function RouterPage() {
           </div>
 
           <div className="mt-2 flex flex-wrap gap-2 text-[10px] text-slate-500">
+            <button
+              className="rounded-md border border-line bg-ink/50 px-2 py-0.5 transition hover:border-teal/30 hover:text-slate-300"
+              onClick={jumpToFreeProviders}
+              type="button"
+            >
+              Free providers found · {FREE_PROVIDERS.length}
+            </button>
             {stats?.keyless?.length ? (
               <button
                 aria-haspopup="dialog"
@@ -759,6 +778,14 @@ export default function RouterPage() {
           )}
         </article>
       </div>
+
+      <FreeProvidersPanel
+        onQueryChange={setProviderQuery}
+        onUseProvider={openAddKeyForProvider}
+        providers={filteredFreeProviders}
+        query={providerQuery}
+        totalCount={FREE_PROVIDERS.length}
+      />
 
       <article className="mt-8 rounded-2xl border border-line bg-panel p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1019,6 +1046,42 @@ export default function RouterPage() {
           loading={modelListLoading}
           onClose={closeModelList}
         />
+      )}
+
+      {addKeyOpen && (
+        <AddKeyDialog initialFocusRef={apiKeyRef} onClose={closeAddKeyDialog}>
+          <form onSubmit={(event) => void submitDialogKey(event)}>
+            <AddKeyFields
+              apiKey={apiKey}
+              apiKeyRef={apiKeyRef}
+              baseUrl={baseUrl}
+              className="space-y-3"
+              customProviderHint={addKeyCustomHint}
+              label={label}
+              model={model}
+              onApiKeyChange={setApiKey}
+              onBaseUrlChange={setBaseUrl}
+              onLabelChange={setLabel}
+              onModelChange={setModel}
+              onProviderChange={changeDialogProvider}
+              provider={provider}
+              providers={dialogProviders}
+              showBaseUrl
+              showModel={provider === 'custom'}
+            />
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button
+                className="rounded-xl border border-teal/25 bg-teal/15 px-4 py-2 text-xs font-medium text-teal transition hover:bg-teal/20 disabled:opacity-50"
+                disabled={adding}
+                type="submit"
+              >
+                {adding ? 'Adding…' : 'Add to pool'}
+              </button>
+            </div>
+            {actionError && <p className="mt-3 text-[11px] text-rose-300">{actionError}</p>}
+            {notice && <p className="mt-3 text-[11px] text-teal">{notice}</p>}
+          </form>
+        </AddKeyDialog>
       )}
     </section>
   )

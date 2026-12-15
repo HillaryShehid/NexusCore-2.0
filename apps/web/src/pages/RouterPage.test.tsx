@@ -300,6 +300,26 @@ function installFetch(state: State) {
   return requests
 }
 
+function finderPanel(): HTMLElement {
+  const panel = screen
+    .getByRole('heading', { name: 'Free providers found' })
+    .closest('article') as HTMLElement | null
+  if (!panel) {
+    throw new Error('Free providers panel not found')
+  }
+  return panel
+}
+
+function finderRow(name: string): HTMLElement {
+  const row = within(finderPanel())
+    .getAllByRole('listitem')
+    .find((item) => within(item).queryByRole('heading', { name }))
+  if (!row) {
+    throw new Error(`No free provider row for ${name}`)
+  }
+  return row
+}
+
 let state: State
 
 beforeEach(() => {
@@ -544,6 +564,156 @@ describe('Router page', () => {
     expect(signup).toHaveAttribute('href', 'https://openrouter.ai/sign-up')
     expect(signup).toHaveAttribute('target', '_blank')
     expect(signup).toHaveAttribute('rel', 'noopener noreferrer')
+  })
+
+  it('links each cloud free provider to its real key page and explains local providers', async () => {
+    installFetch(state)
+    render(<RouterPage />)
+    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+
+    const panel = finderPanel()
+    const rows = within(panel).getAllByRole('listitem')
+    expect(rows).toHaveLength(7)
+
+    const links = [
+      ['Groq', 'https://console.groq.com/keys'],
+      ['Cerebras', 'https://cloud.cerebras.ai/'],
+      ['Google Gemini', 'https://aistudio.google.com/apikey'],
+      ['Mistral', 'https://console.mistral.ai/api-keys'],
+      ['OpenRouter', 'https://openrouter.ai/keys'],
+    ] as const
+    for (const [name, url] of links) {
+      const row = rows.find((item) => within(item).queryByRole('heading', { name }))
+      expect(row).toBeDefined()
+      const link = within(row as HTMLElement).getByRole('link', {
+        name: `Get a key from ${name}`,
+      })
+      expect(link).toHaveTextContent('Get a key')
+      expect(link).toHaveAttribute('href', url)
+      expect(link).toHaveAttribute('target', '_blank')
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    }
+
+    for (const name of ['Ollama', 'LM Studio']) {
+      const row = rows.find((item) => within(item).queryByRole('heading', { name }))
+      expect(row).toBeDefined()
+      const item = row as HTMLElement
+      expect(within(item).queryByRole('link')).not.toBeInTheDocument()
+      expect(within(item).getByText(/no signup page/i)).toBeInTheDocument()
+      expect(
+        within(item).getByRole('button', { name: `Use this provider: ${name}` }),
+      ).toBeInTheDocument()
+    }
+  })
+
+  it('filters the free provider finder with its search box', async () => {
+    installFetch(state)
+    render(<RouterPage />)
+    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+
+    const panel = finderPanel()
+    const search = within(panel).getByRole('searchbox', {
+      name: /search free providers/i,
+    })
+    fireEvent.change(search, { target: { value: 'ollama' } })
+    let rows = within(panel).getAllByRole('listitem')
+    expect(rows).toHaveLength(1)
+    expect(within(rows[0]).getByRole('heading', { name: 'Ollama' })).toBeInTheDocument()
+
+    fireEvent.change(search, { target: { value: 'local' } })
+    rows = within(panel).getAllByRole('listitem')
+    expect(rows).toHaveLength(2)
+    expect(within(panel).getByRole('heading', { name: 'Ollama' })).toBeInTheDocument()
+    expect(within(panel).getByRole('heading', { name: 'LM Studio' })).toBeInTheDocument()
+
+    fireEvent.change(search, { target: { value: 'no such provider' } })
+    expect(within(panel).queryAllByRole('listitem')).toHaveLength(0)
+    expect(within(panel).getByText(/no free provider matches/i)).toBeInTheDocument()
+
+    fireEvent.change(search, { target: { value: '' } })
+    expect(within(panel).getAllByRole('listitem')).toHaveLength(7)
+  })
+
+  it('jumps from the Key pool pill to the free provider finder', async () => {
+    installFetch(state)
+    render(<RouterPage />)
+    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Free providers found · 7' }))
+
+    expect(
+      within(finderPanel()).getByRole('searchbox', { name: /search free providers/i }),
+    ).toHaveFocus()
+  })
+
+  it('opens the Add a key dialog prefilled for a cloud free provider', async () => {
+    installFetch(state)
+    render(<RouterPage />)
+    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+
+    const groqRow = finderRow('Groq')
+    const trigger = within(groqRow).getByRole('button', { name: 'Use this provider: Groq' })
+    trigger.focus()
+    fireEvent.click(trigger)
+
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('heading', { name: 'Add a key' })).toBeInTheDocument()
+    expect(within(dialog).getByLabelText(/^provider$/i)).toHaveValue('groq')
+    expect(within(dialog).getByLabelText(/base url/i)).toHaveValue(
+      'https://api.groq.com/openai/v1',
+    )
+    const keyField = within(dialog).getByLabelText(/api key/i)
+    expect(keyField).toHaveFocus()
+    expect(keyField).toHaveValue('')
+    expect(within(dialog).queryByLabelText(/^model$/i)).not.toBeInTheDocument()
+
+    fireEvent.change(keyField, { target: { value: 'gsk_dialog_key_123456' } })
+    expect(keyField).toHaveValue('gsk_dialog_key_123456')
+    fireEvent.keyDown(window, { key: 'Escape' })
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(trigger).toHaveFocus()
+    // The dialog shares the inline form state, so the typed key is still there.
+    expect(screen.getByLabelText(/api key/i)).toHaveValue('gsk_dialog_key_123456')
+  })
+
+  it('opens the Add a key dialog for a local provider and saves it as a custom endpoint', async () => {
+    const requests = installFetch(state)
+    render(<RouterPage />)
+    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+
+    const ollamaRow = finderRow('Ollama')
+    fireEvent.click(
+      within(ollamaRow).getByRole('button', { name: 'Use this provider: Ollama' }),
+    )
+
+    const dialog = await screen.findByRole('dialog')
+    const providerField = within(dialog).getByLabelText(/^provider$/i)
+    expect(providerField).toHaveValue('custom')
+    expect(providerField).toHaveDisplayValue('Ollama (local endpoint)')
+    expect(within(dialog).getByLabelText(/owner \/ label/i)).toHaveValue('Ollama')
+    expect(within(dialog).getByLabelText(/base url/i)).toHaveValue(
+      'http://127.0.0.1:11434/v1',
+    )
+    const keyField = within(dialog).getByLabelText(/api key/i)
+    expect(keyField).toHaveFocus()
+    expect(within(dialog).getByText(/no signup page for ollama/i)).toBeInTheDocument()
+
+    fireEvent.change(keyField, { target: { value: 'ollama-local-key' } })
+    fireEvent.change(within(dialog).getByLabelText(/^model$/i), {
+      target: { value: 'llama3.1' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: /add to pool/i }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    const post = requests.find((item) => item.method === 'POST' && item.url.endsWith('/keys'))
+    expect(post?.body).toEqual({
+      label: 'Ollama',
+      provider: 'custom',
+      api_key: 'ollama-local-key',
+      base_url: 'http://127.0.0.1:11434/v1',
+      model: 'llama3.1',
+    })
   })
 
   it('opens the OpenRouter pill and lists the models behind the count', async () => {

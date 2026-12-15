@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useRef } from 'react'
 import type {
   RouterGrabberModels,
   RouterGrabState,
@@ -6,6 +6,7 @@ import type {
   RouterModelRow,
 } from '../lib/api'
 import { PROVIDER_KEY_PAGES } from '../lib/providerLinks'
+import { useModalDialog } from '../lib/useModalDialog'
 import KeyPageLink from './KeyPageLink'
 
 export type ModelListKind = 'keyless' | 'openrouter' | 'grab'
@@ -167,50 +168,7 @@ export default function ModelListDialog({
   const panelRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
   const grab = mergedGrab(data, liveGrab)
-
-  useEffect(() => {
-    const previouslyFocused = document.activeElement as HTMLElement | null
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    closeRef.current?.focus()
-
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        onClose()
-        return
-      }
-      if (event.key !== 'Tab' || !panelRef.current) {
-        return
-      }
-      const focusable = Array.from(
-        panelRef.current.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ),
-      )
-      if (!focusable.length) {
-        event.preventDefault()
-        panelRef.current.focus()
-        return
-      }
-      const first = focusable[0]
-      const last = focusable[focusable.length - 1]
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault()
-        last.focus()
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault()
-        first.focus()
-      }
-    }
-
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('keydown', onKey)
-      document.body.style.overflow = previousOverflow
-      previouslyFocused?.focus?.()
-    }
-  }, [onClose])
+  useModalDialog({ panelRef, initialFocusRef: closeRef, onClose })
 
   return (
     <div

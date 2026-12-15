@@ -366,9 +366,17 @@ async def test_custom_key_accepts_a_base_url_and_model(pool) -> None:
         )
 
     assert created.status_code == 201
-    assert created.json()["provider"] == "custom"
-    providers = pool.get_dashboard_stats()["providers"]
-    assert {item["id"] for item in providers} >= {"custom"}
+    body = created.json()
+    assert body["provider"] == "custom"
+    assert body["custom"] is True
+    assert body["base_url"] == "http://127.0.0.1:11434/v1"
+    assert body["models"] == ["llama3.1"]
+    stats = pool.get_dashboard_stats()
+    assert {item["id"] for item in stats["providers"]} >= {"custom"}
+    saved = [item for item in stats["custom_providers"] if item["label"] == "Local Ollama"]
+    assert len(saved) == 1
+    assert saved[0]["base_url"] == "http://127.0.0.1:11434/v1"
+    assert saved[0]["models"] == ["llama3.1"]
 
 
 @pytest.mark.anyio
