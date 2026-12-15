@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useLayoutEffect, useState, type FormEvent } from 'react'
 import {
   ApiError,
   deleteEmailSettings,
@@ -57,7 +57,7 @@ export default function EmailSettingsPanel({
   const configured = Boolean(settings?.configured)
   const savedProvider = settings?.provider ?? 'resend'
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const nextProvider = settings?.provider ?? 'resend'
     setProvider(nextProvider)
     setFromEmail(settings?.from_email ?? '')

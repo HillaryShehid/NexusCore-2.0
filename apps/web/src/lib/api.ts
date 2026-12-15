@@ -93,6 +93,7 @@ export type RouterKey = {
   primary?: boolean
   verified?: boolean
   unreachable_reason?: string | null
+  usage?: RouterProviderUsage | null
 }
 
 export type RouterProvider = {
@@ -367,9 +368,60 @@ export type RoutingOverview = {
   provider_health: Record<string, RouterProviderHealth>
 }
 
+export type RouterFreeLimits = {
+  requests_per_minute: number | null
+  requests_per_day: number | null
+  tokens_per_day: number | null
+}
+
+export type RouterUsageLimitLine = {
+  kind: string
+  label: string
+  used: number
+  limit: number
+  percent: number | null
+}
+
+export type RouterProviderUsage = {
+  day: string | null
+  requests: number
+  requests_last_minute: number
+  tokens_in: number
+  tokens_out: number
+  tokens_total: number
+  limits: RouterFreeLimits
+  published: boolean
+  limit_lines: RouterUsageLimitLine[]
+  limit_percent: number
+  near_limit: boolean
+  headline: string
+}
+
+export type CompressionModeSummary = {
+  requests: number
+  tokens_before: number
+  tokens_after: number
+  saved_tokens: number
+  saved_percent: number
+}
+
+export type CompressionSummary = {
+  week_start: string | null
+  week_end: string | null
+  requests: number
+  tokens_before: number
+  tokens_after: number
+  saved_tokens: number
+  saved_percent: number
+  sentence: string
+  modes: Record<string, CompressionModeSummary>
+}
+
 export type RouterStats = {
   mode: RoutingMode
   routing?: RoutingOverview | null
+  usage_day?: string | null
+  compression?: CompressionSummary | null
   last_provider: string | null
   total_keys: number
   active_keys: number
@@ -468,6 +520,8 @@ export type RouterCatalogProvider = {
   connected_keys: number
   last_error: string | null
   source: string
+  limits?: RouterFreeLimits
+  usage?: RouterProviderUsage | null
   health?: RouterProviderHealth | null
 }
 
@@ -511,6 +565,8 @@ export type RouterProviderCatalog = {
   providers: RouterCatalogProvider[]
   counts: Record<string, number>
   routing?: RoutingOverview
+  usage_day?: string | null
+  compression?: CompressionSummary | null
   sync: OmniRouteSyncState
   notice: string
   rule: string
@@ -1600,6 +1656,15 @@ export function testRouter(mode?: RoutingMode): Promise<RouterTestResult> {
 
 export function getRouterCatalog(): Promise<RouterProviderCatalog> {
   return request<RouterProviderCatalog>('/api/router/catalog')
+}
+
+export function resetRouterProviderUsage(
+  providerId: string,
+): Promise<RouterProviderUsage> {
+  return request<RouterProviderUsage>(
+    `/api/router/usage/${encodeURIComponent(providerId)}/reset`,
+    { method: 'POST' },
+  )
 }
 
 export function connectRouterProvider(

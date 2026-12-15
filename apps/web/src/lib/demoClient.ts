@@ -67,11 +67,13 @@ let state: DemoState = createDemoState()
 let installGuardAttached = false
 let demoKeylessEnabled = new Set<string>(['pollinations'])
 let demoCatalogLastChecked: string | null = null
+const demoUsageReset = new Set<string>()
 
 export function resetDemoState(): void {
   state = createDemoState()
   demoKeylessEnabled = new Set<string>(['pollinations'])
   demoCatalogLastChecked = null
+  demoUsageReset.clear()
 }
 
 export function getDemoUser(): AuthUser {
@@ -405,6 +407,116 @@ function demoRoutingOverview(): RoutingOverview {
   }
 }
 
+const DEMO_BASE_USAGE: Record<
+  string,
+  { requests: number; tokens_in: number; tokens_out: number; minute: number }
+> = {
+  openrouter: { requests: 42, tokens_in: 18400, tokens_out: 9600, minute: 2 },
+  groq: { requests: 312, tokens_in: 48200, tokens_out: 24100, minute: 3 },
+  nvidia: { requests: 5, tokens_in: 2100, tokens_out: 900, minute: 2 },
+  pollinations: { requests: 12, tokens_in: 3200, tokens_out: 1800, minute: 1 },
+}
+
+function demoLimitsFor(providerId: string) {
+  if (providerId === 'openrouter') {
+    return { requests_per_minute: 20, requests_per_day: 50, tokens_per_day: null }
+  }
+  if (providerId === 'nvidia') {
+    return { requests_per_minute: 40, requests_per_day: null, tokens_per_day: null }
+  }
+  return { requests_per_minute: null, requests_per_day: null, tokens_per_day: null }
+}
+
+function demoUsageFor(providerId: string) {
+  const limits = demoLimitsFor(providerId)
+  const base = demoUsageReset.has(providerId)
+    ? { requests: 0, tokens_in: 0, tokens_out: 0, minute: 0 }
+    : DEMO_BASE_USAGE[providerId] ?? { requests: 0, tokens_in: 0, tokens_out: 0, minute: 0 }
+  const tokensTotal = base.tokens_in + base.tokens_out
+  const percent = (used: number, limit: number | null) =>
+    limit && limit > 0 ? Math.round(Math.min((used / limit) * 100, 999) * 10) / 10 : null
+  const lines = []
+  if (limits.requests_per_minute !== null) {
+    lines.push({
+      kind: 'requests_per_minute',
+      label: 'Requests per minute',
+      used: base.minute,
+      limit: limits.requests_per_minute,
+      percent: percent(base.minute, limits.requests_per_minute),
+    })
+  }
+  if (limits.requests_per_day !== null) {
+    lines.push({
+      kind: 'requests_per_day',
+      label: 'Requests per day',
+      used: base.requests,
+      limit: limits.requests_per_day,
+      percent: percent(base.requests, limits.requests_per_day),
+    })
+  }
+  if (limits.tokens_per_day !== null) {
+    lines.push({
+      kind: 'tokens_per_day',
+      label: 'Tokens per day',
+      used: tokensTotal,
+      limit: limits.tokens_per_day,
+      percent: percent(tokensTotal, limits.tokens_per_day),
+    })
+  }
+  const highest = lines.reduce((top, line) => Math.max(top, line.percent ?? 0), 0)
+  const headline =
+    limits.requests_per_day !== null
+      ? `${base.requests} / ${limits.requests_per_day} today`
+      : limits.tokens_per_day !== null
+        ? `${tokensTotal} / ${limits.tokens_per_day} tokens today`
+        : limits.requests_per_minute !== null
+          ? `${base.minute} / ${limits.requests_per_minute} requests per minute`
+          : 'No published limit'
+  return {
+    day: todayKey(),
+    requests: base.requests,
+    requests_last_minute: base.minute,
+    tokens_in: base.tokens_in,
+    tokens_out: base.tokens_out,
+    tokens_total: tokensTotal,
+    limits,
+    published: lines.length > 0,
+    limit_lines: lines,
+    limit_percent: highest,
+    near_limit: lines.some((line) => (line.percent ?? 0) >= 95),
+    headline,
+  }
+}
+
+function demoCompressionSummary() {
+  return {
+    week_start: todayKey(),
+    week_end: todayKey(),
+    requests: 38,
+    tokens_before: 184000,
+    tokens_after: 108000,
+    saved_tokens: 76000,
+    saved_percent: 41,
+    sentence: 'Saved 41% of tokens this week',
+    modes: {
+      light: {
+        requests: 23,
+        tokens_before: 42000,
+        tokens_after: 32000,
+        saved_tokens: 10000,
+        saved_percent: 24,
+      },
+      strong: {
+        requests: 15,
+        tokens_before: 142000,
+        tokens_after: 76000,
+        saved_tokens: 66000,
+        saved_percent: 46,
+      },
+    },
+  }
+}
+
 function routerStats(): RouterStats {
   const activeKeys = state.keys.filter((key) => key.status === 'active')
   const lastProvider = 'groq'
@@ -413,6 +525,8 @@ function routerStats(): RouterStats {
   return {
     mode: state.routerMode,
     routing: demoRoutingOverview(),
+    usage_day: todayKey(),
+    compression: demoCompressionSummary(),
     last_provider: lastProvider,
     total_keys: state.keys.length,
     active_keys: activeKeys.length,
@@ -640,6 +754,8 @@ function demoCatalogProvider(seed: (typeof DEMO_CATALOG_PROVIDERS)[number]) {
     connected_keys: matching.length,
     last_error: lastError,
     source: 'curated',
+    limits: demoLimitsFor(seed.id),
+    usage: demoUsageFor(seed.id),
     health: {
       state: providerState === 'connected' ? 'healthy' : 'not_connected',
       label: providerState === 'connected' ? 'Healthy' : 'Not connected',
@@ -703,6 +819,8 @@ function routerProviderCatalog() {
       total: providers.length,
     },
     routing: demoRoutingOverview(),
+    usage_day: todayKey(),
+    compression: demoCompressionSummary(),
     sync: demoCatalogSyncState(),
     can_manage: true,
     notice:
@@ -2145,6 +2263,13 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
           message: `Removed ${seed.name} from this account.`,
         }
       }
+    }
+    if (id === 'usage' && sub && subId === 'reset' && method === 'POST') {
+      if (!DEMO_CATALOG_PROVIDERS.some((item) => item.id === sub)) {
+        fail('That provider is not in the demo catalog.')
+      }
+      demoUsageReset.add(sub)
+      return demoUsageFor(sub)
     }
     if (id === 'stats' && method === 'GET') {
       return routerStats()

@@ -779,8 +779,16 @@ def test_tool_loop_still_compresses_long_history_before_composing(tmp_path) -> N
     )
     pool = ScriptedPool([{"reply": "Compressed reply.", "tool_calls": []}])
     gateway = make_gateway(pool)
+    last_user = "Please note that I just really want the report."
     reply = gateway.reply_with_tools(
-        [{"role": "user", "content": "Please note that I just really want the report."}],
+        [
+            {
+                "role": "user",
+                "content": "Please note that this is basically very important: in order to ship, fix the Python code.",
+            },
+            {"role": "assistant", "content": "Sure!"},
+            {"role": "user", "content": last_user},
+        ],
         toolbox=toolbox,
     )
 
@@ -788,7 +796,11 @@ def test_tool_loop_still_compresses_long_history_before_composing(tmp_path) -> N
     messages = pool.calls[0]["messages"]
     user_messages = [m["content"] for m in messages if m["role"] == "user"]
     assert user_messages
-    assert "just" not in user_messages[-1]
+    assert user_messages[-1] == last_user
+    assert all(m["content"] != "Sure!" for m in messages if m["role"] == "assistant")
+    assert "basically" not in user_messages[0]
+    assert reply.compression is not None
+    assert reply.compression["saved_percent"] > 0
     assert any(
         "Web tools are available for this reply" in m["content"]
         for m in messages

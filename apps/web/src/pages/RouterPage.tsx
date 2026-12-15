@@ -8,6 +8,7 @@ import {
   getRouterModelLists,
   getRouterStats,
   grabFreeKeys,
+  resetRouterProviderUsage,
   setCustomProviderModel,
   setCustomProviderPrimary,
   setRouterMode,
@@ -157,6 +158,7 @@ export default function RouterPage() {
   const [customPreset, setCustomPreset] = useState<'hosted' | 'local' | null>(null)
   const [savingCustom, setSavingCustom] = useState(false)
   const [testingCustom, setTestingCustom] = useState<string | null>(null)
+  const [resettingUsage, setResettingUsage] = useState<string | null>(null)
   const [customNotice, setCustomNotice] = useState<string | null>(null)
   const [customError, setCustomError] = useState<string | null>(null)
   const [customModelChoice, setCustomModelChoice] = useState<Record<string, string>>({})
@@ -400,6 +402,21 @@ export default function RouterPage() {
     }
   }
 
+  async function resetCustomUsage(provider: RouterKey) {
+    setCustomError(null)
+    setCustomNotice(null)
+    setResettingUsage(provider.provider)
+    try {
+      await resetRouterProviderUsage(provider.provider)
+      setCustomNotice(`Reset today's counter for ${provider.label}.`)
+      await refresh()
+    } catch (cause) {
+      setCustomError(message(cause, 'Could not reset that counter.'))
+    } finally {
+      setResettingUsage(null)
+    }
+  }
+
   async function changeCustomModel(provider: RouterKey, model: string) {
     setCustomModelChoice((current) => ({ ...current, [provider.id]: model }))
     setCustomError(null)
@@ -548,6 +565,47 @@ export default function RouterPage() {
           value={averageLatency === null ? '—' : `${averageLatency} ms`}
         />
       </div>
+
+      {stats && (
+        <article className="mt-3 rounded-2xl border border-line bg-panel p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
+                Token compression
+              </p>
+              <p className="mt-1.5 text-sm font-medium text-slate-200">
+                {stats.compression?.sentence ?? 'No token savings recorded yet'}
+              </p>
+              {stats.compression && stats.compression.tokens_before > 0 && (
+                <p className="mt-1 text-[11px] text-slate-500">
+                  {stats.compression.tokens_before.toLocaleString()} →{' '}
+                  {stats.compression.tokens_after.toLocaleString()} estimated tokens across{' '}
+                  {stats.compression.requests.toLocaleString()} requests
+                </p>
+              )}
+            </div>
+            {stats.compression && Object.keys(stats.compression.modes).length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {Object.entries(stats.compression.modes).map(([mode, row]) => (
+                  <span
+                    className="rounded-lg border border-line bg-ink/50 px-2.5 py-1.5 text-[10px] text-slate-400"
+                    key={mode}
+                  >
+                    <span className="font-medium text-slate-200">
+                      {mode === 'strong' ? 'Strong mode' : 'Light mode'}
+                    </span>
+                    : {row.saved_percent}% saved · {row.requests} requests
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+          <p className="mt-2 text-[10px] leading-relaxed text-slate-600">
+            Token counts are estimated from text length. System instructions and the newest user
+            message are never changed.
+          </p>
+        </article>
+      )}
 
       <div className="mt-8 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
         <div className="space-y-4">
@@ -1028,6 +1086,57 @@ export default function RouterPage() {
                       </select>
                     </label>
                   </div>
+
+                  {provider.usage && (
+                    <div className="mt-3 rounded-lg border border-line bg-ink/50 px-3 py-2 text-[10px] leading-relaxed text-slate-500">
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={
+                            provider.usage.near_limit
+                              ? 'font-medium text-amber-300'
+                              : 'text-slate-400'
+                          }
+                        >
+                          {provider.usage.headline}
+                        </span>
+                        <button
+                          aria-label={`Reset today's usage for ${provider.label}`}
+                          className="shrink-0 rounded-md border border-line px-1.5 py-0.5 text-[9px] text-slate-400 transition hover:border-teal/25 hover:text-slate-200 disabled:opacity-50"
+                          disabled={resettingUsage === provider.provider}
+                          onClick={() => void resetCustomUsage(provider)}
+                          type="button"
+                        >
+                          {resettingUsage === provider.provider ? 'Resetting…' : 'Reset today'}
+                        </button>
+                      </div>
+                      {provider.usage.published && (
+                        <>
+                          <div className="mt-1 h-1 overflow-hidden rounded-full bg-ink/70">
+                            <div
+                              className={`h-full rounded-full ${
+                                provider.usage.near_limit ? 'bg-amber-400' : 'bg-teal'
+                              }`}
+                              style={{
+                                width: `${Math.min(100, Math.max(0, provider.usage.limit_percent))}%`,
+                              }}
+                            />
+                          </div>
+                          <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-[9px] text-slate-500">
+                            {provider.usage.limit_lines.map((line) => (
+                              <span key={line.kind}>
+                                {line.label}: {line.used} / {line.limit}
+                                {line.percent === null ? '' : ` (${Math.round(line.percent)}%)`}
+                              </span>
+                            ))}
+                          </div>
+                        </>
+                      )}
+                      <p className="mt-1 text-[9px] text-slate-500">
+                        {provider.usage.requests.toLocaleString()} requests today ·{' '}
+                        {provider.usage.tokens_total.toLocaleString()} tokens
+                      </p>
+                    </div>
+                  )}
 
                   {provider.unreachable_reason && (
                     <p className="mt-2 rounded-lg border border-amber-400/20 bg-amber-400/[0.06] px-3 py-2 text-[11px] text-amber-200">

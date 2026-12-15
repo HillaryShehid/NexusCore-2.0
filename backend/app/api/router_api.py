@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from app.api.auth import AuthUser, get_current_user
@@ -42,6 +42,7 @@ class KeyOut(BaseModel):
     primary: bool = False
     verified: bool = True
     unreachable_reason: str | None = None
+    usage: dict[str, Any] | None = None
 
 
 class ProviderOut(BaseModel):
@@ -132,9 +133,60 @@ class RouterModelLists(BaseModel):
     grab: GrabberModelsOut
 
 
+class RouterFreeLimitsOut(BaseModel):
+    requests_per_minute: int | None = None
+    requests_per_day: int | None = None
+    tokens_per_day: int | None = None
+
+
+class UsageLimitLineOut(BaseModel):
+    kind: str
+    label: str
+    used: int = 0
+    limit: int
+    percent: float | None = None
+
+
+class ProviderUsageOut(BaseModel):
+    day: str | None = None
+    requests: int = 0
+    requests_last_minute: int = 0
+    tokens_in: int = 0
+    tokens_out: int = 0
+    tokens_total: int = 0
+    limits: RouterFreeLimitsOut = RouterFreeLimitsOut()
+    published: bool = False
+    limit_lines: list[UsageLimitLineOut] = []
+    limit_percent: float = 0
+    near_limit: bool = False
+    headline: str = "No published limit"
+
+
+class CompressionModeOut(BaseModel):
+    requests: int = 0
+    tokens_before: int = 0
+    tokens_after: int = 0
+    saved_tokens: int = 0
+    saved_percent: int = 0
+
+
+class CompressionSummaryOut(BaseModel):
+    week_start: str | None = None
+    week_end: str | None = None
+    requests: int = 0
+    tokens_before: int = 0
+    tokens_after: int = 0
+    saved_tokens: int = 0
+    saved_percent: int = 0
+    sentence: str = "No token savings recorded yet"
+    modes: dict[str, CompressionModeOut] = {}
+
+
 class RouterStats(BaseModel):
     mode: RoutingMode
     routing: dict[str, Any] | None = None
+    usage_day: str | None = None
+    compression: CompressionSummaryOut | None = None
     last_provider: str | None
     total_keys: int
     active_keys: int
@@ -191,6 +243,8 @@ class CatalogProviderOut(BaseModel):
     connected_keys: int = 0
     last_error: str | None = None
     source: str = "curated"
+    limits: RouterFreeLimitsOut = RouterFreeLimitsOut()
+    usage: ProviderUsageOut | None = None
     health: CatalogHealthOut | None = None
 
 
@@ -234,6 +288,8 @@ class RouterProviderCatalogOut(BaseModel):
     providers: list[CatalogProviderOut] = []
     counts: dict[str, int] = {}
     routing: dict[str, Any] = {}
+    usage_day: str | None = None
+    compression: CompressionSummaryOut | None = None
     sync: RouterCatalogSyncOut
     notice: str
     rule: str
@@ -363,6 +419,42 @@ class TestResult(BaseModel):
     routing: dict[str, Any] | None = None
 
 
+def _record_pool_usage_background(
+    pool: NexusRouter, result: dict[str, Any], *, provider: str | None = None
+) -> None:
+    """Best-effort provider quota write for router test/vision/connect calls."""
+    try:
+        provider_id = (
+            provider
+            or str(result.get("provider_id") or result.get("provider") or "")
+        ).strip().lower()
+        if pool is None or not provider_id:
+            return
+        usage = result.get("usage") if isinstance(result.get("usage"), dict) else {}
+        tokens_in = result.get("tokens_in")
+        if tokens_in is None:
+            tokens_in = usage.get("prompt_tokens", 0)
+        tokens_out = result.get("tokens_out")
+        if tokens_out is None:
+            tokens_out = usage.get("completion_tokens", 0)
+        tokens_in = max(0, int(tokens_in or 0))
+        tokens_out = max(0, int(tokens_out or 0))
+        if tokens_in == 0 and tokens_out == 0:
+            tokens_out = max(0, int(result.get("tokens", 0) or 0))
+        pool.record_usage_after_response(
+            [
+                {
+                    "provider": provider_id,
+                    "requests": 1,
+                    "tokens_in": tokens_in,
+                    "tokens_out": tokens_out,
+                }
+            ]
+        )
+    except Exception:  # noqa: BLE001 - usage must never affect the response
+        return
+
+
 @router.get("/stats", response_model=RouterStats)
 def router_stats(pool: NexusRouter = Depends(get_key_pool)) -> RouterStats:
     try:
@@ -407,6 +499,7 @@ def _catalog_value_error(exc: ValueError) -> HTTPException:
 def connect_provider(
     provider_id: str,
     payload: CatalogConnectRequest,
+    background_tasks: BackgroundTasks,
     pool: NexusRouter = Depends(get_key_pool),
 ) -> CatalogActionOut:
     try:
@@ -420,12 +513,14 @@ def connect_provider(
         raise _catalog_value_error(exc) from exc
     except (RouterError, KeyVaultError) as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+    background_tasks.add_task(_record_pool_usage_background, pool, result)
     return CatalogActionOut(**result)
 
 
 @router.post("/catalog/providers/{provider_id}/test", response_model=CatalogActionOut)
 def test_provider(
     provider_id: str,
+    background_tasks: BackgroundTasks,
     payload: CatalogTestRequest | None = None,
     pool: NexusRouter = Depends(get_key_pool),
 ) -> CatalogActionOut:
@@ -436,6 +531,7 @@ def test_provider(
         raise _catalog_value_error(exc) from exc
     except (RouterError, KeyVaultError) as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+    background_tasks.add_task(_record_pool_usage_background, pool, result)
     return CatalogActionOut(**result)
 
 
@@ -524,6 +620,7 @@ def add_custom_provider(
 @router.post("/custom-providers/{provider_id}/test", response_model=TestResult)
 def test_custom_provider(
     provider_id: str,
+    background_tasks: BackgroundTasks,
     payload: CustomProviderTest | None = None,
     pool: NexusRouter = Depends(get_key_pool),
 ) -> TestResult:
@@ -534,6 +631,7 @@ def test_custom_provider(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except RouterError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+    background_tasks.add_task(_record_pool_usage_background, pool, result)
     return TestResult(**result)
 
 
@@ -604,9 +702,25 @@ def set_router_mode(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+@router.post("/usage/{provider_id}/reset", response_model=ProviderUsageOut)
+def reset_provider_usage(
+    provider_id: str, pool: NexusRouter = Depends(get_key_pool)
+) -> ProviderUsageOut:
+    """Reset the account's own counter for today. Published limits stay."""
+    try:
+        payload = pool.reset_provider_usage(provider_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (RouterError, KeyVaultError) as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    return ProviderUsageOut(**payload)
+
+
 @router.post("/test", response_model=TestResult)
 def test_router(
-    payload: TestRequest | None = None, pool: NexusRouter = Depends(get_key_pool)
+    background_tasks: BackgroundTasks,
+    payload: TestRequest | None = None,
+    pool: NexusRouter = Depends(get_key_pool),
 ) -> TestResult:
     mode = payload.mode if payload else None
     try:
@@ -615,6 +729,7 @@ def test_router(
         )
     except RouterError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+    background_tasks.add_task(_record_pool_usage_background, pool, result)
     return TestResult(**result)
 
 
@@ -647,12 +762,15 @@ def sync_free_catalog(pool: NexusRouter = Depends(get_key_pool)) -> CatalogSyncR
 
 @router.post("/vision", response_model=VisionResult)
 def router_vision(
-    payload: VisionRequest, pool: NexusRouter = Depends(get_key_pool)
+    payload: VisionRequest,
+    background_tasks: BackgroundTasks,
+    pool: NexusRouter = Depends(get_key_pool),
 ) -> VisionResult:
     try:
         result = pool.vision(payload.prompt, payload.images, mode=payload.mode)
     except RouterError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+    background_tasks.add_task(_record_pool_usage_background, pool, result)
     return VisionResult(**result)
 
 

@@ -511,6 +511,62 @@ The `/router` page shows the current strategy selector, a plain-language table o
 the chosen model for each task type, and a health label on each connected catalog row:
 `Healthy`, `Cooling down`, `Trial request` or `No models`.
 
+### Quota tracking and token compression
+
+Phase 3 adds per-account provider quota tracking and our own local token compressor.
+Both live in the same database as accounts and chats, so they survive a free Render
+restart when Turso is configured. No extra model call and no new paid service are used.
+
+**Quota tracking.** `backend/app/services/usage_store.py` stores:
+
+- `provider_usage_daily` — requests, input tokens and output tokens for each
+  `(user_id, provider, day)`, using the account's local calendar day.
+- `provider_usage_minute` — request counts for the current UTC minute, so the
+  per-minute limit can be shown without blocking a request.
+- `compression_usage_daily` — compression requests, tokens before, tokens after and
+  mode (`light` or `strong`) for each account and day.
+
+`POST /api/chat` schedules the write as a FastAPI background task after the response.
+The write is best effort: failures are logged and never change or slow the chat reply.
+Token counts come from the provider's `usage` fields when present; if a provider omits
+them, the gateway estimates tokens from text length. Router test, vision, custom-provider
+test and catalog connect calls also record usage after the response. `/router` shows the
+counters under each provider row (including custom providers): used today, the limit
+when known, a bar and each limit line, or `No published limit` when the catalog has no
+published number. OpenRouter's standard free limits (20 requests/minute, 50 requests/day)
+and NVIDIA's 40 requests/minute are encoded in the catalog; other providers do not have
+one guessed daily number because their limits vary by model. Accounts can reset their
+own daily counters with `POST /api/router/usage/{provider_id}/reset`. Provider usage at
+95% or more of any tracked limit is marked `near_limit` and preferred last in every
+routing strategy. Mock replies do not store usage or savings because no provider was
+called.
+
+**Token compression.** `backend/app/services/token_compressor.py` is written for
+NexusRoute in Python and uses no OmniRoute code or rule files. It runs before the model
+call, without a model or network request. It chooses `light` mode for quick chat and
+`strong` mode for coding, website, research, reasoning and long conversations (1,200+
+estimated tokens), both from phase 2's local task classifier and conversation length.
+
+- Light mode collapses whitespace, drops acknowledgement-only messages and boilerplate
+  and deduplicates repeated lines, with a 25% maximum removal cap.
+- Strong mode also removes filler phrases, deduplicates repeated sentences across
+  older turns and replaces duplicate tool output with
+  `[duplicate tool output omitted]`, with a 60% maximum removal cap.
+- System and safety messages and the newest user message are copied exactly. Code
+  fences, inline code, numbers, URLs and file paths are protected and checked before
+  any compressed result is used. If the cap is reached, older text is partly restored.
+- Any error, invalid shape or failed invariant returns the original messages. In the
+  gateway, a failed shortened request is retried once with the original conversation,
+  and savings are marked as a fallback with zero saved tokens.
+
+Each request logs `Token compression mode=... before=... after=... saved=...%
+fallback=...`, stores before/after totals and per-mode numbers in
+`compression_usage_daily`, and returns a `compression` object in the chat response.
+`/router` shows the rolling seven-day total in plain words, for example
+`Saved 41% of tokens this week`, with the before/after token estimates and a row for
+each mode. Token counts are estimates (about 4 characters per token plus 4 per
+message), not provider billing counts.
+
 ### FreeLLMAPI presets
 
 Open the NexusRoute page, then use **Custom providers**. Choose one preset, paste

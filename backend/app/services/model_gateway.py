@@ -8,18 +8,21 @@ clearly labelled mock mode instead of pretending a model replied.
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 
 import httpx
 
 from app.personality import CORE_RULES, DEFAULT_PERSONALITY, few_shot_messages
-from app.services import routing_brain
+from app.services import routing_brain, token_compressor
 
 if TYPE_CHECKING:
     from app.services.nexus_router import NexusRouter
     from app.services.web_tools import WebToolbox
+
+logger = logging.getLogger(__name__)
 
 ChatSource = Literal["mock", "model"]
 MOCK_SOURCE: ChatSource = "mock"
@@ -54,6 +57,8 @@ class ModelReply:
     text: str
     source: ChatSource
     routing: dict[str, Any] | None = None
+    usage: list[dict[str, Any]] = field(default_factory=list)
+    compression: dict[str, Any] | None = None
 
     @property
     def is_mock(self) -> bool:
@@ -218,6 +223,90 @@ class ModelGateway:
             model=str(result.get("model") or model or "") or None,
         )
 
+    @staticmethod
+    def _usage_counts(
+        raw_usage: Any,
+        *,
+        total_hint: Any = None,
+        messages: Sequence[Mapping[str, Any]] | None = None,
+        reply_text: str = "",
+    ) -> dict[str, int]:
+        usage = raw_usage if isinstance(raw_usage, Mapping) else {}
+
+        def number(value: Any) -> int | None:
+            try:
+                result = int(value)
+            except (TypeError, ValueError):
+                return None
+            return result if result >= 0 else None
+
+        prompt = number(usage.get("prompt_tokens"))
+        if prompt is None:
+            prompt = number(usage.get("input_tokens"))
+        completion = number(usage.get("completion_tokens"))
+        if completion is None:
+            completion = number(usage.get("output_tokens"))
+        total = number(usage.get("total_tokens"))
+        if total is None:
+            total = number(total_hint)
+        prompt_est = token_compressor.estimate_messages_tokens(messages or [])
+        completion_est = token_compressor.estimate_text_tokens(reply_text)
+        if prompt is None and completion is None:
+            if total is not None and total > 0:
+                prompt = min(prompt_est, total)
+                completion = max(0, total - prompt)
+            else:
+                prompt, completion = prompt_est, completion_est
+                total = prompt + completion
+        else:
+            prompt = prompt_est if prompt is None else prompt
+            completion = completion_est if completion is None else completion
+            if not total:
+                total = prompt + completion
+        return {
+            "tokens_in": int(prompt or 0),
+            "tokens_out": int(completion or 0),
+            "total_tokens": int(total or 0),
+        }
+
+    @classmethod
+    def _usage_event_from_result(
+        cls,
+        result: Mapping[str, Any],
+        *,
+        messages: Sequence[Mapping[str, Any]] | None,
+        reply_text: str,
+        fallback_model: str | None = None,
+    ) -> dict[str, Any]:
+        counts = cls._usage_counts(
+            result.get("usage") if isinstance(result, Mapping) else None,
+            total_hint=result.get("tokens") if isinstance(result, Mapping) else None,
+            messages=messages,
+            reply_text=reply_text,
+        )
+        tokens_in = result.get("tokens_in") if isinstance(result, Mapping) else None
+        tokens_out = result.get("tokens_out") if isinstance(result, Mapping) else None
+        try:
+            if tokens_in is not None:
+                counts["tokens_in"] = max(0, int(tokens_in))
+            if tokens_out is not None:
+                counts["tokens_out"] = max(0, int(tokens_out))
+        except (TypeError, ValueError):
+            pass
+        provider = str(result.get("provider") or "router")
+        return {
+            "provider": provider,
+            "provider_name": str(result.get("provider_name") or provider),
+            "model": str(result.get("model") or fallback_model or "") or None,
+            "requests": 1,
+            "tokens_in": counts["tokens_in"],
+            "tokens_out": counts["tokens_out"],
+        }
+
+    @staticmethod
+    def _fallback_compression(stats: Mapping[str, Any] | None) -> dict[str, Any] | None:
+        return token_compressor.fallback_stats(stats)
+
     def reply(
         self,
         history: Sequence[Mapping[str, str]],
@@ -225,6 +314,7 @@ class ModelGateway:
         context: str | None = None,
         image: str | None = None,
         skip_examples: bool = False,
+        compress_enabled: bool = True,
     ) -> ModelReply:
         conversation = [
             {"role": item["role"], "content": item["content"]}
@@ -234,35 +324,48 @@ class ModelGateway:
         if not conversation:
             raise ProviderError("There is nothing to send to the model yet.")
 
-        messages = self._compose(
-            conversation, context=context, image=image, skip_examples=skip_examples
-        )
         decision = routing_brain.classify_task(conversation, has_image=bool(image))
+        has_pool = self.key_router is not None and self.key_router.has_keys()
+        compression: dict[str, Any] | None = None
+        working = conversation
+        # A mock reply never calls a provider, so it must not report or store
+        # token savings that no model request produced.
+        if self.compress and compress_enabled and (has_pool or self.configured):
+            working, compression = token_compressor.compress_conversation(
+                conversation, task=str(decision.get("task") or "")
+            )
+        changed = working != conversation
+        messages = self._compose(
+            working, context=context, image=image, skip_examples=skip_examples
+        )
 
         pool_error: str | None = None
-        if self.key_router is not None and self.key_router.has_keys():
-            from app.services.nexus_router import (
-                RouterCooldownError,
-                RouterError,
-                compress_messages,
-            )
+        if has_pool:
+            from app.services.nexus_router import RouterCooldownError, RouterError
 
             try:
-                if image:
-                    result = self.key_router.vision_chat(messages)
-                else:
-                    # The router may slim a conversation, but never the
-                    # personality or its examples. Compress only the live
-                    # history, then ask the router not to touch the rest.
-                    pool_messages = messages
-                    if self.compress:
-                        compressed, _ = compress_messages(conversation)
-                        pool_messages = self._compose(
-                            compressed,
-                            context=context,
-                            skip_examples=skip_examples,
-                        )
-                    result = self.key_router.chat(pool_messages, compress=False)
+                try:
+                    if image:
+                        result = self.key_router.vision_chat(messages)
+                    else:
+                        result = self.key_router.chat(messages, compress=False)
+                except RouterError as exc:
+                    if isinstance(exc, RouterCooldownError) or not changed:
+                        raise
+                    # Fail open: if the shortened request fails, send the
+                    # original conversation (with the image) once.
+                    original_messages = self._compose(
+                        conversation,
+                        context=context,
+                        image=image,
+                        skip_examples=skip_examples,
+                    )
+                    messages = original_messages
+                    compression = self._fallback_compression(compression)
+                    if image:
+                        result = self.key_router.vision_chat(original_messages)
+                    else:
+                        result = self.key_router.chat(original_messages, compress=False)
             except RouterCooldownError as exc:
                 # The keyless free tier sets its own retry time. Do not fall
                 # through to the gateway and show a raw provider error.
@@ -277,10 +380,18 @@ class ModelGateway:
                 text = result["reply"].strip()
                 if not text:
                     raise ProviderError("The model provider returned an empty reply.")
+                event = self._usage_event_from_result(
+                    result,
+                    messages=messages,
+                    reply_text=text,
+                    fallback_model=self.model or None,
+                )
                 return ModelReply(
                     text=text,
                     source=MODEL_SOURCE,
                     routing=self._routing_from_result(decision, result, model=self.model or None),
+                    usage=[event],
+                    compression=compression,
                 )
 
         if not self.configured:
@@ -301,16 +412,54 @@ class ModelGateway:
             "messages": messages,
             "temperature": 0.4,
         }
-        try:
-            response = httpx.post(
+        original_payload: dict[str, Any] | None = None
+        if changed:
+            original_payload = {
+                **payload,
+                "messages": self._compose(
+                    conversation,
+                    context=context,
+                    image=image,
+                    skip_examples=skip_examples,
+                ),
+            }
+        retried_original = False
+
+        def post_gateway(body: dict[str, Any]) -> httpx.Response:
+            return httpx.post(
                 f"{self.base_url}/chat/completions",
                 headers={
                     "Authorization": f"Bearer {self.api_key}",
                     "Content-Type": "application/json",
                 },
-                json=payload,
+                json=body,
                 timeout=self.timeout_seconds,
             )
+
+        try:
+            try:
+                response = post_gateway(payload)
+            except (httpx.TimeoutException, httpx.HTTPError):
+                if original_payload is None:
+                    raise
+                # Fail open: a failed shortened request is retried with the
+                # original conversation instead of failing the chat.
+                response = post_gateway(original_payload)
+                messages = original_payload["messages"]
+                compression = self._fallback_compression(compression)
+                retried_original = True
+            if (
+                response.status_code >= 400
+                and original_payload is not None
+                and not retried_original
+            ):
+                retry_response = post_gateway(original_payload)
+                if retry_response.status_code < 400:
+                    response = retry_response
+                    messages = original_payload["messages"]
+                    compression = self._fallback_compression(compression)
+                else:
+                    response = retry_response
         except httpx.TimeoutException as exc:
             raise ProviderError(
                 self._pool_hint(
@@ -354,8 +503,14 @@ class ModelGateway:
                 self._pool_hint("The model provider returned an empty reply.", pool_error)
             )
 
+        stripped = text.strip()
+        counts = self._usage_counts(
+            data.get("usage") if isinstance(data, dict) else None,
+            messages=messages,
+            reply_text=stripped,
+        )
         return ModelReply(
-            text=text.strip(),
+            text=stripped,
             source=MODEL_SOURCE,
             routing=self._routing_for_local(
                 decision,
@@ -364,6 +519,17 @@ class ModelGateway:
                 provider_name="Model gateway",
                 model=self.model,
             ),
+            usage=[
+                {
+                    "provider": "gateway",
+                    "provider_name": "Model gateway",
+                    "model": self.model,
+                    "requests": 1,
+                    "tokens_in": counts["tokens_in"],
+                    "tokens_out": counts["tokens_out"],
+                }
+            ],
+            compression=compression,
         )
 
     def reply_with_tools(
@@ -399,12 +565,13 @@ class ModelGateway:
                 history, context=context, image=image, skip_examples=skip_examples
             )
 
+        decision = routing_brain.classify_task(conversation, tools=True)
         initial_conversation: list[dict[str, Any]] = list(conversation)
-        if has_pool and self.compress:
-            from app.services.nexus_router import compress_messages
-
-            compressed, _ = compress_messages(conversation)
-            initial_conversation = compressed
+        compression: dict[str, Any] | None = None
+        if self.compress:
+            initial_conversation, compression = token_compressor.compress_conversation(
+                conversation, task=str(decision.get("task") or "")
+            )
         messages = self._compose(
             initial_conversation,
             context=context,
@@ -414,24 +581,50 @@ class ModelGateway:
         max_turns = toolbox.max_calls + 2
         final_text = ""
         final_pool_error: str | None = None
+        usage_events: list[dict[str, Any]] = []
 
         def plain_fallback() -> "ModelReply":
+            # Fail open to the original history: the shortened prompt may be
+            # what the provider refused, so the plain retry does not compress.
             plain = self.reply(
-                history, context=context, image=image, skip_examples=skip_examples
+                history,
+                context=context,
+                image=image,
+                skip_examples=skip_examples,
+                compress_enabled=False,
             )
             if plain.source != MODEL_SOURCE:
                 return plain
             text = _with_tool_failure_notice(plain.text, toolbox)
             text = ensure_citations(text, toolbox.sources)
-            return ModelReply(text=text, source=plain.source, routing=plain.routing)
+            fallback_stats = (
+                self._fallback_compression(compression)
+                if compression is not None
+                else plain.compression
+            )
+            return ModelReply(
+                text=text,
+                source=plain.source,
+                routing=plain.routing,
+                usage=[*usage_events, *plain.usage],
+                compression=fallback_stats,
+            )
 
-        decision = routing_brain.classify_task(conversation, tools=True)
         last_routing: dict[str, Any] | None = None
         for turn in range(max_turns):
+            if self.compress and turn > 0:
+                # Shorten tool turns as well: repeated tool output is replaced
+                # by one short placeholder, with system and last user text
+                # untouched.
+                messages, _ = token_compressor.compress_conversation(
+                    messages,
+                    task=str(decision.get("task") or ""),
+                    mode=token_compressor.MODE_STRONG,
+                )
             remaining = toolbox.remaining_calls()
             tools = toolbox.schemas() if remaining > 0 else None
             try:
-                text, tool_calls, pool_error, turn_routing = self._tool_turn(
+                text, tool_calls, pool_error, turn_routing, turn_usage = self._tool_turn(
                     messages, tools=tools, decision=decision
                 )
             except ProviderBusyError:
@@ -445,6 +638,8 @@ class ModelGateway:
                     raise
                 except ProviderError:
                     raise exc from None
+            if turn_usage:
+                usage_events.append(turn_usage)
             if turn_routing:
                 last_routing = turn_routing
             if not tool_calls:
@@ -500,7 +695,13 @@ class ModelGateway:
                 provider_name="Key pool",
                 model=None,
             )
-        return ModelReply(text=text, source=MODEL_SOURCE, routing=last_routing)
+        return ModelReply(
+            text=text,
+            source=MODEL_SOURCE,
+            routing=last_routing,
+            usage=usage_events,
+            compression=compression,
+        )
 
     def _tool_turn(
         self,
@@ -508,7 +709,13 @@ class ModelGateway:
         *,
         tools: Sequence[Mapping[str, Any]] | None,
         decision: Mapping[str, Any] | None = None,
-    ) -> tuple[str, list[dict[str, Any]], str | None, dict[str, Any] | None]:
+    ) -> tuple[
+        str,
+        list[dict[str, Any]],
+        str | None,
+        dict[str, Any] | None,
+        dict[str, Any] | None,
+    ]:
         """Run one model turn that may return text, tool calls, or both."""
         if decision is None:
             decision = routing_brain.classify_task(messages, tools=bool(tools))
@@ -540,7 +747,13 @@ class ModelGateway:
                     routing = self._routing_from_result(
                         decision, result, model=self.model or None
                     )
-                    return text, calls, None, routing
+                    usage_event = self._usage_event_from_result(
+                        result,
+                        messages=messages,
+                        reply_text=text,
+                        fallback_model=self.model or None,
+                    )
+                    return text, calls, None, routing, usage_event
                 raise ProviderError(
                     "The model provider returned an empty reply."
                 )
@@ -632,7 +845,20 @@ class ModelGateway:
             provider_name="Model gateway",
             model=self.model,
         )
-        return text, calls, pool_error, routing
+        counts = self._usage_counts(
+            data.get("usage") if isinstance(data, dict) else None,
+            messages=messages,
+            reply_text=text,
+        )
+        usage_event = {
+            "provider": "gateway",
+            "provider_name": "Model gateway",
+            "model": self.model,
+            "requests": 1,
+            "tokens_in": counts["tokens_in"],
+            "tokens_out": counts["tokens_out"],
+        }
+        return text, calls, pool_error, routing, usage_event
 
     @staticmethod
     def _pool_hint(message: str, pool_error: str | None) -> str:

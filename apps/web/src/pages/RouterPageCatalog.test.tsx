@@ -5,6 +5,7 @@ import type {
   CatalogProviderState,
   OmniRoutePendingUpdate,
   RouterCatalogProvider,
+  RouterProviderUsage,
 } from '../lib/api'
 
 type Seed = {
@@ -70,6 +71,18 @@ const SEEDS: Seed[] = [
     source: 'curated',
   },
   {
+    id: 'openrouter',
+    name: 'OpenRouter',
+    tier: 'free',
+    tier_label: 'Free tier',
+    keyless: false,
+    key_url: 'https://openrouter.ai/keys',
+    good_for: 'One key for many free community models.',
+    models: ['qwen/qwen3-coder:free', 'meta-llama/llama-3.3-70b-instruct:free'],
+    free_note: 'Free models with a shared daily request limit.',
+    source: 'curated',
+  },
+  {
     id: 'openai',
     name: 'OpenAI',
     tier: 'paid',
@@ -98,6 +111,29 @@ type CatalogFixture = {
   lastChecked: string | null
   appliedNow: Array<{ id: string; kind: string; summary: string }>
   canManage: boolean
+  usage: Record<string, RouterProviderUsage>
+}
+
+function usage(overrides: Partial<RouterProviderUsage> = {}): RouterProviderUsage {
+  return {
+    day: '2026-12-15',
+    requests: 0,
+    requests_last_minute: 0,
+    tokens_in: 0,
+    tokens_out: 0,
+    tokens_total: 0,
+    limits: {
+      requests_per_minute: null,
+      requests_per_day: null,
+      tokens_per_day: null,
+    },
+    published: false,
+    limit_lines: [],
+    limit_percent: 0,
+    near_limit: false,
+    headline: 'No published limit',
+    ...overrides,
+  }
 }
 
 let fixture: CatalogFixture
@@ -109,12 +145,37 @@ beforeEach(() => {
       aihorde: { state: 'not_connected' },
       groq: { state: 'not_connected' },
       gemini: { state: 'connected', masked_key: 'AIza…9x2a' },
+      openrouter: { state: 'connected', masked_key: 'sk-or…1234' },
       openai: { state: 'error', masked_key: 'sk-o…4321', last_error: 'That key was rejected.' },
     },
     pending: [],
     lastChecked: null,
     appliedNow: [],
     canManage: true,
+    usage: {
+      openrouter: usage({
+        requests: 42,
+        requests_last_minute: 2,
+        tokens_in: 900,
+        tokens_out: 300,
+        tokens_total: 1200,
+        limits: { requests_per_minute: 20, requests_per_day: 50, tokens_per_day: null },
+        published: true,
+        limit_lines: [
+          { kind: 'requests_per_minute', label: 'Requests per minute', used: 2, limit: 20, percent: 10 },
+          { kind: 'requests_per_day', label: 'Requests per day', used: 42, limit: 50, percent: 84 },
+        ],
+        limit_percent: 84,
+        near_limit: false,
+        headline: '42 / 50 today',
+      }),
+      groq: usage({
+        requests: 5,
+        tokens_in: 1000,
+        tokens_out: 500,
+        tokens_total: 1500,
+      }),
+    },
   }
 })
 
@@ -129,6 +190,8 @@ function catalogPayload() {
       masked_key: state.masked_key ?? null,
       connected_keys: connected && !seed.keyless ? 1 : 0,
       last_error: state.last_error ?? null,
+      limits: (fixture.usage[seed.id] ?? usage()).limits,
+      usage: fixture.usage[seed.id] ?? usage(),
       health: {
         state: state.healthState ?? (connected ? 'healthy' : 'not_connected'),
         label: state.healthLabel ?? (connected ? 'Healthy' : 'Not connected'),
@@ -180,7 +243,7 @@ function catalogPayload() {
     providers,
     counts: {
       keyless: 2,
-      free: 2,
+      free: 3,
       paid: 1,
       total: providers.length,
     },
@@ -249,6 +312,30 @@ function installFetch() {
 
     if (url.endsWith('/api/router/catalog') && method === 'GET') {
       return jsonResponse(catalogPayload())
+    }
+    if (url.includes('/api/router/usage/') && url.endsWith('/reset') && method === 'POST') {
+      const providerId = url.split('/').at(-2) as string
+      const current = fixture.usage[providerId] ?? usage()
+      const reset = usage({
+        ...current,
+        requests: 0,
+        requests_last_minute: 0,
+        tokens_in: 0,
+        tokens_out: 0,
+        tokens_total: 0,
+        limit_percent: 0,
+        near_limit: false,
+        limit_lines: current.limit_lines.map((line) => ({ ...line, used: 0, percent: 0 })),
+        headline: current.limits.requests_per_day
+          ? `0 / ${current.limits.requests_per_day} today`
+          : current.limits.tokens_per_day
+            ? `0 / ${current.limits.tokens_per_day} tokens today`
+            : current.limits.requests_per_minute
+              ? `0 / ${current.limits.requests_per_minute} requests per minute`
+              : 'No published limit',
+      })
+      fixture.usage[providerId] = reset
+      return jsonResponse(reset)
     }
     if (url.includes('/api/router/catalog/providers/') && url.endsWith('/connect')) {
       const providerId = url.split('/').at(-2) as string
@@ -391,7 +478,18 @@ function catalogPanel(): HTMLElement {
 }
 
 function providerButton(name: string): HTMLElement {
-  return within(catalogPanel()).getByRole('button', { name: new RegExp(name, 'i') })
+  const buttons = within(catalogPanel()).getAllByRole('button', {
+    name: new RegExp(name, 'i'),
+  })
+  const header = buttons.find((button) => button.hasAttribute('aria-pressed'))
+  if (!header) throw new Error(`Provider button for ${name} not found`)
+  return header
+}
+
+function providerRow(name: string): HTMLElement {
+  const row = providerButton(name).closest('li')
+  if (!row) throw new Error(`Provider row for ${name} not found`)
+  return row
 }
 
 afterEach(() => {
@@ -424,8 +522,8 @@ describe('Router provider catalog', () => {
     const requests = installFetch()
     render(<RouterProviderCatalog />)
 
-    const groq = await screen.findByRole('button', { name: /Groq/ })
-    fireEvent.click(groq)
+    await waitFor(() => expect(providerButton('Groq')).toBeInTheDocument())
+    fireEvent.click(providerButton('Groq'))
 
     const panel = within(catalogPanel()).getByRole('complementary', {
       name: /Groq provider panel/i,
@@ -457,7 +555,8 @@ describe('Router provider catalog', () => {
     installFetch()
     render(<RouterProviderCatalog />)
 
-    fireEvent.click(await screen.findByRole('button', { name: /Groq/ }))
+    await waitFor(() => expect(providerButton('Groq')).toBeInTheDocument())
+    fireEvent.click(providerButton('Groq'))
     const panel = within(catalogPanel()).getByRole('complementary', {
       name: /Groq provider panel/i,
     })
@@ -500,7 +599,8 @@ describe('Router provider catalog', () => {
     const requests = installFetch()
     render(<RouterProviderCatalog />)
 
-    fireEvent.click(await screen.findByRole('button', { name: /Google Gemini/ }))
+    await waitFor(() => expect(providerButton('Google Gemini')).toBeInTheDocument())
+    fireEvent.click(providerButton('Google Gemini'))
     const panel = within(catalogPanel()).getByRole('complementary', {
       name: /Google Gemini provider panel/i,
     })
@@ -574,6 +674,59 @@ describe('Router provider catalog', () => {
     expect(screen.queryByRole('button', { name: /apply update/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /apply all ready/i })).not.toBeInTheDocument()
   })
+
+  it('shows used today, the published limit and no published limit under provider rows', async () => {
+    installFetch()
+    render(<RouterProviderCatalog />)
+
+    await screen.findByText('42 / 50 today')
+    const openrouter = providerRow('OpenRouter')
+    expect(within(openrouter).getByText('42 / 50 today')).toBeInTheDocument()
+    expect(within(openrouter).getByText(/Requests per day: 42 \/ 50 \(84%\)/)).toBeInTheDocument()
+    expect(within(openrouter).getByText(/Requests per minute: 2 \/ 20 \(10%\)/)).toBeInTheDocument()
+    expect(within(openrouter).getByText(/42 requests today · 1,200 tokens/)).toBeInTheDocument()
+
+    const groq = providerRow('Groq')
+    expect(within(groq).getByText('No published limit')).toBeInTheDocument()
+    expect(within(groq).getByText(/5 requests today · 1,500 tokens/)).toBeInTheDocument()
+    expect(within(groq).queryByText(/Requests per day:/)).not.toBeInTheDocument()
+    expect(within(groq).queryByText(/Tokens per day:/)).not.toBeInTheDocument()
+  })
+
+  it('resets today\'s counter from the provider row and updates the display', async () => {
+    const requests = installFetch()
+    render(<RouterProviderCatalog />)
+
+    await screen.findByText('42 / 50 today')
+    fireEvent.click(
+      within(providerRow('OpenRouter')).getByRole('button', {
+        name: "Reset today's usage for OpenRouter",
+      }),
+    )
+
+    await screen.findByText("Reset today's counter for OpenRouter.")
+    await waitFor(() =>
+      expect(within(providerRow('OpenRouter')).getByText('0 / 50 today')).toBeInTheDocument(),
+    )
+    expect(
+      within(providerRow('OpenRouter')).getByText(/Requests per day: 0 \/ 50 \(0%\)/),
+    ).toBeInTheDocument()
+    expect(
+      within(providerRow('OpenRouter')).getByText(/0 requests today · 0 tokens/),
+    ).toBeInTheDocument()
+    const reset = requests.find(
+      (item) => item.method === 'POST' && item.url.endsWith('/usage/openrouter/reset'),
+    )
+    expect(reset).toBeDefined()
+    // A provider with no usage and no connection has no reset control.
+    expect(
+      within(providerRow('AI Horde')).queryByRole('button', { name: /Reset today's usage/ }),
+    ).not.toBeInTheDocument()
+    // A disconnected provider with saved usage can still reset its own counter.
+    expect(
+      within(providerRow('Groq')).getByRole('button', { name: /Reset today's usage/ }),
+    ).toBeInTheDocument()
+  })
 })
 
 describe('RouterProviderCatalog routing brain', () => {
@@ -602,6 +755,6 @@ describe('RouterProviderCatalog routing brain', () => {
     expect(within(panel).getByText('Google Gemini · gemini-2.5-flash')).toBeInTheDocument()
     expect(within(panel).getByText('Cooling down')).toBeInTheDocument()
     expect(within(panel).getByText('No models')).toBeInTheDocument()
-    expect(within(panel).getByText('Healthy')).toBeInTheDocument()
+    expect(within(panel).getAllByText('Healthy').length).toBeGreaterThan(0)
   })
 })

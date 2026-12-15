@@ -6,6 +6,7 @@ import {
   enableRouterProvider,
   getRouterCatalog,
   removeRouterProvider,
+  resetRouterProviderUsage,
   syncOmniRouteCatalog,
   testRouterProvider,
   type CatalogProviderState,
@@ -13,6 +14,7 @@ import {
   type RouterCatalogProvider,
   type RouterProviderCatalog,
   type RouterProviderHealth,
+  type RouterProviderUsage,
 } from '../lib/api'
 import BrandMark from './BrandMark'
 
@@ -97,6 +99,64 @@ function HealthPill({ health }: { health: RouterProviderHealth }) {
   )
 }
 
+function ProviderUsageBlock({
+  providerName,
+  usage,
+  canReset,
+  resetting,
+  onReset,
+}: {
+  providerName: string
+  usage: RouterProviderUsage
+  canReset: boolean
+  resetting: boolean
+  onReset: () => void
+}) {
+  const percent = Math.min(100, Math.max(0, usage.limit_percent))
+  return (
+    <div className="border-t border-line/60 px-3 py-2 text-[10px] leading-relaxed text-slate-500">
+      <div className="flex items-center justify-between gap-2">
+        <span className={usage.near_limit ? 'font-medium text-amber-300' : 'text-slate-400'}>
+          {usage.headline}
+        </span>
+        {canReset && (
+          <button
+            aria-label={`Reset today's usage for ${providerName}`}
+            className="shrink-0 rounded-md border border-line px-1.5 py-0.5 text-[9px] text-slate-400 transition hover:border-teal/25 hover:text-slate-200 disabled:opacity-50"
+            disabled={resetting}
+            onClick={onReset}
+            type="button"
+          >
+            {resetting ? 'Resetting…' : 'Reset today'}
+          </button>
+        )}
+      </div>
+      {usage.published && (
+        <>
+          <div className="mt-1 h-1 overflow-hidden rounded-full bg-ink/70">
+            <div
+              className={`h-full rounded-full ${usage.near_limit ? 'bg-amber-400' : 'bg-teal'}`}
+              style={{ width: `${percent}%` }}
+            />
+          </div>
+          <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-[9px] text-slate-500">
+            {usage.limit_lines.map((line) => (
+              <span key={line.kind}>
+                {line.label}: {line.used} / {line.limit}
+                {line.percent === null ? '' : ` (${Math.round(line.percent)}%)`}
+              </span>
+            ))}
+          </div>
+        </>
+      )}
+      <p className="mt-1 text-[9px] text-slate-500">
+        {usage.requests.toLocaleString()} requests today · {usage.tokens_total.toLocaleString()}{' '}
+        tokens
+      </p>
+    </div>
+  )
+}
+
 function updateDetail(item: OmniRoutePendingUpdate): string | null {
   if (item.kind === 'key_url_changed') {
     const current = item.current?.key_url ? String(item.current.key_url) : 'none'
@@ -147,6 +207,10 @@ export default function RouterProviderCatalog({ onPoolChanged }: Props) {
 
   useEffect(() => {
     void loadCatalog()
+    const timer = window.setInterval(() => {
+      void loadCatalog(true)
+    }, 5000)
+    return () => window.clearInterval(timer)
   }, [loadCatalog])
 
   const selected = useMemo(
@@ -312,6 +376,37 @@ export default function RouterProviderCatalog({ onPoolChanged }: Props) {
     }
   }
 
+  async function handleResetUsage(provider: RouterCatalogProvider) {
+    setActionError(null)
+    setNotice(null)
+    setBusy(`usage:${provider.id}`)
+    try {
+      const usage = await resetRouterProviderUsage(provider.id)
+      setCatalog((current) =>
+        current
+          ? {
+              ...current,
+              providers: current.providers.map((item) =>
+                item.id === provider.id ? { ...item, usage } : item,
+              ),
+              groups: current.groups.map((group) => ({
+                ...group,
+                providers: group.providers.map((item) =>
+                  item.id === provider.id ? { ...item, usage } : item,
+                ),
+              })),
+            }
+          : current,
+      )
+      setNotice(`Reset today's counter for ${provider.name}.`)
+      await onPoolChanged?.()
+    } catch (cause) {
+      setActionError(errorMessage(cause, 'Could not reset that counter.'))
+    } finally {
+      setBusy(null)
+    }
+  }
+
   if (!catalog) {
     if (!loadError) {
       return (
@@ -443,14 +538,17 @@ export default function RouterProviderCatalog({ onPoolChanged }: Props) {
                   const providerState = stateFor(provider)
                   const isSelected = selectedId === provider.id
                   return (
-                    <li key={provider.id}>
+                    <li
+                      className={`rounded-xl border transition ${
+                        isSelected
+                          ? 'border-teal/35 bg-teal/[0.06]'
+                          : 'border-line bg-ink/35 hover:border-teal/25 hover:bg-ink/55'
+                      }`}
+                      key={provider.id}
+                    >
                       <button
                         aria-pressed={isSelected}
-                        className={`flex w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition ${
-                          isSelected
-                            ? 'border-teal/35 bg-teal/[0.06]'
-                            : 'border-line bg-ink/35 hover:border-teal/25 hover:bg-ink/55'
-                        }`}
+                        className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left"
                         onClick={() => selectProvider(provider)}
                         type="button"
                       >
@@ -476,6 +574,20 @@ export default function RouterProviderCatalog({ onPoolChanged }: Props) {
                           )}
                         </span>
                       </button>
+                      {provider.usage && (
+                        <ProviderUsageBlock
+                          canReset={
+                            provider.state === 'connected' ||
+                            provider.usage.requests > 0 ||
+                            provider.usage.tokens_total > 0 ||
+                            provider.usage.requests_last_minute > 0
+                          }
+                          onReset={() => void handleResetUsage(provider)}
+                          providerName={provider.name}
+                          resetting={busy === `usage:${provider.id}`}
+                          usage={provider.usage}
+                        />
+                      )}
                     </li>
                   )
                 })}

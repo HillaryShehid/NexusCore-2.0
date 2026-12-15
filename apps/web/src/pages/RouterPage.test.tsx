@@ -77,6 +77,33 @@ function statsPayload(state: State): RouterStats {
       errors: [],
       portals_opened: true,
     },
+    usage_day: '2026-12-15',
+    compression: {
+      week_start: '2026-12-09',
+      week_end: '2026-12-15',
+      requests: 18,
+      tokens_before: 12000,
+      tokens_after: 7080,
+      saved_tokens: 4920,
+      saved_percent: 41,
+      sentence: 'Saved 41% of tokens this week',
+      modes: {
+        strong: {
+          requests: 12,
+          tokens_before: 10000,
+          tokens_after: 5800,
+          saved_tokens: 4200,
+          saved_percent: 42,
+        },
+        light: {
+          requests: 6,
+          tokens_before: 2000,
+          tokens_after: 1280,
+          saved_tokens: 720,
+          saved_percent: 36,
+        },
+      },
+    },
   }
 }
 
@@ -207,6 +234,25 @@ function installFetch(state: State) {
     }
     if (url.endsWith('/api/router/models')) {
       return jsonResponse(modelListsPayload())
+    }
+    if (url.includes('/api/router/usage/') && url.endsWith('/reset') && method === 'POST') {
+      const providerId = url.split('/').at(-2)
+      const found = state.keys.find((item) => item.provider === providerId)
+      if (found?.usage) {
+        found.usage = {
+          ...found.usage,
+          requests: 0,
+          requests_last_minute: 0,
+          tokens_in: 0,
+          tokens_out: 0,
+          tokens_total: 0,
+          limit_percent: 0,
+          near_limit: false,
+          limit_lines: found.usage.limit_lines.map((line) => ({ ...line, used: 0, percent: 0 })),
+        }
+        return jsonResponse(found.usage)
+      }
+      return jsonResponse({ detail: 'Not found' }, 404)
     }
     if (url.endsWith('/api/router/custom-providers') && method === 'POST') {
       const created = customKey({
@@ -366,6 +412,26 @@ describe('Router page', () => {
     expect(screen.queryByDisplayValue(/gsk_…/)).not.toBeInTheDocument()
   })
 
+  it('shows plain-word token savings and per-mode numbers', async () => {
+    installFetch(state)
+    render(<RouterPage />)
+
+    expect(await screen.findByText('Saved 41% of tokens this week')).toBeInTheDocument()
+    const panel = screen.getByText('Token compression').closest('article') as HTMLElement
+    expect(
+      within(panel).getByText(/12,000 → 7,080 estimated tokens across 18 requests/),
+    ).toBeInTheDocument()
+    expect(within(panel).getByText('Strong mode').parentElement?.textContent).toContain(
+      '42% saved · 12 requests',
+    )
+    expect(within(panel).getByText('Light mode').parentElement?.textContent).toContain(
+      '36% saved · 6 requests',
+    )
+    expect(
+      within(panel).getByText(/System instructions and the newest user message are never changed/),
+    ).toBeInTheDocument()
+  })
+
   it('adds a key from the form and clears the password field', async () => {
     const requests = installFetch(state)
     render(<RouterPage />)
@@ -423,6 +489,56 @@ describe('Router page', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /test pool/i }))
     await waitFor(() => expect(screen.getByText(/240 ms · 9 tokens/)).toBeInTheDocument())
+  })
+
+  it('shows custom provider usage and resets its own counter', async () => {
+    state.keys = [
+      key(),
+      customKey({
+        usage: {
+          day: '2026-12-15',
+          requests: 7,
+          requests_last_minute: 1,
+          tokens_in: 200,
+          tokens_out: 100,
+          tokens_total: 300,
+          limits: {
+            requests_per_minute: null,
+            requests_per_day: null,
+            tokens_per_day: null,
+          },
+          published: false,
+          limit_lines: [],
+          limit_percent: 0,
+          near_limit: false,
+          headline: 'No published limit',
+        },
+      }),
+    ]
+    const requests = installFetch(state)
+    render(<RouterPage />)
+
+    expect(await screen.findByText('No published limit')).toBeInTheDocument()
+    const customPanel = screen
+      .getByRole('heading', { name: 'Custom providers' })
+      .closest('article') as HTMLElement
+    expect(within(customPanel).getByText(/7 requests today · 300 tokens/)).toBeInTheDocument()
+    fireEvent.click(
+      within(customPanel).getByRole('button', {
+        name: "Reset today's usage for My gateway",
+      }),
+    )
+
+    expect(
+      await screen.findByText("Reset today's counter for My gateway."),
+    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(within(customPanel).getByText(/0 requests today · 0 tokens/)).toBeInTheDocument(),
+    )
+    const reset = requests.find(
+      (item) => item.method === 'POST' && item.url.endsWith('/usage/custom_1/reset'),
+    )
+    expect(reset).toBeDefined()
   })
 
   it('saves a custom provider with its models and a masked key', async () => {

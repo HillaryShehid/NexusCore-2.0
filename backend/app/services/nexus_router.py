@@ -45,7 +45,8 @@ from fastapi import Depends, Request
 from app.api.auth import AuthUser, get_current_user
 from app.core.config import settings
 from app.db import LOCAL_USER_ID
-from app.services import free_catalog, omniroute_catalog, routing_brain
+from app.services import free_catalog, omniroute_catalog, routing_brain, token_compressor
+from app.services.usage_store import UsageStore, day_key, minute_key
 from app.services.key_store import (
     DatabaseKeyStore,
     FileKeyStore,
@@ -266,38 +267,12 @@ def slim_text(text: str) -> str:
 
 def compress_messages(
     messages: Sequence[Mapping[str, Any]],
+    *,
+    task: str | None = None,
+    mode: str | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Slim a conversation and report how much text was removed."""
-    before = 0
-    after = 0
-    seen_system: set[str] = set()
-    output: list[dict[str, Any]] = []
-
-    for message in messages:
-        content = message.get("content", "")
-        role = message.get("role", "user")
-        if not isinstance(content, str):
-            output.append(dict(message))
-            continue
-
-        before += len(content)
-        if role == "system":
-            key = content.strip().lower()
-            if key and key in seen_system:
-                # Identical system boilerplate only helps once.
-                continue
-            seen_system.add(key)
-
-        slimmed = slim_text(content)
-        after += len(slimmed)
-        output.append({**dict(message), "content": slimmed})
-
-    saved = 0 if before == 0 else max(0, round((1 - after / before) * 100))
-    return output, {
-        "before_chars": before,
-        "after_chars": after,
-        "saved_percent": saved,
-    }
+    """Shorten a conversation with the local task-aware compressor."""
+    return token_compressor.compress_conversation(messages, task=task, mode=mode)
 
 
 # --------------------------------------------------------------------------
@@ -426,6 +401,10 @@ class NexusRouter:
         codec: KeyCodec | None = None,
         store: KeyStore | None = None,
         hosted: bool = False,
+        database_path: str | Path | None = None,
+        user_id: str | None = None,
+        timezone_name: str | None = None,
+        usage_store: UsageStore | None = None,
     ) -> None:
         if keys_file is None and store is None:
             raise ValueError("A key pool needs a keys_file or a store.")
@@ -460,11 +439,262 @@ class NexusRouter:
         self._catalog_vision_cache: tuple[dict[str, list[str]], float | None] = ({}, None)
         self._grab_status: dict[str, Any] | None = None
 
+        # Quota and compression totals live in the account database. A
+        # file-backed test pool may omit them; every helper still fails open.
+        stored_db = getattr(self._store, "database_path", None)
+        stored_user = getattr(self._store, "user_id", None)
+        resolved_db = database_path if database_path is not None else stored_db
+        resolved_user = user_id if user_id is not None else stored_user
+        self.database_path = str(resolved_db) if resolved_db else None
+        self.user_id = str(resolved_user or LOCAL_USER_ID)
+        self.timezone_name = (timezone_name or "UTC").strip() or "UTC"
+        self._usage_store = usage_store or (
+            UsageStore(self.database_path) if self.database_path else None
+        )
+        self._quota_usage: dict[str, dict[str, int]] = {}
+        self._quota_day: str | None = None
+        self._quota_minute: str | None = None
+        if self._usage_store is not None:
+            self.refresh_quota_cache()
+
         if env is not None:
             self._env = {str(key): str(value) for key, value in env.items()}
         else:
             file_path = Path(env_file) if env_file is not None else _DEFAULT_ENV_FILE
             self._env = {**_read_env_file(file_path), **os.environ}
+
+    # ----------------------------------------------------------- quota cache
+
+    def refresh_quota_cache(self) -> None:
+        """Load today's usage for this account, off the chat request path."""
+        if self._usage_store is None:
+            return
+        now = datetime.now(timezone.utc)
+        day = day_key(self.timezone_name, now)
+        minute = minute_key(now)
+        try:
+            usage = self._usage_store.provider_usage(
+                self.user_id, day=day, minute=minute
+            )
+        except Exception as exc:  # noqa: BLE001 - quota must never break routing
+            logger.warning("Could not read provider usage: %s", exc)
+            usage = {}
+        self._quota_day = day
+        self._quota_minute = minute
+        self._quota_usage = usage
+
+    def _ensure_quota_cache(self) -> None:
+        now = datetime.now(timezone.utc)
+        day = day_key(self.timezone_name, now)
+        minute = minute_key(now)
+        if self._quota_day != day:
+            if self._usage_store is not None:
+                self.refresh_quota_cache()
+            else:
+                self._quota_day = day
+                self._quota_minute = minute
+                self._quota_usage = {}
+            return
+        if self._quota_minute != minute:
+            self._quota_minute = minute
+            for row in self._quota_usage.values():
+                row["requests_last_minute"] = 0
+
+    @staticmethod
+    def _positive_limit(value: Any) -> int | None:
+        try:
+            number = int(value)
+        except (TypeError, ValueError):
+            return None
+        return number if number > 0 else None
+
+    def _quota_limits(
+        self,
+        provider: str,
+        provider_def: Mapping[str, Any] | None = None,
+    ) -> dict[str, int | None]:
+        definition = provider_def or self._catalog_provider(provider) or {}
+        raw = definition.get("free_limits") if isinstance(definition, Mapping) else None
+        if not isinstance(raw, Mapping):
+            raw = {}
+        return {
+            "requests_per_minute": self._positive_limit(raw.get("requests_per_minute")),
+            "requests_per_day": self._positive_limit(raw.get("requests_per_day")),
+            "tokens_per_day": self._positive_limit(raw.get("tokens_per_day")),
+        }
+
+    def provider_usage_payload(
+        self,
+        provider: str,
+        provider_def: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        provider = (provider or "").strip().lower()
+        self._ensure_quota_cache()
+        row = self._quota_usage.get(provider) or {}
+        requests = int(row.get("requests", 0) or 0)
+        tokens_in = int(row.get("tokens_in", 0) or 0)
+        tokens_out = int(row.get("tokens_out", 0) or 0)
+        tokens_total = tokens_in + tokens_out
+        minute_requests = int(row.get("requests_last_minute", 0) or 0)
+        limits = self._quota_limits(provider, provider_def)
+
+        def percent(used: int, limit: int | None) -> float | None:
+            if not limit or limit <= 0:
+                return None
+            return round(min(max(used, 0) / limit * 100.0, 999.0), 1)
+
+        lines: list[dict[str, Any]] = []
+        if limits["requests_per_minute"] is not None:
+            lines.append(
+                {
+                    "kind": "requests_per_minute",
+                    "label": "Requests per minute",
+                    "used": minute_requests,
+                    "limit": limits["requests_per_minute"],
+                    "percent": percent(minute_requests, limits["requests_per_minute"]),
+                }
+            )
+        if limits["requests_per_day"] is not None:
+            lines.append(
+                {
+                    "kind": "requests_per_day",
+                    "label": "Requests per day",
+                    "used": requests,
+                    "limit": limits["requests_per_day"],
+                    "percent": percent(requests, limits["requests_per_day"]),
+                }
+            )
+        if limits["tokens_per_day"] is not None:
+            lines.append(
+                {
+                    "kind": "tokens_per_day",
+                    "label": "Tokens per day",
+                    "used": tokens_total,
+                    "limit": limits["tokens_per_day"],
+                    "percent": percent(tokens_total, limits["tokens_per_day"]),
+                }
+            )
+        published = bool(lines)
+        highest = max(
+            (float(line["percent"] or 0.0) for line in lines), default=0.0
+        )
+        near_limit = any(float(line["percent"] or 0.0) >= 95.0 for line in lines)
+        if limits["requests_per_day"] is not None:
+            headline = f"{requests} / {limits['requests_per_day']} today"
+        elif limits["tokens_per_day"] is not None:
+            headline = f"{tokens_total} / {limits['tokens_per_day']} tokens today"
+        elif limits["requests_per_minute"] is not None:
+            headline = (
+                f"{minute_requests} / {limits['requests_per_minute']} requests per minute"
+            )
+        else:
+            headline = "No published limit"
+        return {
+            "day": self._quota_day,
+            "requests": requests,
+            "requests_last_minute": minute_requests,
+            "tokens_in": tokens_in,
+            "tokens_out": tokens_out,
+            "tokens_total": tokens_total,
+            "limits": limits,
+            "published": published,
+            "limit_lines": lines,
+            "limit_percent": round(highest, 1),
+            "near_limit": near_limit,
+            "headline": headline,
+        }
+
+    def _quota_near_limit(self, provider: str) -> bool:
+        return bool(self.provider_usage_payload(provider)["near_limit"])
+
+    def _compression_summary(self) -> dict[str, Any]:
+        if self._usage_store is not None:
+            try:
+                return self._usage_store.compression_week(
+                    self.user_id, today=self._quota_day
+                )
+            except Exception as exc:  # noqa: BLE001 - status must still render
+                logger.warning("Could not read token savings: %s", exc)
+        today = self._quota_day or day_key(self.timezone_name)
+        return {
+            "week_start": today,
+            "week_end": today,
+            "requests": 0,
+            "tokens_before": 0,
+            "tokens_after": 0,
+            "saved_tokens": 0,
+            "saved_percent": 0,
+            "sentence": "No token savings recorded yet",
+            "modes": {},
+        }
+
+    def reset_provider_usage(self, provider_id: str) -> dict[str, Any]:
+        provider = (provider_id or "").strip().lower()
+        provider_def = self._catalog_provider(provider)
+        known_custom = provider in {"custom"} or any(
+            str(entry.get("provider") or "") == provider
+            for entry in self._entries()[1]
+            if entry.get("custom")
+        )
+        if provider_def is None and not known_custom and provider != "pollinations":
+            raise ValueError("That provider is not in the catalog.")
+        if self._usage_store is not None:
+            self._ensure_quota_cache()
+            self._usage_store.reset_provider(
+                self.user_id, provider, day=self._quota_day or day_key(self.timezone_name)
+            )
+            self.refresh_quota_cache()
+        else:
+            self._quota_usage.pop(provider, None)
+        return self.provider_usage_payload(provider, provider_def)
+
+    def record_usage_after_response(
+        self,
+        events: Sequence[Mapping[str, Any]],
+        compression: Mapping[str, Any] | None = None,
+        *,
+        day: str | None = None,
+        minute: str | None = None,
+    ) -> None:
+        """Best-effort write called after the chat response is sent."""
+        if self._usage_store is None:
+            return
+        now = datetime.now(timezone.utc)
+        usage_day = day or day_key(self.timezone_name, now)
+        usage_minute = minute or minute_key(now)
+        grouped: dict[str, list[int]] = {}
+        try:
+            for event in events:
+                provider = str(event.get("provider") or "").strip().lower()
+                if not provider:
+                    continue
+                bucket = grouped.setdefault(provider, [0, 0, 0])
+                bucket[0] += max(0, int(event.get("requests", 1) or 0))
+                bucket[1] += max(0, int(event.get("tokens_in", 0) or 0))
+                bucket[2] += max(0, int(event.get("tokens_out", 0) or 0))
+            for provider, (requests, tokens_in, tokens_out) in grouped.items():
+                self._usage_store.record_provider(
+                    self.user_id,
+                    provider,
+                    day=usage_day,
+                    minute=usage_minute,
+                    requests=requests,
+                    tokens_in=tokens_in,
+                    tokens_out=tokens_out,
+                )
+            if compression is not None and (
+                int(compression.get("before_tokens", 0) or 0) > 0
+            ):
+                self._usage_store.record_compression(
+                    self.user_id,
+                    day=usage_day,
+                    mode=str(compression.get("mode") or "light"),
+                    before_tokens=int(compression.get("before_tokens", 0) or 0),
+                    after_tokens=int(compression.get("after_tokens", 0) or 0),
+                )
+            self.refresh_quota_cache()
+        except Exception as exc:  # noqa: BLE001 - never fail the chat response
+            logger.warning("Could not save usage totals: %s", exc)
 
     # ------------------------------------------------------------------ state
 
@@ -1109,6 +1339,7 @@ class NexusRouter:
 
     def get_dashboard_stats(self) -> dict[str, Any]:
         state, entries = self._entries()
+        self._ensure_quota_cache()
         keys = [self._sanitize(entry) for entry in entries]
         catalog = free_catalog.read_catalog(self.catalog_file)
         keyless_rows: list[dict[str, Any]] = []
@@ -1139,6 +1370,8 @@ class NexusRouter:
         return {
             "mode": state["mode"],
             "routing": self.get_routing_overview(),
+            "usage_day": self._quota_day,
+            "compression": self._compression_summary(),
             "last_provider": state.get("last_provider") or self._last_provider,
             "total_keys": len(keys),
             "active_keys": sum(1 for key in keys if key["status"] == "active"),
@@ -1146,7 +1379,11 @@ class NexusRouter:
             "total_tokens": sum(key["tokens"] for key in keys),
             "keys": keys,
             "providers": self._provider_choices(keys),
-            "custom_providers": [key for key in keys if key["custom"]],
+            "custom_providers": [
+                {**key, "usage": self.provider_usage_payload(key["provider"])}
+                for key in keys
+                if key["custom"]
+            ],
             "keyless": keyless_rows,
             "catalog": (
                 {
@@ -1349,6 +1586,8 @@ class NexusRouter:
             "connected_keys": len(matches),
             "last_error": last_error if status == "error" else None,
             "source": str(provider.get("source") or "curated"),
+            "limits": self._quota_limits(provider_id, provider),
+            "usage": self.provider_usage_payload(provider_id, provider),
             "health": self._catalog_health(
                 provider_id, status, state, entries, provider_def=provider
             ),
@@ -1356,6 +1595,7 @@ class NexusRouter:
 
     def get_provider_catalog(self) -> dict[str, Any]:
         state, entries = self._entries()
+        self._ensure_quota_cache()
         providers = omniroute_catalog.effective_catalog(self.catalog_file)
         groups: list[dict[str, Any]] = []
         counts: dict[str, int] = {}
@@ -1382,6 +1622,8 @@ class NexusRouter:
             "providers": flat,
             "counts": counts,
             "routing": self.get_routing_overview(),
+            "usage_day": self._quota_day,
+            "compression": self._compression_summary(),
             "sync": omniroute_catalog.public_sync_state(sync_state),
             "notice": omniroute_catalog.MIT_NOTICE,
             "rule": omniroute_catalog.HOSTED_ONLY_RULE,
@@ -1717,18 +1959,44 @@ class NexusRouter:
         if not messages:
             raise RouterError("There is nothing to send to the model.")
 
-        prepared: list[dict[str, Any]] = [dict(message) for message in messages]
+        original_messages: list[dict[str, Any]] = [dict(message) for message in messages]
+        prepared = original_messages
+        decision = routing_brain.classify_task(messages, tools=bool(tools))
         compression: dict[str, Any] | None = None
         if compress:
-            prepared, compression = compress_messages(prepared)
-
-        decision = routing_brain.classify_task(messages, tools=bool(tools))
+            prepared, compression = token_compressor.compress_conversation(
+                prepared, task=str(decision.get("task") or "")
+            )
         if stream:
-            return self._stream_chat(prepared, mode, decision)
+            if compression is None or prepared == original_messages:
+                return self._stream_chat(prepared, mode, decision)
 
-        result = self._chat_attempts(
-            prepared, mode, "chat", tools=tools, decision=decision
-        )
+            def stream_with_fallback() -> Iterator[str]:
+                yielded = False
+                try:
+                    for chunk in self._stream_chat(prepared, mode, decision):
+                        yielded = True
+                        yield chunk
+                except RouterError:
+                    if yielded:
+                        raise
+                    yield from self._stream_chat(original_messages, mode, decision)
+
+            return stream_with_fallback()
+
+        try:
+            result = self._chat_attempts(
+                prepared, mode, "chat", tools=tools, decision=decision
+            )
+        except RouterError:
+            if compression is None or prepared == original_messages:
+                raise
+            # Fail open: retry the original conversation once when compression
+            # is what made the request fail.
+            compression = token_compressor.fallback_stats(compression)
+            result = self._chat_attempts(
+                original_messages, mode, "chat", tools=tools, decision=decision
+            )
         if compression is not None:
             result["compression"] = compression
         return result
@@ -1748,21 +2016,16 @@ class NexusRouter:
         if not (prompt or "").strip():
             raise RouterError("Add a question about the image.")
 
-        text = slim_text(prompt) if compress else prompt
-        content: list[dict[str, Any]] = [{"type": "text", "text": text}]
+        # The vision prompt is the newest user text, so compression leaves it
+        # exactly as written.
+        content: list[dict[str, Any]] = [{"type": "text", "text": prompt}]
         for image in images:
             content.append({"type": "image_url", "image_url": {"url": self._image_source(image)}})
 
-        result = self.vision_chat([{"role": "user", "content": content}], mode)
-        if compress:
-            result["compression"] = {
-                "before_chars": len(prompt),
-                "after_chars": len(text),
-                "saved_percent": 0
-                if not prompt
-                else max(0, round((1 - len(text) / len(prompt)) * 100)),
-            }
-        return result
+        # The newest user text is never shortened, so there is no separate
+        # compression pass for a one-shot vision prompt.
+        _ = compress
+        return self.vision_chat([{"role": "user", "content": content}], mode)
 
     def vision_chat(
         self, messages: Sequence[Mapping[str, Any]], mode: str | None = None
@@ -2767,12 +3030,19 @@ class NexusRouter:
         fallback_order = list(
             dict.fromkeys([*primary_ids, *base_order, *custom_ids])
         )
+        near_memo: dict[str, bool] = {}
+
+        def is_near_limit(provider: str) -> bool:
+            if provider not in near_memo:
+                near_memo[provider] = self._quota_near_limit(provider)
+            return near_memo[provider]
 
         def ordered_providers_for(providers: list[str]) -> list[str]:
             if strategy == "cheapest":
                 return sorted(
                     providers,
                     key=lambda provider: (
+                        1 if is_near_limit(provider) else 0,
                         0 if provider in primary_ids else 1,
                         self._provider_cost_rank(provider),
                         self._task_provider_rank(task, provider),
@@ -2802,11 +3072,13 @@ class NexusRouter:
                         stable.remove(provider)
                         stable.insert(0, provider)
                 begin = tick % len(stable)
-                return stable[begin:] + stable[:begin]
+                rotated = stable[begin:] + stable[:begin]
+                return sorted(rotated, key=lambda provider: 1 if is_near_limit(provider) else 0)
             if strategy == "priority":
                 return sorted(
                     providers,
                     key=lambda provider: (
+                        1 if is_near_limit(provider) else 0,
                         0 if provider in primary_ids else 1,
                         fallback_order.index(provider)
                         if provider in fallback_order
@@ -2817,6 +3089,7 @@ class NexusRouter:
             return sorted(
                 providers,
                 key=lambda provider: (
+                    1 if is_near_limit(provider) else 0,
                     0 if provider in primary_ids else 1,
                     self._task_provider_rank(task, provider),
                     fallback_order.index(provider)
@@ -2852,18 +3125,23 @@ class NexusRouter:
             used_pairs.add((provider, model))
 
         if strategy == "task":
-            # 1) Explicit task preferences, in order.
-            for preferred_provider, preferred_model in routing_brain.TASK_PREFERENCES.get(
+            # 1) Explicit task preferences, in order. Providers near a
+            # published limit go after every healthy provider in their group.
+            preferences = routing_brain.TASK_PREFERENCES.get(
                 task, routing_brain.TASK_PREFERENCES["quick_chat"]
-            ):
-                if preferred_provider in eligible and (preferred_provider, preferred_model) not in used_pairs:
-                    models = provider_models(preferred_provider)
-                    if capability == "vision":
-                        live_models = self.vision_models().get(preferred_provider) or []
-                        if live_models and preferred_model not in live_models:
-                            continue
-                    if preferred_model in models:
-                        append_pair(preferred_provider, preferred_model)
+            )
+            for want_near in (False, True):
+                for preferred_provider, preferred_model in preferences:
+                    if is_near_limit(preferred_provider) != want_near:
+                        continue
+                    if preferred_provider in eligible and (preferred_provider, preferred_model) not in used_pairs:
+                        models = provider_models(preferred_provider)
+                        if capability == "vision":
+                            live_models = self.vision_models().get(preferred_provider) or []
+                            if live_models and preferred_model not in live_models:
+                                continue
+                        if preferred_model in models:
+                            append_pair(preferred_provider, preferred_model)
             # 2) Any other connected model that can take the request.
             for provider in ordered_providers_for(usable_providers):
                 for model in provider_models(provider):
@@ -3261,7 +3539,8 @@ class NexusRouter:
                 continue
 
             latency_ms = int((time.time() - started) * 1000)
-            used_tokens = _extract_tokens(data)
+            usage_info = _extract_usage(data, messages=messages, reply_text=text)
+            used_tokens = int(usage_info["total_tokens"])
             self._record_success(entry, latency_ms, used_tokens, provider)
             self._record_provider_success(provider, latency_ms)
             routing = self._routing_metadata(
@@ -3291,6 +3570,9 @@ class NexusRouter:
                 "routing": routing,
                 "latency_ms": latency_ms,
                 "tokens": used_tokens,
+                "tokens_in": int(usage_info["prompt_tokens"]),
+                "tokens_out": int(usage_info["completion_tokens"]),
+                "usage": usage_info,
                 "capability": capability,
             }
 
@@ -3709,6 +3991,60 @@ def _extract_gemini_text(data: Any) -> str:
     ).strip()
 
 
+def _safe_int(value: Any) -> int | None:
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number >= 0 else None
+
+
+def _extract_usage(
+    data: dict[str, Any],
+    *,
+    messages: Sequence[Mapping[str, Any]] | None = None,
+    reply_text: str = "",
+) -> dict[str, Any]:
+    """Read provider token counts, estimating only when the provider omits them."""
+    usage = data.get("usage") if isinstance(data, dict) else None
+    raw = usage if isinstance(usage, dict) else {}
+    prompt = _safe_int(raw.get("prompt_tokens"))
+    if prompt is None:
+        prompt = _safe_int(raw.get("input_tokens"))
+    completion = _safe_int(raw.get("completion_tokens"))
+    if completion is None:
+        completion = _safe_int(raw.get("output_tokens"))
+    total = _safe_int(raw.get("total_tokens"))
+    prompt_est = token_compressor.estimate_messages_tokens(messages or [])
+    completion_est = token_compressor.estimate_text_tokens(reply_text)
+    estimated = False
+    if prompt is None and completion is None:
+        if total is not None and total > 0:
+            prompt = min(prompt_est, total)
+            completion = max(0, total - prompt)
+            estimated = True
+        else:
+            prompt = prompt_est
+            completion = completion_est
+            total = prompt + completion
+            estimated = True
+    else:
+        if prompt is None:
+            prompt = prompt_est
+            estimated = True
+        if completion is None:
+            completion = completion_est
+            estimated = True
+        if total is None or total <= 0:
+            total = prompt + completion
+    return {
+        "prompt_tokens": int(prompt or 0),
+        "completion_tokens": int(completion or 0),
+        "total_tokens": int(total or 0),
+        "estimated": estimated,
+    }
+
+
 def _extract_tokens(data: dict[str, Any]) -> int:
     usage = data.get("usage")
     if not isinstance(usage, dict):
@@ -3761,6 +4097,9 @@ def _build_pool(app, user: AuthUser) -> NexusRouter:
         env={} if hosted else None,
         catalog_file=settings.catalog_path,
         hosted=hosted,
+        database_path=database_path,
+        user_id=user.id,
+        timezone_name=user.timezone,
     )
 
 
@@ -3802,6 +4141,8 @@ def local_pool_for_cli() -> NexusRouter:
         store=DatabaseKeyStore(database_path, LOCAL_USER_ID, codec),
         keyless=True,
         catalog_file=settings.catalog_path,
+        database_path=database_path,
+        user_id=LOCAL_USER_ID,
     )
 
 

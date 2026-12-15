@@ -7,10 +7,11 @@ in memory, recalled into later conversations, and never shown as markers.
 
 from __future__ import annotations
 
+import logging
 from functools import lru_cache
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.api.auth import AuthUser, get_current_user
@@ -29,7 +30,10 @@ from app.services.reminders import (
     parse_reminder,
 )
 from app.services.tool_run_store import ToolRunStore
+from app.services.usage_store import UsageStore, day_key, minute_key
 from app.services.web_tools import WebToolbox
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -128,6 +132,7 @@ class ChatResponse(BaseModel):
     assistant_message_id: int | None = None
     reminder: ReminderOut | None = None
     routing: dict[str, Any] | None = None
+    compression: dict[str, Any] | None = None
 
 
 class ClockOut(BaseModel):
@@ -181,9 +186,79 @@ class MemoryOut(BaseModel):
     updated_at: str
 
 
+def _record_chat_usage_background(
+    database_path: str,
+    user_id: str,
+    timezone_name: str,
+    completed_at: Any,
+    events: list[dict[str, Any]],
+    compression: dict[str, Any] | None,
+    key_router: Any,
+) -> None:
+    """Best-effort quota and savings write. Runs after the response is sent."""
+    try:
+        store = UsageStore(database_path)
+        day = day_key(timezone_name, completed_at)
+        minute = minute_key(completed_at)
+        grouped: dict[str, list[int]] = {}
+        for event in events:
+            if not isinstance(event, dict):
+                continue
+            provider = str(event.get("provider") or "").strip().lower()
+            if not provider:
+                continue
+            bucket = grouped.setdefault(provider, [0, 0, 0])
+            try:
+                bucket[0] += max(0, int(event.get("requests", 1) or 0))
+                bucket[1] += max(0, int(event.get("tokens_in", 0) or 0))
+                bucket[2] += max(0, int(event.get("tokens_out", 0) or 0))
+            except (TypeError, ValueError):
+                continue
+        for provider, (requests, tokens_in, tokens_out) in grouped.items():
+            store.record_provider(
+                user_id,
+                provider,
+                day=day,
+                minute=minute,
+                requests=requests,
+                tokens_in=tokens_in,
+                tokens_out=tokens_out,
+                now=completed_at,
+            )
+        if isinstance(compression, dict):
+            try:
+                before = max(0, int(compression.get("before_tokens", 0) or 0))
+                after = max(0, int(compression.get("after_tokens", 0) or 0))
+            except (TypeError, ValueError):
+                before, after = 0, 0
+            if before > 0 and str(compression.get("mode") or "") in {"light", "strong"}:
+                mode = str(compression.get("mode"))
+                store.record_compression(
+                    user_id,
+                    day=day,
+                    mode=mode,
+                    before_tokens=before,
+                    after_tokens=after,
+                    now=completed_at,
+                )
+                logger.info(
+                    "Token compression mode=%s before=%d after=%d saved=%d%% fallback=%s",
+                    mode,
+                    before,
+                    after,
+                    int(compression.get("saved_percent", 0) or 0),
+                    bool(compression.get("fallback")),
+                )
+        if key_router is not None and hasattr(key_router, "refresh_quota_cache"):
+            key_router.refresh_quota_cache()
+    except Exception as exc:  # noqa: BLE001 - usage must never affect chat
+        logger.warning("Best-effort usage write skipped: %s", exc)
+
+
 @router.post("/chat", response_model=ChatResponse, tags=["chat"])
 def send_message(
     payload: ChatRequest,
+    background_tasks: BackgroundTasks,
     store: ChatStore = Depends(get_store),
     memory_store: MemoryStore = Depends(get_memory_store),
     gateway: ModelGateway = Depends(get_gateway),
@@ -322,6 +397,31 @@ def send_message(
         user_id=user.id,
     )
 
+    usage_events = [
+        dict(event)
+        for event in (getattr(reply, "usage", None) or [])
+        if isinstance(event, dict)
+    ]
+    compression_stats = getattr(reply, "compression", None)
+    if isinstance(compression_stats, dict):
+        compression_out: dict[str, Any] | None = dict(compression_stats)
+    else:
+        compression_out = None
+    if usage_events or compression_out is not None:
+        completed_at = now_utc()
+        database_path = str(getattr(store, "path", settings.database_path))
+        key_router = getattr(gateway, "key_router", None)
+        background_tasks.add_task(
+            _record_chat_usage_background,
+            database_path,
+            user.id,
+            zone.key,
+            completed_at,
+            usage_events,
+            compression_out,
+            key_router,
+        )
+
     return ChatResponse(
         conversation_id=conversation_id,
         reply=stored["content"],
@@ -330,6 +430,7 @@ def send_message(
         user_message_id=user_message["id"],
         assistant_message_id=stored["id"],
         routing=getattr(reply, "routing", None),
+        compression=compression_out,
     )
 
 

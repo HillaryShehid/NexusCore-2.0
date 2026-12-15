@@ -271,7 +271,16 @@ BASE_PROVIDERS: list[dict[str, Any]] = [
         fast_model="meta-llama/llama-3.3-70b-instruct:free",
         smart_model="qwen/qwen3-coder:free",
         vision_model="qwen/qwen2.5-vl-72b-instruct:free",
-        free_note="Free models use the :free suffix with daily request limits.",
+        free_note=(
+            "Free models use the :free suffix. Standard free-model limits are "
+            "20 requests per minute and 50 requests per day; accounts with "
+            "credits can get a higher daily cap."
+        ),
+        free_limits={
+            "requests_per_minute": 20,
+            "requests_per_day": 50,
+            "tokens_per_day": None,
+        },
     ),
     _entry(
         "mistral",
@@ -320,6 +329,7 @@ BASE_PROVIDERS: list[dict[str, Any]] = [
         fast_model="openai/gpt-oss-20b",
         smart_model="meta/muse-glimmer-30b",
         free_note="Free developer access with about 40 requests per minute.",
+        free_limits={"requests_per_minute": 40},
     ),
     _entry(
         "sambanova",

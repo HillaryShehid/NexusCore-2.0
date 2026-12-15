@@ -160,35 +160,57 @@ def test_compression_keeps_phrases_that_change_meaning() -> None:
     assert "kind of" in slim_text("What kind of roof do you want for the shop?")
 
 
-def test_compression_is_reported_and_removes_repeated_system_boilerplate() -> None:
+def test_compression_keeps_system_messages_and_newest_user_message() -> None:
+    system_a = "You are a helpful assistant. " * 3
+    system_b = "You are a helpful assistant. " * 3
+    newest = "Please note that I just really want the report."
     messages = [
-        {"role": "system", "content": "You are a helpful assistant. " * 3},
-        {"role": "system", "content": "You are a helpful assistant. " * 3},
+        {"role": "system", "content": system_a},
+        {"role": "system", "content": system_b},
         {
             "role": "user",
             "content": "Please note that this is basically very important: in order to ship, test the code.",
         },
+        {"role": "assistant", "content": "Sure!"},
+        {"role": "user", "content": newest},
     ]
 
-    compressed, stats = compress_messages(messages)
+    compressed, stats = compress_messages(messages, task="coding")
 
-    assert len(compressed) == 2
+    assert [m for m in compressed if m["role"] == "system"] == [
+        {"role": "system", "content": system_a},
+        {"role": "system", "content": system_b},
+    ]
+    assert compressed[-1] == {"role": "user", "content": newest}
+    assert all(m["content"] != "Sure!" for m in compressed)
+    earlier = next(m for m in compressed if m["role"] == "user" and m["content"] != newest)
+    assert "basically" not in earlier["content"]
+    assert "in order to" not in earlier["content"]
     assert stats["saved_percent"] > 0
-    assert "basically" not in compressed[-1]["content"]
-    assert "in order to" not in compressed[-1]["content"]
+    assert stats["mode"] == "strong"
 
 
 def test_chat_applies_compression_before_sending(tmp_path) -> None:
     pool = FakeRouter(tmp_path / "keys.json", [ok()])
     add(pool, "Groq", "groq", "gsk_compress_key_1234567")
+    last_user = "Please note that I just really want the Python function fixed in src/app.py."
+    messages = [
+        {
+            "role": "user",
+            "content": "Please note that this is basically very important: in order to ship, fix the Python code.",
+        },
+        {"role": "assistant", "content": "Sure!"},
+        {"role": "user", "content": last_user},
+    ]
 
-    result = pool.chat(
-        [{"role": "user", "content": "Please note that I just really want the report."}]
-    )
+    result = pool.chat(messages)
 
-    sent = pool.calls[0]["messages"][0]["content"]
-    assert "just" not in sent
+    sent = pool.calls[0]["messages"]
+    assert sent[-1] == {"role": "user", "content": last_user}
+    assert all(message["content"] != "Sure!" for message in sent)
+    assert "basically" not in sent[0]["content"]
     assert result["compression"]["saved_percent"] > 0
+    assert result["compression"]["mode"] == "strong"
 
 
 # ------------------------------------------------------------------- vision

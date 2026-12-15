@@ -29,6 +29,7 @@ from app.services.key_vault import MAGIC, EncryptedKeyCodec
 from app.services.memory_store import MemoryStore
 from app.services.reminders import ReminderStore
 from app.services.thread_store import ThreadStore
+from app.services.usage_store import UsageStore
 
 REMOTE_URL = "libsql://nexus-test.turso.io"
 
@@ -173,6 +174,52 @@ def test_turso_settings_store_accounts_chat_memory_reminders_and_calls(
             "SELECT tour_status, tour_step FROM users WHERE id = ?", (account.id,)
         ).fetchone()
     assert tour == ("in_progress", 5)
+
+
+def test_usage_and_savings_tables_survive_remote_turso_restart(remote_database) -> None:
+    local, remote, opened = remote_database
+    initialize(local)
+    store = UsageStore(local)
+    store.record_provider(
+        "alice",
+        "openrouter",
+        day="2026-12-15",
+        minute="2026-12-15T10:00",
+        requests=3,
+        tokens_in=900,
+        tokens_out=300,
+    )
+    store.record_compression(
+        "alice", day="2026-12-15", mode="strong", before_tokens=1000, after_tokens=600
+    )
+    assert not local.exists()
+
+    reopened = UsageStore(local)
+    usage = reopened.provider_usage(
+        "alice", day="2026-12-15", minute="2026-12-15T10:00"
+    )
+    assert usage["openrouter"] == {
+        "requests": 3,
+        "tokens_in": 900,
+        "tokens_out": 300,
+        "requests_last_minute": 3,
+    }
+    summary = reopened.compression_week("alice", today="2026-12-15")
+    assert summary["saved_tokens"] == 400
+    assert summary["saved_percent"] == 40
+    assert summary["sentence"] == "Saved 40% of tokens this week"
+    assert summary["modes"]["strong"]["requests"] == 1
+    assert reopened.reset_provider("alice", "openrouter", day="2026-12-15") is True
+    assert "openrouter" not in reopened.provider_usage("alice", day="2026-12-15")
+    with closing(sqlite3.connect(remote)) as connection:
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        }
+    assert {"provider_usage_daily", "provider_usage_minute", "compression_usage_daily"} <= tables
+    assert not local.exists()
 
 
 def test_an_older_remote_database_gets_names_once(remote_database) -> None:

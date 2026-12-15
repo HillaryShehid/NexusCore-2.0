@@ -137,6 +137,46 @@ CREATE TABLE IF NOT EXISTS app_settings (
     updated_at TEXT NOT NULL
 );
 
+-- NexusRoute per-account provider quotas and compression totals.
+CREATE TABLE IF NOT EXISTS provider_usage_daily (
+    user_id TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    day TEXT NOT NULL,
+    requests INTEGER NOT NULL DEFAULT 0,
+    tokens_in INTEGER NOT NULL DEFAULT 0,
+    tokens_out INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, provider, day)
+);
+
+CREATE INDEX IF NOT EXISTS idx_provider_usage_daily_user_day
+    ON provider_usage_daily (user_id, day);
+
+CREATE TABLE IF NOT EXISTS provider_usage_minute (
+    user_id TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    minute TEXT NOT NULL,
+    requests INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, provider, minute)
+);
+
+CREATE INDEX IF NOT EXISTS idx_provider_usage_minute_user_minute
+    ON provider_usage_minute (user_id, minute);
+
+CREATE TABLE IF NOT EXISTS compression_usage_daily (
+    user_id TEXT NOT NULL,
+    day TEXT NOT NULL,
+    mode TEXT NOT NULL,
+    requests INTEGER NOT NULL DEFAULT 0,
+    tokens_before INTEGER NOT NULL DEFAULT 0,
+    tokens_after INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, day, mode)
+);
+
+CREATE INDEX IF NOT EXISTS idx_compression_usage_daily_user_day
+    ON compression_usage_daily (user_id, day);
+
 -- The nine workspace sections keep user-entered data, not placeholders.
 CREATE TABLE IF NOT EXISTS ledger_entries (
     id TEXT PRIMARY KEY,

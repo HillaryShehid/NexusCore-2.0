@@ -4,6 +4,7 @@ import {
   clearAuthToken,
   getAuthSession,
   readAuthToken,
+  resetRouterProviderUsage,
   sendChat,
   signIn,
   signOut,
@@ -159,6 +160,35 @@ describe('backend address', () => {
 
     await expect(signOut()).rejects.toThrow('Cannot reach the Nexus backend.')
     expect(readAuthToken()).toBeNull()
+  })
+
+  it('posts a reset for an account provider usage counter', async () => {
+    vi.stubEnv('VITE_API_BASE_URL', '')
+    const fetchMock = vi.fn().mockResolvedValue(
+      okResponse({
+        day: '2026-12-15',
+        requests: 0,
+        requests_last_minute: 0,
+        tokens_in: 0,
+        tokens_out: 0,
+        tokens_total: 0,
+        limits: { requests_per_minute: 20, requests_per_day: 50, tokens_per_day: null },
+        published: true,
+        limit_lines: [],
+        limit_percent: 0,
+        near_limit: false,
+        headline: '0 / 50 today',
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const usage = await resetRouterProviderUsage('openrouter')
+
+    expect(usage.headline).toBe('0 / 50 today')
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/router/usage/openrouter/reset',
+      expect.objectContaining({ method: 'POST' }),
+    )
   })
 
   it('explains an unreadable reply instead of a parse error', async () => {

@@ -162,8 +162,16 @@ def test_pool_chat_keeps_examples_exact_and_slims_only_history() -> None:
         model="",
         key_router=pool,  # type: ignore[arg-type]
     )
+    last_user = "Please note that I just really want the Python function fixed."
     gateway.reply(
-        [{"role": "user", "content": "Please note that I just really want the report."}]
+        [
+            {
+                "role": "user",
+                "content": "Please note that this is basically very important: in order to ship, prepare the report.",
+            },
+            {"role": "assistant", "content": "Sure!"},
+            {"role": "user", "content": last_user},
+        ]
     )
 
     assert pool.compress is False
@@ -175,7 +183,14 @@ def test_pool_chat_keeps_examples_exact_and_slims_only_history() -> None:
         if message["role"] == "assistant"
     ]
     assert assistant_contents == [reply for _, reply in EXAMPLES]
-    assert "just" not in pool.messages[-1]["content"]
+    # The newest user message is never cut; older history is compressed.
+    assert pool.messages[-1] == {"role": "user", "content": last_user}
+    earlier = next(
+        message
+        for message in pool.messages
+        if message["role"] == "user" and "report" in message["content"]
+    )
+    assert "basically" not in earlier["content"]
 
 
 def test_account_gateway_uses_the_stored_personality() -> None:
