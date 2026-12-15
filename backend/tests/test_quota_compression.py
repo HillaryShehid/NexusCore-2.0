@@ -1350,7 +1350,9 @@ def test_router_direct_chat_fails_open_to_original_messages(tmp_path, monkeypatc
     ]
     sent: list[list[dict]] = []
 
-    def fake_attempts(prepared, mode, capability, tools=None, decision=None):
+    def fake_attempts(
+        prepared, mode, capability, tools=None, decision=None, **kwargs
+    ):
         sent.append([dict(message) for message in prepared])
         if len(sent) == 1:
             raise RouterError("shortened prompt rejected")

@@ -178,7 +178,7 @@ CREATE INDEX IF NOT EXISTS idx_compression_usage_daily_user_day
     ON compression_usage_daily (user_id, day);
 
 -- NexusRoute OpenAI-compatible endpoint keys. Only a hash and a masked label
--- are stored; the raw key is shown once when it is created.
+-- are stored, and the raw key is shown once when it is created.
 CREATE TABLE IF NOT EXISTS router_api_keys (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,
