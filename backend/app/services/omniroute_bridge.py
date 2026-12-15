@@ -158,18 +158,21 @@ async def status() -> dict[str, Any]:
         payload["error"] = "SSO secret is missing on the NexusCore backend."
         return payload
 
-    code, details = await _request("GET", "/api/monitoring/health", timeout=12.0)
+    code, details = await _request("GET", "/api/monitoring/health", auth=False, timeout=12.0)
     if code == 200:
-        payload["auth_ok"] = True
         version = details.get("version") or details.get("appVersion")
         if isinstance(version, str):
             payload["version"] = version
+
+    # /api/monitoring/health is public, so check a protected management route
+    # to prove the signed service-to-service header is actually accepted.
+    providers_code, providers = await _request("GET", "/api/providers", params={"limit": 1}, timeout=12.0)
+    if providers_code == 200:
+        payload["auth_ok"] = True
+        payload["providers"] = int(providers.get("total") or 0)
     else:
         payload["error"] = "NexusCore could not sign in to the NexusRoute management API."
-
-    providers_code, providers = await _request("GET", "/api/providers", params={"limit": 1})
-    if providers_code == 200:
-        payload["providers"] = int(providers.get("total") or 0)
+        return payload
     keys_code, keys = await _request("GET", "/api/keys")
     if keys_code == 200:
         items = keys.get("keys")

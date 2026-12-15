@@ -179,3 +179,53 @@ async def test_status_reports_unreachable_service(monkeypatch):
     assert result["configured"] is True
     assert result["connected"] is False
     assert result["error"]
+
+
+@pytest.mark.anyio
+async def test_status_requires_authenticated_management_access(monkeypatch):
+    monkeypatch.setenv("OMNIROUTE_PUBLIC_URL", "https://nexus-route.onrender.com")
+    monkeypatch.setenv("NEXUS_OMNIROUTE_SSO_SECRET", "unit-secret")
+
+    async def fake_request(method, path, **kwargs):
+        if path == "/api/health":
+            return 200, {"status": "ok"}
+        if path == "/api/monitoring/health":
+            return 200, {"status": "healthy"}
+        if path == "/api/providers":
+            assert kwargs.get("auth", True) is True
+            return 401, {"error": "Authentication required"}
+        raise AssertionError(f"unexpected request {method} {path}")
+
+    monkeypatch.setattr(bridge, "_request", fake_request)
+    result = await bridge.status()
+    assert result["connected"] is True
+    assert result["auth_ok"] is False
+    assert result["error"] == "NexusCore could not sign in to the NexusRoute management API."
+
+
+@pytest.mark.anyio
+async def test_status_reports_authenticated_counts(monkeypatch):
+    monkeypatch.setenv("OMNIROUTE_PUBLIC_URL", "https://nexus-route.onrender.com")
+    monkeypatch.setenv("NEXUS_OMNIROUTE_SSO_SECRET", "unit-secret")
+
+    async def fake_request(method, path, **kwargs):
+        if path == "/api/health":
+            return 200, {"status": "ok"}
+        if path == "/api/monitoring/health":
+            return 200, {"status": "healthy", "version": "3.8.56"}
+        if path == "/api/providers":
+            return 200, {"total": 3, "connections": []}
+        if path == "/api/keys":
+            return 200, {"keys": [{"id": "k1"}]}
+        if path == "/api/combos":
+            return 200, {"combos": [{"id": "c1"}, {"id": "c2"}]}
+        raise AssertionError(f"unexpected request {method} {path}")
+
+    monkeypatch.setattr(bridge, "_request", fake_request)
+    result = await bridge.status()
+    assert result["auth_ok"] is True
+    assert result["providers"] == 3
+    assert result["api_keys"] == 1
+    assert result["combos"] == 2
+    assert result["version"] == "3.8.56"
+    assert result["error"] is None
