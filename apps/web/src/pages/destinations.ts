@@ -7,11 +7,19 @@ export type PageDef = {
   description: string
 }
 
+/** Chat is the home screen. Overview keeps its own page at /overview. */
+export const chatPage: PageDef = {
+  label: 'Chat',
+  path: '/',
+  icon: 'nexus',
+  description: 'Talk to Nexus full width. The conversation is the home screen.',
+}
+
 export const overviewPage: PageDef = {
   label: 'Overview',
-  path: '/',
+  path: '/overview',
   icon: 'overview',
-  description: 'Real counts from calls, chats, reminders, threads and your records.',
+  description: 'A bento view of money, calls, follow-ups, models, activity and websites.',
 }
 
 export const callsPage: PageDef = {
@@ -136,7 +144,7 @@ export const helpPage: PageDef = {
 /** Overview and NexusRoute sit in the rail's Workspace group. */
 export const workspacePages: PageDef[] = [overviewPage, routerPage]
 
-/** The nine sections plus every page that already worked. */
+/** Rail groups below Workspace. */
 export const railGroups: { label: string; items: PageDef[] }[] = [
   {
     label: 'Operations',
@@ -148,7 +156,7 @@ export const railGroups: { label: string; items: PageDef[] }[] = [
   { label: 'System', items: [settingsPage, helpPage] },
 ]
 
-/** Every real destination. The phone bar shows the same pages. */
+/** Every workspace page. Chat is the home screen, not a rail group page. */
 export const livePages: PageDef[] = [
   overviewPage,
   routerPage,
@@ -168,4 +176,23 @@ export const livePages: PageDef[] = [
   finderPage,
   settingsPage,
   helpPage,
+]
+
+/** The five everyday destinations on the phone tab bar. */
+export const mobilePages: PageDef[] = [
+  chatPage,
+  overviewPage,
+  callsPage,
+  messagesPage,
+  emailPage,
+]
+
+/** Groups shown in the phone More sheet, without repeating the tab pages. */
+export const moreGroups: { label: string; items: PageDef[] }[] = [
+  { label: 'Workspace', items: [routerPage] },
+  { label: 'Operations', items: [teamChatPage, teamPage, leaderboardPage] },
+  { label: 'Build', items: [builderPage, researchPage, websitesPage, businessPage] },
+  { label: 'Money', items: [paymentsPage, partnersPage] },
+  { label: 'Personal', items: [personalPage, finderPage] },
+  { label: 'System', items: [settingsPage, helpPage] },
 ]

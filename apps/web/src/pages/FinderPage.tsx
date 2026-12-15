@@ -6,6 +6,7 @@ import {
   type FinderResult,
 } from '../lib/api'
 import PageHeaderIcon from '../components/PageHeaderIcon'
+import { supportsViewTransition } from '../lib/paths'
 import { finderPage } from './destinations'
 
 function FinderPage() {
@@ -138,6 +139,7 @@ function FinderPage() {
                       className="thread-row"
                       key={`${group.type}-${item.id}`}
                       to={item.path}
+                      viewTransition={supportsViewTransition()}
                     >
                       <span className="thread-name">{item.title}</span>
                       <span className="thread-preview">{item.detail}</span>

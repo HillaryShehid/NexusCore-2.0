@@ -8,7 +8,7 @@ function NotFoundPage() {
       <p className="section-lede">
         The requested location does not match a NexusCore workspace.
       </p>
-      <Link className="button button-primary" to="/">
+      <Link className="button button-primary" to="/overview">
         Return to Overview
       </Link>
     </section>

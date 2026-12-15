@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { appRoutes } from './App'
@@ -203,15 +203,26 @@ async function renderWithRouter(initialEntry = '/') {
 }
 
 describe('NexusCore navigation', () => {
-  it('shows the command dashboard with stored numbers and no placeholder claims', async () => {
-    await renderWithRouter()
+  it('shows the bento overview with stored numbers and no placeholder claims', async () => {
+    await renderWithRouter('/overview')
 
     expect(screen.getByRole('heading', { name: /hilal/i })).toBeInTheDocument()
     expect(await screen.findByText('No model connected')).toBeInTheDocument()
     expect(screen.getByText(/every number below is counted from records/i)).toBeInTheDocument()
     expect(screen.getByText('Maple Roofing')).toBeInTheDocument()
-    expect(screen.getByText('Calls today').parentElement).toHaveTextContent('2')
+    expect(screen.getByText('Calls today').closest('article')).toHaveTextContent('2')
+    expect(await screen.findByText('4 recorded in total')).toBeInTheDocument()
+    expect(screen.getByText('Money in')).toBeInTheDocument()
+    expect(screen.getByText('Follow-ups due')).toBeInTheDocument()
+    expect(screen.getByText('Models ready')).toBeInTheDocument()
+    expect(screen.getByText('Website builds')).toBeInTheDocument()
+    expect(screen.getByText('Latest activity')).toBeInTheDocument()
     expect(screen.getByText('Every page is live')).toBeInTheDocument()
+    // Optional tiles fail honestly when their endpoints are missing.
+    expect(await screen.findByText('Payments could not be read')).toBeInTheDocument()
+    expect(await screen.findByText('App specs could not be read.')).toBeInTheDocument()
+    expect(await screen.findByText('Websites could not be read')).toBeInTheDocument()
+    expect(screen.queryByText(/No app specs saved yet/)).not.toBeInTheDocument()
     expect(screen.queryByText(/no data source/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/planned/i)).not.toBeInTheDocument()
   })
@@ -277,7 +288,7 @@ describe('NexusCore navigation', () => {
   it('renders drawn SVG icons in the rail instead of text emoji', async () => {
     await renderWithRouter()
 
-    const rail = document.querySelector('.system-rail') as HTMLElement
+    const rail = document.querySelector('.nx-rail') as HTMLElement
     expect(rail).not.toBeNull()
     const icons = Array.from(rail.querySelectorAll('.nav-icon'))
     expect(icons).toHaveLength(19)
@@ -344,9 +355,12 @@ describe('NexusCore navigation', () => {
     await renderWithRouter('/leaderboard')
 
     expect(screen.getByRole('heading', { name: 'Leaderboard' })).toBeInTheDocument()
-    expect(await screen.findByText('Hilal')).toBeInTheDocument()
-    expect(screen.getByText('Jane Doe')).toBeInTheDocument()
-    expect(screen.getByText('7')).toBeInTheDocument()
+    await screen.findAllByText('Hilal', undefined, { timeout: 3000 })
+    const table = screen.getByRole('table', { name: /team activity for/i })
+    expect(within(table).getByText('Hilal')).toBeInTheDocument()
+    expect(within(table).getByText('Jane Doe')).toBeInTheDocument()
+    expect(within(table).getByRole('columnheader', { name: /total/i })).toBeInTheDocument()
+    expect(screen.getAllByText('7').length).toBeGreaterThan(0)
 
     fireEvent.click(screen.getByRole('button', { name: 'Weekly' }))
 
@@ -514,7 +528,8 @@ describe('NexusCore navigation', () => {
       expect.objectContaining({ credentials: 'include', method: 'POST' }),
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }))
     expect(
       await screen.findByRole('heading', { name: 'Sign in to NexusCore' }),
     ).toBeInTheDocument()
@@ -577,7 +592,7 @@ describe('NexusCore navigation', () => {
       expect.objectContaining({ credentials: 'include', method: 'PATCH' }),
     )
 
-    fireEvent.click(screen.getAllByRole('link', { name: 'NexusCore overview' })[0])
+    fireEvent.click(screen.getAllByRole('link', { name: 'NexusCore home' })[0])
     expect(
       await screen.findByRole('heading', { name: /,\s*Hilal\.$/ }),
     ).toBeInTheDocument()
@@ -640,6 +655,10 @@ describe('NexusCore navigation', () => {
     expect(await screen.findByText('Personality saved.')).toBeInTheDocument()
     expect(screen.getByLabelText('Nexus personality')).toHaveValue(
       'You are Nova. You are terse.',
+    )
+    // Wait for the saved value to reach the session before editing again.
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Save personality' })).toBeDisabled(),
     )
     const savedCall = fetchMock.mock.calls.find(([path]) => path === '/api/auth/me')
     expect(savedCall).toBeDefined()
@@ -812,6 +831,140 @@ describe('NexusCore navigation', () => {
   })
 })
 
+describe('New shell: chat home, command palette and bento', () => {
+  it('opens Chat as home with the composer and keeps Overview at /overview', async () => {
+    await renderWithRouter('/')
+
+    expect(screen.getByRole('heading', { name: /hilal/i })).toBeInTheDocument()
+    expect(screen.getByLabelText('Message Nexus')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Open command palette' })).toBeInTheDocument()
+    expect(screen.queryByText('Calls today')).not.toBeInTheDocument()
+
+    const rail = screen.getByRole('navigation', { name: 'Primary navigation' })
+    expect(within(rail).getByRole('link', { name: 'Chat' })).toHaveAttribute('href', '/')
+    expect(within(rail).getByRole('link', { name: 'Overview' })).toHaveAttribute(
+      'href',
+      '/overview',
+    )
+
+    fireEvent.click(within(rail).getByRole('link', { name: 'Overview' }))
+    expect(await screen.findByText('Calls today')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /hilal/i })).toBeInTheDocument()
+    expect(screen.getByText('Money in')).toBeInTheDocument()
+  })
+
+  it('opens the command palette with Ctrl/Cmd+K and jumps to a page', async () => {
+    const router = await renderWithRouter('/')
+
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
+    const dialog = await screen.findByRole('dialog', { name: 'Command palette' })
+    const input = within(dialog).getByRole('combobox', {
+      name: /search pages, actions or ask nexus/i,
+    })
+    await waitFor(() => expect(input).toHaveFocus())
+
+    fireEvent.change(input, { target: { value: 'payments' } })
+    const option = await within(dialog).findByRole('option', { name: /^Payments/ })
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    fireEvent.keyDown(input, { key: 'ArrowUp' })
+    expect(option).toHaveAttribute('aria-selected', 'true')
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    expect(await screen.findByRole('heading', { name: 'Payments' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/payments')
+    expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
+  })
+
+  it('traps focus in the palette, locks page scroll and returns focus on Escape', async () => {
+    await renderWithRouter('/overview')
+    const trigger = screen.getByRole('button', { name: 'Open command palette' })
+    trigger.focus()
+    fireEvent.click(trigger)
+    const dialog = await screen.findByRole('dialog', { name: 'Command palette' })
+    const input = within(dialog).getByRole('combobox', {
+      name: /search pages, actions or ask nexus/i,
+    })
+    await waitFor(() => expect(input).toHaveFocus())
+    expect(document.body).toHaveClass('nx-modal-open')
+
+    // Shift+Tab from the first control wraps to the last option.
+    fireEvent.keyDown(input, { key: 'Tab', shiftKey: true })
+    const options = within(dialog).getAllByRole('option')
+    expect(options[options.length - 1]).toHaveFocus()
+    fireEvent.keyDown(options[options.length - 1], { key: 'Tab' })
+    expect(input).toHaveFocus()
+
+    fireEvent.keyDown(input, { key: 'Escape' })
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument(),
+    )
+    expect(trigger).toHaveFocus()
+    expect(document.body).not.toHaveClass('nx-modal-open')
+  })
+
+  it('asks Nexus from the palette and sends through the full-page chat', async () => {
+    const baseFetch = globalThis.fetch
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const path = String(input)
+      if (path === '/api/chat') {
+        return Promise.resolve(
+          jsonResponse({
+            conversation_id: 'conv-new',
+            replied: true,
+            reply: 'Nexus can take that from here.',
+            source: 'mock',
+            created_at: '2026-12-15T10:00:00+00:00',
+            user_message_id: 10,
+            assistant_message_id: 11,
+          }),
+        )
+      }
+      if (path === '/api/greeting') {
+        return Promise.resolve(jsonResponse({ detail: 'No greeting available.' }, 404))
+      }
+      return baseFetch(input, init)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    await renderWithRouter('/')
+
+    fireEvent.keyDown(window, { key: 'k', metaKey: true })
+    const dialog = await screen.findByRole('dialog', { name: 'Command palette' })
+    const input = within(dialog).getByRole('combobox', {
+      name: /search pages, actions or ask nexus/i,
+    })
+    fireEvent.change(input, {
+      target: { value: 'Draft a follow-up to Willow & Stone' },
+    })
+    const ask = await within(dialog).findByRole('option', { name: /Ask Nexus:/i })
+    fireEvent.click(ask)
+
+    expect(
+      await screen.findByText('Nexus can take that from here.'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Draft a follow-up to Willow & Stone')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/chat',
+      expect.objectContaining({ method: 'POST', credentials: 'include' }),
+    )
+  })
+
+  it('shows the orb in the command bar and returns to a fresh chat with the New chat action', async () => {
+    const router = await renderWithRouter('/overview')
+
+    expect(screen.getByRole('button', { name: 'Nexus assistant' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Open command palette' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Command palette' })
+    fireEvent.click(within(dialog).getByRole('option', { name: /New chat/i }))
+
+    expect(
+      await screen.findByRole('heading', { name: /hilal/i }),
+    ).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/')
+    expect(screen.getByLabelText('Message Nexus')).toHaveValue('')
+  })
+})
+
 type TourUser = {
   id: string
   email: string
@@ -939,7 +1092,9 @@ describe('Guided tour', () => {
 
     renderTour('/')
 
-    expect(await screen.findByText(/every number below/i)).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: /new person/i }),
+    ).toBeInTheDocument()
     await waitFor(() =>
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
     )
@@ -997,7 +1152,9 @@ describe('Guided tour', () => {
 
     first.unmount()
     renderTour('/')
-    expect(await screen.findByText(/every number below/i)).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: /new person/i }),
+    ).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
@@ -1043,7 +1200,9 @@ describe('Guided tour', () => {
     first.unmount()
 
     renderTour('/')
-    expect(await screen.findByText(/every number below/i)).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: /new person/i }),
+    ).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 

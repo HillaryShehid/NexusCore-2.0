@@ -35,21 +35,21 @@ export const TOUR_STEPS: TourStep[] = [
     target: '[data-tour="rail"]',
     title: 'Everything lives here',
     body: () =>
-      'Overview, chats, keys, calls and help. The left rail moves you between rooms. On a phone, the top bar does the same.',
+      'Chat is home now. The slim icon rail opens on hover and the one top bar jumps anywhere. On a phone the bottom tabs hold your five everyday pages, and More holds the rest.',
   },
   {
     page: '/',
-    target: '[data-tour="nexus"]',
+    target: '[data-tour="chat-composer"]',
     title: 'Talk to Nexus',
     body: () =>
-      'Press Nexus or poke the orb. Type, speak, or drop in a picture. It remembers what you tell it.',
+      'The chat box sits at the centre of the screen. Type, speak, or drop in a picture. It remembers what you tell it.',
   },
   {
     page: '/',
     target: '[data-tour="reminders"]',
     title: 'It rings your phone',
     body: () =>
-      'Say “remind me at six.” Then your phone rings like a call, not a quiet ping.',
+      'Say “remind me at six.” Then open Reminders in the chat header. Your phone rings like a call, not a quiet ping.',
   },
   {
     page: '/router',

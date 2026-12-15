@@ -3,14 +3,21 @@ import { useLocation } from 'react-router-dom'
 import { animatePageIn, useReducedMotion } from '../lib/motion'
 
 /** A short page fade. It never animates the chat message loop. */
-export default function PageTransition({ children }: { children: ReactNode }) {
+export default function PageTransition({
+  children,
+  disabled = false,
+}: {
+  children: ReactNode
+  /** Chat home stays on CSS only so its first load never fetches GSAP. */
+  disabled?: boolean
+}) {
   const { pathname } = useLocation()
   const reduced = useReducedMotion()
   const ref = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {
     const node = ref.current
-    if (!node || reduced) {
+    if (!node || reduced || disabled) {
       return
     }
     // Start partly visible, not blank, while the GSAP chunk loads.
@@ -27,7 +34,7 @@ export default function PageTransition({ children }: { children: ReactNode }) {
       active = false
       node.style.opacity = ''
     }
-  }, [pathname, reduced])
+  }, [pathname, reduced, disabled])
 
   return (
     <div className="page-transition" ref={ref}>

@@ -1,14 +1,20 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, type RouteObject } from 'react-router-dom'
 import Icon from './components/Icon'
 import NexusPanel from './components/NexusPanel'
 import PageTransition from './components/PageTransition'
+import CommandBar from './components/CommandBar'
+import CommandPalette from './components/CommandPalette'
+import MobileNav from './components/MobileNav'
 import { TourProvider } from './components/AppTour'
 import { useAuth } from './lib/auth'
 import { describeModel, useModelStatus } from './lib/useModelStatus'
+import { focusComposer } from './lib/nexusBus'
+import { supportsViewTransition, withBase } from './lib/paths'
 import BuilderPage from './pages/BuilderPage'
 import BusinessPage from './pages/BusinessPage'
 import CallsPage from './pages/CallsPage'
+import ChatHomePage from './pages/ChatHomePage'
 import ConversationPage from './pages/ConversationPage'
 import EmailPage from './pages/EmailPage'
 import FinderPage from './pages/FinderPage'
@@ -25,106 +31,49 @@ import SettingsPage from './pages/SettingsPage'
 import TeamPage from './pages/TeamPage'
 import ThreadsPage from './pages/ThreadsPage'
 import WebsitesPage from './pages/WebsitesPage'
-import { livePages, railGroups, workspacePages, type PageDef } from './pages/destinations'
+import {
+  chatPage,
+  railGroups,
+  workspacePages,
+  type PageDef,
+} from './pages/destinations'
 
-function withBase(path: string, basePath: string): string {
-  if (!basePath) {
-    return path
-  }
-  return path === '/' ? basePath : `${basePath}${path}`
-}
-
-function pageIndex(path: string): string {
-  const position = livePages.findIndex((page) => page.path === path)
-  return String(position + 1).padStart(2, '0')
-}
-
-function Logo({ compact = false, basePath = '' }: { compact?: boolean; basePath?: string }) {
+function Logo({ basePath = '' }: { basePath?: string }) {
   return (
     <NavLink
-      aria-label="NexusCore overview"
-      className={`brand ${compact ? 'brand-compact' : ''}`}
+      aria-label="NexusCore home"
+      className="brand nx-brand"
       end
       to={basePath || '/'}
+      viewTransition={supportsViewTransition()}
     >
       <span aria-hidden="true" className="brand-mark">
         <span />
       </span>
       <span className="brand-text">
         <span className="brand-name">NEXUSCORE</span>
-        {!compact && <span className="brand-sub">OPERATING ENVIRONMENT</span>}
+        <span className="brand-sub">OPERATING ENVIRONMENT</span>
       </span>
     </NavLink>
   )
 }
 
-function WorkspaceNavigation({
-  mobile = false,
-  basePath = '',
-}: {
-  mobile?: boolean
-  basePath?: string
-}) {
-  const items = mobile ? livePages : workspacePages
+function RailLink({ item, basePath }: { item: PageDef; basePath: string }) {
   return (
-    <nav
-      aria-label={mobile ? 'Mobile navigation' : 'Primary navigation'}
-      className={mobile ? 'mobile-navigation' : 'rail-navigation'}
-    >
-      {items.map((item) => (
-        <NavLink
-          aria-label={item.label}
-          className={({ isActive }) =>
-            `nav-item ${isActive ? 'nav-item-active' : ''} ${mobile ? 'mobile-nav-item' : ''}`
-          }
-          end={item.path === '/'}
-          key={item.path}
-          to={withBase(item.path, basePath)}
-        >
-          <span aria-hidden="true" className="nav-index">
-            {pageIndex(item.path)}
-          </span>
-          <span aria-hidden="true" className="nav-icon">
-            <Icon name={item.icon} size={20} />
-          </span>
-          <span className="nav-label">{item.label}</span>
-        </NavLink>
-      ))}
-      {/* The rail holds the Nexus control on desktop; below 1024px the rail is
-          gone, so the same control sits in this bar instead of floating over
-          the dashboard cards. */}
-      {mobile && (
-        <button
-          aria-label="Open Nexus assistant"
-          className="nav-item mobile-nav-item mobile-nav-nexus"
-          data-tour="nexus"
-          onClick={() => window.dispatchEvent(new Event('nexus:toggle'))}
-          type="button"
-        >
-          <span aria-hidden="true" className="nav-icon">
-            <Icon name="nexus" size={20} />
-          </span>
-          <span className="nav-label">Nexus</span>
-        </button>
-      )}
-    </nav>
-  )
-}
-
-function NexusButton() {
-  return (
-    <button
-      className="nav-item nav-item-button"
-      data-tour="nexus"
-      onClick={() => window.dispatchEvent(new Event('nexus:toggle'))}
-      type="button"
+    <NavLink
+      aria-label={item.label}
+      className={({ isActive }) =>
+        `nx-rail-link${isActive ? ' nx-rail-link-active' : ''}`
+      }
+      end={item.path === '/'}
+      to={withBase(item.path, basePath)}
+      viewTransition={supportsViewTransition()}
     >
       <span aria-hidden="true" className="nav-icon">
-        <Icon name="nexus" size={20} />
+        <Icon name={item.icon} size={20} />
       </span>
-      <span className="nav-label">Nexus</span>
-      <span className="nav-plan">Assistant</span>
-    </button>
+      <span className="nav-label">{item.label}</span>
+    </NavLink>
   )
 }
 
@@ -133,42 +82,17 @@ function RailGroup({
   items,
   basePath,
 }: {
-  label: string
+  label?: string
   items: PageDef[]
   basePath: string
 }) {
   return (
-    <div className="rail-group">
-      <p className="rail-label rail-label-gap">{label}</p>
+    <div className="nx-rail-group">
+      {label && <p className="nx-rail-label">{label}</p>}
       {items.map((item) => (
-        <NavLink
-          aria-label={item.label}
-          className={({ isActive }) => `nav-item ${isActive ? 'nav-item-active' : ''}`}
-          key={item.path}
-          to={withBase(item.path, basePath)}
-        >
-          <span aria-hidden="true" className="nav-icon">
-            <Icon name={item.icon} size={20} />
-          </span>
-          <span className="nav-label">{item.label}</span>
-        </NavLink>
+        <RailLink basePath={basePath} item={item} key={item.path} />
       ))}
     </div>
-  )
-}
-
-function ModuleRail({ basePath }: { basePath: string }) {
-  return (
-    <>
-      {railGroups.map((group) => (
-        <RailGroup
-          basePath={basePath}
-          items={group.items}
-          key={group.label}
-          label={group.label}
-        />
-      ))}
-    </>
   )
 }
 
@@ -184,96 +108,85 @@ export function AppLayout({
   const { status, failed } = useModelStatus()
   const { session, signOut } = useAuth()
   const model = describeModel(status, failed)
+  const [paletteOpen, setPaletteOpen] = useState(false)
   const localPath =
     basePath && (pathname === basePath || pathname.startsWith(`${basePath}/`))
       ? pathname.slice(basePath.length) || '/'
       : pathname
-  const currentPage =
-    livePages.find((item) => item.path === localPath)?.label ??
-    (localPath.startsWith('/conversations/') ? 'Conversation' : 'Not found')
-  const initial = session.user?.display_name?.trim().charAt(0).toUpperCase() || 'N'
+  const chatHome = localPath === '/'
 
   useEffect(() => {
-    // With 18 destinations the phone strip can start scrolled away from the
-    // current page. Bring its active item back into view.
-    const active = document.querySelector('.mobile-nav-item[aria-current="page"]')
-    active?.scrollIntoView?.({ block: 'nearest', inline: 'center' })
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setPaletteOpen((open) => !open)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  useEffect(() => {
+    setPaletteOpen(false)
   }, [pathname])
 
   return (
     <TourProvider basePath={basePath}>
-      <div className={demo ? 'app-shell demo-shell' : 'app-shell'}>
-        <div className="app-frame">
-          <aside className="system-rail" data-tour="rail">
-            <div className="rail-head">
+      <div
+        className={`nx-app${demo ? ' demo-shell' : ''}${chatHome ? ' nx-app-chat' : ''}`}
+      >
+        <aside aria-label="Workspace navigation" className="nx-rail" data-tour="rail">
+          <div className="nx-rail-inner">
+            <div className="nx-rail-head">
               <Logo basePath={basePath} />
             </div>
 
-            <div className="rail-body">
-              <p className="rail-label">Workspace</p>
-              <WorkspaceNavigation basePath={basePath} />
-              <NexusButton />
-              <ModuleRail basePath={basePath} />
+            <nav aria-label="Primary navigation" className="nx-rail-nav">
+              <RailGroup basePath={basePath} items={[chatPage]} />
+              <RailGroup basePath={basePath} items={workspacePages} label="Workspace" />
+              {railGroups.map((group) => (
+                <RailGroup
+                  basePath={basePath}
+                  items={group.items}
+                  key={group.label}
+                  label={group.label}
+                />
+              ))}
+            </nav>
+
+            <div className="nx-rail-foot">
+              <span className={`dot ${model.live ? 'dot-live' : 'dot-idle'}`} />
+              <span>
+                BUILD 0.1 · {session.auth_required ? 'HOSTED' : 'LOCAL'}
+              </span>
             </div>
+          </div>
+        </aside>
 
-            <div className="rail-foot">
-              <p>BUILD 0.1 · {session.auth_required ? 'HOSTED' : 'LOCAL'}</p>
-              <p>{model.label.toUpperCase()}</p>
-            </div>
-          </aside>
+        <div className="nx-main" id="nx-main">
+          <CommandBar
+            basePath={basePath}
+            chatHome={chatHome}
+            demo={demo}
+            model={model}
+            onOpenPalette={() => setPaletteOpen(true)}
+            onOrb={() => {
+              if (chatHome) {
+                focusComposer()
+              } else {
+                window.dispatchEvent(new Event('nexus:toggle'))
+              }
+            }}
+            session={session}
+            signOut={signOut}
+          />
 
-          <main className="app-main">
-            <header className="command-bar">
-              <div className="command-brand">
-                <Logo basePath={basePath} compact />
-              </div>
-              <div className="breadcrumb">
-                <span className="breadcrumb-root">NEXUSCORE</span>
-                <span aria-hidden="true" className="breadcrumb-divider">
-                  /
-                </span>
-                <span className="breadcrumb-current">{currentPage}</span>
-              </div>
-              <div className="command-actions">
-                {demo && <span className="demo-pill">Demo — sample data</span>}
-                <span className="status-chip">
-                  <span className={`dot ${model.live ? 'dot-live' : 'dot-idle'}`} />
-                  {model.label}
-                </span>
-                <span className="status-chip status-chip-quiet">Foundation 01</span>
-                {session.auth_required && session.user && (
-                  <button
-                    className="signout-button"
-                    onClick={() => void signOut()}
-                    title={`Signed in as ${session.user.display_name}${
-                      session.user.email ? ` (${session.user.email})` : ''
-                    }`}
-                    type="button"
-                  >
-                    Sign out
-                  </button>
-                )}
-                <div
-                  aria-label={`NexusCore workspace: ${session.user?.display_name ?? 'local owner'}`}
-                  className="avatar"
-                  title={
-                    session.user
-                      ? `${session.user.display_name}${session.user.email ? ` · ${session.user.email}` : ''}`
-                      : 'Local owner'
-                  }
-                >
-                  {initial}
-                </div>
-              </div>
-            </header>
-
-            <WorkspaceNavigation basePath={basePath} mobile />
-
-            <div className="page-frame">
-              <PageTransition>
-                <Outlet />
-              </PageTransition>
-              <footer className="site-footer">
+          <main className={`nx-page${chatHome ? ' nx-page-chat' : ''}`}>
+            <PageTransition disabled={chatHome}>
+              <Outlet />
+            </PageTransition>
+            {!chatHome && (
+              <footer className="nx-footer">
                 <span>NEXUSCORE 2.0</span>
                 <span>One intelligence. Many specialized roles.</span>
                 <span>
@@ -282,19 +195,26 @@ export function AppLayout({
                     : 'Local development foundation'}
                 </span>
               </footer>
-            </div>
+            )}
           </main>
         </div>
 
-        <NexusPanel />
+        <MobileNav basePath={basePath} />
+        {!chatHome && <NexusPanel showLauncher={false} />}
+        <CommandPalette
+          basePath={basePath}
+          onClose={() => setPaletteOpen(false)}
+          open={paletteOpen}
+        />
       </div>
     </TourProvider>
   )
 }
 
-/** The 19 workspace destinations, shared by the real and demo routes. */
+/** The 19 workspace destinations plus the chat home, shared by real and /demo. */
 export const workspaceRoutes: RouteObject[] = [
-  { index: true, element: <OverviewPage /> },
+  { index: true, element: <ChatHomePage /> },
+  { path: 'overview', element: <OverviewPage /> },
   { path: 'router', element: <RouterPage /> },
   { path: 'calls', element: <CallsPage /> },
   { path: 'messages', element: <ThreadsPage kind="direct" /> },

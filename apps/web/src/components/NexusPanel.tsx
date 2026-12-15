@@ -33,6 +33,14 @@ import {
 } from '../lib/push'
 import { createSpeechRecognition, speechSupport, type SpeechRecognitionLike } from '../lib/speech'
 import { readStored, writeStored } from '../lib/storage'
+import { useDisplayName } from '../lib/auth'
+import {
+  consumePendingAsk,
+  consumePendingNewChat,
+  NEXUS_ASK_EVENT,
+  NEXUS_FOCUS_COMPOSER_EVENT,
+  NEXUS_NEW_CHAT_EVENT,
+} from '../lib/nexusBus'
 
 export const CONVERSATION_STORAGE_KEY = 'nexuscore.conversation_id'
 export const REMINDER_VOICE_STORAGE_KEY = 'nexuscore.reminder_voice'
@@ -68,9 +76,16 @@ function dueLabel(value: string): string {
 }
 
 function tabClass(active: boolean): string {
-  return `rounded-lg px-2.5 py-1 text-[10px] font-medium transition ${
+  return `nx-chat-tab rounded-lg px-2.5 py-1 text-[10px] font-medium transition ${
     active ? 'bg-teal/10 text-teal' : 'text-slate-500 hover:text-slate-300'
   }`
+}
+
+function currentGreeting(): string {
+  const hour = new Date().getHours()
+  if (hour < 12) return 'Good morning'
+  if (hour < 18) return 'Good afternoon'
+  return 'Good evening'
 }
 
 function MessageBubble({ message }: { message: ChatMessage }) {
@@ -79,9 +94,11 @@ function MessageBubble({ message }: { message: ChatMessage }) {
   const hasAttachment = isUser && message.content.endsWith(suffix)
   const body = hasAttachment ? message.content.slice(0, -suffix.length) : message.content
   return (
-    <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
+    <div className={`nx-message-row flex ${isUser ? 'justify-end' : 'justify-start'}`}>
       <div
-        className={`max-w-[86%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+        className={`nx-bubble max-w-[86%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+          isUser ? 'nx-bubble-user' : 'nx-bubble-assistant'
+        } ${
           isUser
             ? 'border border-teal/20 bg-teal/10 text-slate-100'
             : 'border border-line bg-ink/70 text-slate-300'
@@ -103,9 +120,19 @@ function MessageBubble({ message }: { message: ChatMessage }) {
   )
 }
 
-function NexusPanel() {
+type NexusPanelProps = {
+  /** 'panel' is the floating assistant; 'page' is the full-width chat home. */
+  variant?: 'panel' | 'page'
+  /** The shell provides its own orb in the command bar. */
+  showLauncher?: boolean
+}
+
+function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps = {}) {
+  const isPage = variant === 'page'
   const demo = isDemoMode()
-  const [open, setOpen] = useState(false)
+  const displayName = useDisplayName()
+  const [open, setOpen] = useState(isPage)
+  const visible = isPage || open
   const [view, setView] = useState<View>('chat')
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState('')
@@ -144,7 +171,11 @@ function NexusPanel() {
   const [listening, setListening] = useState(false)
   const [speaking, setSpeaking] = useState(false)
   const [voiceError, setVoiceError] = useState<string | null>(null)
+  // The page-only effect below consumes the pending ask, so StrictMode's double
+  // effect run cannot send the same question twice.
+  const [queuedAsk, setQueuedAsk] = useState<string | null>(null)
   const recognition = useRef<SpeechRecognitionLike | null>(null)
+  const composerInput = useRef<HTMLInputElement | null>(null)
   const transcript = useRef('')
   const ignoreTranscript = useRef(false)
   const knownMessageIds = useRef<Set<number>>(new Set())
@@ -273,11 +304,11 @@ function NexusPanel() {
   }, [])
 
   useEffect(() => {
-    if (open) {
+    if (visible) {
       void refreshMemories()
       void refreshReminders()
     }
-  }, [open, refreshMemories, refreshReminders])
+  }, [visible, refreshMemories, refreshReminders])
 
   // Nexus opens the conversation itself: the greeting is built from the clock,
   // the last conversation and stored facts, so it is never invented.
@@ -290,17 +321,17 @@ function NexusPanel() {
   }, [])
 
   useEffect(() => {
-    if (open) {
+    if (visible) {
       void loadGreeting()
     }
-  }, [open, loadGreeting])
+  }, [visible, loadGreeting])
 
   useEffect(() => {
     const node = scroller.current
     if (node) {
       node.scrollTop = node.scrollHeight
     }
-  }, [messages, sending, open, view])
+  }, [messages, sending, visible, view])
 
   useEffect(() => {
     reminderVoiceRef.current = reminderVoice
@@ -407,7 +438,7 @@ function NexusPanel() {
 
   // A reminder stays unread until the conversation is actually on screen.
   useEffect(() => {
-    if (!open || view !== 'chat') {
+    if (!visible || view !== 'chat') {
       return
     }
     const conversation = conversationId.current
@@ -434,7 +465,7 @@ function NexusPanel() {
     return () => {
       cancelled = true
     }
-  }, [open, view, messages.length])
+  }, [visible, view, messages.length])
 
   // A keyless rate limit is a wait, not a crash: count the real seconds down
   // and clear the message when the window ends. The conversation stays put.
@@ -456,16 +487,87 @@ function NexusPanel() {
     return () => window.clearInterval(timer)
   }, [retryAt])
 
-  // The rail's Nexus item is a real control: it opens this same panel.
+  // The command bar orb and quick actions drive this same component.
   useEffect(() => {
     const toggle = () => {
-      // The rail can close the panel too; never leave the mic recording.
+      if (isPage) return
+      // The orb can close the panel too; never leave the mic recording.
       cancelListening()
       setOpen((current) => !current)
     }
     window.addEventListener('nexus:toggle', toggle)
     return () => window.removeEventListener('nexus:toggle', toggle)
-  }, [])
+  }, [isPage])
+
+  // Page-only hand-offs from the command palette and command bar.
+  useEffect(() => {
+    if (!isPage) {
+      return
+    }
+    const onAsk = (event: Event) => {
+      const detail = (event as CustomEvent<string>).detail
+      const pending = consumePendingAsk()
+      const text = typeof detail === 'string' && detail.trim() ? detail : pending
+      if (text) setQueuedAsk(text.trim())
+    }
+    const onNewChat = () => {
+      consumePendingNewChat()
+      startNewConversation()
+    }
+    const onFocusComposer = () => {
+      composerInput.current?.focus()
+      composerInput.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+    }
+    window.addEventListener(NEXUS_ASK_EVENT, onAsk)
+    window.addEventListener(NEXUS_NEW_CHAT_EVENT, onNewChat)
+    window.addEventListener(NEXUS_FOCUS_COMPOSER_EVENT, onFocusComposer)
+    const pendingAsk = consumePendingAsk()
+    if (pendingAsk) setQueuedAsk(pendingAsk)
+    if (consumePendingNewChat()) startNewConversation()
+    return () => {
+      window.removeEventListener(NEXUS_ASK_EVENT, onAsk)
+      window.removeEventListener(NEXUS_NEW_CHAT_EVENT, onNewChat)
+      window.removeEventListener(NEXUS_FOCUS_COMPOSER_EVENT, onFocusComposer)
+    }
+    // startNewConversation only uses refs and state setters from this render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPage])
+
+  useEffect(() => {
+    if (!isPage || !queuedAsk || sending || retryLeft > 0) {
+      return
+    }
+    const text = queuedAsk
+    setQueuedAsk(null)
+    void deliver(text, null, false)
+    // deliver is intentionally read from the render that is ready to send.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPage, queuedAsk, sending, retryLeft])
+
+  // Keep the composer above the software keyboard on phones. Where the browser
+  // resizes the visual viewport, expose its height and hide the bottom chrome.
+  useEffect(() => {
+    if (!isPage || typeof window === 'undefined' || !window.visualViewport) {
+      return
+    }
+    const viewport = window.visualViewport
+    const root = document.documentElement
+    const update = () => {
+      const keyboard = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)
+      const openKeyboard = keyboard > 120
+      document.body.classList.toggle('nx-keyboard-open', openKeyboard)
+      root.style.setProperty('--nx-vh', `${Math.round(viewport.height)}px`)
+    }
+    viewport.addEventListener('resize', update)
+    viewport.addEventListener('scroll', update)
+    update()
+    return () => {
+      viewport.removeEventListener('resize', update)
+      viewport.removeEventListener('scroll', update)
+      document.body.classList.remove('nx-keyboard-open')
+      root.style.removeProperty('--nx-vh')
+    }
+  }, [isPage])
 
   // Never leave the mic or a spoken reply running after the panel unmounts.
   useEffect(() => {
@@ -599,6 +701,10 @@ function NexusPanel() {
   }
 
   function togglePanel() {
+    if (isPage) {
+      composerInput.current?.focus()
+      return
+    }
     if (open) {
       // Closing the panel must never leave the microphone recording.
       cancelListening()
@@ -908,66 +1014,56 @@ function NexusPanel() {
         ? 'Spoken replies are not supported in this browser.'
         : null
 
-  return (
-    <>
-      <button
-        aria-controls="nexus-panel"
-        aria-expanded={open}
-        aria-label="Nexus assistant"
-        className="nexus-orb-button"
-        onClick={togglePanel}
-        type="button"
+  const conversation = (
+    <section
+      aria-label="Nexus conversation"
+      className={isPage ? 'nexus-panel nexus-panel-page' : 'nexus-panel'}
+      id="nexus-panel"
+    >
+      <header
+        className={
+          isPage
+            ? 'nx-chat-panel-head'
+            : 'nx-chat-panel-head flex items-center justify-between gap-3 border-b border-line/80 px-4 py-3'
+        }
       >
-        <span aria-hidden="true" className="nexus-orb-rings">
-          <span />
-          <span />
-          <span />
-          <span />
-          <span />
-        </span>
-        <span aria-hidden="true" className="nexus-orb-core" />
-      </button>
-
-      {open && (
-        <section
-          aria-label="Nexus conversation"
-          className="nexus-panel"
-          id="nexus-panel"
-        >
-          <header className="flex items-center justify-between gap-3 border-b border-line/80 px-4 py-3">
-            <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-teal/80">
-                Nexus
-              </p>
-              <p className="mt-0.5 text-[10px] text-slate-500">{statusLabel}</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                className="rounded-lg border border-line px-2.5 py-1.5 text-[10px] text-slate-400 transition hover:border-teal/30 hover:text-slate-200"
-                onClick={startNewConversation}
-                type="button"
-              >
-                New
-              </button>
-              <button
-                aria-label="Close Nexus panel"
-                className="rounded-lg border border-line px-2.5 py-1.5 text-[10px] text-slate-400 transition hover:border-teal/30 hover:text-slate-200"
-                onClick={() => {
-                  cancelListening()
-                  setOpen(false)
-                }}
-                type="button"
-              >
-                Close
-              </button>
-            </div>
-          </header>
-
-          <div
-            className="flex flex-wrap items-center gap-1 border-b border-line/70 px-3 py-2"
-            role="group"
-            aria-label="Nexus views"
+        <div>
+          <p className="nx-chat-panel-kicker text-[10px] font-semibold uppercase tracking-[0.18em] text-teal/80">
+            Nexus
+          </p>
+          <p className="nx-chat-panel-status mt-0.5 text-[10px] text-slate-500">
+            {statusLabel}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            className="nx-new-chat-button rounded-lg border border-line px-2.5 py-1.5 text-[10px] text-slate-400 transition hover:border-teal/30 hover:text-slate-200"
+            onClick={startNewConversation}
+            type="button"
           >
+            New chat
+          </button>
+          {!isPage && (
+            <button
+              aria-label="Close Nexus panel"
+              className="rounded-lg border border-line px-2.5 py-1.5 text-[10px] text-slate-400 transition hover:border-teal/30 hover:text-slate-200"
+              onClick={() => {
+                cancelListening()
+                setOpen(false)
+              }}
+              type="button"
+            >
+              Close
+            </button>
+          )}
+        </div>
+      </header>
+
+      <div
+        className="nx-chat-tabs flex flex-wrap items-center gap-1 border-b border-line/70 px-3 py-2"
+        role="group"
+        aria-label="Nexus views"
+      >
             <button
               aria-pressed={view === 'chat'}
               className={tabClass(view === 'chat')}
@@ -991,6 +1087,7 @@ function NexusPanel() {
             <button
               aria-pressed={view === 'reminders'}
               className={tabClass(view === 'reminders')}
+              data-tour="reminders"
               onClick={() => {
                 cancelListening()
                 setView('reminders')
@@ -1000,15 +1097,15 @@ function NexusPanel() {
             >
               Reminders ({reminders.length})
             </button>
-          </div>
+      </div>
 
-          {view === 'chat' ? (
-            <>
-              <div
-                aria-live="polite"
-                className="flex-1 space-y-3 overflow-y-auto px-4 py-4"
-                ref={scroller}
-              >
+      {view === 'chat' ? (
+        <>
+          <div
+            aria-live="polite"
+            className="nx-messages flex-1 space-y-3 overflow-y-auto px-4 py-4"
+            ref={scroller}
+          >
                 {returnedLate && (
                   <div
                     className="rounded-2xl border border-amber-400/25 bg-amber-400/[0.06] px-3.5 py-2.5"
@@ -1024,7 +1121,7 @@ function NexusPanel() {
                   </div>
                 )}
                 {greeting && messages.length === 0 && !restoring && (
-                  <div className="rounded-2xl border border-teal/20 bg-teal/[0.06] px-3.5 py-2.5">
+                  <div className="nx-greeting rounded-2xl border border-teal/20 bg-teal/[0.06] px-3.5 py-2.5">
                     <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-teal/70">
                       Nexus spoke first
                     </p>
@@ -1111,7 +1208,11 @@ function NexusPanel() {
                 </p>
               ) : null}
 
-              <form className="flex items-end gap-2 border-t border-line px-3 py-3" onSubmit={handleSubmit}>
+              <form
+                className="nx-composer flex items-end gap-2 border-t border-line px-3 py-3"
+                data-tour="chat-composer"
+                onSubmit={handleSubmit}
+              >
                 <input
                   accept="image/png,image/jpeg,image/webp,image/gif"
                   aria-label="Image file"
@@ -1143,9 +1244,10 @@ function NexusPanel() {
                 </button>
                 <input
                   aria-label="Message Nexus"
-                  className="min-w-0 flex-1 rounded-xl border border-line bg-ink/70 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-600 focus:border-teal/40 focus:outline-none"
+                  className="nx-composer-input min-w-0 flex-1 rounded-xl border border-line bg-ink/70 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-600 focus:border-teal/40 focus:outline-none"
                   onChange={(event) => setInput(event.target.value)}
                   placeholder="Message Nexus…"
+                  ref={composerInput}
                   value={input}
                 />
                 <button
@@ -1389,8 +1491,56 @@ function NexusPanel() {
               )}
             </div>
           )}
-        </section>
+    </section>
+  )
+
+  if (isPage) {
+    return (
+      <div className="nx-chat-page">
+        <header className="nx-chat-hero">
+          <div className="nx-chat-hero-copy">
+            <p className="eyebrow">Nexus · {statusLabel}</p>
+            <h1 className="nx-chat-title">
+              {currentGreeting()}, {displayName}.
+            </h1>
+            <p className="nx-chat-sub">
+              Ask anything, set a reminder, or drop in a picture. Your conversation is saved,
+              and the rest of NexusCore is one shortcut away.
+            </p>
+          </div>
+          <div aria-hidden="true" className="nx-chat-hero-chip">
+            <kbd>⌘K</kbd>
+            <span>jump anywhere</span>
+          </div>
+        </header>
+        {conversation}
+      </div>
+    )
+  }
+
+  return (
+    <>
+      {showLauncher && (
+        <button
+          aria-controls="nexus-panel"
+          aria-expanded={open}
+          aria-label="Nexus assistant"
+          className="nexus-orb-button"
+          onClick={togglePanel}
+          type="button"
+        >
+          <span aria-hidden="true" className="nexus-orb-rings">
+            <span />
+            <span />
+            <span />
+            <span />
+            <span />
+          </span>
+          <span aria-hidden="true" className="nexus-orb-core" />
+        </button>
       )}
+
+      {open && conversation}
     </>
   )
 }

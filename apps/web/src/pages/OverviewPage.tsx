@@ -5,27 +5,31 @@ import {
   ApiError,
   getCallSummary,
   getLeaderboard,
+  getPaymentSummary,
+  listAppSpecs,
   listCalls,
   listConversations,
   listMemories,
   listReminders,
+  listWebsites,
+  type AppSpec,
   type CallRecord,
   type CallSummary,
   type ConversationSummary,
   type LeaderboardData,
   type Memory,
+  type PaymentSummary,
   type Reminder,
+  type Website,
 } from '../lib/api'
 import { describeModel, useModelStatus } from '../lib/useModelStatus'
+import { supportsViewTransition } from '../lib/paths'
 import { useTour } from '../components/AppTour'
-import CoreOrb from '../components/CoreOrb'
 import Icon from '../components/Icon'
 import Reveal from '../components/Reveal'
-import { livePages } from './destinations'
+import { chatPage, livePages } from './destinations'
 
-// Three.js stays in its own chunk; the CSS orb covers first paint.
-const HoloCore = lazy(() => import('../components/HoloCore'))
-// Chart code is a separate chunk. The sign-in screen never downloads it.
+// Chart code is a separate chunk. The chat home and sign-in screen never download it.
 const ChartPanel = lazy(() => import('../components/charts/ChartPanel'))
 
 const OUTCOME_LABELS: Record<string, string> = {
@@ -43,10 +47,6 @@ function currentGreeting(): string {
   return 'Good evening'
 }
 
-function openNexus() {
-  window.dispatchEvent(new Event('nexus:toggle'))
-}
-
 function when(value: string): string {
   const parsed = new Date(value)
   if (Number.isNaN(parsed.getTime())) return value
@@ -58,8 +58,21 @@ function when(value: string): string {
   })
 }
 
+function formatMoney(cents: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: 'currency',
+      currency,
+      maximumFractionDigits: cents % 100 === 0 ? 0 : 2,
+    }).format(cents / 100)
+  } catch {
+    return `${currency} ${(cents / 100).toFixed(0)}`
+  }
+}
+
 function OverviewPage() {
   const { startTour } = useTour()
+  const vt = supportsViewTransition()
   const { status, failed } = useModelStatus()
   const model = describeModel(status, failed)
   const name = useDisplayName()
@@ -70,6 +83,17 @@ function OverviewPage() {
   const [conversations, setConversations] = useState<ConversationSummary[]>([])
   const [reminders, setReminders] = useState<Reminder[]>([])
   const [memories, setMemories] = useState<Memory[]>([])
+  const [payments, setPayments] = useState<PaymentSummary | null>(null)
+  const [websites, setWebsites] = useState<Website[]>([])
+  const [specs, setSpecs] = useState<AppSpec[]>([])
+  const [secondary, setSecondary] = useState({
+    paymentsLoaded: false,
+    paymentsFailed: false,
+    websitesLoaded: false,
+    websitesFailed: false,
+    specsLoaded: false,
+    specsFailed: false,
+  })
   const [loadError, setLoadError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -120,12 +144,34 @@ function OverviewPage() {
         }
       }
     })()
+
+    // Secondary tiles read independently so one missing source cannot blank the
+    // page, and each one can show an honest failure instead of looking empty.
+    void Promise.allSettled([
+      getPaymentSummary(),
+      listWebsites(),
+      listAppSpecs(),
+    ]).then(([payResult, siteResult, specResult]) => {
+      if (cancelled) return
+      if (payResult.status === 'fulfilled') setPayments(payResult.value)
+      if (siteResult.status === 'fulfilled') setWebsites(siteResult.value)
+      if (specResult.status === 'fulfilled') setSpecs(specResult.value)
+      setSecondary({
+        paymentsLoaded: true,
+        paymentsFailed: payResult.status === 'rejected',
+        websitesLoaded: true,
+        websitesFailed: siteResult.status === 'rejected',
+        specsLoaded: true,
+        specsFailed: specResult.status === 'rejected',
+      })
+    })
+
     return () => {
       cancelled = true
     }
   }, [])
 
-  const recentCalls = calls.slice(0, 5)
+  const recentCalls = calls.slice(0, 3)
   const topRows = board?.rows.filter((row) => row.total > 0).slice(0, 3) ?? []
   const monthlyActivity = monthlyBoard
     ? [
@@ -143,46 +189,57 @@ function OverviewPage() {
         { label: 'Reminders', value: monthlyBoard.totals.reminders },
       ]
     : []
+  const moneyTotals = payments?.totals ?? []
+  const primaryMoney = moneyTotals[0] ?? null
+  const moneyValue = primaryMoney
+    ? formatMoney(primaryMoney.in_cents, primaryMoney.currency)
+    : '—'
+  const moneyNote = primaryMoney
+    ? `received in ${primaryMoney.currency} this month`
+    : !secondary.paymentsLoaded
+      ? 'Reading payments'
+      : secondary.paymentsFailed
+        ? 'Payments could not be read'
+        : 'No paid income recorded this month'
+  const modelsReady = status
+    ? status.model_connected
+      ? Math.max(1, status.active_keys)
+      : 0
+    : '—'
+  const modelsNote = status?.last_provider
+    ? `Last route: ${status.last_provider}`
+    : model.live
+      ? 'A model route is answering'
+      : 'No model route is answering yet'
+  const sitesUp = websites.filter((site) => site.status === 'up').length
+  const sitesDown = websites.filter((site) => site.status === 'down').length
+  const directoryPages = [chatPage, ...livePages]
 
   return (
-    <div className="dashboard">
-      <header className="dashboard-head">
-        <div className="dashboard-intro">
-          <p className="eyebrow">Home</p>
-          <h1 className="dashboard-title">
+    <div className="dashboard nx-bento-page">
+      <header className="nx-bento-head">
+        <div className="nx-bento-intro">
+          <p className="eyebrow">Overview</p>
+          <h1 className="nx-page-title">
             {currentGreeting()}, {name}.
           </h1>
-          <p className="dashboard-sub">Here is what is stored across your workspace.</p>
-          <p className="dashboard-note">
-            Every number below is counted from records in the database. A failed read shows
-            a dash, never an invented figure.
+          <p className="nx-page-lede">
+            Money, calls, follow-ups, models and builds in one uneven grid. Chat stays home;
+            this is the wide view around it.
           </p>
-          <p className="dashboard-note">
-            New here?{' '}
-            <button className="inline-link" onClick={startTour} type="button">
-              Replay the tour
-            </button>
-            .
+          <p className="nx-page-note">
+            Every number below is counted from records in the database. A failed read shows a
+            dash, never an invented figure.
           </p>
         </div>
-
-        <div className="core-card">
-          <div className="core-card-head">
-            <span className="core-card-label">
-              <span className="dot dot-live" />
-              Nexus core
-            </span>
-            <span>Concept visual</span>
-          </div>
-          <div className="core-card-stage">
-            <Suspense fallback={<CoreOrb />}>
-              <HoloCore />
-            </Suspense>
-          </div>
-          <div className="core-card-foot">
-            <span>Foundation mode</span>
-            <span>Not telemetry</span>
-          </div>
+        <div className="nx-bento-actions">
+          <Link className="nx-btn nx-btn-primary" to="/" viewTransition>
+            <Icon name="nexus" size={16} />
+            Open chat
+          </Link>
+          <button className="nx-btn nx-btn-ghost" onClick={startTour} type="button">
+            Replay the tour
+          </button>
         </div>
       </header>
 
@@ -192,135 +249,250 @@ function OverviewPage() {
         </p>
       )}
 
-      <section aria-label="Call overview" className="stat-row">
-        <article className="stat-card">
-          <p className="stat-label">Calls today</p>
-          <p className="stat-value">{summary ? summary.calls_today : '—'}</p>
-          <p className="stat-foot">
+      <section aria-label="Workspace overview" className="nx-bento" data-tour="bento">
+        <article className="nx-tile nx-tile-money nx-tile-span-6">
+          <div className="nx-tile-top">
+            <p className="nx-tile-label">Money in</p>
+            <span className="nx-tile-tag">{payments?.current_month ?? 'This month'}</span>
+          </div>
+          <p className="nx-tile-value nx-tile-value-hero">{moneyValue}</p>
+          <p className="nx-tile-foot">{moneyNote}</p>
+          {moneyTotals.length > 1 && (
+            <ul aria-label="Other currencies this month" className="nx-money-list">
+              {moneyTotals.slice(1).map((total) => (
+                <li key={total.currency}>
+                  <span>{total.currency}</span>
+                  <strong>{formatMoney(total.in_cents, total.currency)}</strong>
+                  <span>in</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Link className="nx-tile-link" to="/payments" viewTransition={vt}>
+            Open Payments
+            <Icon name="arrow-right" size={15} />
+          </Link>
+        </article>
+
+        <article className="nx-tile nx-tile-stat nx-tile-span-3">
+          <div className="nx-tile-top">
+            <p className="nx-tile-label">Calls today</p>
+            <span aria-hidden="true" className="nx-tile-glyph">
+              <Icon name="phone" size={18} />
+            </span>
+          </div>
+          <p className="nx-tile-value">{summary ? summary.calls_today : '—'}</p>
+          <p className="nx-tile-foot">
             {summary ? `${summary.total_calls} recorded in total` : 'Reading records'}
           </p>
+          <Link className="nx-tile-link" to="/calls" viewTransition={vt}>
+            Open Calls
+            <Icon name="arrow-right" size={15} />
+          </Link>
         </article>
-        <article className="stat-card">
-          <p className="stat-label">Follow-ups due</p>
-          <p className="stat-value">{summary ? summary.follow_ups_due : '—'}</p>
-          <p className="stat-foot">Date reached or passed</p>
-        </article>
-        <article className="stat-card">
-          <p className="stat-label">Interested</p>
-          <p className="stat-value">{summary ? summary.interested : '—'}</p>
-          <p className="stat-foot">
-            {summary ? `of ${summary.total_businesses} businesses` : 'Reading records'}
+
+        <article className="nx-tile nx-tile-stat nx-tile-span-3">
+          <div className="nx-tile-top">
+            <p className="nx-tile-label">Follow-ups due</p>
+            <span aria-hidden="true" className="nx-tile-glyph">
+              <Icon name="message-circle" size={18} />
+            </span>
+          </div>
+          <p className="nx-tile-value">{summary ? summary.follow_ups_due : '—'}</p>
+          <p className="nx-tile-foot">
+            {summary
+              ? `${summary.interested} interested of ${summary.total_businesses} businesses`
+              : 'Date reached or passed'}
           </p>
+          <Link className="nx-tile-link" to="/calls" viewTransition={vt}>
+            See who is due
+            <Icon name="arrow-right" size={15} />
+          </Link>
         </article>
-        <article className="stat-card">
-          <p className="stat-label">Total calls</p>
-          <p className="stat-value">{summary ? summary.total_calls : '—'}</p>
-          <p className="stat-foot">Stored call records</p>
+
+        <article className="nx-tile nx-tile-activity nx-tile-span-8 nx-tile-tall">
+          <div className="nx-tile-top">
+            <div>
+              <p className="nx-tile-label">Latest activity</p>
+              <h2 className="nx-tile-title">The last 30 days, drawn in</h2>
+            </div>
+            <span className="nx-tile-tag">{board?.window_label ?? 'Stored records'}</span>
+          </div>
+          <div className="nx-chart-wrap">
+            <Reveal>
+              <Suspense fallback={<p className="empty-state">Loading chart…</p>}>
+                <ChartPanel
+                  data={monthlyActivity}
+                  description="Counted from chats, team messages and reminders recorded in the last 30 days."
+                  emptyMessage={
+                    loadError
+                      ? 'The stored activity could not be read.'
+                      : monthlyBoard
+                        ? 'No activity is stored for the last 30 days yet.'
+                        : 'Reading stored activity…'
+                  }
+                  series={[
+                    { key: 'value', label: 'Count', color: 'var(--chart-line-primary)' },
+                  ]}
+                  title="Activity, last 30 days"
+                  valueHeading="Action"
+                />
+              </Suspense>
+            </Reveal>
+          </div>
+          <dl className="nx-pulse-row">
+            <div>
+              <dt>Chats</dt>
+              <dd>{monthlyBoard ? monthlyBoard.totals.chats : '—'}</dd>
+            </div>
+            <div>
+              <dt>Chat messages</dt>
+              <dd>{monthlyBoard ? monthlyBoard.totals.chat_messages : '—'}</dd>
+            </div>
+            <div>
+              <dt>Reminders</dt>
+              <dd>{monthlyBoard ? monthlyBoard.totals.reminders : '—'}</dd>
+            </div>
+            <div>
+              <dt>Saved facts</dt>
+              <dd>{memories.length}</dd>
+            </div>
+          </dl>
         </article>
-      </section>
 
-      <Reveal>
-        <Suspense fallback={<p className="empty-state">Loading chart…</p>}>
-          <ChartPanel
-            data={monthlyActivity}
-            description="Counted from stored chats, team messages and reminders in the last 30 days. No sample data."
-            emptyMessage={
-              loadError
-                ? 'The stored activity could not be read.'
-                : monthlyBoard
-                  ? 'No activity is stored for the last 30 days yet.'
-                  : 'Reading stored activity…'
-            }
-            series={[
-              { key: 'value', label: 'Count', color: 'var(--chart-line-primary)' },
-            ]}
-            title="Activity, last 30 days"
-            valueHeading="Action"
-          />
-        </Suspense>
-      </Reveal>
+        <article className="nx-tile nx-tile-models nx-tile-span-4">
+          <div className="nx-tile-top">
+            <p className="nx-tile-label">Models ready</p>
+            <span className={`dot ${model.live ? 'dot-live' : 'dot-idle'}`} />
+          </div>
+          <p className="nx-tile-value">{modelsReady}</p>
+          <p className="nx-tile-foot">{modelsNote}</p>
+          <div className="nx-model-bar" aria-hidden="true">
+            <span className={model.live ? 'is-live' : ''} />
+          </div>
+          <p className="nx-tile-note">{model.detail}</p>
+          <Link className="nx-tile-link" to="/router" viewTransition={vt}>
+            Open NexusRoute
+            <Icon name="arrow-right" size={15} />
+          </Link>
+        </article>
 
-      <div className="dash-grid">
-        <section className="panel" aria-labelledby="recent-calls">
-          <div className="panel-head">
-            <h2 className="panel-title" id="recent-calls">
-              Recent calls
-            </h2>
-            <span className="panel-tag">Stored records</span>
+        <article className="nx-tile nx-tile-builds nx-tile-span-4">
+          <div className="nx-tile-top">
+            <p className="nx-tile-label">Website builds</p>
+            <span className="nx-tile-tag">Builder + Websites</span>
+          </div>
+          {!secondary.specsLoaded ? (
+            <p className="nx-tile-empty">Reading app specs…</p>
+          ) : specs.length === 0 ? (
+            <p className="nx-tile-empty">
+              {secondary.specsFailed ? (
+                'App specs could not be read.'
+              ) : (
+                <>
+                  No app specs saved yet.{' '}
+                  <Link className="inline-link" to="/builder" viewTransition={vt}>
+                    Describe one in Builder.
+                  </Link>
+                </>
+              )}
+            </p>
+          ) : (
+            <ul className="nx-build-list">
+              {specs.slice(0, 2).map((spec) => (
+                <li key={spec.id}>
+                  <span className="nx-build-name">{spec.title}</span>
+                  <span className={`nx-chip nx-chip-${spec.status}`}>{spec.status}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="nx-tile-foot">
+            {!secondary.websitesLoaded
+              ? 'Reading websites'
+              : secondary.websitesFailed
+                ? 'Websites could not be read'
+                : websites.length > 0
+                  ? `${sitesUp} up · ${sitesDown} down · ${websites.length - sitesUp - sitesDown} unchecked`
+                  : 'No websites on the watch list yet'}
+          </p>
+          <div className="nx-tile-links">
+            <Link className="nx-tile-link" to="/builder" viewTransition={vt}>
+              Builder
+              <Icon name="arrow-right" size={15} />
+            </Link>
+            <Link className="nx-tile-link" to="/websites" viewTransition={vt}>
+              Websites
+              <Icon name="arrow-right" size={15} />
+            </Link>
+          </div>
+        </article>
+
+        <article className="nx-tile nx-tile-calls nx-tile-span-6">
+          <div className="nx-tile-top">
+            <p className="nx-tile-label">Recent calls</p>
+            <span className="nx-tile-tag">Stored records</span>
           </div>
           {recentCalls.length === 0 ? (
-            <p className="empty-state">
+            <p className="nx-tile-empty">
               No calls are recorded yet.{' '}
               <Link className="inline-link" to="/calls">
                 Add a business and log a call.
               </Link>
             </p>
           ) : (
-            <table className="data-table">
-              <caption className="visually-hidden">The latest stored calls</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Business</th>
-                  <th scope="col">Caller</th>
-                  <th scope="col">Outcome</th>
-                  <th scope="col">When</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recentCalls.map((call) => (
-                  <tr key={call.id}>
-                    <th scope="row">{call.business_name}</th>
-                    <td>{call.caller}</td>
-                    <td>{OUTCOME_LABELS[call.outcome] ?? call.outcome}</td>
-                    <td>{when(call.created_at)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <ul className="nx-call-list">
+              {recentCalls.map((call) => (
+                <li key={call.id}>
+                  <span className="nx-call-main">
+                    <strong>{call.business_name}</strong>
+                    <span>
+                      {call.caller} · {OUTCOME_LABELS[call.outcome] ?? call.outcome}
+                    </span>
+                  </span>
+                  <time dateTime={call.created_at}>{when(call.created_at)}</time>
+                </li>
+              ))}
+            </ul>
           )}
-        </section>
+          <Link className="nx-tile-link" to="/calls" viewTransition={vt}>
+            All calls
+            <Icon name="arrow-right" size={15} />
+          </Link>
+        </article>
 
-        <section className="panel" aria-labelledby="team-activity">
-          <div className="panel-head">
-            <h2 className="panel-title" id="team-activity">
-              Team activity
-            </h2>
-            <span className="panel-tag">{board?.window_label ?? 'Reading'}</span>
+        <article className="nx-tile nx-tile-team nx-tile-span-3">
+          <div className="nx-tile-top">
+            <p className="nx-tile-label">Team activity</p>
+            <span className="nx-tile-tag">This week</span>
           </div>
           {topRows.length === 0 ? (
-            <p className="empty-state">
-              No activity is stored for this week. Chat, send a thread message or set a
-              reminder, then check the leaderboard.
+            <p className="nx-tile-empty">
+              No activity is stored for this week yet.
             </p>
           ) : (
-            <div className="leader-list">
+            <ol className="nx-leader-list">
               {topRows.map((row, index) => (
-                <div className="leader-row" key={row.user_id}>
-                  <span>{index + 1}</span>
-                  <span>{row.display_name}</span>
-                  <span>{row.total}</span>
-                </div>
+                <li key={row.user_id}>
+                  <span className="nx-leader-rank">{index + 1}</span>
+                  <span className="nx-leader-name">{row.display_name}</span>
+                  <strong>{row.total}</strong>
+                </li>
               ))}
-            </div>
+            </ol>
           )}
-          <p className="panel-note">
-            <Link className="inline-link" to="/leaderboard">
-              Open the leaderboard
-            </Link>{' '}
-            for every account and every period.
-          </p>
-        </section>
-      </div>
+          <Link className="nx-tile-link" to="/leaderboard" viewTransition={vt}>
+            Full leaderboard
+            <Icon name="arrow-right" size={15} />
+          </Link>
+        </article>
 
-      <div className="dash-grid">
-        <section className="panel" aria-labelledby="your-workspace" data-tour="reminders">
-          <div className="panel-head">
-            <h2 className="panel-title" id="your-workspace">
-              Your workspace
-            </h2>
-            <span className="panel-tag">Counted now</span>
+        <article className="nx-tile nx-tile-pulse nx-tile-span-3">
+          <div className="nx-tile-top">
+            <p className="nx-tile-label">Your workspace</p>
+            <span className="nx-tile-tag">Counted now</span>
           </div>
-          <ul className="plain-list">
+          <ul className="nx-pulse-list">
             <li>
               <strong>{conversations.length}</strong>{' '}
               {conversations.length === 1 ? 'Nexus chat' : 'Nexus chats'}
@@ -338,81 +510,41 @@ function OverviewPage() {
               {summary?.total_businesses === 1 ? 'business' : 'businesses'}
             </li>
           </ul>
-          <p className="panel-note">
-            Open the Nexus panel for a chat, a reminder or a saved fact.
-          </p>
-        </section>
+          <Link className="nx-tile-link" to="/finder" viewTransition={vt}>
+            Search with Finder
+            <Icon name="arrow-right" size={15} />
+          </Link>
+        </article>
 
-        <section className="panel" aria-labelledby="live-pages">
-          <div className="panel-head">
-            <h2 className="panel-title" id="live-pages">
-              Pages that work now
-            </h2>
-            <span className="panel-tag">{livePages.length} pages</span>
+        <article className="nx-tile nx-tile-pages nx-tile-span-12">
+          <div className="nx-tile-top">
+            <div>
+              <p className="nx-tile-label">Full workspace</p>
+              <h2 className="nx-tile-title">Every page is live</h2>
+            </div>
+            <span className="nx-tile-tag">{directoryPages.length} pages</span>
           </div>
-          <ul className="plain-list">
-            {livePages
-              .filter((page) => page.path !== '/')
-              .slice(0, 4)
-              .map((page) => (
-                <li key={page.path}>
-                  <Link className="inline-link" to={page.path}>
-                    {page.label}
-                  </Link>
-                  : {page.description}
-                </li>
-              ))}
-          </ul>
-          <p className="panel-note">
-            Help lists the known limits. Settings holds the account name and the owner
-            view.
+          <p className="nx-tile-foot">
+            Each destination opens a page with stored data or real system status. There are
+            no empty shells.
           </p>
-        </section>
-      </div>
-
-      <section aria-label="Nexus status" className="nexus-strip">
-        <span aria-hidden="true" className="nexus-strip-orb" />
-        <p>
-          <span className="nexus-strip-label">Nexus</span>
-          <span>{model.detail}</span>
-        </p>
-        <button className="button button-primary nexus-strip-action" onClick={openNexus} type="button">
-          Open assistant
-        </button>
-      </section>
-
-      <section aria-labelledby="modules-heading" className="roles">
-        <div className="roles-intro">
-          <p className="eyebrow">Full workspace</p>
-          <h2 className="section-title" id="modules-heading">
-            Every page is live
-          </h2>
-          <p className="roles-lede">
-            Each destination on the rail opens a page with stored data or real system
-            status. There are no empty shells.
-          </p>
-        </div>
-
-        <div className="role-list">
-          {livePages
-            .filter((page) => page.path !== '/')
-            .map((page, index) => (
-              <Link className="role-row" key={page.path} to={page.path}>
-                <span className="role-index">{String(index + 1).padStart(2, '0')}</span>
-                <span aria-hidden="true" className="role-icon">
-                  <Icon name={page.icon} size={18} />
+          <div className="nx-page-directory">
+            {directoryPages.map((page) => (
+              <Link
+                className="nx-page-chip"
+                key={page.path}
+                title={page.description}
+                to={page.path}
+                viewTransition={vt}
+              >
+                <span aria-hidden="true" className="nx-page-chip-icon">
+                  <Icon name={page.icon} size={15} />
                 </span>
-                <span className="role-body">
-                  <span className="role-title">{page.label}</span>
-                  <span className="role-desc">{page.description}</span>
-                </span>
-                <span className="role-state">Live</span>
-                <span aria-hidden="true" className="role-arrow">
-                  <Icon name="arrow-right" size={16} />
-                </span>
+                {page.label}
               </Link>
             ))}
-        </div>
+          </div>
+        </article>
       </section>
     </div>
   )

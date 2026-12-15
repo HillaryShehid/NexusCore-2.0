@@ -51,23 +51,56 @@ describe('public /demo route', () => {
     ).toBeInTheDocument()
 
     const rail = screen.getByRole('navigation', { name: 'Primary navigation' })
-    expect(within(rail).getByRole('link', { name: 'Overview' })).toHaveAttribute('href', '/demo')
+    expect(within(rail).getByRole('link', { name: 'Chat' })).toHaveAttribute('href', '/demo')
+    expect(within(rail).getByRole('link', { name: 'Overview' })).toHaveAttribute(
+      'href',
+      '/demo/overview',
+    )
     expect(within(rail).getByRole('link', { name: 'NexusRoute' })).toHaveAttribute(
       'href',
       '/demo/router',
     )
+    expect(await screen.findByText('Key pool ready · 5')).toBeInTheDocument()
+
     const mobileNav = screen.getByRole('navigation', { name: 'Mobile navigation' })
+    expect(within(mobileNav).getAllByRole('link')).toHaveLength(5)
+    expect(within(mobileNav).getByRole('link', { name: 'Chat' })).toHaveAttribute(
+      'href',
+      '/demo',
+    )
+    expect(within(mobileNav).getByRole('link', { name: 'Overview' })).toHaveAttribute(
+      'href',
+      '/demo/overview',
+    )
     expect(within(mobileNav).getByRole('link', { name: 'Calls' })).toHaveAttribute(
       'href',
       '/demo/calls',
     )
-    expect(within(mobileNav).getByRole('link', { name: 'Help' })).toHaveAttribute(
+    const moreButton = within(mobileNav).getByRole('button', { name: 'More pages' })
+    moreButton.focus()
+    fireEvent.click(moreButton)
+    const moreSheet = screen.getByRole('dialog', { name: 'All pages' })
+    const closeSheet = within(moreSheet).getByRole('button', { name: 'Close more pages' })
+    await waitFor(() => expect(closeSheet).toHaveFocus())
+    expect(document.body).toHaveClass('nx-modal-open')
+    expect(within(moreSheet).getByRole('link', { name: 'Help' })).toHaveAttribute(
       'href',
       '/demo/help',
     )
+    expect(within(moreSheet).getByRole('link', { name: 'NexusRoute' })).toHaveAttribute(
+      'href',
+      '/demo/router',
+    )
+    fireEvent.click(closeSheet)
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'All pages' })).not.toBeInTheDocument(),
+    )
+    expect(moreButton).toHaveFocus()
+    expect(document.body).not.toHaveClass('nx-modal-open')
 
+    fireEvent.click(within(rail).getByRole('link', { name: 'Overview' }))
     expect(await screen.findByText('23 recorded in total')).toBeInTheDocument()
-    expect(await screen.findByText('Key pool ready · 5')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /,\s*Maya Chen\.$/ })).toBeInTheDocument()
 
     // Links inside shared pages point under /demo too, so copy or a new tab
     // cannot leave the demo for a real route.
@@ -89,6 +122,38 @@ describe('public /demo route', () => {
     expect(localStorage.getItem('nexuscore.demo.nexuscore.auth_token')).toBeNull()
   })
 
+  it('renders the bento overview with bundled money, builds and website counts', async () => {
+    renderAt('/demo/overview')
+
+    expect(await screen.findByText('Money in')).toBeInTheDocument()
+    expect(await screen.findByText('$9,550')).toBeInTheDocument()
+    expect(screen.getByText('Calls today')).toBeInTheDocument()
+    expect(screen.getByText('Follow-ups due')).toBeInTheDocument()
+    expect(screen.getByText('Models ready')).toBeInTheDocument()
+    expect(screen.getByText('Latest activity')).toBeInTheDocument()
+    expect(screen.getByText('Website builds')).toBeInTheDocument()
+    expect(await screen.findByText('Roastery wholesale portal')).toBeInTheDocument()
+    expect(screen.getByText(/4 up · 1 down · 1 unchecked/)).toBeInTheDocument()
+    expect(screen.getByText('Every page is live')).toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('jumps between pages from the command palette under /demo without a network call', async () => {
+    const { router } = renderAt('/demo')
+
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
+    const dialog = await screen.findByRole('dialog', { name: 'Command palette' })
+    const input = within(dialog).getByRole('combobox', {
+      name: /search pages, actions or ask nexus/i,
+    })
+    fireEvent.change(input, { target: { value: 'help' } })
+    fireEvent.click(await within(dialog).findByRole('option', { name: /^Help/ }))
+
+    expect(await screen.findByRole('heading', { name: 'Help' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/demo/help')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('serves /demo/ and deep links under /demo', async () => {
     const trailing = renderAt('/demo/')
     expect(await screen.findByText('Demo — sample data')).toBeInTheDocument()
@@ -108,7 +173,8 @@ describe('public /demo route', () => {
   })
 
   it.each([
-    ['/demo', '23 recorded in total'],
+    ['/demo', /Willow & Stone Coffee is waiting on the wholesale quote/],
+    ['/demo/overview', '23 recorded in total'],
     ['/demo/router', 'gsk_••••••••4f7a'],
     ['/demo/calls', '+1 503-555-0187'],
     ['/demo/messages', 'Yes — one line is enough.'],
@@ -189,7 +255,7 @@ describe('public /demo route', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save name' }))
     expect(await screen.findByText('Name saved.')).toBeInTheDocument()
 
-    fireEvent.click(screen.getAllByRole('link', { name: 'NexusCore overview' })[0])
+    fireEvent.click(screen.getAllByRole('link', { name: 'NexusCore home' })[0])
     expect(
       await screen.findByRole('heading', { name: /,\s*Maya Lin\.$/ }),
     ).toBeInTheDocument()
