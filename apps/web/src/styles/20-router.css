@@ -1780,3 +1780,962 @@
     transform: none;
   }
 }
+
+/* ------------------------------------------------------- endpoint and keys */
+
+.router-endpoint-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.router-endpoint-card,
+.router-endpoint-keys {
+  min-width: 0;
+  padding: clamp(13px, 1.6vw, 18px);
+  border: 1px solid var(--line-soft);
+  border-radius: 16px;
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgba(95, 240, 211, 0.055), transparent 55%),
+    var(--nx-surface);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.035),
+    0 18px 40px -30px rgba(0, 0, 0, 0.85);
+}
+
+.router-endpoint-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.router-endpoint-head h3 {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.router-endpoint-url {
+  display: block;
+  max-width: 100%;
+  padding: 10px 12px;
+  border: 1px solid rgba(95, 240, 211, 0.2);
+  border-radius: 11px;
+  background: rgba(95, 240, 211, 0.06);
+  color: var(--teal);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.router-endpoint-routes {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 0;
+}
+
+.router-endpoint-routes > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--line-soft);
+}
+
+.router-endpoint-routes dt {
+  flex: none;
+  color: var(--text-3);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.router-endpoint-routes dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--text-2);
+  font-size: 11.5px;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.router-endpoint-routes code {
+  color: var(--text);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11px;
+}
+
+.router-endpoint-curl {
+  max-width: 100%;
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  border: 1px solid var(--line-soft);
+  border-radius: 11px;
+  background: rgba(4, 10, 12, 0.55);
+  color: var(--text-2);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 10.5px;
+  line-height: 1.55;
+  white-space: pre;
+}
+
+.router-endpoint-card > .router-muted {
+  margin: 9px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.router-endpoint-keys .router-count {
+  border-color: rgba(139, 124, 246, 0.26);
+  color: var(--violet, #8b7cf6);
+}
+
+.router-endpoint-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 128px auto;
+  gap: 8px;
+  align-items: end;
+}
+
+.router-endpoint-form label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.router-endpoint-form label span {
+  color: var(--text-3);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.router-endpoint-form input {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  outline: none;
+}
+
+.router-endpoint-form input:focus {
+  border-color: rgba(95, 240, 211, 0.45);
+  box-shadow: 0 0 0 3px rgba(95, 240, 211, 0.08);
+}
+
+.router-endpoint-form .router-primary-button {
+  min-height: 38px;
+  white-space: nowrap;
+}
+
+.router-endpoint-secret {
+  margin-top: 11px;
+  padding: 11px 12px;
+  border: 1px solid rgba(95, 240, 211, 0.28);
+  border-radius: 12px;
+  background: rgba(95, 240, 211, 0.07);
+  box-shadow: 0 0 28px -14px rgba(95, 240, 211, 0.5);
+}
+
+.router-endpoint-secret p {
+  margin: 0 0 8px;
+  color: var(--text-2);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.router-endpoint-secret strong {
+  color: var(--teal);
+}
+
+.router-endpoint-secret > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.router-endpoint-secret code {
+  flex: 1 1 210px;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid var(--line-soft);
+  border-radius: 9px;
+  background: rgba(4, 10, 12, 0.5);
+  color: var(--text);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.router-endpoint-key-list {
+  display: grid;
+  gap: 7px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.router-endpoint-key-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 9px 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.router-endpoint-key-main {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 9px;
+  min-width: 0;
+  grid-column: 1;
+}
+
+.router-endpoint-key-main strong {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.router-endpoint-key-main code {
+  color: var(--text-2);
+  font-size: 10.5px;
+  overflow-wrap: anywhere;
+}
+
+.router-endpoint-key-list li > .router-muted {
+  grid-column: 1;
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+.router-endpoint-key-list li > button {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+
+.router-endpoint-foot {
+  margin: 11px 0 0;
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+/* ------------------------------------------------------------- requests */
+
+.router-requests-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.router-requests-stats .router-stat-card {
+  min-width: 0;
+}
+
+.router-requests-providers {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-soft);
+  border-radius: 14px;
+  background: var(--nx-surface);
+}
+
+.router-requests-providers h3 {
+  margin: 0 0 8px;
+  color: var(--text-2);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.router-requests-providers ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.router-requests-providers li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.router-requests-providers li > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.router-requests-providers strong {
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.router-requests-providers .router-muted {
+  font-size: 10px;
+}
+
+.router-requests-provider-stats {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  color: var(--text-3);
+  font-size: 10px;
+}
+
+.router-requests-provider-stats strong {
+  color: var(--text-2);
+  font-size: 10.5px;
+}
+
+.router-requests-filters {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 9px 12px;
+  margin-top: 13px;
+}
+
+.router-requests-filters label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 150px;
+  max-width: 230px;
+}
+
+.router-requests-filters label span {
+  color: var(--text-3);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.router-requests-filters select,
+.router-combo-add select {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 9px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: rgba(10, 19, 23, 0.85);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  outline: none;
+}
+
+.router-requests-filters select:focus,
+.router-combo-add select:focus {
+  border-color: rgba(95, 240, 211, 0.4);
+}
+
+.router-requests-count {
+  margin-left: auto;
+  padding-bottom: 8px;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.router-request-list {
+  display: grid;
+  gap: 7px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.router-request-row {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: var(--nx-surface);
+  transition: border-color 160ms ease;
+}
+
+.router-request-row:hover {
+  border-color: var(--line);
+}
+
+.router-request-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 9px;
+  color: var(--text-3);
+  font-size: 10px;
+}
+
+.router-request-status {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.router-request-status.is-ok {
+  border-color: rgba(95, 240, 211, 0.26);
+  background: rgba(95, 240, 211, 0.09);
+  color: var(--teal);
+}
+
+.router-request-status.is-bad {
+  border-color: rgba(244, 114, 142, 0.28);
+  background: rgba(244, 114, 142, 0.09);
+  color: #fda4b4;
+}
+
+.router-request-source {
+  padding: 2px 6px;
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  color: var(--text-3);
+  font-size: 9px;
+}
+
+.router-request-route {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  margin-top: 5px;
+  min-width: 0;
+}
+
+.router-request-route strong {
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.router-request-route code {
+  color: var(--text-2);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.router-request-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  margin: 6px 0 0;
+  color: var(--text-3);
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+.router-request-meta span + span::before {
+  content: '·';
+  margin-right: 10px;
+  color: var(--line);
+}
+
+.router-request-error {
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(244, 114, 142, 0.07);
+  color: #fda4b4;
+  font-size: 10.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/* ----------------------------------------------------------- task combos */
+
+.router-combos .router-count.is-custom {
+  border-color: rgba(139, 124, 246, 0.32);
+  background: rgba(139, 124, 246, 0.09);
+  color: #b9b0fb;
+}
+
+.router-combo-task-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 10px 0 8px;
+}
+
+.router-combo-task-chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.025);
+  color: var(--text-2);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    background 140ms ease,
+    color 140ms ease;
+}
+
+.router-combo-task-chips button:hover {
+  color: var(--text);
+  border-color: var(--line);
+}
+
+.router-combo-task-chips button.is-active {
+  border-color: rgba(95, 240, 211, 0.34);
+  background: rgba(95, 240, 211, 0.1);
+  color: var(--teal);
+  box-shadow: 0 0 22px -14px rgba(95, 240, 211, 0.7);
+}
+
+.router-combo-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #8b7cf6;
+  box-shadow: 0 0 8px rgba(139, 124, 246, 0.7);
+}
+
+.router-combo-detail {
+  margin: 0 0 8px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.router-combo-chain {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.router-combo-chain li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 8px 9px;
+  border: 1px solid var(--line-soft);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.022);
+}
+
+.router-combo-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 21px;
+  height: 21px;
+  border: 1px solid rgba(139, 124, 246, 0.28);
+  border-radius: 7px;
+  background: rgba(139, 124, 246, 0.08);
+  color: #b9b0fb;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 10px;
+}
+
+.router-combo-step {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.router-combo-step strong {
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.router-combo-step code {
+  color: var(--text-2);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 10.5px;
+  overflow-wrap: anywhere;
+}
+
+.router-combo-flag {
+  color: var(--text-3);
+  font-size: 9.5px;
+}
+
+.router-combo-flag.is-warn {
+  color: #f5c777;
+}
+
+.router-combo-actions {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+}
+
+.router-combo-actions .router-quiet-button {
+  min-height: 26px;
+  padding: 0 6px;
+  font-size: 10px;
+}
+
+.router-combo-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 7px;
+  align-items: center;
+  margin-top: 9px;
+}
+
+.router-combo-add label {
+  min-width: 0;
+}
+
+.router-combo-add .router-secondary-button,
+.router-combo-add .router-quiet-button {
+  min-height: 36px;
+  white-space: nowrap;
+}
+
+/* --------------------------------------------------- provider detail keys */
+
+.router-detail-keys {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.router-detail-keys li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 9px;
+  border: 1px solid var(--line-soft);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.022);
+}
+
+.router-detail-keys li > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.router-detail-key-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 7px;
+}
+
+.router-detail-key-title strong {
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.router-detail-key-title .router-status-pill {
+  min-height: 19px;
+  padding: 0 6px;
+  font-size: 8.5px;
+}
+
+.router-detail-keys code {
+  color: var(--text-2);
+  font-size: 10.5px;
+  overflow-wrap: anywhere;
+}
+
+.router-detail-keys .router-muted {
+  font-size: 10px;
+}
+
+.router-detail-key-error {
+  color: #fda4b4;
+  font-size: 10px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1050px) {
+  .router-endpoint-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 900px) {
+  .router-requests-providers ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .router-requests-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .router-endpoint-form {
+    grid-template-columns: minmax(0, 1fr) 105px;
+  }
+
+  .router-endpoint-form .router-primary-button {
+    grid-column: 1 / -1;
+  }
+
+  .router-endpoint-routes > div {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .router-endpoint-routes dd {
+    text-align: left;
+  }
+
+  .router-requests-filters label {
+    max-width: none;
+  }
+
+  .router-requests-count {
+    margin-left: 0;
+    padding-bottom: 0;
+  }
+
+  .router-combo-chain li {
+    flex-wrap: wrap;
+  }
+
+  .router-combo-step {
+    flex-basis: calc(100% - 34px);
+  }
+
+  .router-combo-actions {
+    width: 100%;
+    padding-left: 30px;
+  }
+
+  .router-combo-add {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .router-combo-add .router-secondary-button,
+  .router-combo-add .router-quiet-button {
+    width: 100%;
+  }
+
+  .router-endpoint-key-list li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .router-endpoint-key-list li > button {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: start;
+  }
+
+  .router-detail-keys li {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+/* ------------------------------------------------- hosted OmniRoute console */
+
+.router-omni-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.router-omni-card {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line-soft);
+  border-radius: 18px;
+  background: var(--nx-surface);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+}
+
+.router-omni-card h3 {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.router-omni-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 14px;
+}
+
+.router-omni-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  margin-bottom: 14px;
+}
+
+.router-omni-stats > div {
+  min-width: 0;
+  padding: 11px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.018);
+}
+
+.router-omni-stats span {
+  display: block;
+  color: var(--text-3);
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+}
+
+.router-omni-stats strong {
+  display: block;
+  margin-top: 4px;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.router-omni-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.router-omni-actions .router-primary-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.router-omni-results {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.router-omni-results li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  padding: 9px 11px;
+  border: 1px solid var(--line-soft);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.018);
+  font-size: 12px;
+}
+
+.router-omni-results li > span:first-child {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.router-omni-results .is-migrated {
+  color: var(--teal);
+}
+
+.router-omni-results .is-skipped {
+  color: var(--text-3);
+}
+
+.router-omni-results .is-failed {
+  color: #fda4af;
+}
+
+.router-omni-results small {
+  grid-column: 1 / -1;
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.router-omni-card .router-endpoint-url {
+  margin-top: 12px;
+}
+
+.router-omni-card .router-endpoint-routes {
+  margin-top: 14px;
+}
+
+@media (max-width: 900px) {
+  .router-omni-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .router-omni-card {
+    padding: 15px;
+    border-radius: 15px;
+  }
+
+  .router-omni-actions > button {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+}

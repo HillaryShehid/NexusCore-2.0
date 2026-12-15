@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from app.api.auth import AuthUser, get_current_user
+from app.core.config import settings
+from app.services.api_key_store import RouterApiKeyStore
 from app.services.key_vault import KeyVaultError
 from app.services.nexus_router import (
     CUSTOM_TEST_PROMPT,
@@ -16,6 +18,7 @@ from app.services.nexus_router import (
     get_key_pool,
 )
 from app.services.omniroute_catalog import CatalogSyncError
+from app.services.request_log_store import RequestLogStore
 
 router = APIRouter(prefix="/router", tags=["router"])
 
@@ -241,6 +244,7 @@ class CatalogProviderOut(BaseModel):
     working: bool = False
     masked_key: str | None = None
     connected_keys: int = 0
+    keys: list[dict[str, Any]] = []
     last_error: str | None = None
     source: str = "curated"
     limits: RouterFreeLimitsOut = RouterFreeLimitsOut()
@@ -329,6 +333,118 @@ class CatalogRemoveOut(BaseModel):
     removed_keys: int = 0
     disabled_keyless: bool = False
     message: str = ""
+
+
+class ApiKeyCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    rate_limit_per_minute: int = Field(default=60, ge=1, le=600)
+
+
+class ApiKeyOut(BaseModel):
+    id: str
+    name: str
+    masked_key: str
+    rate_limit_per_minute: int = 60
+    requests: int = 0
+    created_at: str
+    last_used_at: str | None = None
+
+
+class ApiKeyCreatedOut(ApiKeyOut):
+    key: str
+
+
+class RequestLogRowOut(BaseModel):
+    id: int
+    request_id: str
+    created_at: str
+    source: str = "router"
+    task: str = ""
+    provider: str = ""
+    provider_name: str = ""
+    model: str = ""
+    tokens_in: int = 0
+    tokens_out: int = 0
+    latency_ms: int = 0
+    compressed_percent: float = 0
+    status: Literal["success", "error"]
+    fallback_step: int = 1
+    error: str | None = None
+    stream: bool = False
+
+
+class RequestProviderStatsOut(BaseModel):
+    provider: str
+    provider_name: str = ""
+    requests: int = 0
+    success_rate: float = 0
+    avg_latency_ms: int = 0
+    tokens_in: int = 0
+    tokens_out: int = 0
+
+
+class RequestStatsOut(BaseModel):
+    requests: int = 0
+    successes: int = 0
+    errors: int = 0
+    success_rate: float = 0
+    avg_latency_ms: int = 0
+    tokens_in: int = 0
+    tokens_out: int = 0
+    compression_requests: int = 0
+    tokens_before: int = 0
+    tokens_saved: int = 0
+    compression_percent: float = 0
+    providers: list[RequestProviderStatsOut] = []
+
+
+class RequestFilterProviderOut(BaseModel):
+    id: str
+    name: str = ""
+
+
+class RequestFiltersOut(BaseModel):
+    providers: list[RequestFilterProviderOut] = []
+    statuses: list[str] = ["success", "error"]
+
+
+class RouterRequestsOut(BaseModel):
+    items: list[RequestLogRowOut] = []
+    total: int = 0
+    limit: int = 100
+    filters: RequestFiltersOut = RequestFiltersOut()
+    stats: RequestStatsOut = RequestStatsOut()
+
+
+class ComboStepIn(BaseModel):
+    provider: str = Field(min_length=1, max_length=64)
+    model: str = Field(min_length=1, max_length=160)
+
+
+class TaskComboUpdate(BaseModel):
+    chain: list[ComboStepIn] = Field(default_factory=list, max_length=20)
+
+
+class ComboStepOut(BaseModel):
+    provider: str
+    provider_name: str = ""
+    model: str
+    connected: bool = False
+    available: bool = False
+
+
+class TaskComboOut(BaseModel):
+    id: str
+    label: str = ""
+    detail: str = ""
+    customized: bool = False
+    chain: list[ComboStepOut] = []
+    default_chain: list[ComboStepOut] = []
+
+
+class TaskCombosOut(BaseModel):
+    tasks: list[TaskComboOut] = []
+    options: list[ComboStepOut] = []
 
 
 class CustomProviderCreate(BaseModel):
@@ -490,7 +606,11 @@ def provider_catalog(
 
 def _catalog_value_error(exc: ValueError) -> HTTPException:
     text = str(exc)
-    if "not in the catalog" in text or "No key is saved" in text:
+    if (
+        "not in the catalog" in text
+        or "No key is saved" in text
+        or "not saved for this provider" in text
+    ):
         return HTTPException(status_code=404, detail=text)
     return HTTPException(status_code=409, detail=text)
 
@@ -563,6 +683,23 @@ def remove_catalog_provider(
     return CatalogRemoveOut(**result)
 
 
+@router.delete(
+    "/catalog/providers/{provider_id}/keys/{key_id}", response_model=CatalogRemoveOut
+)
+def delete_catalog_provider_key(
+    provider_id: str,
+    key_id: str,
+    pool: NexusRouter = Depends(get_key_pool),
+) -> CatalogRemoveOut:
+    try:
+        result = pool.delete_catalog_provider_key(provider_id, key_id)
+    except ValueError as exc:
+        raise _catalog_value_error(exc) from exc
+    except (RouterError, KeyVaultError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return CatalogRemoveOut(**result)
+
+
 @router.post("/catalog/omniroute/sync", response_model=RouterCatalogSyncOut)
 def sync_omniroute_catalog(
     pool: NexusRouter = Depends(get_key_pool),
@@ -589,6 +726,118 @@ def apply_omniroute_updates(
     except (RouterError, KeyVaultError) as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     return RouterCatalogSyncOut(**result)
+
+
+def _router_api_key_store(request: Request) -> RouterApiKeyStore:
+    store = getattr(request.app.state, "router_api_keys", None)
+    if store is None:
+        database_path = str(
+            getattr(request.app.state, "database_path", settings.database_path)
+        )
+        store = RouterApiKeyStore(database_path)
+        request.app.state.router_api_keys = store
+    return store
+
+
+def _request_log_store(request: Request) -> RequestLogStore:
+    store = getattr(request.app.state, "router_request_logs", None)
+    if store is None:
+        database_path = str(
+            getattr(request.app.state, "database_path", settings.database_path)
+        )
+        store = RequestLogStore(database_path)
+        request.app.state.router_request_logs = store
+    return store
+
+
+@router.get("/api-keys", response_model=list[ApiKeyOut])
+def list_router_api_keys(
+    request: Request, user: AuthUser = Depends(get_current_user)
+) -> list[ApiKeyOut]:
+    """List active NexusRoute endpoint keys for this account (masked only)."""
+    return [ApiKeyOut(**row) for row in _router_api_key_store(request).list(user.id)]
+
+
+@router.post("/api-keys", response_model=ApiKeyCreatedOut, status_code=201)
+def create_router_api_key(
+    payload: ApiKeyCreate,
+    request: Request,
+    user: AuthUser = Depends(get_current_user),
+) -> ApiKeyCreatedOut:
+    """Create one key. The raw value is returned here once and never stored."""
+    try:
+        row = _router_api_key_store(request).create(
+            user.id,
+            payload.name,
+            rate_limit_per_minute=payload.rate_limit_per_minute,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return ApiKeyCreatedOut(**row)
+
+
+@router.delete("/api-keys/{key_id}", status_code=204)
+def revoke_router_api_key(
+    key_id: str, request: Request, user: AuthUser = Depends(get_current_user)
+) -> None:
+    if not _router_api_key_store(request).revoke(user.id, key_id):
+        raise HTTPException(status_code=404, detail="That NexusRoute key is not saved.")
+
+
+@router.get("/requests", response_model=RouterRequestsOut)
+def router_requests(
+    request: Request,
+    provider: str | None = Query(default=None, max_length=64),
+    status: str | None = Query(default=None, max_length=16),
+    limit: int = Query(default=100, ge=1, le=100),
+    user: AuthUser = Depends(get_current_user),
+) -> RouterRequestsOut:
+    """Read-only request history and all-time stats for this account."""
+    if status and status.lower() not in {"all", "success", "error"}:
+        raise HTTPException(status_code=422, detail="Status must be success, error, or all.")
+    try:
+        payload = _request_log_store(request).list(
+            user.id, provider=provider, status=status, limit=limit
+        )
+    except Exception as exc:  # noqa: BLE001 - database errors are reported cleanly
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    return RouterRequestsOut(**payload)
+
+
+@router.get("/combos", response_model=TaskCombosOut)
+def list_task_combos(pool: NexusRouter = Depends(get_key_pool)) -> TaskCombosOut:
+    """Per-task model chains and the models available to add."""
+    try:
+        return TaskCombosOut(**pool.get_task_combos())
+    except (RouterError, KeyVaultError) as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.put("/combos/{task}", response_model=TaskCombosOut)
+def save_task_combo(
+    task: str,
+    payload: TaskComboUpdate,
+    pool: NexusRouter = Depends(get_key_pool),
+) -> TaskCombosOut:
+    try:
+        result = pool.set_task_combo(task, [step.model_dump() for step in payload.chain])
+        return TaskCombosOut(**result)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except (RouterError, KeyVaultError) as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.delete("/combos/{task}", response_model=TaskCombosOut)
+def reset_task_combo(
+    task: str, pool: NexusRouter = Depends(get_key_pool)
+) -> TaskCombosOut:
+    try:
+        return TaskCombosOut(**pool.reset_task_combo(task))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except (RouterError, KeyVaultError) as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
 @router.get("/models", response_model=RouterModelLists)
@@ -785,3 +1034,75 @@ def router_image(
     except RouterError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     return Response(content=result["image_bytes"], media_type=result["mime_type"])
+
+
+# --- Hosted OmniRoute (NexusRoute) bridge ------------------------------------
+
+
+class OmniRouteLaunchIn(BaseModel):
+    next: str = Field(default="/dashboard", max_length=300)
+
+
+class OmniRouteLaunchOut(BaseModel):
+    url: str
+    expires_in: int = 300
+
+
+class OmniRouteStatusOut(BaseModel):
+    configured: bool
+    url: str
+    gateway_url: str
+    connected: bool
+    auth_ok: bool
+    providers: int = 0
+    combos: int = 0
+    api_keys: int = 0
+    version: str | None = None
+    error: str | None = None
+
+
+class OmniRouteMigrateOut(BaseModel):
+    migrated: int
+    skipped: int
+    failed: int
+    results: list[dict[str, Any]] = []
+
+
+@router.get("/omniroute/status", response_model=OmniRouteStatusOut)
+async def omniroute_status(
+    user: AuthUser = Depends(get_current_user),
+) -> OmniRouteStatusOut:
+    """Health and connection summary for the hosted NexusRoute service."""
+    from app.services import omniroute_bridge
+
+    payload = await omniroute_bridge.status()
+    return OmniRouteStatusOut(**payload)
+
+
+@router.post("/omniroute/launch", response_model=OmniRouteLaunchOut)
+def omniroute_launch(
+    payload: OmniRouteLaunchIn | None = None,
+    user: AuthUser = Depends(get_current_user),
+) -> OmniRouteLaunchOut:
+    """Return a short-lived, signed handoff link into the OmniRoute console."""
+    from app.services import omniroute_bridge
+
+    try:
+        url = omniroute_bridge.launch_url(user.id, payload.next if payload else "/dashboard")
+    except omniroute_bridge.OmniRouteBridgeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return OmniRouteLaunchOut(url=url)
+
+
+@router.post("/omniroute/migrate", response_model=OmniRouteMigrateOut)
+async def omniroute_migrate(
+    pool: NexusRouter = Depends(get_key_pool),
+) -> OmniRouteMigrateOut:
+    """Copy the signed-in account's existing provider pool into OmniRoute."""
+    from app.services import omniroute_bridge
+
+    try:
+        result = await omniroute_bridge.migrate_pool(pool)
+    except omniroute_bridge.OmniRouteBridgeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return OmniRouteMigrateOut(**result)

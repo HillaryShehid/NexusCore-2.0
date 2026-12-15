@@ -1,0 +1,16 @@
+NexusRoute includes MIT-licensed OmniRoute code
+===============================================
+
+NexusRoute includes the OmniRoute codebase, vendored under `omniroute/`.
+
+- Upstream: https://github.com/cheaper-inference/OmniRoute
+- Version: release/v3.8.56 (commit 0fb41d211dedc22ffb30fcd8a6b704435fcddcb7)
+- License: MIT
+- Copyright: Copyright (c) 2026 Cheaper Inference - Created by Diego Souza
+  (https://github.com/diegosouzapw)
+
+The full OmniRoute license text and copyright notice are kept at
+`omniroute/LICENSE`. NexusCore changes to the vendored copy are limited to
+NexusRoute branding, the NexusCore theme overrides, the Nexus login handoff
+under `omniroute/src/app/api/auth/nexus-exchange/`, and the optional
+service-to-service header check for the NexusCore backend.

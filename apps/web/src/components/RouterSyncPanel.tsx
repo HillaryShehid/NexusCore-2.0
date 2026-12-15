@@ -18,6 +18,31 @@ const UPDATE_KIND_LABELS: Record<string, string> = {
   key_url_changed: 'New key URL',
   free_tier_changed: 'Changed free tier',
   name_changed: 'Name changed',
+  base_url_changed: 'New base URL',
+  models_changed: 'Updated model list',
+  free_limits_changed: 'Updated free limits',
+}
+
+function formatLimits(value: unknown): string {
+  if (!value || typeof value !== 'object') return 'none'
+  const limits = value as Record<string, unknown>
+  const parts: string[] = []
+  const rpm = Number(limits.requests_per_minute ?? 0)
+  const rpd = Number(limits.requests_per_day ?? 0)
+  const tpd = Number(limits.tokens_per_day ?? 0)
+  if (rpm > 0) parts.push(`${rpm.toLocaleString()}/min`)
+  if (rpd > 0) parts.push(`${rpd.toLocaleString()}/day`)
+  if (tpd > 0) parts.push(`${tpd.toLocaleString()} tokens/day`)
+  return parts.length ? parts.join(' · ') : 'none'
+}
+
+function formatModels(value: unknown): string {
+  if (!Array.isArray(value)) return ''
+  const names = value.map((item) => String(item)).filter(Boolean)
+  if (!names.length) return ''
+  return names.length > 4
+    ? `${names.slice(0, 4).join(', ')} +${names.length - 4} more`
+    : names.join(', ')
 }
 
 function errorMessage(cause: unknown, fallback: string): string {
@@ -46,6 +71,24 @@ function updateDetail(item: OmniRoutePendingUpdate): string | null {
     const current = item.current?.name ? String(item.current.name) : 'unknown'
     const next = item.candidate.name ? String(item.candidate.name) : ''
     return next ? `${current} → ${next}` : null
+  }
+  if (item.kind === 'base_url_changed') {
+    const current = item.current?.base_url ? String(item.current.base_url) : 'none'
+    const next = item.candidate.base_url ? String(item.candidate.base_url) : ''
+    return next ? `${current} → ${next}` : null
+  }
+  if (item.kind === 'models_changed') {
+    const current = item.current?.models
+    const currentCount = Array.isArray(current) ? current.length : 0
+    const models = formatModels(item.candidate.models)
+    const added = Array.isArray(item.candidate.added) ? item.candidate.added : []
+    const addedText = added.length ? `Added: ${added.join(', ')}` : ''
+    return [models ? `${currentCount} → ${Array.isArray(item.candidate.models) ? item.candidate.models.length : 0} models: ${models}` : '', addedText]
+      .filter(Boolean)
+      .join(' · ') || null
+  }
+  if (item.kind === 'free_limits_changed') {
+    return `${formatLimits(item.current?.free_limits)} → ${formatLimits(item.candidate.free_limits)}`
   }
   if (item.kind === 'new_provider') {
     const tier = item.candidate.tier ? String(item.candidate.tier) : ''
@@ -210,7 +253,13 @@ export default function RouterSyncPanel({ catalog, onReload, onPoolChanged }: Pr
                       {item.applyable ? (
                         canManage ? (
                           <button
-                            aria-label={`Apply update for ${item.name}`}
+                            aria-label={
+                              ['new_provider', 'key_url_changed', 'free_tier_changed', 'name_changed'].includes(
+                                item.kind,
+                              )
+                                ? `Apply update for ${item.name}`
+                                : `Apply ${UPDATE_KIND_LABELS[item.kind] ?? 'update'} for ${item.name}`
+                            }
                             className="router-quiet-button"
                             disabled={itemBusy}
                             onClick={() => void handleApply([item.id])}

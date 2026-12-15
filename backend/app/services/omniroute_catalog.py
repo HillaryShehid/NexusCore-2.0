@@ -209,7 +209,7 @@ BASE_PROVIDERS: list[dict[str, Any]] = [
         no_tools=True,
         timeout_seconds=120,
     ),
-    # -------------------------------------------------------- free tier
+    # ------------------------------------------------------- free tier
     _entry(
         "groq",
         "Groq",
@@ -412,6 +412,24 @@ BASE_PROVIDERS: list[dict[str, Any]] = [
         smart_model="deepseek-v4-pro",
         free_note="5M free tokens on signup; no card required.",
     ),
+    _entry(
+        "freellmapi",
+        "FreeLLMAPI",
+        "free",
+        good_for="Free hosted models through one OpenAI-compatible API.",
+        models=[
+            "glm-5.2",
+            "glm-5.1",
+            "glm-4.7",
+            "qwen3.8-max-preview",
+            "kimi-k3",
+        ],
+        base_url="https://api.freellmapi.ai/v1",
+        key_url="https://freellmapi.ai/dashboard",
+        fast_model="glm-4.7",
+        smart_model="glm-5.2",
+        free_note="Free tier with 10,000 tokens on sign-up; add your FreeLLMAPI key (starts with sk_live).",
+    ),
     # ------------------------------------------------------------- paid
     _entry(
         "openai",
@@ -548,7 +566,17 @@ def _merge_catalog_overlay(overlay: dict[str, Any]) -> list[dict[str, Any]]:
         changes = overlay.get(provider["id"])
         if isinstance(changes, dict):
             for key, value in changes.items():
-                if key in provider or key in {"key_url", "tier", "name", "free_note", "models", "base_url"}:
+                if key in provider or key in {
+                    "key_url",
+                    "tier",
+                    "name",
+                    "free_note",
+                    "models",
+                    "base_url",
+                    "fast_model",
+                    "smart_model",
+                    "free_limits",
+                }:
                     provider[key] = copy.deepcopy(value)
         seen.add(provider["id"])
     for provider_id, changes in overlay.items():
@@ -680,6 +708,20 @@ def validate_catalog(providers: list[dict[str, Any]]) -> list[str]:
             str(model).strip() for model in models if str(model).strip()
         ]:
             errors.append(f"{provider_id} needs at least one model.")
+        if "free_limits" in provider:
+            limits = provider.get("free_limits")
+            if not isinstance(limits, dict) or any(
+                key not in FREE_LIMIT_KEYS for key in limits
+            ) or any(
+                value is not None
+                and (
+                    isinstance(value, bool)
+                    or not isinstance(value, int)
+                    or value <= 0
+                )
+                for value in limits.values()
+            ):
+                errors.append(f"{provider_id} has invalid free-tier limits.")
     return errors
 
 
@@ -740,6 +782,82 @@ def _bool_field(chunk: str, name: str) -> bool | None:
     if not match:
         return None
     return match.group(1) == "true"
+
+
+FREE_LIMIT_KEYS = ("requests_per_minute", "requests_per_day", "tokens_per_day")
+_FREE_LIMIT_ALIASES = {
+    "requests_per_minute": (
+        "requestsPerMinute",
+        "requests_per_min",
+        "requestsPerMin",
+        "rpm",
+        "requests_minute",
+    ),
+    "requests_per_day": (
+        "requestsPerDay",
+        "requests_per_day",
+        "rpd",
+        "requests_day",
+    ),
+    "tokens_per_day": (
+        "tokensPerDay",
+        "tokens_per_day",
+        "tpd",
+        "tokens_day",
+    ),
+}
+
+
+def _clean_free_limits(value: Any) -> dict[str, int]:
+    """Keep only known positive integer free-tier limits."""
+    if not isinstance(value, dict):
+        return {}
+    clean: dict[str, int] = {}
+    for key in FREE_LIMIT_KEYS:
+        raw = value.get(key)
+        if raw is None or isinstance(raw, bool):
+            continue
+        try:
+            number = int(raw)
+        except (TypeError, ValueError):
+            continue
+        if number > 0:
+            clean[key] = number
+    return clean
+
+
+def _free_limits_field(chunk: str) -> dict[str, int]:
+    """Read a freeLimits / free_limits / limits object from one TS chunk."""
+    match = re.search(r"\b(?:freeLimits|free_limits|limits)\s*:\s*\{", chunk)
+    if not match:
+        return {}
+    start = chunk.find("{", match.start())
+    if start < 0:
+        return {}
+    depth = 0
+    end = -1
+    for index in range(start, min(len(chunk), start + 4000)):
+        char = chunk[index]
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                end = index
+                break
+    if end < 0:
+        return {}
+    block = chunk[start : end + 1]
+    limits: dict[str, int] = {}
+    for key in FREE_LIMIT_KEYS:
+        for alias in _FREE_LIMIT_ALIASES[key]:
+            number_match = re.search(rf"\b{re.escape(alias)}\s*:\s*(\d+)", block)
+            if number_match:
+                number = int(number_match.group(1))
+                if number > 0:
+                    limits[key] = number
+                break
+    return limits
 
 
 def _string_list_field(chunk: str, name: str) -> list[str]:
@@ -821,6 +939,7 @@ def parse_provider_ts(text: str) -> list[dict[str, Any]]:
             {
                 "id": provider_id,
                 "name": name,
+                "free_limits": _free_limits_field(chunk),
                 "has_free": _bool_field(chunk, "hasFree"),
                 "free_note": _string_field(chunk, "freeNote") or "",
                 "key_url": api_key_url,
@@ -1073,6 +1192,93 @@ def sync_omniroute_catalog(
                                 "applyable": True,
                             }
                         )
+                display_name = current.get("name") or item.get("name") or provider_id
+                omni_base = str(item.get("base_url") or "").strip().rstrip("/")
+                current_base = str(current.get("base_url") or "").strip().rstrip("/")
+                if omni_base and _valid_https_url(omni_base) and omni_base != current_base:
+                    pending.append(
+                        {
+                            "id": provider_id,
+                            "name": display_name,
+                            "kind": "base_url_changed",
+                            "summary": (
+                                f"{display_name} has a new API base URL in OmniRoute."
+                            ),
+                            "current": {"base_url": current.get("base_url")},
+                            "candidate": {"base_url": omni_base},
+                            "applyable": True,
+                        }
+                    )
+                omni_models: list[str] = []
+                seen_omni_models: set[str] = set()
+                for raw_model in item.get("models") or []:
+                    model_name = str(raw_model or "").strip()
+                    if model_name and model_name not in seen_omni_models:
+                        seen_omni_models.add(model_name)
+                        omni_models.append(model_name)
+                current_models = [
+                    str(model).strip()
+                    for model in current.get("models") or []
+                    if str(model).strip()
+                ]
+                if omni_models and omni_models != current_models:
+                    candidate_fast = str(current.get("fast_model") or "").strip()
+                    candidate_smart = str(current.get("smart_model") or "").strip()
+                    if candidate_fast not in omni_models:
+                        candidate_fast = omni_models[0]
+                    if candidate_smart not in omni_models:
+                        candidate_smart = candidate_fast
+                    added = [m for m in omni_models if m not in current_models]
+                    removed = [m for m in current_models if m not in omni_models]
+                    pending.append(
+                        {
+                            "id": provider_id,
+                            "name": display_name,
+                            "kind": "models_changed",
+                            "summary": (
+                                f"{display_name} has an updated model list in OmniRoute "
+                                f"({len(current_models)} → {len(omni_models)} models)."
+                            ),
+                            "current": {
+                                "models": current_models,
+                                "fast_model": current.get("fast_model"),
+                                "smart_model": current.get("smart_model"),
+                            },
+                            "candidate": {
+                                "models": omni_models[:100],
+                                "fast_model": candidate_fast,
+                                "smart_model": candidate_smart,
+                                "added": added[:20],
+                                "removed": removed[:20],
+                            },
+                            "applyable": True,
+                        }
+                    )
+                omni_limits = _clean_free_limits(item.get("free_limits"))
+                current_limits = _clean_free_limits(current.get("free_limits"))
+                if omni_limits and omni_limits != current_limits:
+                    limit_bits = []
+                    if omni_limits.get("requests_per_minute"):
+                        limit_bits.append(f"{omni_limits['requests_per_minute']} requests/min")
+                    if omni_limits.get("requests_per_day"):
+                        limit_bits.append(f"{omni_limits['requests_per_day']} requests/day")
+                    if omni_limits.get("tokens_per_day"):
+                        limit_bits.append(f"{omni_limits['tokens_per_day']:,} tokens/day")
+                    pending.append(
+                        {
+                            "id": provider_id,
+                            "name": display_name,
+                            "kind": "free_limits_changed",
+                            "summary": (
+                                f"{display_name} free-tier limits changed in OmniRoute: "
+                                + ", ".join(limit_bits)
+                                + "."
+                            ),
+                            "current": {"free_limits": current_limits},
+                            "candidate": {"free_limits": omni_limits},
+                            "applyable": True,
+                        }
+                    )
                 omni_key_url = item.get("key_url")
                 if _valid_https_url(omni_key_url) and omni_key_url != current.get("key_url"):
                     pending.append(
@@ -1130,6 +1336,7 @@ def sync_omniroute_catalog(
                 "good_for": item.get("free_note")
                 or "New provider listed by OmniRoute. Review the key page before applying.",
                 "free_note": item.get("free_note") or "",
+                "free_limits": _clean_free_limits(item.get("free_limits")),
                 "source": "omniroute-sync",
             }
             problems = _candidate_problems(candidate)
@@ -1250,7 +1457,41 @@ def apply_omniroute_updates(
                     "free_note": str(candidate.get("free_note") or ""),
                     "source": "omniroute-sync",
                 }
+                clean_limits = _clean_free_limits(candidate.get("free_limits"))
+                if clean_limits:
+                    entry["free_limits"] = clean_limits
                 overlay[provider_id] = entry
+            elif kind == "base_url_changed":
+                base_url = str(candidate.get("base_url") or "").strip().rstrip("/")
+                if not _valid_https_url(base_url):
+                    skip("no valid https API base URL")
+                    continue
+                overlay.setdefault(provider_id, {})["base_url"] = base_url
+            elif kind == "models_changed":
+                models: list[str] = []
+                for raw_model in candidate.get("models") or []:
+                    model_name = str(raw_model or "").strip()
+                    if model_name and model_name not in models:
+                        models.append(model_name)
+                if not models:
+                    skip("empty model list")
+                    continue
+                fast = str(candidate.get("fast_model") or "").strip()
+                smart = str(candidate.get("smart_model") or "").strip()
+                if fast not in models:
+                    fast = models[0]
+                if smart not in models:
+                    smart = fast
+                changes = overlay.setdefault(provider_id, {})
+                changes["models"] = models[:100]
+                changes["fast_model"] = fast
+                changes["smart_model"] = smart
+            elif kind == "free_limits_changed":
+                limits = _clean_free_limits(candidate.get("free_limits"))
+                if not limits:
+                    skip("no valid free-tier limits")
+                    continue
+                overlay.setdefault(provider_id, {})["free_limits"] = limits
             elif kind == "key_url_changed":
                 key_url = candidate.get("key_url")
                 if not _valid_https_url(key_url):

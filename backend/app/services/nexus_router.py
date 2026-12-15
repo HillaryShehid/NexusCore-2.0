@@ -46,6 +46,7 @@ from app.api.auth import AuthUser, get_current_user
 from app.core.config import settings
 from app.db import LOCAL_USER_ID
 from app.services import free_catalog, omniroute_catalog, routing_brain, token_compressor
+from app.services.request_log_store import RequestLogStore
 from app.services.usage_store import UsageStore, day_key, minute_key
 from app.services.key_store import (
     DatabaseKeyStore,
@@ -295,6 +296,14 @@ class RouterCooldownError(RouterError):
         self.retry_after = max(1, int(retry_after))
 
 
+class ModelNotFoundError(RouterError):
+    """The requested model id is not in the catalog."""
+
+
+class ModelUnavailableError(RouterError):
+    """The requested model exists, but no connected provider can serve it."""
+
+
 RETRY_AFTER_PATTERN = re.compile(r"retry after\s+(\d+)\s*s", re.IGNORECASE)
 
 
@@ -408,6 +417,7 @@ class NexusRouter:
         user_id: str | None = None,
         timezone_name: str | None = None,
         usage_store: UsageStore | None = None,
+        request_log_store: RequestLogStore | None = None,
     ) -> None:
         if keys_file is None and store is None:
             raise ValueError("A key pool needs a keys_file or a store.")
@@ -454,6 +464,9 @@ class NexusRouter:
         self.timezone_name = (timezone_name or "UTC").strip() or "UTC"
         self._usage_store = usage_store or (
             UsageStore(self.database_path) if self.database_path else None
+        )
+        self._request_log_store = request_log_store or (
+            RequestLogStore(self.database_path) if self.database_path else None
         )
         self._quota_usage: dict[str, dict[str, int]] = {}
         self._quota_day: str | None = None
@@ -1840,6 +1853,7 @@ class NexusRouter:
             "working": status == "connected",
             "masked_key": masked_key,
             "connected_keys": len(matches),
+            "keys": [self._sanitize(dict(item)) for item in matches],
             "last_error": last_error if status == "error" else None,
             "source": str(provider.get("source") or "curated"),
             "limits": self._quota_limits(provider_id, provider),
@@ -2094,24 +2108,22 @@ class NexusRouter:
         chosen_model = self._resolve_provider_model(provider, model)
         if not chosen_model:
             raise ValueError(f"{name} has no model configured in the catalog yet.")
-        display_name = (label or "").strip()[:60] or f"{name} key"
+        # Keep existing keys for this provider. A new key is added beside
+        # them, so a 429 or failure can rotate to the next key.
+        existing_count = sum(
+            1
+            for item in self._entries()[1]
+            if not item.get("custom") and item.get("provider") == str(provider.get("id"))
+        )
+        default_label = f"{name} key" if existing_count == 0 else f"{name} key {existing_count + 1}"
+        display_name = (label or "").strip()[:60] or default_label
+        created = self.add_key(
+            display_name,
+            str(provider.get("id")),
+            cleaned,
+            model=(model or "").strip() or None,
+        )
         with self._lock:
-            state = self._read()
-            state["keys"] = [
-                entry
-                for entry in state["keys"]
-                if not (
-                    not entry.get("custom")
-                    and entry.get("provider") == str(provider.get("id"))
-                )
-            ]
-            self._write(state)
-            created = self.add_key(
-                display_name,
-                str(provider.get("id")),
-                cleaned,
-                model=(model or "").strip() or None,
-            )
             stored_state = self._read()
             raw_entry = next(
                 (
@@ -2271,6 +2283,46 @@ class NexusRouter:
             "message": message,
         }
 
+    def delete_catalog_provider_key(
+        self, provider_id: str, key_id: str
+    ) -> dict[str, Any]:
+        """Remove one key for a provider and leave its other keys untouched."""
+        provider = self._catalog_provider(provider_id)
+        if provider is None:
+            raise ValueError("That provider is not in the catalog.")
+        provider_key = str(provider.get("id") or provider_id)
+        with self._lock:
+            state = self._read()
+            target = next(
+                (
+                    entry
+                    for entry in state["keys"]
+                    if entry.get("id") == key_id
+                    and not entry.get("custom")
+                    and entry.get("provider") == provider_key
+                ),
+                None,
+            )
+            if target is None:
+                raise ValueError("That key is not saved for this provider.")
+            state["keys"] = [
+                entry for entry in state["keys"] if entry.get("id") != key_id
+            ]
+            self._write(state)
+        state, entries = self._entries()
+        payload = self._catalog_provider_payload(provider, state, entries)
+        left = int(payload.get("connected_keys") or 0)
+        message = (
+            f"Removed one saved key for {provider.get('name') or provider_key}. "
+            f"{left} key(s) left."
+        )
+        return {
+            "provider_id": provider_key,
+            "provider": payload,
+            "removed_keys": 1,
+            "message": message,
+        }
+
     def sync_omniroute_provider_catalog(self) -> dict[str, Any]:
         return omniroute_catalog.sync_omniroute_catalog(self.catalog_file)
 
@@ -2278,6 +2330,315 @@ class NexusRouter:
         self, ids: list[str] | None = None
     ) -> dict[str, Any]:
         return omniroute_catalog.apply_omniroute_updates(self.catalog_file, ids)
+
+    # ------------------------------------------------------ task model chains
+
+    def _saved_combos(self, state: Mapping[str, Any]) -> dict[str, list[tuple[str, str]]]:
+        raw = state.get("combos") if isinstance(state, Mapping) else None
+        combos: dict[str, list[tuple[str, str]]] = {}
+        if not isinstance(raw, Mapping):
+            return combos
+        for task, entries in raw.items():
+            task_id = str(task or "").strip().lower()
+            if task_id not in routing_brain.TASKS or not isinstance(entries, list):
+                continue
+            chain: list[tuple[str, str]] = []
+            seen: set[tuple[str, str]] = set()
+            for entry in entries:
+                if not isinstance(entry, Mapping):
+                    continue
+                provider = str(entry.get("provider") or "").strip().lower()
+                model = str(entry.get("model") or "").strip()
+                if not provider or not model or (provider, model) in seen:
+                    continue
+                seen.add((provider, model))
+                chain.append((provider, model))
+            if chain:
+                combos[task_id] = chain[:20]
+        return combos
+
+    def _provider_usable(
+        self,
+        provider: str,
+        state: Mapping[str, Any],
+        entries: Sequence[Mapping[str, Any]],
+    ) -> bool:
+        provider = (provider or "").strip().lower()
+        catalog_entry = self._catalog_provider(provider)
+        if provider == "pollinations" or (catalog_entry and catalog_entry.get("keyless")):
+            return self._keyless_enabled(provider, state)
+        return any(
+            str(entry.get("provider") or "") == provider
+            and entry.get("status") not in {"invalid", "untested"}
+            and not self._custom_unreachable_reason(entry)
+            and bool(entry.get("verified", True))
+            for entry in entries
+        )
+
+    def _combo_options(
+        self,
+        state: Mapping[str, Any] | None = None,
+        entries: Sequence[Mapping[str, Any]] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Every keyed model a person can place in a task chain."""
+        if state is None or entries is None:
+            state, entries = self._entries()
+        options: dict[tuple[str, str], dict[str, Any]] = {}
+
+        def add(provider: str, model: str, name: str | None = None) -> None:
+            provider_id = str(provider or "").strip().lower()
+            model_id = str(model or "").strip()
+            if not provider_id or not model_id or provider_id in {"custom", "pollinations"}:
+                return
+            catalog_entry = self._catalog_provider(provider_id)
+            if catalog_entry is not None and catalog_entry.get("keyless"):
+                return
+            config = self._provider_config(provider_id) or {}
+            provider_name = str(
+                name
+                or config.get("name")
+                or (catalog_entry or {}).get("name")
+                or provider_id
+            )
+            key = (provider_id, model_id)
+            if key not in options:
+                options[key] = {
+                    "provider": provider_id,
+                    "provider_name": provider_name,
+                    "model": model_id,
+                    "connected": self._provider_usable(provider_id, state, entries),
+                }
+
+        for catalog_entry in omniroute_catalog.effective_catalog(self.catalog_file):
+            if catalog_entry.get("keyless"):
+                continue
+            provider_id = str(catalog_entry.get("id") or "")
+            for model in catalog_entry.get("models") or []:
+                add(provider_id, str(model))
+            for field in ("fast_model", "smart_model", "vision_model"):
+                add(provider_id, str(catalog_entry.get(field) or ""))
+            for model in self._saved_live_models(provider_id):
+                add(provider_id, model)
+        for provider_id, config in PROVIDER_CONFIGS.items():
+            if provider_id in {"custom", "pollinations"}:
+                continue
+            entry = self._catalog_provider(provider_id)
+            if entry is not None and entry.get("keyless"):
+                continue
+            for field in ("fast_model", "smart_model", "vision_model", "audio_model", "video_model"):
+                add(provider_id, str(config.get(field) or ""))
+            for model in self._saved_live_models(provider_id):
+                add(provider_id, model)
+        for entry in entries:
+            if not entry.get("custom"):
+                continue
+            provider_id = str(entry.get("provider") or "")
+            provider_name = str(entry.get("provider_name") or entry.get("label") or provider_id)
+            for model in _models_from_entry(dict(entry)):
+                add(provider_id, model, provider_name)
+            add(provider_id, str(entry.get("selected_model") or ""), provider_name)
+            add(provider_id, str(entry.get("model") or ""), provider_name)
+        return list(options.values())
+
+    def _combo_chain_payload(
+        self,
+        chain: Sequence[tuple[str, str]],
+        state: Mapping[str, Any],
+        entries: Sequence[Mapping[str, Any]],
+    ) -> list[dict[str, Any]]:
+        rows: list[dict[str, Any]] = []
+        for provider, model in chain:
+            catalog_entry = self._catalog_provider(provider)
+            config = self._provider_config(provider) or {}
+            custom = next(
+                (
+                    entry
+                    for entry in entries
+                    if entry.get("custom") and str(entry.get("provider") or "") == provider
+                ),
+                None,
+            )
+            provider_name = str(
+                (custom or {}).get("provider_name")
+                or (custom or {}).get("label")
+                or config.get("name")
+                or (catalog_entry or {}).get("name")
+                or provider
+            )
+            connected = self._provider_usable(provider, state, entries)
+            available = False
+            if connected:
+                if custom is not None:
+                    available = model in _models_from_entry(dict(custom)) or model == str(
+                        custom.get("selected_model") or ""
+                    )
+                else:
+                    sample = next(
+                        (
+                            entry
+                            for entry in entries
+                            if str(entry.get("provider") or "") == provider
+                            and entry.get("status") not in {"invalid", "untested"}
+                        ),
+                        None,
+                    )
+                    config_for_provider = self._provider_config(provider)
+                    if config_for_provider is not None:
+                        available = model in self._available_chat_models(
+                            provider, sample, config_for_provider
+                        )
+            rows.append(
+                {
+                    "provider": provider,
+                    "provider_name": provider_name,
+                    "model": model,
+                    "connected": connected,
+                    "available": available,
+                }
+            )
+        return rows
+
+    def get_task_combos(self) -> dict[str, Any]:
+        """Per-task custom model chains plus the models a person can add."""
+        state, entries = self._entries()
+        saved = self._saved_combos(state)
+        options = self._combo_options(state, entries)
+        tasks: list[dict[str, Any]] = []
+        for task_id in routing_brain.TASKS:
+            defaults = list(routing_brain.TASK_PREFERENCES.get(task_id, []))
+            custom_chain = saved.get(task_id, [])
+            effective = custom_chain if custom_chain else defaults
+            info = routing_brain.TASK_INFO.get(task_id, {})
+            tasks.append(
+                {
+                    "id": task_id,
+                    "label": str(info.get("label") or task_id),
+                    "detail": str(info.get("detail") or ""),
+                    "customized": bool(custom_chain),
+                    "chain": self._combo_chain_payload(effective, state, entries),
+                    "default_chain": self._combo_chain_payload(defaults, state, entries),
+                }
+            )
+        return {"tasks": tasks, "options": options}
+
+    def set_task_combo(self, task: str, chain: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+        """Save an ordered list of models to try first for one task."""
+        task_id = (task or "").strip().lower()
+        if task_id not in routing_brain.TASKS:
+            raise ValueError(f"Unknown task “{task}”. Use one of: {', '.join(routing_brain.TASKS)}.")
+        if not isinstance(chain, list) or len(chain) > 20:
+            raise ValueError("A task chain must be a list with 20 models or fewer.")
+        state, entries = self._entries()
+        allowed = {
+            (str(item["provider"]), str(item["model"]))
+            for item in self._combo_options(state, entries)
+        }
+        for provider, model in routing_brain.TASK_PREFERENCES.get(task_id, []):
+            allowed.add((provider, model))
+        clean: list[dict[str, str]] = []
+        seen: set[tuple[str, str]] = set()
+        for item in chain:
+            if not isinstance(item, Mapping):
+                raise ValueError("Each chain step needs a provider and a model.")
+            provider = str(item.get("provider") or "").strip().lower()
+            model = str(item.get("model") or "").strip()
+            if not provider or not model or (provider, model) not in allowed:
+                raise ValueError(f"Unknown model “{model}” for provider “{provider}”.")
+            if (provider, model) in seen:
+                continue
+            seen.add((provider, model))
+            clean.append({"provider": provider, "model": model})
+        with self._lock:
+            fresh = self._read()
+            combos = dict(fresh.get("combos") or {})
+            if clean:
+                combos[task_id] = clean
+            else:
+                combos.pop(task_id, None)
+            fresh["combos"] = combos
+            self._write(fresh)
+        return self.get_task_combos()
+
+    def reset_task_combo(self, task: str) -> dict[str, Any]:
+        return self.set_task_combo(task, [])
+
+    # ------------------------------------------------- OpenAI model catalog
+
+    def known_model_providers(self) -> dict[str, list[str]]:
+        """Map every known model id to the providers that can serve it."""
+        mapping: dict[str, list[str]] = {}
+
+        def add(provider: str, model: Any) -> None:
+            provider_id = str(provider or "").strip().lower()
+            model_id = str(model or "").strip()
+            if not provider_id or not model_id:
+                return
+            bucket = mapping.setdefault(model_id, [])
+            if provider_id not in bucket:
+                bucket.append(provider_id)
+
+        catalog = omniroute_catalog.effective_catalog(self.catalog_file)
+        for entry in catalog:
+            provider_id = str(entry.get("id") or "")
+            for model in entry.get("models") or []:
+                add(provider_id, model)
+            for field in ("fast_model", "smart_model", "vision_model"):
+                add(provider_id, entry.get(field))
+            for model in self._saved_live_models(provider_id):
+                add(provider_id, model)
+        for provider_id, config in PROVIDER_CONFIGS.items():
+            if provider_id == "custom":
+                continue
+            for field in (
+                "fast_model",
+                "smart_model",
+                "vision_model",
+                "audio_model",
+                "video_model",
+            ):
+                add(provider_id, config.get(field))
+        for provider_id, models in free_catalog.DEFAULT_FREE_MODELS.items():
+            for model in models:
+                add(provider_id, model)
+        for provider_id, models in free_catalog.DEFAULT_VISION_MODELS.items():
+            for model in models:
+                add(provider_id, model)
+        _state, entries = self._entries()
+        for entry in entries:
+            provider_id = str(entry.get("provider") or "")
+            for model in _models_from_entry(entry):
+                add(provider_id, model)
+            add(provider_id, entry.get("model"))
+            add(provider_id, entry.get("selected_model"))
+        return mapping
+
+    def model_known(self, model_id: str) -> bool:
+        wanted = (model_id or "").strip()
+        if not wanted:
+            return False
+        return wanted in self.known_model_providers()
+
+    def openai_models(self) -> list[dict[str, Any]]:
+        """Rows for GET /v1/models: auto first, then every known model id."""
+        created = int(time.time())
+        rows: list[dict[str, Any]] = [
+            {
+                "id": "auto",
+                "object": "model",
+                "created": created,
+                "owned_by": "nexusroute",
+            }
+        ]
+        for model_id, providers in self.known_model_providers().items():
+            rows.append(
+                {
+                    "id": model_id,
+                    "object": "model",
+                    "created": created,
+                    "owned_by": providers[0] if providers else "nexusroute",
+                }
+            )
+        return rows
 
     # ------------------------------------------------------------- completion
 
@@ -2289,51 +2650,158 @@ class NexusRouter:
         compress: bool = True,
         stream: bool = False,
         tools: Sequence[Mapping[str, Any]] | None = None,
+        requested_model: str | None = None,
+        meta: dict[str, Any] | None = None,
+        source: str = "router",
+        api_key_id: str | None = None,
+        compression_hint: Mapping[str, Any] | None = None,
     ) -> dict[str, Any] | Iterator[str]:
         """Answer a conversation. Set ``stream=True`` to get text chunks."""
         if not messages:
             raise RouterError("There is nothing to send to the model.")
 
+        log_meta = meta if meta is not None else {}
+        log_meta.update(
+            {
+                "source": source or "router",
+                "api_key_id": api_key_id,
+                "stream": bool(stream),
+                "started": time.time(),
+                "attempts": 0,
+                "provider": "",
+                "provider_name": "",
+                "model": "",
+                "tokens_in": 0,
+                "tokens_out": 0,
+            }
+        )
         original_messages: list[dict[str, Any]] = [dict(message) for message in messages]
         prepared = original_messages
         decision = routing_brain.classify_task(messages, tools=bool(tools))
+        log_meta["task"] = str(decision.get("task") or "quick_chat")
+        log_meta["task_label"] = str(decision.get("label") or "")
         compression: dict[str, Any] | None = None
         if compress:
             prepared, compression = token_compressor.compress_conversation(
                 prepared, task=str(decision.get("task") or "")
             )
+        elif compression_hint is not None:
+            compression = dict(compression_hint)
+        log_meta["compression"] = compression or {}
+
         if stream:
-            if compression is None or prepared == original_messages:
-                return self._stream_chat(prepared, mode, decision)
+            stream_started = float(log_meta["started"])
 
-            def stream_with_fallback() -> Iterator[str]:
-                yielded = False
+            def run_stream() -> Iterator[str]:
+                chunks_text: list[str] = []
                 try:
-                    for chunk in self._stream_chat(prepared, mode, decision):
-                        yielded = True
-                        yield chunk
-                except RouterError:
-                    if yielded:
-                        raise
-                    yield from self._stream_chat(original_messages, mode, decision)
+                    if compression is None or prepared == original_messages:
+                        for chunk in self._stream_chat(
+                            prepared,
+                            mode,
+                            decision,
+                            requested_model=requested_model,
+                            meta=log_meta,
+                        ):
+                            chunks_text.append(chunk)
+                            yield chunk
+                    else:
+                        yielded = False
+                        try:
+                            for chunk in self._stream_chat(
+                                prepared,
+                                mode,
+                                decision,
+                                requested_model=requested_model,
+                                meta=log_meta,
+                            ):
+                                yielded = True
+                                chunks_text.append(chunk)
+                                yield chunk
+                        except RouterError:
+                            if yielded:
+                                raise
+                            fallback_compression = token_compressor.fallback_stats(compression)
+                            log_meta["compression"] = fallback_compression or {}
+                            log_meta["attempts"] = 0
+                            for chunk in self._stream_chat(
+                                original_messages,
+                                mode,
+                                decision,
+                                requested_model=requested_model,
+                                meta=log_meta,
+                            ):
+                                yielded = True
+                                chunks_text.append(chunk)
+                                yield chunk
+                except RouterError as exc:
+                    log_meta["latency_ms"] = int((time.time() - stream_started) * 1000)
+                    self._log_request_result(log_meta, status="error", error=str(exc))
+                    raise
+                except GeneratorExit:
+                    log_meta["latency_ms"] = int((time.time() - stream_started) * 1000)
+                    self._log_request_result(
+                        log_meta, status="error", error="The client closed the stream."
+                    )
+                    raise
+                else:
+                    text = "".join(chunks_text)
+                    usage = _extract_usage({}, messages=original_messages, reply_text=text)
+                    log_meta["tokens_in"] = int(usage["prompt_tokens"])
+                    log_meta["tokens_out"] = int(usage["completion_tokens"])
+                    log_meta["latency_ms"] = int((time.time() - stream_started) * 1000)
+                    self._log_request_result(log_meta, status="success")
 
-            return stream_with_fallback()
+            return run_stream()
 
         try:
             result = self._chat_attempts(
-                prepared, mode, "chat", tools=tools, decision=decision
+                prepared,
+                mode,
+                "chat",
+                tools=tools,
+                decision=decision,
+                requested_model=requested_model,
+                meta=log_meta,
             )
-        except RouterError:
+        except RouterError as exc:
             if compression is None or prepared == original_messages:
+                log_meta["latency_ms"] = int((time.time() - float(log_meta["started"])) * 1000)
+                self._log_request_result(log_meta, status="error", error=str(exc))
                 raise
             # Fail open: retry the original conversation once when compression
             # is what made the request fail.
             compression = token_compressor.fallback_stats(compression)
-            result = self._chat_attempts(
-                original_messages, mode, "chat", tools=tools, decision=decision
-            )
+            log_meta["compression"] = compression or {}
+            log_meta["attempts"] = 0
+            try:
+                result = self._chat_attempts(
+                    original_messages,
+                    mode,
+                    "chat",
+                    tools=tools,
+                    decision=decision,
+                    requested_model=requested_model,
+                    meta=log_meta,
+                )
+            except RouterError as final_exc:
+                log_meta["latency_ms"] = int((time.time() - float(log_meta["started"])) * 1000)
+                self._log_request_result(log_meta, status="error", error=str(final_exc))
+                raise
         if compression is not None:
             result["compression"] = compression
+        log_meta["compression"] = compression or {}
+        log_meta.update(
+            {
+                "provider": result.get("provider") or "",
+                "provider_name": result.get("provider_name") or "",
+                "model": result.get("model") or "",
+                "tokens_in": int(result.get("tokens_in") or 0),
+                "tokens_out": int(result.get("tokens_out") or 0),
+                "latency_ms": int(result.get("latency_ms") or 0),
+            }
+        )
+        self._log_request_result(log_meta, status="success")
         return result
 
     def vision(
@@ -2379,12 +2847,43 @@ class NexusRouter:
             "scores": {"vision": 10},
             "duration_ms": 0.0,
         }
-        return self._chat_attempts(
-            [dict(message) for message in messages],
-            mode,
-            "vision",
-            decision=decision,
+        started = time.time()
+        log_meta: dict[str, Any] = {
+            "source": "router",
+            "task": "vision",
+            "task_label": str(decision["label"]),
+            "started": started,
+            "attempts": 0,
+            "provider": "",
+            "provider_name": "",
+            "model": "",
+            "tokens_in": 0,
+            "tokens_out": 0,
+        }
+        try:
+            result = self._chat_attempts(
+                [dict(message) for message in messages],
+                mode,
+                "vision",
+                decision=decision,
+                meta=log_meta,
+            )
+        except RouterError as exc:
+            log_meta["latency_ms"] = int((time.time() - started) * 1000)
+            self._log_request_result(log_meta, status="error", error=str(exc))
+            raise
+        log_meta.update(
+            {
+                "provider": result.get("provider") or "",
+                "provider_name": result.get("provider_name") or "",
+                "model": result.get("model") or "",
+                "tokens_in": int(result.get("tokens_in") or 0),
+                "tokens_out": int(result.get("tokens_out") or 0),
+                "latency_ms": int(result.get("latency_ms") or 0),
+            }
         )
+        self._log_request_result(log_meta, status="success")
+        return result
 
     def video_or_audio(
         self, prompt: str, media_path: str | Path, mode: str = "smart"
@@ -3470,11 +3969,25 @@ class NexusRouter:
             used_pairs.add((provider, model))
 
         if strategy == "task":
-            # 1) Explicit task preferences, in order. Providers near a
-            # published limit go after every healthy provider in their group.
+            # 1) The person's saved chain for this task comes first, in the
+            # exact order they chose. Then the built-in task preferences fill
+            # in; providers near a published limit go after healthy ones.
             preferences = routing_brain.TASK_PREFERENCES.get(
                 task, routing_brain.TASK_PREFERENCES["quick_chat"]
             )
+            custom_chain = self._saved_combos(state).get(task, [])
+            for preferred_provider, preferred_model in custom_chain:
+                if (preferred_provider, preferred_model) in used_pairs:
+                    continue
+                if preferred_provider not in eligible:
+                    continue
+                models = provider_models(preferred_provider)
+                if capability == "vision":
+                    live_models = self.vision_models().get(preferred_provider) or []
+                    if live_models and preferred_model not in live_models:
+                        continue
+                if preferred_model in models:
+                    append_pair(preferred_provider, preferred_model)
             for want_near in (False, True):
                 for preferred_provider, preferred_model in preferences:
                     if is_near_limit(preferred_provider) != want_near:
@@ -3592,16 +4105,31 @@ class NexusRouter:
         *,
         task: str | None = None,
         advance: bool = True,
+        requested_model: str | None = None,
     ) -> tuple[str, list[tuple[dict[str, Any], dict[str, Any], str, bool]]]:
         state, _entries = self._entries()
         chosen_mode = (mode or state["mode"] or "task").strip().lower()
         if chosen_mode not in MODES:
             raise RouterError(f"Unknown routing mode “{chosen_mode}”.")
+        requested = (requested_model or "").strip()
+        if requested.lower() == "auto":
+            requested = ""
+        if requested and capability in {"chat", "vision"} and not self.model_known(requested):
+            raise ModelNotFoundError(f"The model “{requested}” does not exist.")
         if capability in {"audio", "video"}:
             legacy_mode = "smart" if chosen_mode in {"smart", "task"} else "fast"
             return chosen_mode, self._legacy_candidates(legacy_mode, capability)
         if chosen_mode in LEGACY_MODES:
-            return chosen_mode, self._legacy_candidates(chosen_mode, capability)
+            candidates = self._legacy_candidates(chosen_mode, capability)
+            if requested:
+                matched = [item for item in candidates if item[2] == requested]
+                if not matched:
+                    raise ModelUnavailableError(
+                        f"No connected provider can serve the model “{requested}”."
+                    )
+                matched_ids = {id(item) for item in matched}
+                candidates = matched + [item for item in candidates if id(item) not in matched_ids]
+            return chosen_mode, candidates
         if capability == "vision":
             task = "vision"
         elif not task:
@@ -3618,6 +4146,16 @@ class NexusRouter:
             tick,
             time.time(),
         )
+        if requested:
+            matched = [item for item in candidates if item[2] == requested]
+            if not matched:
+                raise ModelUnavailableError(
+                    f"No connected provider can serve the model “{requested}”."
+                )
+            # The requested model is tried first; other routes stay available
+            # as fallback when it fails.
+            matched_ids = {id(item) for item in matched}
+            candidates = matched + [item for item in candidates if id(item) not in matched_ids]
         return chosen_mode, candidates
 
     def get_routing_overview(self) -> dict[str, Any]:
@@ -3786,6 +4324,83 @@ class NexusRouter:
             "fallback_used": attempts > 1,
         }
 
+    @staticmethod
+    def _compressed_percent(compression: Mapping[str, Any] | None) -> float:
+        if not isinstance(compression, Mapping):
+            return 0.0
+        try:
+            if compression.get("saved_percent") is not None:
+                return round(max(0.0, min(100.0, float(compression["saved_percent"]))), 1)
+            before = float(compression.get("before_tokens") or 0)
+            after = float(compression.get("after_tokens") or before)
+            if before > 0:
+                return round(max(0.0, min(100.0, (before - after) / before * 100.0)), 1)
+        except (TypeError, ValueError):
+            return 0.0
+        return 0.0
+
+    def _log_request_result(
+        self,
+        meta: Mapping[str, Any] | None,
+        *,
+        status: str,
+        error: str | None = None,
+    ) -> None:
+        """Write one compact request log row when a database is available."""
+        store = getattr(self, "_request_log_store", None)
+        if store is None or not meta:
+            return
+        try:
+            started = float(meta.get("started") or time.time())
+            latency_ms = int(meta.get("latency_ms") or max(0, (time.time() - started) * 1000))
+            store.record(
+                self.user_id,
+                request_id=str(meta.get("request_id") or "") or None,
+                source=str(meta.get("source") or "router"),
+                task=str(meta.get("task") or ""),
+                provider=str(meta.get("provider") or ""),
+                provider_name=str(meta.get("provider_name") or ""),
+                model=str(meta.get("model") or ""),
+                tokens_in=int(meta.get("tokens_in") or 0),
+                tokens_out=int(meta.get("tokens_out") or 0),
+                latency_ms=latency_ms,
+                compressed_percent=self._compressed_percent(meta.get("compression")),
+                status=status,
+                fallback_step=int(meta.get("attempts") or 0),
+                error=error,
+                api_key_id=str(meta.get("api_key_id") or "") or None,
+                stream=bool(meta.get("stream")),
+            )
+        except Exception as exc:  # Logging must not break chat.
+            logger.warning("Could not write NexusRoute request log: %s", exc)
+
+    def _apply_send_failure(
+        self,
+        entry: dict[str, Any],
+        status: int,
+        detail: str,
+        provider: str,
+        entry_id: str,
+        blocked_entries: set[str],
+        blocked_providers: set[str],
+        provider_entry_ids: Mapping[str, set[str]],
+    ) -> bool:
+        """Record a key failure, rotate keys, and block a provider only when dry."""
+        if not self._handle_failure(entry, status, detail):
+            return False
+        if self._failure_blocks_entry(status):
+            blocked_entries.add(entry_id)
+            remaining_keys = provider_entry_ids.get(provider, set()) - blocked_entries
+            if remaining_keys:
+                # Another saved key for this provider can still answer.
+                self._release_provider_trial(provider)
+            else:
+                self._record_provider_failure(provider, status, detail)
+                blocked_providers.add(provider)
+        else:
+            self._record_provider_failure(provider, status, detail)
+        return True
+
     def _chat_attempts(
         self,
         messages: Sequence[Mapping[str, Any]],
@@ -3795,6 +4410,8 @@ class NexusRouter:
         tools: Sequence[Mapping[str, Any]] | None = None,
         decision: Mapping[str, Any] | None = None,
         task: str | None = None,
+        meta: dict[str, Any] | None = None,
+        requested_model: str | None = None,
     ) -> dict[str, Any]:
         if capability == "vision":
             decision = {
@@ -3818,7 +4435,13 @@ class NexusRouter:
             mode,
             capability,
             task=str(decision.get("task") or task or ("vision" if capability == "vision" else "quick_chat")),
+            requested_model=requested_model,
         )
+        provider_entry_ids: dict[str, set[str]] = {}
+        for candidate_entry, _candidate_config, _candidate_model, _candidate_open in candidates:
+            provider_entry_ids.setdefault(
+                str(candidate_entry.get("provider") or ""), set()
+            ).add(str(candidate_entry.get("id") or ""))
         last_error: str | None = None
         blocked_entries: set[str] = set()
         blocked_providers: set[str] = set()
@@ -3837,6 +4460,11 @@ class NexusRouter:
                 continue
             started = time.time()
             attempts += 1
+            if meta is not None:
+                meta["attempts"] = attempts
+                meta["provider"] = str(provider or "")
+                meta["provider_name"] = str(config.get("name") or provider or "")
+                meta["model"] = str(model or "")
             if tools:
                 try:
                     status, data, detail = self._send(
@@ -3883,12 +4511,16 @@ class NexusRouter:
                     )
                 continue
 
-            if self._handle_failure(entry, status, detail):
-                self._record_provider_failure(provider, status, detail)
-                if self._failure_blocks_entry(status):
-                    blocked_entries.add(entry_id)
-                if status in (402, 429):
-                    blocked_providers.add(provider)
+            if self._apply_send_failure(
+                entry,
+                status,
+                detail,
+                str(provider),
+                entry_id,
+                blocked_entries,
+                blocked_providers,
+                provider_entry_ids,
+            ):
                 if status == 402 and entry.get("keyless"):
                     raise RouterCooldownError(
                         "Keyless limit reached.", self._keyless_wait_seconds()
@@ -3949,16 +4581,21 @@ class NexusRouter:
                 "capability": capability,
             }
 
-        raise RouterError(
+        error = RouterError(
             f"Every available key failed the {capability} request. "
             f"Last error: {last_error or 'unknown provider error.'}"
         )
+        error.attempts = attempts
+        raise error
 
     def _stream_chat(
         self,
         messages: Sequence[Mapping[str, Any]],
         mode: str | None,
         decision: Mapping[str, Any] | None = None,
+        *,
+        requested_model: str | None = None,
+        meta: dict[str, Any] | None = None,
     ) -> Iterator[str]:
         if decision is None:
             decision = routing_brain.classify_task(messages)
@@ -3973,12 +4610,19 @@ class NexusRouter:
             mode,
             stream_capability,
             task=str(decision.get("task") or "quick_chat"),
+            requested_model=requested_model,
         )
+        provider_entry_ids: dict[str, set[str]] = {}
+        for candidate_entry, _candidate_config, _candidate_model, _candidate_open in candidates:
+            provider_entry_ids.setdefault(
+                str(candidate_entry.get("provider") or ""), set()
+            ).add(str(candidate_entry.get("id") or ""))
         last_error: str | None = None
         blocked_entries: set[str] = set()
         blocked_providers: set[str] = set()
         unusable_models: set[tuple[str, str]] = set()
         refreshed_providers: set[str] = set()
+        attempts = 0
 
         for index, (entry, config, model, allow_open) in enumerate(candidates):
             provider = str(entry.get("provider") or "")
@@ -3989,6 +4633,13 @@ class NexusRouter:
                 continue
             if not self._claim_provider_attempt(provider, allow_open=allow_open):
                 continue
+            started = time.time()
+            attempts += 1
+            if meta is not None:
+                meta["attempts"] = attempts
+                meta["provider"] = provider
+                meta["provider_name"] = str(config.get("name") or provider)
+                meta["model"] = str(model or "")
             url = f"{self._base_url(entry, config)}/chat/completions"
             headers = {
                 "Authorization": f"Bearer {entry['api_key']}",
@@ -4032,26 +4683,26 @@ class NexusRouter:
                             entry.get("custom")
                             and response.status_code in {400, 405, 415, 422, 501}
                         ):
-                            self._handle_failure(
-                                entry, response.status_code, detail
-                            )
-                            self._record_provider_failure(
-                                provider, response.status_code, detail
-                            )
-                            if self._failure_blocks_entry(response.status_code):
-                                blocked_entries.add(entry_id)
-                            if response.status_code in (402, 429):
-                                blocked_providers.add(provider)
-                            if response.status_code == 402 and entry.get("keyless"):
-                                raise RouterCooldownError(
-                                    "Keyless limit reached.",
-                                    self._keyless_wait_seconds(),
+                            if self._apply_send_failure(
+                                entry,
+                                response.status_code,
+                                detail,
+                                provider,
+                                entry_id,
+                                blocked_entries,
+                                blocked_providers,
+                                provider_entry_ids,
+                            ):
+                                if response.status_code == 402 and entry.get("keyless"):
+                                    raise RouterCooldownError(
+                                        "Keyless limit reached.",
+                                        self._keyless_wait_seconds(),
+                                    )
+                                last_error = (
+                                    detail
+                                    or f"{config['name']} returned {response.status_code}."
                                 )
-                            last_error = (
-                                detail
-                                or f"{config['name']} returned {response.status_code}."
-                            )
-                            continue
+                                continue
                     if stream_status == 200:
                         for line in response.iter_lines():
                             if not line.startswith("data:"):
@@ -4071,21 +4722,33 @@ class NexusRouter:
                                 produced = True
                                 yield delta
             except httpx.HTTPError as exc:
-                self._record_provider_failure(
-                    provider, 0, exc.__class__.__name__
-                )
+                self._record_provider_failure(provider, 0, exc.__class__.__name__)
                 if produced:
-                    raise RouterError(
-                        "The stream stopped early. Try again."
-                    ) from exc
+                    error = RouterError("The stream stopped early. Try again.")
+                    error.partial = True
+                    error.attempts = attempts
+                    error.provider = provider
+                    error.provider_name = str(config.get("name") or provider)
+                    error.model = str(model or "")
+                    error.last_error = exc.__class__.__name__
+                    raise error from exc
                 self._handle_failure(entry, 0, exc.__class__.__name__)
                 blocked_entries.add(entry_id)
+                remaining_keys = provider_entry_ids.get(provider, set()) - blocked_entries
+                if remaining_keys:
+                    self._release_provider_trial(provider)
+                else:
+                    self._record_provider_failure(provider, 0, exc.__class__.__name__)
+                    blocked_providers.add(provider)
                 last_error = f"Could not reach {config['name']}."
                 continue
 
             if produced:
-                self._record_success(entry, 0, 0, entry["provider"])
-                self._record_provider_success(provider, 0)
+                latency_ms = int((time.time() - started) * 1000)
+                self._record_success(entry, latency_ms, 0, entry["provider"])
+                self._record_provider_success(provider, latency_ms)
+                if meta is not None:
+                    meta["latency_ms"] = latency_ms
                 return
 
             # A custom endpoint may implement chat-completions without SSE, or
@@ -4104,11 +4767,23 @@ class NexusRouter:
                     self._prune_unavailable_model(provider, str(model))
                     last_error = detail or f"{config['name']} returned {status}."
                     continue
-                if not self._handle_failure(entry, status, detail):
+                if not self._apply_send_failure(
+                    entry,
+                    status,
+                    detail,
+                    provider,
+                    entry_id,
+                    blocked_entries,
+                    blocked_providers,
+                    provider_entry_ids,
+                ):
                     text = _extract_text(data or {})
                     if text:
-                        self._record_success(entry, 0, 0, entry["provider"])
-                        self._record_provider_success(provider, 0)
+                        latency_ms = int((time.time() - started) * 1000)
+                        self._record_success(entry, latency_ms, 0, entry["provider"])
+                        self._record_provider_success(provider, latency_ms)
+                        if meta is not None:
+                            meta["latency_ms"] = latency_ms
                         yield text
                         return
                     self._record_provider_failure(
@@ -4116,11 +4791,6 @@ class NexusRouter:
                     )
                     last_error = f"{config['name']} returned an empty reply."
                 else:
-                    self._record_provider_failure(provider, status, detail)
-                    if self._failure_blocks_entry(status):
-                        blocked_entries.add(entry_id)
-                    if status in (402, 429):
-                        blocked_providers.add(provider)
                     if status == 402 and entry.get("keyless"):
                         raise RouterCooldownError(
                             "Keyless limit reached.", self._keyless_wait_seconds()
@@ -4132,10 +4802,13 @@ class NexusRouter:
             )
             last_error = f"{config['name']} returned an empty reply."
 
-        raise RouterError(
+        error = RouterError(
             f"Every available key failed the streaming request. "
             f"Last error: {last_error or 'unknown provider error.'}"
         )
+        error.partial = False
+        error.attempts = attempts
+        raise error
 
     # ---------------------------------------------------------------- media
 
@@ -4524,6 +5197,30 @@ def get_key_pool(
         pool = _user_pools.get(cache_key)
         if pool is None:
             pool = _build_pool(request.app, user)
+            _user_pools[cache_key] = pool
+        return pool
+
+
+def pool_for_user_id(app, user_id: str) -> NexusRouter:
+    """Return the cached router pool for an account without a request object.
+
+    Used by the OpenAI-compatible endpoint, where the caller authenticates with
+    a NexusRoute key instead of a browser session.
+    """
+    from app.services.auth_store import UserStore
+
+    target = _pool_path(app, user_id)
+    cache_key = (
+        f"db:{_database_path(app)}|{target}|"
+        f"hosted={bool(app.state.auth_required)}"
+    )
+    with _user_pools_lock:
+        pool = _user_pools.get(cache_key)
+        if pool is None:
+            user = UserStore(_database_path(app)).get_user(user_id)
+            if user is None:
+                raise RouterError("The account for this NexusRoute key no longer exists.")
+            pool = _build_pool(app, user)
             _user_pools[cache_key] = pool
         return pool
 

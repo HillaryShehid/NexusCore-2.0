@@ -177,6 +177,51 @@ CREATE TABLE IF NOT EXISTS compression_usage_daily (
 CREATE INDEX IF NOT EXISTS idx_compression_usage_daily_user_day
     ON compression_usage_daily (user_id, day);
 
+-- NexusRoute OpenAI-compatible endpoint keys. Only a hash and a masked label
+-- are stored; the raw key is shown once when it is created.
+CREATE TABLE IF NOT EXISTS router_api_keys (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    key_hash TEXT NOT NULL UNIQUE,
+    masked_key TEXT NOT NULL,
+    rate_limit_per_minute INTEGER NOT NULL DEFAULT 60,
+    requests INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    last_used_at TEXT,
+    revoked_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_router_api_keys_user
+    ON router_api_keys (user_id, created_at DESC);
+
+-- Small read-only request history for NexusRoute analytics. Kept bounded per
+-- account so the table stays fast on SQLite and Turso.
+CREATE TABLE IF NOT EXISTS router_request_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL,
+    request_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'router',
+    task TEXT NOT NULL DEFAULT '',
+    provider TEXT NOT NULL DEFAULT '',
+    provider_name TEXT NOT NULL DEFAULT '',
+    model TEXT NOT NULL DEFAULT '',
+    tokens_in INTEGER NOT NULL DEFAULT 0,
+    tokens_out INTEGER NOT NULL DEFAULT 0,
+    latency_ms INTEGER NOT NULL DEFAULT 0,
+    compressed_percent REAL NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'success'
+        CHECK (status IN ('success', 'error')),
+    fallback_step INTEGER NOT NULL DEFAULT 1,
+    error TEXT,
+    api_key_id TEXT,
+    stream INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_router_request_logs_user
+    ON router_request_logs (user_id, id DESC);
+
 -- The nine workspace sections keep user-entered data, not placeholders.
 CREATE TABLE IF NOT EXISTS ledger_entries (
     id TEXT PRIMARY KEY,

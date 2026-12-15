@@ -504,6 +504,20 @@ export type RouterTestResult = {
 export type CatalogProviderState = 'connected' | 'not_connected' | 'testing' | 'error'
 export type CatalogProviderTier = 'keyless' | 'free' | 'paid'
 
+export type RouterCatalogProviderKey = {
+  id: string
+  label: string
+  provider: string
+  provider_name: string
+  masked_key: string
+  status: KeyStatus
+  cooldown_remaining: number
+  requests: number
+  tokens: number
+  last_latency_ms: number
+  last_error: string | null
+}
+
 export type RouterCatalogProvider = {
   id: string
   name: string
@@ -518,11 +532,101 @@ export type RouterCatalogProvider = {
   working: boolean
   masked_key: string | null
   connected_keys: number
+  keys?: RouterCatalogProviderKey[]
   last_error: string | null
   source: string
   limits?: RouterFreeLimits
   usage?: RouterProviderUsage | null
   health?: RouterProviderHealth | null
+}
+
+export type RouterApiKey = {
+  id: string
+  name: string
+  masked_key: string
+  rate_limit_per_minute: number
+  requests: number
+  created_at: string
+  last_used_at: string | null
+}
+
+export type RouterApiKeyCreated = RouterApiKey & { key: string }
+
+export type RouterRequestLogRow = {
+  id: number
+  request_id: string
+  created_at: string
+  source: string
+  task: string
+  provider: string
+  provider_name: string
+  model: string
+  tokens_in: number
+  tokens_out: number
+  latency_ms: number
+  compressed_percent: number
+  status: 'success' | 'error'
+  fallback_step: number
+  error: string | null
+  stream: boolean
+}
+
+export type RouterRequestProviderStats = {
+  provider: string
+  provider_name: string
+  requests: number
+  success_rate: number
+  avg_latency_ms: number
+  tokens_in: number
+  tokens_out: number
+}
+
+export type RouterRequestStats = {
+  requests: number
+  successes: number
+  errors: number
+  success_rate: number
+  avg_latency_ms: number
+  tokens_in: number
+  tokens_out: number
+  compression_requests: number
+  tokens_before: number
+  tokens_saved: number
+  compression_percent: number
+  providers: RouterRequestProviderStats[]
+}
+
+export type RouterRequests = {
+  items: RouterRequestLogRow[]
+  total: number
+  limit: number
+  filters: {
+    providers: Array<{ id: string; name: string }>
+    statuses: string[]
+  }
+  stats: RouterRequestStats
+}
+
+export type RouterComboStep = {
+  provider: string
+  provider_name?: string
+  model: string
+  connected?: boolean
+  available?: boolean
+}
+
+export type RouterTaskCombo = {
+  id: string
+  label: string
+  detail: string
+  customized: boolean
+  chain: RouterComboStep[]
+  default_chain: RouterComboStep[]
+}
+
+export type RouterCombos = {
+  tasks: RouterTaskCombo[]
+  options: RouterComboStep[]
 }
 
 export type RouterCatalogGroup = {
@@ -1811,6 +1915,77 @@ export function removeRouterProvider(providerId: string): Promise<RouterCatalogR
   )
 }
 
+export function deleteRouterProviderKey(
+  providerId: string,
+  keyId: string,
+): Promise<RouterCatalogRemove> {
+  return request<RouterCatalogRemove>(
+    `/api/router/catalog/providers/${encodeURIComponent(providerId)}/keys/${encodeURIComponent(keyId)}`,
+    { method: 'DELETE' },
+  )
+}
+
+export function getRouterApiKeys(): Promise<RouterApiKey[]> {
+  return request<RouterApiKey[]>('/api/router/api-keys')
+}
+
+export function createRouterApiKey(
+  name: string,
+  rateLimitPerMinute = 60,
+): Promise<RouterApiKeyCreated> {
+  return request<RouterApiKeyCreated>('/api/router/api-keys', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, rate_limit_per_minute: rateLimitPerMinute }),
+  })
+}
+
+export function revokeRouterApiKey(keyId: string): Promise<void> {
+  return request<void>(`/api/router/api-keys/${encodeURIComponent(keyId)}`, {
+    method: 'DELETE',
+  })
+}
+
+export function getRouterRequests(params: {
+  provider?: string
+  status?: string
+  limit?: number
+} = {}): Promise<RouterRequests> {
+  const query = new URLSearchParams()
+  if (params.provider && params.provider !== 'all') {
+    query.set('provider', params.provider)
+  }
+  if (params.status && params.status !== 'all') {
+    query.set('status', params.status)
+  }
+  if (params.limit) {
+    query.set('limit', String(params.limit))
+  }
+  const suffix = query.toString() ? `?${query.toString()}` : ''
+  return request<RouterRequests>(`/api/router/requests${suffix}`)
+}
+
+export function getRouterCombos(): Promise<RouterCombos> {
+  return request<RouterCombos>('/api/router/combos')
+}
+
+export function saveRouterCombo(
+  task: string,
+  chain: Array<{ provider: string; model: string }>,
+): Promise<RouterCombos> {
+  return request<RouterCombos>(`/api/router/combos/${encodeURIComponent(task)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chain }),
+  })
+}
+
+export function resetRouterCombo(task: string): Promise<RouterCombos> {
+  return request<RouterCombos>(`/api/router/combos/${encodeURIComponent(task)}`, {
+    method: 'DELETE',
+  })
+}
+
 export function syncOmniRouteCatalog(): Promise<OmniRouteSyncState> {
   return request<OmniRouteSyncState>('/api/router/catalog/omniroute/sync', {
     method: 'POST',
@@ -1822,6 +1997,50 @@ export function applyOmniRouteUpdates(ids?: string[]): Promise<OmniRouteSyncStat
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ids: ids ?? null }),
+  })
+}
+
+export type OmniRouteBridgeStatus = {
+  configured: boolean
+  url: string
+  gateway_url: string
+  connected: boolean
+  auth_ok: boolean
+  providers: number
+  combos: number
+  api_keys: number
+  version: string | null
+  error: string | null
+}
+
+export type OmniRouteMigrationResult = {
+  source: string
+  status: 'migrated' | 'skipped' | 'failed'
+  detail: string
+}
+
+export type OmniRouteMigration = {
+  migrated: number
+  skipped: number
+  failed: number
+  results: OmniRouteMigrationResult[]
+}
+
+export function getOmniRouteBridgeStatus(): Promise<OmniRouteBridgeStatus> {
+  return request<OmniRouteBridgeStatus>('/api/router/omniroute/status')
+}
+
+export function launchOmniRouteConsole(next = '/dashboard'): Promise<{ url: string; expires_in: number }> {
+  return request<{ url: string; expires_in: number }>('/api/router/omniroute/launch', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ next }),
+  })
+}
+
+export function migrateProvidersToOmniRoute(): Promise<OmniRouteMigration> {
+  return request<OmniRouteMigration>('/api/router/omniroute/migrate', {
+    method: 'POST',
   })
 }
 

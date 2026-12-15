@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import {
   ApiError,
   connectRouterProvider,
+  deleteRouterProviderKey,
   enableRouterProvider,
   getRouterCatalog,
   removeRouterProvider,
@@ -9,6 +10,7 @@ import {
   testRouterProvider,
   type CatalogProviderState,
   type RouterCatalogProvider,
+  type RouterCatalogProviderKey,
   type RouterProviderCatalog as RouterProviderCatalogData,
   type RouterProviderUsage,
 } from '../lib/api'
@@ -43,6 +45,20 @@ const STATE_LABELS: Record<CatalogProviderState, string> = {
   not_connected: 'Not connected',
   testing: 'Testing',
   error: 'Error',
+}
+
+const KEY_STATE_LABELS: Record<RouterCatalogProviderKey['status'], string> = {
+  active: 'Ready',
+  cooldown: 'Cooling down',
+  invalid: 'Rejected',
+  untested: 'Not tested',
+}
+
+const KEY_STATUS_STYLES: Record<RouterCatalogProviderKey['status'], string> = {
+  active: 'border-teal/30 bg-teal/10 text-teal',
+  cooldown: 'border-amber-400/30 bg-amber-400/10 text-amber-300',
+  invalid: 'border-rose-400/30 bg-rose-400/10 text-rose-300',
+  untested: 'border-slate-400/30 bg-slate-400/10 text-slate-300',
 }
 
 function errorMessage(cause: unknown, fallback: string): string {
@@ -156,6 +172,7 @@ export default function RouterProviderCatalog({
   const [feedback, setFeedback] = useState<Record<string, Feedback>>({})
   const [actionError, setActionError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [keyBusy, setKeyBusy] = useState<string | null>(null)
   const [usageOverrides, setUsageOverrides] = useState<Record<string, RouterProviderUsage>>({})
 
   useEffect(() => {
@@ -368,6 +385,24 @@ export default function RouterProviderCatalog({
       setProviderFeedback(provider.id, { worked: false, message, error: message })
     } finally {
       setBusy(null)
+    }
+  }
+
+  async function handleDeleteKey(
+    provider: RouterCatalogProvider,
+    key: RouterCatalogProviderKey,
+  ) {
+    setActionError(null)
+    setNotice(null)
+    setKeyBusy(key.id)
+    try {
+      const result = await deleteRouterProviderKey(provider.id, key.id)
+      setProviderFeedback(provider.id, { worked: true, message: result.message })
+      await refreshAfterAction()
+    } catch (cause) {
+      setActionError(errorMessage(cause, 'Could not delete that key.'))
+    } finally {
+      setKeyBusy(null)
     }
   }
 
@@ -597,6 +632,52 @@ export default function RouterProviderCatalog({
                       resetting={busy === `usage:${selected.id}`}
                       usage={selectedUsage}
                     />
+                  </div>
+                )}
+
+                {!selected.keyless && (selected.keys?.length ?? 0) > 0 && (
+                  <div className="router-detail-block">
+                    <h4>Keys for this provider</h4>
+                    <ul className="router-detail-keys">
+                      {(selected.keys ?? []).map((item) => (
+                        <li key={item.id}>
+                          <div>
+                            <div className="router-detail-key-title">
+                              <strong>{item.label}</strong>
+                              <span
+                                className={`router-status-pill ${KEY_STATUS_STYLES[item.status]}`}
+                              >
+                                {item.status === 'cooldown' && item.cooldown_remaining > 0
+                                  ? `${KEY_STATE_LABELS[item.status]} ${item.cooldown_remaining}s`
+                                  : KEY_STATE_LABELS[item.status]}
+                              </span>
+                            </div>
+                            <code className="router-mono">{item.masked_key}</code>
+                            <span className="router-muted">
+                              {item.requests.toLocaleString()}{' '}
+                              {item.requests === 1 ? 'request' : 'requests'}
+                              {item.last_latency_ms > 0 ? ` · ${item.last_latency_ms} ms` : ''}
+                            </span>
+                            {item.last_error && (
+                              <span className="router-detail-key-error">{item.last_error}</span>
+                            )}
+                          </div>
+                          <button
+                            aria-label={`Delete ${item.label} from ${selected.name}`}
+                            className="router-quiet-button"
+                            disabled={keyBusy === item.id}
+                            onClick={() => void handleDeleteKey(selected, item)}
+                            type="button"
+                          >
+                            {keyBusy === item.id ? 'Deleting…' : 'Delete'}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="router-muted">
+                      NexusRoute rotates through these keys when one hits a rate limit or fails.
+                      Add another key below any time.
+                    </p>
                   </div>
                 )}
 

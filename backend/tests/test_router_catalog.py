@@ -95,7 +95,7 @@ def test_catalog_integrity_groups_and_key_urls() -> None:
         tier: sum(1 for item in providers if item["tier"] == tier)
         for tier in oc.GROUP_ORDER
     }
-    assert counts == {"keyless": 2, "free": 12, "paid": 4}
+    assert counts == {"keyless": 2, "free": 13, "paid": 4}
     assert {item["id"] for item in providers if item["keyless"]} == {
         "pollinations",
         "aihorde",
@@ -640,7 +640,7 @@ async def test_catalog_api_connects_lists_keyless_and_removes(tmp_path) -> None:
             "Free tier — add a key",
             "Paid — add a key",
         ]
-        assert body["counts"] == {"keyless": 2, "free": 12, "paid": 4, "total": 18}
+        assert body["counts"] == {"keyless": 2, "free": 13, "paid": 4, "total": 19}
         assert "MIT" in body["notice"]
         assert body["source"]["license"] == "MIT"
         assert body["can_manage"] is True

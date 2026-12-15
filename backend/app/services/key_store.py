@@ -45,6 +45,7 @@ def _empty_state() -> dict[str, Any]:
         "keys": [],
         "keyless_providers": [],
         "keyless_disabled": [],
+        "combos": {},
     }
 
 
@@ -206,6 +207,8 @@ def _merge_states(
         current["mode"] = incoming["mode"]
     if not had_keys and incoming.get("last_provider"):
         current["last_provider"] = incoming["last_provider"]
+    if not current.get("combos") and incoming.get("combos"):
+        current["combos"] = incoming["combos"]
     return current
 
 

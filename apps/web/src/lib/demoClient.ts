@@ -35,8 +35,15 @@ import type {
   PaymentEntry,
   Reminder,
   ResearchNote,
+  RouterApiKey,
+  RouterComboStep,
+  RouterCombos,
   RouterKey,
   RouterModelLists,
+  RouterRequestLogRow,
+  RouterRequestProviderStats,
+  RouterRequests,
+  RouterRequestStats,
   RouterStats,
   RoutingMode,
   RoutingOverview,
@@ -71,12 +78,157 @@ let installGuardAttached = false
 let demoKeylessEnabled = new Set<string>(['pollinations'])
 let demoCatalogLastChecked: string | null = null
 const demoUsageReset = new Set<string>()
+let demoEndpointKeys: RouterApiKey[] = seedDemoApiKeys()
+let demoCustomCombos: Record<string, RouterComboStep[]> = {}
+let demoRequests: RouterRequestLogRow[] = seedDemoRequests()
 
 export function resetDemoState(): void {
   state = createDemoState()
   demoKeylessEnabled = new Set<string>(['pollinations'])
   demoCatalogLastChecked = null
   demoUsageReset.clear()
+  demoEndpointKeys = seedDemoApiKeys()
+  demoCustomCombos = {}
+  demoRequests = seedDemoRequests()
+}
+
+function seedDemoApiKeys(): RouterApiKey[] {
+  const now = Date.now()
+  return [
+    {
+      id: 'nrk_demo_laptop',
+      name: 'Laptop tools',
+      masked_key: 'nr_live_7Kd2…9f3c',
+      rate_limit_per_minute: 60,
+      requests: 14,
+      created_at: new Date(now - 6 * 86_400_000).toISOString(),
+      last_used_at: new Date(now - 4 * 60_000).toISOString(),
+    },
+    {
+      id: 'nrk_demo_automation',
+      name: 'Automation',
+      masked_key: 'nr_live_Qm81…2b7e',
+      rate_limit_per_minute: 30,
+      requests: 4,
+      created_at: new Date(now - 2 * 86_400_000).toISOString(),
+      last_used_at: null,
+    },
+  ]
+}
+
+function seedDemoRequests(): RouterRequestLogRow[] {
+  const now = Date.now()
+  const at = (minutes: number) => new Date(now - minutes * 60_000).toISOString()
+  return [
+    {
+      id: 1048,
+      request_id: 'chatcmpl-demo-1048',
+      created_at: at(2),
+      source: 'api',
+      task: 'coding',
+      provider: 'groq',
+      provider_name: 'Groq',
+      model: 'openai/gpt-oss-120b',
+      tokens_in: 1840,
+      tokens_out: 412,
+      latency_ms: 640,
+      compressed_percent: 31.5,
+      status: 'success',
+      fallback_step: 1,
+      error: null,
+      stream: true,
+    },
+    {
+      id: 1047,
+      request_id: 'chatcmpl-demo-1047',
+      created_at: at(6),
+      source: 'chat',
+      task: 'quick_chat',
+      provider: 'groq',
+      provider_name: 'Groq',
+      model: 'llama-3.1-8b-instant',
+      tokens_in: 320,
+      tokens_out: 96,
+      latency_ms: 280,
+      compressed_percent: 0,
+      status: 'success',
+      fallback_step: 1,
+      error: null,
+      stream: true,
+    },
+    {
+      id: 1046,
+      request_id: 'chatcmpl-demo-1046',
+      created_at: at(11),
+      source: 'api',
+      task: 'writing',
+      provider: 'gemini',
+      provider_name: 'Google Gemini',
+      model: 'gemini-2.5-flash',
+      tokens_in: 2260,
+      tokens_out: 580,
+      latency_ms: 1120,
+      compressed_percent: 22.4,
+      status: 'success',
+      fallback_step: 1,
+      error: null,
+      stream: false,
+    },
+    {
+      id: 1045,
+      request_id: 'chatcmpl-demo-1045',
+      created_at: at(17),
+      source: 'api',
+      task: 'reasoning',
+      provider: 'gemini',
+      provider_name: 'Google Gemini',
+      model: 'gemini-2.5-pro',
+      tokens_in: 3120,
+      tokens_out: 0,
+      latency_ms: 940,
+      compressed_percent: 18.2,
+      status: 'error',
+      fallback_step: 2,
+      error: 'The key hit its daily limit. Tried the next model.',
+      stream: false,
+    },
+    {
+      id: 1044,
+      request_id: 'chatcmpl-demo-1044',
+      created_at: at(24),
+      source: 'chat',
+      task: 'quick_chat',
+      provider: 'openrouter',
+      provider_name: 'OpenRouter',
+      model: 'meta-llama/llama-3.3-70b-instruct:free',
+      tokens_in: 410,
+      tokens_out: 128,
+      latency_ms: 520,
+      compressed_percent: 0,
+      status: 'success',
+      fallback_step: 2,
+      error: null,
+      stream: true,
+    },
+    {
+      id: 1043,
+      request_id: 'chatcmpl-demo-1043',
+      created_at: at(33),
+      source: 'api',
+      task: 'vision',
+      provider: 'gemini',
+      provider_name: 'Google Gemini',
+      model: 'gemini-2.5-flash',
+      tokens_in: 5120,
+      tokens_out: 310,
+      latency_ms: 1480,
+      compressed_percent: 27.8,
+      status: 'success',
+      fallback_step: 1,
+      error: null,
+      stream: false,
+    },
+  ]
 }
 
 export function getDemoUser(): AuthUser {
@@ -702,6 +854,18 @@ const DEMO_CATALOG_PROVIDERS = [
     base_url: 'https://openrouter.ai/api/v1',
   },
   {
+    id: 'freellmapi',
+    name: 'FreeLLMAPI',
+    tier: 'free',
+    tier_label: 'Free tier',
+    keyless: false,
+    key_url: 'https://freellmapi.ai/dashboard',
+    good_for: 'Free access to GLM, Qwen and Kimi models through one OpenAI-compatible key.',
+    models: ['glm-5.2', 'glm-5.1', 'glm-4.7', 'qwen3.8-max-preview', 'kimi-k3'],
+    free_note: 'Free tier with one API key; per-minute and daily limits apply.',
+    base_url: 'https://api.freellmapi.ai/v1',
+  },
+  {
     id: 'openai',
     name: 'OpenAI',
     tier: 'paid',
@@ -726,6 +890,193 @@ const DEMO_CATALOG_PROVIDERS = [
     base_url: 'https://api.x.ai/v1',
   },
 ]
+
+const DEMO_TASK_DEFS: Array<{ id: string; label: string; detail: string }> = [
+  { id: 'quick_chat', label: 'Quick chat', detail: 'Short everyday questions and fast replies.' },
+  { id: 'coding', label: 'Coding', detail: 'Code writing, debugging and refactors.' },
+  { id: 'writing', label: 'Writing', detail: 'Drafting, editing and polishing text.' },
+  { id: 'research', label: 'Research', detail: 'Multi-step lookups and summaries.' },
+  { id: 'reasoning', label: 'Reasoning', detail: 'Hard problems that need more thought.' },
+  { id: 'vision', label: 'Vision', detail: 'Images, screenshots and visual questions.' },
+]
+
+const DEMO_TASK_DEFAULTS: Record<string, Array<[string, string]>> = {
+  quick_chat: [
+    ['groq', 'llama-3.1-8b-instant'],
+    ['gemini', 'gemini-2.5-flash'],
+    ['openrouter', 'meta-llama/llama-3.3-70b-instruct:free'],
+  ],
+  coding: [
+    ['groq', 'llama-3.3-70b-versatile'],
+    ['cerebras', 'gpt-oss-120b'],
+    ['openrouter', 'qwen/qwen3-coder:free'],
+  ],
+  writing: [
+    ['gemini', 'gemini-2.5-flash'],
+    ['groq', 'llama-3.3-70b-versatile'],
+    ['mistral', 'mistral-large-latest'],
+  ],
+  research: [
+    ['gemini', 'gemini-2.5-flash'],
+    ['openrouter', 'meta-llama/llama-3.3-70b-instruct:free'],
+    ['mistral', 'mistral-large-latest'],
+  ],
+  reasoning: [
+    ['gemini', 'gemini-2.5-pro'],
+    ['groq', 'llama-3.3-70b-versatile'],
+    ['openrouter', 'qwen/qwen3-coder:free'],
+  ],
+  vision: [
+    ['gemini', 'gemini-2.5-flash'],
+    ['mistral', 'mistral-small-latest'],
+  ],
+}
+
+function demoProviderName(providerId: string): string {
+  const catalog = DEMO_CATALOG_PROVIDERS.find((item) => item.id === providerId)
+  if (catalog) return catalog.name
+  const pool = DEMO_ROUTER_PROVIDERS.find((item) => item.id === providerId)
+  return pool?.name ?? providerId
+}
+
+function demoComboConnected(providerId: string): boolean {
+  return state.keys.some(
+    (key) =>
+      !key.custom &&
+      key.provider === providerId &&
+      key.status !== 'invalid' &&
+      key.status !== 'untested',
+  )
+}
+
+function demoComboStep(providerId: string, model: string): RouterComboStep {
+  const connected = demoComboConnected(providerId)
+  return {
+    provider: providerId,
+    provider_name: demoProviderName(providerId),
+    model,
+    connected,
+    available: connected,
+  }
+}
+
+function demoTaskCombos(): RouterCombos {
+  const seen = new Set<string>()
+  const options: RouterComboStep[] = []
+  const addOption = (providerId: string, model: string) => {
+    const key = `${providerId}\u0000${model}`
+    if (seen.has(key)) return
+    seen.add(key)
+    options.push(demoComboStep(providerId, model))
+  }
+  Object.values(DEMO_TASK_DEFAULTS).forEach((chain) => {
+    chain.forEach(([providerId, model]) => addOption(providerId, model))
+  })
+  DEMO_CATALOG_PROVIDERS.filter((item) => !item.keyless).forEach((item) => {
+    item.models.forEach((model) => addOption(item.id, model))
+  })
+  options.sort((a, b) => {
+    if (Boolean(a.available) !== Boolean(b.available)) return a.available ? -1 : 1
+    return `${a.provider_name} ${a.model}`.localeCompare(`${b.provider_name} ${b.model}`)
+  })
+  const tasks = DEMO_TASK_DEFS.map((task) => {
+    const defaults = DEMO_TASK_DEFAULTS[task.id] ?? []
+    const custom = demoCustomCombos[task.id]
+    const source: RouterComboStep[] =
+      custom && custom.length
+        ? custom
+        : defaults.map(([provider, model]) => ({ provider, model }))
+    return {
+      ...task,
+      customized: Boolean(custom && custom.length),
+      chain: source.map((step) => demoComboStep(step.provider, step.model)),
+      default_chain: defaults.map(([providerId, model]) => demoComboStep(providerId, model)),
+    }
+  })
+  return { tasks, options }
+}
+
+function demoRequestsPayload(query: URLSearchParams): RouterRequests {
+  const providerFilter = query.get('provider') || 'all'
+  const statusFilter = query.get('status') || 'all'
+  const requestedLimit = Number(query.get('limit') ?? 100)
+  const limit = Math.min(100, Math.max(1, Number.isFinite(requestedLimit) ? Math.floor(requestedLimit) : 100))
+  const filtered = demoRequests.filter((row) => {
+    if (providerFilter !== 'all' && row.provider !== providerFilter) return false
+    if (statusFilter !== 'all' && row.status !== statusFilter) return false
+    return true
+  })
+  const sorted = [...filtered].sort((a, b) => b.created_at.localeCompare(a.created_at))
+  const tokensIn = demoRequests.reduce((sum, row) => sum + row.tokens_in, 0)
+  const tokensOut = demoRequests.reduce((sum, row) => sum + row.tokens_out, 0)
+  const compressedRequests = demoRequests.filter((row) => row.compressed_percent > 0).length
+  const tokensBefore = Math.round(
+    demoRequests.reduce(
+      (sum, row) => sum + (row.compressed_percent > 0 ? row.tokens_in / (1 - row.compressed_percent / 100) : row.tokens_in),
+      0,
+    ),
+  )
+  const tokensSaved = Math.max(0, tokensBefore - tokensIn)
+  const providerMap = new Map<string, RouterRequestProviderStats>()
+  for (const row of demoRequests) {
+    const current = providerMap.get(row.provider) ?? {
+      provider: row.provider,
+      provider_name: row.provider_name,
+      requests: 0,
+      success_rate: 0,
+      avg_latency_ms: 0,
+      tokens_in: 0,
+      tokens_out: 0,
+    }
+    current.requests += 1
+    current.avg_latency_ms += row.latency_ms
+    current.tokens_in += row.tokens_in
+    current.tokens_out += row.tokens_out
+    providerMap.set(row.provider, current)
+  }
+  const providers = [...providerMap.values()]
+    .map((item) => {
+      const rows = demoRequests.filter((row) => row.provider === item.provider)
+      const successes = rows.filter((row) => row.status === 'success').length
+      return {
+        ...item,
+        success_rate: rows.length ? Math.round((successes / rows.length) * 1000) / 10 : 0,
+        avg_latency_ms: rows.length ? Math.round(item.avg_latency_ms / rows.length) : 0,
+      }
+    })
+    .sort((a, b) => b.requests - a.requests)
+  const successes = demoRequests.filter((row) => row.status === 'success').length
+  const stats: RouterRequestStats = {
+    requests: demoRequests.length,
+    successes,
+    errors: demoRequests.length - successes,
+    success_rate: demoRequests.length
+      ? Math.round((successes / demoRequests.length) * 1000) / 10
+      : 0,
+    avg_latency_ms: demoRequests.length
+      ? Math.round(
+          demoRequests.reduce((sum, row) => sum + row.latency_ms, 0) / demoRequests.length,
+        )
+      : 0,
+    tokens_in: tokensIn,
+    tokens_out: tokensOut,
+    compression_requests: compressedRequests,
+    tokens_before: tokensBefore,
+    tokens_saved: tokensSaved,
+    compression_percent: tokensBefore ? Math.round((tokensSaved / tokensBefore) * 1000) / 10 : 0,
+    providers,
+  }
+  const filterProviders = [...new Map(demoRequests.map((row) => [row.provider, row.provider_name])).entries()]
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+  return {
+    items: sorted.slice(0, limit),
+    total: sorted.length,
+    limit,
+    filters: { providers: filterProviders, statuses: ['success', 'error'] },
+    stats,
+  }
+}
 
 function demoCatalogProvider(seed: (typeof DEMO_CATALOG_PROVIDERS)[number]) {
   const matching = state.keys.filter(
@@ -755,6 +1106,16 @@ function demoCatalogProvider(seed: (typeof DEMO_CATALOG_PROVIDERS)[number]) {
     working: providerState === 'connected',
     masked_key: maskedKey,
     connected_keys: matching.length,
+    keys: matching.map((key) => ({
+      id: key.id,
+      label: key.label,
+      masked_key: key.masked_key,
+      status: key.status,
+      cooldown_remaining: key.cooldown_remaining,
+      requests: key.requests,
+      last_latency_ms: key.last_latency_ms,
+      last_error: key.last_error,
+    })),
     last_error: lastError,
     source: 'curated',
     limits: demoLimitsFor(seed.id),
@@ -873,12 +1234,14 @@ function demoCatalogAction(
       fail('That API key is too short or contains spaces.')
     }
     const chosenModel = text(payload.model).trim() || seed.models[0]
-    state.keys = state.keys.filter(
-      (key) => key.custom || key.provider !== seed.id,
-    )
+    const existing = state.keys.filter(
+      (key) => !key.custom && key.provider === seed.id,
+    ).length
     state.keys.push({
       id: nextStringId('key'),
-      label: text(payload.label).trim().slice(0, 60) || `${seed.name} key`,
+      label:
+        text(payload.label).trim().slice(0, 60) ||
+        (existing > 0 ? `${seed.name} key ${existing + 1}` : `${seed.name} key`),
       provider: seed.id,
       provider_name: seed.name,
       masked_key: maskDemoKey(apiKey),
@@ -2384,6 +2747,119 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
   }
 
   if (resource === 'router') {
+    if (id === 'omniroute' && sub === 'status' && method === 'GET') {
+      return {
+        configured: true,
+        url: 'https://nexus-route.onrender.com',
+        gateway_url: 'https://nexus-route.onrender.com/v1',
+        connected: true,
+        auth_ok: true,
+        providers: 3,
+        combos: 1,
+        api_keys: 1,
+        version: '3.8.56',
+        error: null,
+      }
+    }
+    if (id === 'omniroute' && sub === 'launch' && method === 'POST') {
+      return {
+        url: 'https://nexus-route.onrender.com/api/auth/nexus-exchange?token=demo',
+        expires_in: 300,
+      }
+    }
+    if (id === 'omniroute' && sub === 'migrate' && method === 'POST') {
+      return {
+        migrated: 3,
+        skipped: 0,
+        failed: 0,
+        results: [
+          { source: 'OpenRouter free', status: 'migrated', detail: 'Added to NexusRoute' },
+          { source: 'Pollinations (keyless)', status: 'migrated', detail: 'Added to NexusRoute' },
+          { source: 'Google Gemini', status: 'migrated', detail: 'Added to NexusRoute' },
+        ],
+      }
+    }
+    if (id === 'api-keys' && !sub && method === 'GET') {
+      return clone(demoEndpointKeys)
+    }
+    if (id === 'api-keys' && !sub && method === 'POST') {
+      const name = text(payload.name).trim().slice(0, 60)
+      if (!name) {
+        fail('Give the key a short name first.')
+      }
+      const rawLimit = Number(payload.rate_limit_per_minute ?? 60)
+      const limit = Number.isFinite(rawLimit) ? Math.floor(rawLimit) : 60
+      if (limit < 1 || limit > 600) {
+        fail('Requests per minute must be between 1 and 600.')
+      }
+      const suffix = Math.random().toString(16).slice(2, 6).padEnd(4, 'a')
+      const rawKey = `nr_live_demo_${Math.random().toString(36).slice(2)}${suffix}`
+      const row: RouterApiKey = {
+        id: nextStringId('nrk'),
+        name,
+        masked_key: `nr_live_${rawKey.slice(-8, -4)}…${rawKey.slice(-4)}`,
+        rate_limit_per_minute: limit,
+        requests: 0,
+        created_at: nowIso(),
+        last_used_at: null,
+      }
+      demoEndpointKeys = [row, ...demoEndpointKeys]
+      return { ...row, key: rawKey }
+    }
+    if (id === 'api-keys' && sub && !subId && method === 'DELETE') {
+      const existing = demoEndpointKeys.find((item) => item.id === sub)
+      if (!existing) {
+        notFound('key')
+      }
+      demoEndpointKeys = demoEndpointKeys.filter((item) => item.id !== sub)
+      return undefined
+    }
+    if (id === 'requests' && !sub && method === 'GET') {
+      return demoRequestsPayload(query)
+    }
+    if (id === 'combos' && !sub && method === 'GET') {
+      return demoTaskCombos()
+    }
+    if (id === 'combos' && sub && !subId && method === 'PUT') {
+      const task = DEMO_TASK_DEFS.find((item) => item.id === sub)
+      if (!task) {
+        fail('That task is not in the router.')
+      }
+      const rawChain = Array.isArray(payload.chain) ? payload.chain : []
+      const known = new Set<string>()
+      const combos = demoTaskCombos()
+      combos.options.forEach((option) => known.add(`${option.provider}\u0000${option.model}`))
+      const chain: RouterComboStep[] = []
+      for (const item of rawChain) {
+        if (!item || typeof item !== 'object') {
+          fail('Each fallback step needs a provider and model.')
+        }
+        const record = item as Payload
+        const provider = text(record.provider).trim()
+        const model = text(record.model).trim()
+        const key = `${provider}\u0000${model}`
+        if (!provider || !model || !known.has(key) || chain.some((step) => step.provider === provider && step.model === model)) {
+          fail('Pick each model from the catalog list once.')
+        }
+        chain.push({ provider, model })
+      }
+      if (chain.length > 20) {
+        fail('Keep the fallback chain to 20 models or fewer.')
+      }
+      if (chain.length === 0) {
+        delete demoCustomCombos[sub]
+      } else {
+        demoCustomCombos[sub] = chain
+      }
+      return demoTaskCombos()
+    }
+    if (id === 'combos' && sub && !subId && method === 'DELETE') {
+      if (!DEMO_TASK_DEFS.some((item) => item.id === sub)) {
+        fail('That task is not in the router.')
+      }
+      delete demoCustomCombos[sub]
+      return demoTaskCombos()
+    }
     if (id === 'catalog' && !sub && method === 'GET') {
       return routerProviderCatalog()
     }
@@ -2398,6 +2874,26 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
     }
     if (id === 'catalog' && sub === 'providers' && subId) {
       const action = parts[5]
+      if (action === 'keys' && parts[6] && method === 'DELETE') {
+        const seed = DEMO_CATALOG_PROVIDERS.find((item) => item.id === subId)
+        if (!seed) {
+          fail('That provider is not in the demo catalog.')
+        }
+        const keyId = decodeURIComponent(parts[6])
+        const existing = state.keys.find(
+          (key) => !key.custom && key.provider === seed.id && key.id === keyId,
+        )
+        if (!existing) {
+          notFound('key')
+        }
+        state.keys = state.keys.filter((key) => key.id !== existing.id)
+        return {
+          provider_id: seed.id,
+          provider: demoCatalogProvider(seed),
+          deleted_key_id: existing.id,
+          message: `Deleted ${existing.label}. Other keys for ${seed.name} are unchanged.`,
+        }
+      }
       if (action && method === 'POST') {
         return demoCatalogAction(subId, action, method, payload)
       }

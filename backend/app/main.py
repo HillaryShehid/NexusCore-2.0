@@ -7,8 +7,13 @@ from urllib.parse import urlparse
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.admin import router as admin_router
+from app.api.openai_compat import (
+    openai_error_content,
+    router as openai_compat_router,
+)
 from app.api.auth import router as auth_router
 from app.api.briefing import router as briefing_router
 from app.api.builder import router as builder_router
@@ -39,6 +44,7 @@ from app.core.secret_key import (
     resolve_secret_key,
 )
 from app.db import database_backend, initialize
+from app.services.api_key_store import KeyRateLimiter
 from app.services.key_store import migrate_all_key_files
 from app.services.key_vault import EncryptedKeyCodec
 from app.services.reminders import run_reminder_scheduler
@@ -234,14 +240,61 @@ def create_app(
     app.state.keys_dir = settings.keys_dir
     app.state.database_path = settings.database_path
     app.state.force_secure_cookie = settings.auth_cookie_secure
+    app.state.v1_rate_limiter = KeyRateLimiter()
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=[
+            "X-NexusRoute-Request-Id",
+            "X-NexusRoute-Provider",
+            "X-NexusRoute-Model",
+            "X-NexusRoute-Fallback",
+            "X-NexusRoute-Compression",
+            "X-RateLimit-Limit",
+            "X-RateLimit-Remaining",
+            "X-RateLimit-Reset",
+            "Retry-After",
+        ],
         max_age=600,
     )
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error_handler(request: Request, exc: StarletteHTTPException):
+        if request.url.path.startswith("/v1"):
+            detail = exc.detail if isinstance(exc.detail, str) else ""
+            if exc.status_code == 404:
+                message, error_type, code = (
+                    detail or "The requested endpoint was not found.",
+                    "invalid_request_error",
+                    "not_found",
+                )
+            elif exc.status_code == 405:
+                message, error_type, code = (
+                    detail or "That method is not allowed for this endpoint.",
+                    "invalid_request_error",
+                    "method_not_allowed",
+                )
+            else:
+                message, error_type, code = (
+                    detail or "The request could not be completed.",
+                    "invalid_request_error",
+                    "http_error",
+                )
+            return JSONResponse(
+                status_code=exc.status_code,
+                content=openai_error_content(
+                    message, error_type=error_type, code=code
+                ),
+                headers=getattr(exc, "headers", None),
+            )
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"detail": exc.detail},
+            headers=getattr(exc, "headers", None),
+        )
 
     @app.middleware("http")
     async def origin_guard(request: Request, call_next):
@@ -258,6 +311,15 @@ def create_app(
         }:
             origin = request.headers.get("origin")
             if origin and origin.rstrip("/") not in origins:
+                if request.url.path.startswith("/v1"):
+                    return JSONResponse(
+                        status_code=403,
+                        content=openai_error_content(
+                            "Origin not allowed.",
+                            error_type="invalid_request_error",
+                            code="origin_not_allowed",
+                        ),
+                    )
                 return JSONResponse(
                     status_code=403, content={"detail": "Origin not allowed."}
                 )
@@ -274,6 +336,7 @@ def create_app(
     app.include_router(research_router, prefix="/api")
     app.include_router(briefing_router, prefix="/api")
     app.include_router(router_api_router, prefix="/api")
+    app.include_router(openai_compat_router)
     app.include_router(status_router, prefix="/api")
     app.include_router(calls_router, prefix="/api")
     app.include_router(ledger_router, prefix="/api")

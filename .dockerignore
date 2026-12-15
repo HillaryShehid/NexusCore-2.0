@@ -11,3 +11,6 @@ backend/free_catalog.json
 artifacts
 .env
 .env.*
+
+# Vendored OmniRoute has its own Docker build context
+omniroute

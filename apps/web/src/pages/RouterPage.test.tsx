@@ -306,6 +306,21 @@ function catalogPayload(
       working: stateName === 'connected',
       masked_key: matching[0]?.masked_key ?? null,
       connected_keys: seed.keyless ? 0 : matching.length,
+      keys: seed.keyless
+        ? []
+        : matching.map((item) => ({
+            id: item.id,
+            label: item.label,
+            provider: item.provider,
+            provider_name: item.provider_name,
+            masked_key: item.masked_key,
+            status: item.status,
+            cooldown_remaining: item.cooldown_remaining,
+            requests: item.requests,
+            tokens: item.tokens,
+            last_latency_ms: item.last_latency_ms,
+            last_error: item.last_error,
+          })),
       last_error: error ?? matching[0]?.last_error ?? null,
       source: 'curated',
     }
@@ -391,6 +406,68 @@ function installFetch(state: State) {
 
     if (url.endsWith('/api/router/catalog') && method === 'GET') {
       return jsonResponse(catalogPayload(state, keylessEnabled, providerErrors))
+    }
+    if (url.endsWith('/api/router/api-keys') && method === 'GET') {
+      return jsonResponse([])
+    }
+    if (url.endsWith('/api/router/api-keys') && method === 'POST') {
+      const created = {
+        id: 'nrk_1',
+        name: body.name,
+        masked_key: 'nr_live_Ab12…cd34',
+        rate_limit_per_minute: body.rate_limit_per_minute,
+        requests: 0,
+        created_at: '2026-12-15T12:00:00+00:00',
+        last_used_at: null,
+        key: 'nr_live_test_raw_key_once',
+      }
+      return jsonResponse(created, 201)
+    }
+    if (url.includes('/api/router/api-keys/') && method === 'DELETE') {
+      return jsonResponse({}, 204)
+    }
+    if (url.endsWith('/api/router/requests') || url.includes('/api/router/requests?')) {
+      return jsonResponse({
+        items: [],
+        total: 0,
+        limit: 100,
+        filters: { providers: [], statuses: ['success', 'error'] },
+        stats: {
+          requests: 0,
+          successes: 0,
+          errors: 0,
+          success_rate: 0,
+          avg_latency_ms: 0,
+          tokens_in: 0,
+          tokens_out: 0,
+          compression_requests: 0,
+          tokens_before: 0,
+          tokens_saved: 0,
+          compression_percent: 0,
+          providers: [],
+        },
+      })
+    }
+    if (url.endsWith('/api/router/combos') && method === 'GET') {
+      return jsonResponse({ tasks: [], options: [] })
+    }
+    if (url.includes('/api/router/combos/') && (method === 'PUT' || method === 'DELETE')) {
+      return jsonResponse({ tasks: [], options: [] })
+    }
+    if (url.includes('/api/router/catalog/providers/') && url.includes('/keys/') && method === 'DELETE') {
+      const segments = url.split('/')
+      const keyId = decodeURIComponent(segments.at(-1) as string)
+      const providerId = segments.at(-3) as string
+      const removed = state.keys.find((item) => item.id === keyId)
+      state.keys = state.keys.filter((item) => item.id !== keyId)
+      return jsonResponse({
+        provider_id: providerId,
+        provider: catalogPayload(state, keylessEnabled, providerErrors).providers.find(
+          (item) => item.id === providerId,
+        ),
+        deleted_key_id: keyId,
+        message: `Deleted ${removed?.label ?? 'key'}. Other keys are unchanged.`,
+      })
     }
     if (url.includes('/api/router/catalog/providers/') && url.endsWith('/connect')) {
       const providerId = url.split('/').at(-2) as string
@@ -497,6 +574,36 @@ function installFetch(state: State) {
     }
     if (url.endsWith('/api/router/catalog/omniroute/apply')) {
       return jsonResponse({ ...catalogPayload(state).sync, applied_now: [] })
+    }
+    if (url.endsWith('/api/router/omniroute/status') && method === 'GET') {
+      return jsonResponse({
+        configured: true,
+        url: 'https://nexus-route.onrender.com',
+        gateway_url: 'https://nexus-route.onrender.com/v1',
+        connected: true,
+        auth_ok: true,
+        providers: 3,
+        combos: 1,
+        api_keys: 1,
+        version: '3.8.56',
+        error: null,
+      })
+    }
+    if (url.endsWith('/api/router/omniroute/launch') && method === 'POST') {
+      return jsonResponse({
+        url: 'https://nexus-route.onrender.com/api/auth/nexus-exchange?token=test',
+        expires_in: 300,
+      })
+    }
+    if (url.endsWith('/api/router/omniroute/migrate') && method === 'POST') {
+      return jsonResponse({
+        migrated: 1,
+        skipped: 0,
+        failed: 0,
+        results: [
+          { source: 'OpenRouter free', status: 'migrated', detail: 'Added to NexusRoute' },
+        ],
+      })
     }
     if (url.endsWith('/api/router/stats')) {
       return jsonResponse(statsPayload(state))

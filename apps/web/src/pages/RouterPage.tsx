@@ -31,8 +31,12 @@ import BrandMark from '../components/BrandMark'
 import FreeProvidersPanel from '../components/FreeProvidersPanel'
 import Icon, { type IconName } from '../components/Icon'
 import ModelListDialog, { type ModelListKind } from '../components/ModelListDialog'
+import RouterEndpointPanel from '../components/RouterEndpointPanel'
+import RouterOmniRoutePanel from '../components/RouterOmniRoutePanel'
 import RouterProviderCatalog from '../components/RouterProviderCatalog'
+import RouterRequestsPanel from '../components/RouterRequestsPanel'
 import RouterSyncPanel from '../components/RouterSyncPanel'
+import RouterTaskCombos from '../components/RouterTaskCombos'
 import { prefersReducedMotion } from '../lib/motion'
 import {
   FREE_PROVIDERS,
@@ -87,7 +91,10 @@ const STRATEGY_OPTIONS: RoutingStrategyOption[] = [
 
 const ROUTER_SECTIONS: Array<{ id: string; label: string; icon: IconName }> = [
   { id: 'router-overview', label: 'Overview', icon: 'overview' },
+  { id: 'router-omniroute', label: 'OmniRoute console', icon: 'server' },
+  { id: 'router-endpoint', label: 'Endpoint', icon: 'globe' },
   { id: 'router-providers', label: 'Providers', icon: 'server' },
+  { id: 'router-requests', label: 'Requests', icon: 'hash' },
   { id: 'router-key-pool', label: 'Key pool', icon: 'credit-card' },
   { id: 'router-models', label: 'Models by task', icon: 'route' },
   { id: 'router-quotas', label: 'Quotas', icon: 'trophy' },
@@ -567,6 +574,8 @@ export default function RouterPage() {
   const connectedProviders =
     catalog?.providers.filter((item) => item.state === 'connected').length ?? 0
   const catalogTasks = catalog?.routing?.tasks ?? []
+  const taskLabels = Object.fromEntries(catalogTasks.map((task) => [task.id, task.label]))
+  const comboRefreshSignal = `${keys.length}:${keys.filter((item) => item.status === 'active').length}`
   const quotaProviders = catalog?.providers.filter((item) => item.usage) ?? []
 
   return (
@@ -602,6 +611,10 @@ export default function RouterPage() {
         </nav>
 
         <div className="router-content">
+          <RouterOmniRoutePanel />
+
+          <RouterEndpointPanel />
+
           <RouterProviderCatalog
             catalog={catalog}
             loadError={catalogError}
@@ -1155,6 +1168,8 @@ export default function RouterPage() {
                 <p className="router-muted">Loading task choices…</p>
               )}
             </article>
+
+            <RouterTaskCombos refreshSignal={comboRefreshSignal} />
           </section>
 
           <section
@@ -1278,6 +1293,8 @@ export default function RouterPage() {
               <p className="router-muted">Loading token savings…</p>
             )}
           </section>
+
+          <RouterRequestsPanel taskLabels={taskLabels} />
 
           <RouterSyncPanel
             catalog={catalog}

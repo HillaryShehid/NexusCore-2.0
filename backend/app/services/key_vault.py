@@ -118,7 +118,77 @@ def _empty_state() -> dict[str, Any]:
         "keys": [],
         "keyless_providers": [],
         "keyless_disabled": [],
+        "combos": {},
     }
+
+
+def _normalize_keys(raw: Any) -> list[dict[str, Any]]:
+    """Keep old single-key rows usable when the pool grows new fields."""
+    if not isinstance(raw, list):
+        return []
+    keys: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    for index, entry in enumerate(raw):
+        if not isinstance(entry, dict):
+            continue
+        item = dict(entry)
+        provider = str(item.get("provider") or "").strip().lower()
+        if provider:
+            item["provider"] = provider
+        api_key = str(item.get("api_key") or "")
+        if not item.get("id"):
+            seed = api_key or f"{provider}:{item.get('label', '')}:{index}"
+            item["id"] = f"key_legacy_{hashlib.sha1(seed.encode('utf-8')).hexdigest()[:12]}"
+        key_id = str(item["id"])
+        if key_id in seen_ids:
+            continue
+        seen_ids.add(key_id)
+        if not item.get("label"):
+            item["label"] = f"{provider or 'provider'}-key"
+        status = str(item.get("status") or "active")
+        item["status"] = (
+            status if status in {"active", "cooldown", "invalid", "untested"} else "active"
+        )
+        for field in ("requests", "tokens", "last_latency_ms"):
+            try:
+                item[field] = max(0, int(item.get(field, 0) or 0))
+            except (TypeError, ValueError):
+                item[field] = 0
+        try:
+            item["cooldown_until"] = max(0.0, float(item.get("cooldown_until", 0) or 0))
+        except (TypeError, ValueError):
+            item["cooldown_until"] = 0.0
+        last_error = item.get("last_error")
+        item["last_error"] = str(last_error) if isinstance(last_error, str) and last_error else None
+        keys.append(item)
+    return keys
+
+
+def _normalize_combos(raw: Any) -> dict[str, list[dict[str, str]]]:
+    """Keep per-task custom model chains in the same encrypted pool row."""
+    if not isinstance(raw, dict):
+        return {}
+    combos: dict[str, list[dict[str, str]]] = {}
+    for task, entries in raw.items():
+        task_id = str(task or "").strip().lower()
+        if not task_id or not isinstance(entries, list):
+            continue
+        clean: list[dict[str, str]] = []
+        seen: set[tuple[str, str]] = set()
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            provider = str(entry.get("provider") or "").strip().lower()
+            model = str(entry.get("model") or "").strip()
+            if not provider or not model or (provider, model) in seen:
+                continue
+            seen.add((provider, model))
+            clean.append({"provider": provider, "model": model})
+            if len(clean) >= 20:
+                break
+        if clean:
+            combos[task_id] = clean
+    return combos
 
 
 def _shape(raw: Any) -> dict[str, Any]:
@@ -127,9 +197,10 @@ def _shape(raw: Any) -> dict[str, Any]:
             "mode": "task",
             "routing_v2": True,
             "last_provider": None,
-            "keys": raw,
+            "keys": _normalize_keys(raw),
             "keyless_providers": [],
             "keyless_disabled": [],
+            "combos": {},
         }
     if not isinstance(raw, dict) or not isinstance(raw.get("keys", []), list):
         raise KeyVaultError("The old key pool has an unexpected shape.")
@@ -147,9 +218,10 @@ def _shape(raw: Any) -> dict[str, Any]:
         "mode": mode,
         "routing_v2": True,
         "last_provider": raw.get("last_provider"),
-        "keys": raw["keys"],
+        "keys": _normalize_keys(raw["keys"]),
         "keyless_providers": _normalize_provider_list(raw.get("keyless_providers")),
         "keyless_disabled": _normalize_provider_list(raw.get("keyless_disabled")),
+        "combos": _normalize_combos(raw.get("combos")),
     }
 
 
@@ -217,6 +289,8 @@ def migrate_legacy_keys(
         state["mode"] = old_state["mode"]
     if old_state.get("last_provider"):
         state["last_provider"] = old_state["last_provider"]
+    if not state.get("combos") and old_state.get("combos"):
+        state["combos"] = old_state["combos"]
 
     _atomic_write(target, codec.encode(state))
     if legacy.resolve() != target.resolve():
