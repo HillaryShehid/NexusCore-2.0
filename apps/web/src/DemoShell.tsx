@@ -98,7 +98,7 @@ export default function DemoShell() {
         // Already rewritten by us, or built with the demo base path.
         return
       }
-      if (url.pathname.startsWith('/api/')) {
+      if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/s/')) {
         return
       }
       const next = `${demoPath(url.pathname)}${url.search}${url.hash}`
@@ -190,7 +190,7 @@ export default function DemoShell() {
       if (url.pathname === DEMO_BASE || url.pathname.startsWith(`${DEMO_BASE}/`)) {
         return
       }
-      if (url.pathname.startsWith('/api/')) {
+      if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/s/')) {
         return
       }
       // Keep the whole visit under /demo even for links inside shared pages

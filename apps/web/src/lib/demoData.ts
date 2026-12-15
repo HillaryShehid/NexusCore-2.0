@@ -8,6 +8,7 @@ import type {
   AdminMessage,
   AppSpec,
   AuthUser,
+  BuiltSite,
   Business,
   CallOutcome,
   CallRecord,
@@ -40,6 +41,7 @@ import type {
   ThreadMessage,
   Website,
 } from './api'
+import { DEMO_BUILT_SITE_HTML, demoBuiltSiteHtml } from './demoBuiltSite'
 
 const MINUTE = 60 * 1000
 const HOUR = 60 * MINUTE
@@ -110,6 +112,7 @@ export type DemoState = {
   partners: Partner[]
   interactions: PartnerInteraction[]
   websites: Website[]
+  builtSites: BuiltSite[]
   emails: EmailItem[]
   emailSettings: EmailAccountSettings
   routerMode: RoutingMode
@@ -1665,6 +1668,46 @@ function seedWebsites(now: Date): Website[] {
   }))
 }
 
+function seedBuiltSites(now: Date): BuiltSite[] {
+  return [
+    {
+      id: 'built-1',
+      title: 'Willow & Stone Coffee',
+      prompt:
+        "A warm landing page for Willow & Stone Coffee with this week's coffee, wholesale pricing and visit details.",
+      html: DEMO_BUILT_SITE_HTML,
+      model: 'nexus-demo',
+      provider: 'demo',
+      status: 'ready',
+      error: null,
+      published: false,
+      slug: null,
+      published_at: null,
+      created_at: isoDay(now, -3, 11, 20),
+      updated_at: isoDay(now, -1, 15, 10),
+    },
+    {
+      id: 'built-2',
+      title: 'Cedar House Studio',
+      prompt:
+        'A calm personal portfolio for Cedar House Studio with selected work, services and a contact section.',
+      html: demoBuiltSiteHtml(
+        'A calm personal portfolio for Cedar House Studio with selected work, services and a contact section.',
+        'personal portfolio',
+      ),
+      model: 'nexus-demo',
+      provider: 'demo',
+      status: 'ready',
+      error: null,
+      published: false,
+      slug: null,
+      published_at: null,
+      created_at: isoDay(now, -5, 9, 40),
+      updated_at: isoDay(now, -2, 13, 5),
+    },
+  ]
+}
+
 function seedEmails(now: Date): EmailItem[] {
   const rows: Array<{
     id: string
@@ -2159,6 +2202,7 @@ export function createDemoState(now: Date = new Date()): DemoState {
     partners: partners.partners,
     interactions: partners.interactions,
     websites: seedWebsites(now),
+    builtSites: seedBuiltSites(now),
     emails: seedEmails(now),
     emailSettings: {
       configured: true,

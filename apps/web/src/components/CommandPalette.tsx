@@ -96,8 +96,8 @@ export default function CommandPalette({ open, onClose, basePath = '' }: Props) 
       {
         id: 'action-websites',
         section: 'Quick actions',
-        label: 'Check websites',
-        hint: 'Open Websites and run a reachability check',
+        label: 'Build a website',
+        hint: 'Open Websites and describe the site you want',
         icon: 'globe',
         run: () => go('/websites'),
       },

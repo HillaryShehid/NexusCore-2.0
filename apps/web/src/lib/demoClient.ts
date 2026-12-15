@@ -11,6 +11,8 @@ import type {
   AppSpec,
   AuthSession,
   AuthUser,
+  BuiltSite,
+  BuiltSiteSummary,
   Business,
   CallRecord,
   ChatMessage,
@@ -44,6 +46,7 @@ import type {
   ThreadMessage,
   ThreadSummary,
 } from './api'
+import { demoBuiltSiteHtml, demoBuiltSiteTitle } from './demoBuiltSite'
 import { setStorageScope } from './storage'
 import { resetModelStatus } from './useModelStatus'
 import {
@@ -2155,6 +2158,159 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
       state.interactions.push(interaction)
       partner.updated_at = stamp
       return interaction
+    }
+  }
+
+  if (resource === 'built-sites') {
+    const summary = (site: BuiltSite): BuiltSiteSummary => ({
+      id: site.id,
+      title: site.title,
+      prompt: site.prompt,
+      status: site.status,
+      error: site.error,
+      model: site.model,
+      provider: site.provider,
+      published: site.published,
+      slug: site.slug,
+      published_at: site.published_at,
+      created_at: site.created_at,
+      updated_at: site.updated_at,
+    })
+    if (!id && method === 'GET') {
+      return [...state.builtSites]
+        .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+        .map(summary)
+    }
+    if (!id && method === 'POST') {
+      const prompt = text(payload.prompt).replace(/\s+/g, ' ').trim()
+      if (!prompt) {
+        fail('Describe the website you want first.')
+      }
+      const preset = text(payload.preset).trim()
+      const stamp = nowIso()
+      const site: BuiltSite = {
+        id: nextStringId('built'),
+        title: demoBuiltSiteTitle(prompt, preset),
+        prompt,
+        html: demoBuiltSiteHtml(prompt, preset),
+        model: 'nexus-demo',
+        provider: 'demo',
+        status: 'ready',
+        error: null,
+        published: false,
+        slug: null,
+        published_at: null,
+        created_at: stamp,
+        updated_at: stamp,
+      }
+      state.builtSites.unshift(site)
+      return site
+    }
+    if (id) {
+      const site = state.builtSites.find((item) => item.id === id)
+      if (!site) {
+        notFound('built site')
+      }
+      if (!sub && method === 'GET') {
+        return site
+      }
+      if (!sub && method === 'PATCH') {
+        const html = text(payload.html)
+        if (!html.trim()) {
+          fail('The site must be a complete HTML document.')
+        }
+        site.html = html
+        site.status = 'ready'
+        site.error = null
+        site.updated_at = nowIso()
+        return site
+      }
+      if (!sub && method === 'DELETE') {
+        const before = state.builtSites.length
+        state.builtSites = state.builtSites.filter((item) => item.id !== id)
+        if (state.builtSites.length === before) {
+          notFound('built site')
+        }
+        return undefined
+      }
+      if (sub && method === 'POST') {
+        if (sub === 'duplicate') {
+          const stamp = nowIso()
+          const copy: BuiltSite = {
+            ...clone(site),
+            id: nextStringId('built'),
+            title: `${site.title} copy`.slice(0, 120),
+            published: false,
+            slug: null,
+            published_at: null,
+            created_at: stamp,
+            updated_at: stamp,
+          }
+          state.builtSites.unshift(copy)
+          return copy
+        }
+        if (sub === 'publish') {
+          if (site.status !== 'ready') {
+            fail('Only a finished site can be published.')
+          }
+          if (!site.slug) {
+            site.slug = `site-demo-${state.builtSites.indexOf(site) + 1}`
+          }
+          site.published = true
+          site.published_at = site.published_at ?? nowIso()
+          site.updated_at = nowIso()
+          return site
+        }
+        if (sub === 'unpublish') {
+          site.published = false
+          site.published_at = null
+          site.updated_at = nowIso()
+          return site
+        }
+        if (sub === 'revise') {
+          if (site.status !== 'ready') {
+            fail('This build failed. Build the site again instead.')
+          }
+          const mode = text(payload.mode)
+          if (mode === 'different') {
+            site.html = demoBuiltSiteHtml(site.prompt, 'different direction')
+          } else if (mode === 'section') {
+            const section = text(payload.section).trim()
+            if (!section) {
+              fail('Choose a section to regenerate.')
+            }
+            const htmlSection = section
+              .replace(/&/g, '&amp;')
+              .replace(/</g, '&lt;')
+              .replace(/>/g, '&gt;')
+            let refreshed = false
+            for (const candidate of [htmlSection, section]) {
+              const escaped = candidate.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+              const pattern = new RegExp(
+                `(<h[1-6][^>]*>)${escaped}(</h[1-6]>)`,
+              )
+              if (pattern.test(site.html)) {
+                site.html = site.html.replace(
+                  pattern,
+                  `$1${candidate.replace(/\.$/, '')}: a fresh take.$2`,
+                )
+                refreshed = true
+                break
+              }
+            }
+            if (!refreshed) {
+              site.html = site.html.replace(
+                /<h2([^>]*)>([^<]+)<\/h2>/,
+                '<h2$1>$2, refreshed</h2>',
+              )
+            }
+          } else {
+            fail('Choose a section or make the site different.')
+          }
+          site.updated_at = nowIso()
+          return site
+        }
+      }
     }
   }
 

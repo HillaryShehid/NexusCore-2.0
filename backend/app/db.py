@@ -306,6 +306,28 @@ CREATE TABLE IF NOT EXISTS websites (
 CREATE INDEX IF NOT EXISTS idx_websites_user_updated
     ON websites (user_id, updated_at DESC);
 
+-- Complete static sites built and optionally published from the Websites page.
+CREATE TABLE IF NOT EXISTS built_sites (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    title TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    html TEXT NOT NULL DEFAULT '',
+    model TEXT NOT NULL DEFAULT '',
+    provider TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'ready'
+        CHECK (status IN ('ready', 'failed')),
+    error TEXT,
+    slug TEXT UNIQUE,
+    published INTEGER NOT NULL DEFAULT 0,
+    published_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_built_sites_user_updated
+    ON built_sites (user_id, updated_at DESC);
+
 CREATE TABLE IF NOT EXISTS emails (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL DEFAULT 'local-owner',

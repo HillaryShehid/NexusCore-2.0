@@ -908,7 +908,10 @@ async function request<T>(
   let response: Response
   try {
     response = await fetch(apiUrl(path), { credentials: 'include', ...init, headers })
-  } catch {
+  } catch (cause) {
+    if (cause instanceof Error && cause.name === 'AbortError') {
+      throw cause
+    }
     throw new ApiError(
       'Cannot reach the Nexus backend. Check the backend address and that it is running.',
     )
@@ -1483,6 +1486,99 @@ export function deletePartner(partnerId: string): Promise<void> {
   return request<void>(`/api/partners/${encodeURIComponent(partnerId)}`, {
     method: 'DELETE',
   })
+}
+
+export type BuiltSiteStatus = 'ready' | 'failed'
+
+export type BuiltSiteSummary = {
+  id: string
+  title: string
+  prompt: string
+  status: BuiltSiteStatus
+  error: string | null
+  model: string
+  provider: string
+  published: boolean
+  slug: string | null
+  published_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type BuiltSite = BuiltSiteSummary & {
+  html: string
+}
+
+/** Full shareable URL for a published site, pointed at the backend. */
+export function builtSitePublicUrl(slug: string): string {
+  const path = apiUrl(`/s/${encodeURIComponent(slug)}`)
+  if (/^https?:\/\//i.test(path)) return path
+  if (typeof window === 'undefined') return path
+  return new URL(path, window.location.origin).toString()
+}
+
+export function listBuiltSites(): Promise<BuiltSiteSummary[]> {
+  return request<BuiltSiteSummary[]>('/api/built-sites')
+}
+
+export function getBuiltSite(siteId: string): Promise<BuiltSite> {
+  return request<BuiltSite>(`/api/built-sites/${encodeURIComponent(siteId)}`)
+}
+
+export function buildBuiltSite(
+  input: { prompt: string; preset?: string | null },
+  signal?: AbortSignal,
+): Promise<BuiltSite> {
+  return request<BuiltSite>('/api/built-sites', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+    signal,
+  })
+}
+
+export function saveBuiltSite(
+  siteId: string,
+  input: { html: string },
+): Promise<BuiltSite> {
+  return jsonPatch<BuiltSite>(`/api/built-sites/${encodeURIComponent(siteId)}`, input)
+}
+
+export function reviseBuiltSite(
+  siteId: string,
+  input: { mode: 'different' | 'section'; section?: string },
+): Promise<BuiltSite> {
+  return jsonPost<BuiltSite>(
+    `/api/built-sites/${encodeURIComponent(siteId)}/revise`,
+    input,
+  )
+}
+
+export function duplicateBuiltSite(siteId: string): Promise<BuiltSite> {
+  return jsonPost<BuiltSite>(
+    `/api/built-sites/${encodeURIComponent(siteId)}/duplicate`,
+    {},
+  )
+}
+
+export function deleteBuiltSite(siteId: string): Promise<void> {
+  return request<void>(`/api/built-sites/${encodeURIComponent(siteId)}`, {
+    method: 'DELETE',
+  })
+}
+
+export function publishBuiltSite(siteId: string): Promise<BuiltSite> {
+  return jsonPost<BuiltSite>(
+    `/api/built-sites/${encodeURIComponent(siteId)}/publish`,
+    {},
+  )
+}
+
+export function unpublishBuiltSite(siteId: string): Promise<BuiltSite> {
+  return jsonPost<BuiltSite>(
+    `/api/built-sites/${encodeURIComponent(siteId)}/unpublish`,
+    {},
+  )
 }
 
 export function listWebsites(): Promise<Website[]> {

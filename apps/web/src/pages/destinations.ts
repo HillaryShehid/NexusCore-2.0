@@ -89,7 +89,7 @@ export const websitesPage: PageDef = {
   label: 'Websites',
   path: '/websites',
   icon: 'globe',
-  description: 'Keep a site list and run a real server-side reachability check.',
+  description: 'Describe a website, preview and edit it, then publish a shareable link.',
 }
 
 export const businessPage: PageDef = {

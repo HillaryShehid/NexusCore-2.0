@@ -184,7 +184,7 @@ describe('public /demo route', () => {
     ['/demo/leaderboard', '592'],
     ['/demo/builder', 'Roastery wholesale portal'],
     ['/demo/research', 'How should a small studio price wholesale coffee packaging?'],
-    ['/demo/websites', 'Down · HTTP 503'],
+    ['/demo/websites', /A warm landing page for Willow & Stone Coffee/],
     ['/demo/business', 'Willow & Stone — brand sprint'],
     ['/demo/payments', 'Atelier Nord — brand kit'],
     ['/demo/partners', 'Approved the homepage refresh scope.'],

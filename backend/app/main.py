@@ -12,6 +12,10 @@ from app.api.admin import router as admin_router
 from app.api.auth import router as auth_router
 from app.api.briefing import router as briefing_router
 from app.api.builder import router as builder_router
+from app.api.built_sites import (
+    public_router as built_sites_public_router,
+    router as built_sites_router,
+)
 from app.api.calls import router as calls_router
 from app.api.email import router as email_router
 from app.api.finder import router as finder_router
@@ -274,10 +278,12 @@ def create_app(
     app.include_router(calls_router, prefix="/api")
     app.include_router(ledger_router, prefix="/api")
     app.include_router(builder_router, prefix="/api")
+    app.include_router(built_sites_router, prefix="/api")
     app.include_router(personal_router, prefix="/api")
     app.include_router(partners_router, prefix="/api")
     app.include_router(websites_router, prefix="/api")
     app.include_router(finder_router, prefix="/api")
+    app.include_router(built_sites_public_router)
     return app
 
 
