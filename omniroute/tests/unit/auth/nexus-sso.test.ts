@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-import { verifyNexusSsoToken } from "../../../src/server/auth/nexusSso";
+import {
+  publicNexusRedirectOrigin,
+  verifyNexusSsoToken,
+} from "../../../src/server/auth/nexusSso";
 
 const SECRET = "unit-test-nexus-sso-secret";
 
@@ -33,4 +36,28 @@ test("rejects missing token or secret", () => {
   assert.equal(verifyNexusSsoToken("abc.def", SECRET), null);
   const token = sign({ sub: "nexus:owner", exp: Math.floor(Date.now() / 1000) + 120 });
   assert.equal(verifyNexusSsoToken(token, ""), null);
+});
+
+test("builds redirect origin from forwarded headers instead of the internal bind address", () => {
+  const headers = new Headers({
+    host: "0.0.0.0:10000",
+    "x-forwarded-host": "nexus-route.onrender.com",
+    "x-forwarded-proto": "https",
+  });
+  const origin = publicNexusRedirectOrigin({
+    url: "http://0.0.0.0:10000/api/auth/nexus-exchange?token=bad",
+    headers,
+    env: {},
+  });
+  assert.equal(origin, "https://nexus-route.onrender.com");
+});
+
+test("prefers an explicit public URL for redirect origin", () => {
+  const headers = new Headers({ host: "0.0.0.0:10000" });
+  const origin = publicNexusRedirectOrigin({
+    url: "http://0.0.0.0:10000/api/auth/nexus-exchange",
+    headers,
+    env: { OMNIROUTE_PUBLIC_URL: "https://nexus-route.onrender.com/" },
+  });
+  assert.equal(origin, "https://nexus-route.onrender.com");
 });

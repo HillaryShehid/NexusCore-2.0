@@ -4,7 +4,8 @@ import {
   getDashboardJwtSecret,
   mintDashboardSessionToken,
 } from "@/shared/utils/dashboardSessionToken";
-import { verifyNexusSsoToken } from "@/server/auth/nexusSso";
+import { publicNexusRedirectOrigin, verifyNexusSsoToken } from "@/server/auth/nexusSso";
+import { updateSettings } from "@/lib/db/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -29,9 +30,20 @@ export async function GET(request: NextRequest) {
   const token = request.nextUrl.searchParams.get("token") || "";
   const nextPath = safeNextPath(request.nextUrl.searchParams.get("next"));
   const payload = verifyNexusSsoToken(token, secret);
+  const origin = publicNexusRedirectOrigin({
+    url: request.url,
+    headers: request.headers,
+  });
 
   if (!secret || !jwtSecret || !payload) {
-    return NextResponse.redirect(new URL("/login?error=nexus_sso", request.url));
+    return NextResponse.redirect(new URL("/login?error=nexus_sso", origin));
+  }
+
+  // A Nexus-authenticated user should land on the console, not the first-run wizard.
+  try {
+    await updateSettings({ setupComplete: true });
+  } catch {
+    // Non-fatal: the dashboard still opens with a valid session cookie.
   }
 
   const session = await mintDashboardSessionToken(jwtSecret);
@@ -42,9 +54,10 @@ export async function GET(request: NextRequest) {
   const secure =
     process.env.AUTH_COOKIE_SECURE === "true" ||
     forwardedProto === "https" ||
-    request.nextUrl.protocol === "https:";
+    request.nextUrl.protocol === "https:" ||
+    origin.startsWith("https://");
 
-  const response = NextResponse.redirect(new URL(nextPath, request.url));
+  const response = NextResponse.redirect(new URL(nextPath, origin));
   response.cookies.set(DASHBOARD_SESSION_COOKIE, session, {
     httpOnly: true,
     secure,

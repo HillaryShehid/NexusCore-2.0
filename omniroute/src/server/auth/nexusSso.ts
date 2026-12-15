@@ -47,3 +47,41 @@ export function verifyNexusSsoToken(
 export function originNexusSsoHeader(): string {
   return "x-nexus-sso";
 }
+
+/**
+ * Build the browser-facing origin for redirects. Behind a cloud proxy,
+ * request.url can point at the container's internal bind address, so prefer
+ * the configured public URL, then forwarded headers, then the request URL.
+ */
+export function publicNexusRedirectOrigin(args: {
+  url: string;
+  headers: { get(name: string): string | null };
+  env?: Record<string, string | undefined>;
+}): string {
+  const env = args.env || process.env;
+  const configured = (
+    env.NEXUSROUTE_PUBLIC_URL ||
+    env.OMNIROUTE_PUBLIC_URL ||
+    env.NEXT_PUBLIC_BASE_URL ||
+    ""
+  )
+    .split(",")[0]
+    .trim()
+    .replace(/\/+$/, "");
+  if (configured) return configured;
+
+  const forwardedProto = (args.headers.get("x-forwarded-proto") || "")
+    .split(",")[0]
+    .trim()
+    .toLowerCase();
+  const forwardedHost = (args.headers.get("x-forwarded-host") || "")
+    .split(",")[0]
+    .trim();
+  const requestUrl = new URL(args.url);
+  const scheme =
+    forwardedProto === "https" || forwardedProto === "http"
+      ? forwardedProto
+      : requestUrl.protocol.replace(":", "");
+  const host = forwardedHost || args.headers.get("host") || requestUrl.host;
+  return `${scheme}://${host}`;
+}
