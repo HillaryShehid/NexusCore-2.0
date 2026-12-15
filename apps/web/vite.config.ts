@@ -1,3 +1,4 @@
+import { fileURLToPath, URL } from 'node:url'
 import { loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
@@ -13,6 +14,9 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    resolve: {
+      alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
+    },
     server: {
       host: '0.0.0.0',
       allowedHosts: allowedHosts.length > 0 ? allowedHosts : undefined,

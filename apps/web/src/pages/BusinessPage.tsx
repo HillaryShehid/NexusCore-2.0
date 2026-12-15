@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useState,
+  type FormEvent,
+} from 'react'
 import {
   ApiError,
   createLedgerEntry,
@@ -11,6 +18,9 @@ import {
   type LedgerSummary,
 } from '../lib/api'
 import { amountToCents, formatCents } from '../lib/money'
+import Reveal from '../components/Reveal'
+
+const ChartPanel = lazy(() => import('../components/charts/ChartPanel'))
 
 function localToday(): string {
   const now = new Date()
@@ -25,6 +35,14 @@ function monthLabel(month: string): string {
   return new Date(year, number - 1, 1).toLocaleDateString(undefined, {
     month: 'long',
     year: 'numeric',
+  })
+}
+
+function shortMonthLabel(month: string): string {
+  const [year, number] = month.split('-').map(Number)
+  if (!year || !number) return month
+  return new Date(year, number - 1, 1).toLocaleDateString(undefined, {
+    month: 'short',
   })
 }
 
@@ -59,6 +77,9 @@ function BusinessPage() {
       setSummary(nextSummary)
       setLoadError(null)
     } catch (cause) {
+      // A failed read must not leave old totals on the page.
+      setEntries([])
+      setSummary(null)
       setLoadError(message(cause, 'Could not read the ledger.'))
     } finally {
       setLoading(false)
@@ -157,6 +178,13 @@ function BusinessPage() {
 
   const current = summary?.current
   const previousMonths = summary?.months.slice(1) ?? []
+  const chartRows =
+    summary?.months.map((month) => ({
+      label: shortMonthLabel(month.month),
+      tableLabel: monthLabel(month.month),
+      revenue: month.revenue_cents / 100,
+      cost: month.cost_cents / 100,
+    })) ?? []
 
   return (
     <section aria-labelledby="business-title" className="section-page">
@@ -207,6 +235,33 @@ function BusinessPage() {
           <p className="stat-foot">Stored for this month</p>
         </article>
       </section>
+
+      <Reveal>
+        <Suspense fallback={<p className="empty-state">Loading chart…</p>}>
+          <ChartPanel
+            data={chartRows}
+            description="Revenue and cost from the stored ledger entries. Empty months show zero."
+            emptyMessage={
+              loadError
+                ? 'The ledger could not be read.'
+                : loading
+                  ? 'Reading the ledger…'
+                  : 'No ledger entries yet. Add one to start the chart.'
+            }
+            formatValue={(value) => formatCents(Math.round(value * 100))}
+            series={[
+              {
+                key: 'revenue',
+                label: 'Revenue',
+                color: 'var(--chart-line-primary)',
+              },
+              { key: 'cost', label: 'Cost', color: 'var(--chart-line-secondary)' },
+            ]}
+            title="Revenue and cost, last three months"
+            valueHeading="Month"
+          />
+        </Suspense>
+      </Reveal>
 
       {loading ? (
         <p className="empty-state">Loading the ledger…</p>

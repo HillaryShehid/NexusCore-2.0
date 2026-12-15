@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { NavLink, Outlet, useLocation, useRoutes, type RouteObject } from 'react-router-dom'
 import NexusPanel from './components/NexusPanel'
+import PageTransition from './components/PageTransition'
 import { TourProvider } from './components/AppTour'
 import { useAuth, AuthGate } from './lib/auth'
 import { describeModel, useModelStatus } from './lib/useModelStatus'
@@ -229,7 +230,9 @@ function AppLayout() {
           <WorkspaceNavigation mobile />
 
           <div className="page-frame">
-            <Outlet />
+            <PageTransition>
+              <Outlet />
+            </PageTransition>
             <footer className="site-footer">
               <span>NEXUSCORE 2.0</span>
               <span>One intelligence. Many specialized roles.</span>

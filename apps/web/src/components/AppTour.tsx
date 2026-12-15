@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -12,6 +13,7 @@ import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { listConversations, saveTourProgress, type TourStatus } from '../lib/api'
 import { useAuth } from '../lib/auth'
+import { animateTourCard, prefersReducedMotion } from '../lib/motion'
 
 /**
  * The guided tour runs over the real app. Each step points at a stable
@@ -192,6 +194,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
   const [rect, setRect] = useState<DOMRect | null>(null)
   const [viewportTick, setViewportTick] = useState(0)
   const cardRef = useRef<HTMLDivElement>(null)
+  const cardInnerRef = useRef<HTMLDivElement>(null)
   const returnFocusRef = useRef<HTMLElement | null>(null)
   const autoStartedForRef = useRef<string | null>(null)
 
@@ -390,6 +393,18 @@ export function TourProvider({ children }: { children: ReactNode }) {
     cardRef.current?.focus()
   }, [mode, step])
 
+  // Move the card with GSAP when the step changes. Reduced motion keeps the
+  // card still; the step still changes at once.
+  useLayoutEffect(() => {
+    // Animate an inner wrapper. The outer card carries the placement
+    // transform (translateY(-50%) or -100%), so GSAP must not clear it.
+    const card = cardInnerRef.current
+    if (!card || mode === 'idle' || prefersReducedMotion()) {
+      return
+    }
+    void animateTourCard(card).catch(() => undefined)
+  }, [mode, step])
+
   useEffect(() => {
     if (mode === 'idle') {
       return
@@ -452,6 +467,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
         style={placement}
         tabIndex={-1}
       >
+        <div ref={cardInnerRef}>
         {mode === 'welcome' ? (
           <>
             <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-teal/80">
@@ -510,6 +526,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
             </div>
           </>
         )}
+        </div>
       </div>
     </div>
   )

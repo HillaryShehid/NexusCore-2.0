@@ -19,10 +19,13 @@ import {
 import { describeModel, useModelStatus } from '../lib/useModelStatus'
 import { useTour } from '../components/AppTour'
 import CoreOrb from '../components/CoreOrb'
+import Reveal from '../components/Reveal'
 import { livePages } from './destinations'
 
 // Three.js stays in its own chunk; the CSS orb covers first paint.
 const HoloCore = lazy(() => import('../components/HoloCore'))
+// Chart code is a separate chunk. The sign-in screen never downloads it.
+const ChartPanel = lazy(() => import('../components/charts/ChartPanel'))
 
 const OUTCOME_LABELS: Record<string, string> = {
   connected: 'Connected',
@@ -62,6 +65,7 @@ function OverviewPage() {
   const [summary, setSummary] = useState<CallSummary | null>(null)
   const [calls, setCalls] = useState<CallRecord[]>([])
   const [board, setBoard] = useState<LeaderboardData | null>(null)
+  const [monthlyBoard, setMonthlyBoard] = useState<LeaderboardData | null>(null)
   const [conversations, setConversations] = useState<ConversationSummary[]>([])
   const [reminders, setReminders] = useState<Reminder[]>([])
   const [memories, setMemories] = useState<Memory[]>([])
@@ -75,6 +79,7 @@ function OverviewPage() {
           nextSummary,
           nextCalls,
           nextBoard,
+          nextMonthlyBoard,
           nextConversations,
           nextReminders,
           nextMemories,
@@ -82,6 +87,7 @@ function OverviewPage() {
           getCallSummary(),
           listCalls(),
           getLeaderboard('weekly'),
+          getLeaderboard('monthly'),
           listConversations(),
           listReminders(),
           listMemories(),
@@ -90,12 +96,21 @@ function OverviewPage() {
         setSummary(nextSummary)
         setCalls(nextCalls)
         setBoard(nextBoard)
+        setMonthlyBoard(nextMonthlyBoard)
         setConversations(nextConversations)
         setReminders(nextReminders)
         setMemories(nextMemories)
         setLoadError(null)
       } catch (cause) {
         if (!cancelled) {
+          // A failed read must not leave old totals on the page.
+          setSummary(null)
+          setCalls([])
+          setBoard(null)
+          setMonthlyBoard(null)
+          setConversations([])
+          setReminders([])
+          setMemories([])
           setLoadError(
             cause instanceof ApiError
               ? cause.message
@@ -111,6 +126,22 @@ function OverviewPage() {
 
   const recentCalls = calls.slice(0, 5)
   const topRows = board?.rows.filter((row) => row.total > 0).slice(0, 3) ?? []
+  const monthlyActivity = monthlyBoard
+    ? [
+        {
+          label: 'Chat',
+          tableLabel: 'Chat messages',
+          value: monthlyBoard.totals.chat_messages,
+        },
+        {
+          label: 'Team',
+          tableLabel: 'Team messages',
+          value: monthlyBoard.totals.team_messages,
+        },
+        { label: 'Chats', value: monthlyBoard.totals.chats },
+        { label: 'Reminders', value: monthlyBoard.totals.reminders },
+      ]
+    : []
 
   return (
     <div className="dashboard">
@@ -186,6 +217,27 @@ function OverviewPage() {
           <p className="stat-foot">Stored call records</p>
         </article>
       </section>
+
+      <Reveal>
+        <Suspense fallback={<p className="empty-state">Loading chart…</p>}>
+          <ChartPanel
+            data={monthlyActivity}
+            description="Counted from stored chats, team messages and reminders in the last 30 days. No sample data."
+            emptyMessage={
+              loadError
+                ? 'The stored activity could not be read.'
+                : monthlyBoard
+                  ? 'No activity is stored for the last 30 days yet.'
+                  : 'Reading stored activity…'
+            }
+            series={[
+              { key: 'value', label: 'Count', color: 'var(--chart-line-primary)' },
+            ]}
+            title="Activity, last 30 days"
+            valueHeading="Action"
+          />
+        </Suspense>
+      </Reveal>
 
       <div className="dash-grid">
         <section className="panel" aria-labelledby="recent-calls">

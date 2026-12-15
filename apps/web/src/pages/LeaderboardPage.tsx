@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import {
   ApiError,
   getLeaderboard,
   type LeaderboardData,
   type LeaderboardPeriod,
 } from '../lib/api'
+import Reveal from '../components/Reveal'
+
+const ChartPanel = lazy(() => import('../components/charts/ChartPanel'))
 
 const periods: { id: LeaderboardPeriod; label: string }[] = [
   { id: 'daily', label: 'Daily' },
@@ -32,6 +35,8 @@ function LeaderboardPage() {
   useEffect(() => {
     let cancelled = false
     setLoading(true)
+    // Do not show the previous period under the new selection.
+    setData(null)
     void (async () => {
       try {
         const next = await getLeaderboard(period)
@@ -41,6 +46,7 @@ function LeaderboardPage() {
         }
       } catch (cause) {
         if (!cancelled) {
+          setData(null)
           setError(
             cause instanceof ApiError
               ? cause.message
@@ -58,6 +64,23 @@ function LeaderboardPage() {
 
   const totals = data?.totals
   const activeAccounts = data?.rows.filter((row) => row.total > 0).length ?? 0
+  const chartRows =
+    data?.rows
+      .filter((row) => row.total > 0)
+      .slice(0, 8)
+      .map((row, index) => {
+        const shortName =
+          row.display_name.length > 10
+            ? `${row.display_name.slice(0, 9)}…`
+            : row.display_name
+        return {
+          // A zero-width suffix keeps two accounts with the same short name
+          // as separate bars. The table still shows the full name.
+          label: `${shortName}${'\u200B'.repeat(index)}`,
+          tableLabel: row.display_name,
+          value: row.total,
+        }
+      }) ?? []
   const windowText = !data
     ? 'Loading'
     : data.window_start
@@ -127,6 +150,31 @@ function LeaderboardPage() {
           <p className="stat-foot">At least one action</p>
         </article>
       </section>
+
+      <Reveal>
+        <Suspense fallback={<p className="empty-state">Loading chart…</p>}>
+          <ChartPanel
+            data={chartRows}
+            description={`Top accounts by total activity for ${data?.window_label.toLowerCase() ?? 'this period'}. Counted from stored records.`}
+            emptyMessage={
+              error
+                ? 'The leaderboard could not be read.'
+                : loading
+                  ? 'Reading stored activity…'
+                  : 'No activity is stored for this period yet.'
+            }
+            series={[
+              {
+                key: 'value',
+                label: 'Total activity',
+                color: 'var(--chart-line-primary)',
+              },
+            ]}
+            title="Activity by account"
+            valueHeading="Account"
+          />
+        </Suspense>
+      </Reveal>
 
       <section className="panel" aria-labelledby="team-performance">
         <div className="panel-head">

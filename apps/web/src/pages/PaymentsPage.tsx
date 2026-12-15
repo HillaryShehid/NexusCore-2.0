@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useState,
+  type FormEvent,
+} from 'react'
 import {
   ApiError,
   createPayment,
@@ -13,6 +20,9 @@ import {
 } from '../lib/api'
 import { amountToCents, formatCents } from '../lib/money'
 import { useHashScroll } from '../lib/useHashScroll'
+import Reveal from '../components/Reveal'
+
+const ChartPanel = lazy(() => import('../components/charts/ChartPanel'))
 
 const STATUS_LABELS: Record<PaymentStatus, string> = {
   pending: 'Pending',
@@ -69,6 +79,9 @@ function PaymentsPage() {
       setSummary(nextSummary)
       setLoadError(null)
     } catch (cause) {
+      // A failed read must not leave old totals on the page.
+      setPayments([])
+      setSummary(null)
       setLoadError(message(cause, 'Could not read the payments.'))
     } finally {
       setLoading(false)
@@ -167,6 +180,11 @@ function PaymentsPage() {
   const primary = totals[0]
   const monthCount = totals.reduce((total, item) => total + item.count, 0)
   const multipleCurrencies = totals.length > 1
+  const chartRows = totals.map((total) => ({
+    label: total.currency,
+    in: total.in_cents / 100,
+    out: total.out_cents / 100,
+  }))
 
   return (
     <section aria-labelledby="payments-title" className="section-page">
@@ -234,6 +252,35 @@ function PaymentsPage() {
           <p className="stat-foot">Paid in minus paid out</p>
         </article>
       </section>
+
+      <Reveal>
+        <Suspense fallback={<p className="empty-state">Loading chart…</p>}>
+          <ChartPanel
+            data={chartRows}
+            description="Paid charges for the current month, grouped by currency. Currencies are never added together."
+            emptyMessage={
+              loadError
+                ? 'The payments could not be read.'
+                : loading
+                  ? 'Reading the payments…'
+                  : 'No paid charges this month yet.'
+            }
+            formatValue={(value, row) =>
+              formatCents(Math.round(value * 100), String(row.label))
+            }
+            series={[
+              { key: 'in', label: 'Money in', color: 'var(--chart-line-primary)' },
+              {
+                key: 'out',
+                label: 'Money out',
+                color: 'var(--chart-line-secondary)',
+              },
+            ]}
+            title="Money in and out by currency"
+            valueHeading="Currency"
+          />
+        </Suspense>
+      </Reveal>
 
       {loading ? (
         <p className="empty-state">Loading the payments…</p>
