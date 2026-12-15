@@ -16,6 +16,7 @@ import type {
   ChatMessage,
   ChatReply,
   ChatSource,
+  ClockInfo,
   Conversation,
   EmailItem,
   FinderGroup,
@@ -168,6 +169,33 @@ function currentTimeZone(): string {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
   } catch {
     return 'UTC'
+  }
+}
+
+function demoClock(): ClockInfo {
+  const now = new Date()
+  const timezone = text(state.user.timezone) || currentTimeZone()
+  try {
+    const day = new Intl.DateTimeFormat('en-US', {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: timezone,
+    }).format(now)
+    const time = new Intl.DateTimeFormat('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone: timezone,
+      timeZoneName: 'short',
+    }).format(now)
+    return {
+      now: now.toISOString(),
+      timezone,
+      date_line: `${day} · ${time} · ${timezone}`,
+    }
+  } catch {
+    return { now: now.toISOString(), timezone, date_line: now.toDateString() }
   }
 }
 
@@ -614,7 +642,11 @@ function sendChat(payload: Payload): ChatReply {
     state.conversations.flatMap((conversation) => conversation.messages),
   )
   const assistantMessageId = userMessageId + 1
-  const timezone = text(payload.timezone, currentTimeZone())
+  const requestedTimezone = text(payload.timezone).trim()
+  const timezone =
+    requestedTimezone ||
+    text(state.user.timezone) ||
+    currentTimeZone()
 
   let conversation: Conversation | undefined
   if (requestedId) {
@@ -809,6 +841,15 @@ function updateMe(payload: Payload): AuthUser {
   if (Object.prototype.hasOwnProperty.call(payload, 'personality')) {
     state.user.personality = text(payload.personality).slice(0, 4000)
   }
+  if (Object.prototype.hasOwnProperty.call(payload, 'timezone')) {
+    const timezone = text(payload.timezone).trim()
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format(new Date())
+    } catch {
+      fail('Choose a valid timezone name like America/Toronto.')
+    }
+    state.user.timezone = timezone
+  }
   return userView()
 }
 
@@ -917,6 +958,14 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
 
   if (resource === 'chat' && method === 'POST') {
     return sendChat(payload)
+  }
+
+  if (resource === 'clock' && method === 'GET') {
+    return demoClock()
+  }
+
+  if (resource === 'tool-runs' && method === 'GET') {
+    return []
   }
 
   if (resource === 'reminders') {

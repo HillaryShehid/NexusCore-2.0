@@ -25,6 +25,7 @@ from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.db import LOCAL_USER_ID, connect, initialize
+from app.services.clock import now_utc as clock_now_utc
 from app.services.push_service import PushService
 
 logger = logging.getLogger(__name__)
@@ -37,10 +38,20 @@ RELATIVE = re.compile(
     re.IGNORECASE,
 )
 ABSOLUTE = re.compile(
-    r"^remind me(?:\s+(today|tomorrow))?\s+at\s+"
+    r"^remind me(?:\s+(today|tomorrow|next\s+"
+    r"(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)))?\s+at\s+"
     r"(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s+to\s+(.+)$",
     re.IGNORECASE,
 )
+WEEKDAYS = {
+    "monday": 0,
+    "tuesday": 1,
+    "wednesday": 2,
+    "thursday": 3,
+    "friday": 4,
+    "saturday": 5,
+    "sunday": 6,
+}
 PLEASE = re.compile(r"^please\s+", re.IGNORECASE)
 
 
@@ -52,7 +63,7 @@ class ParsedReminder:
 
 
 def _now_utc() -> datetime:
-    return datetime.now(timezone.utc)
+    return clock_now_utc()
 
 
 def _as_utc(moment: datetime) -> datetime:
@@ -106,12 +117,14 @@ def _clean(text: str) -> str:
 def parse_reminder(
     text: str, now: datetime | None = None, timezone_name: str = "UTC"
 ) -> ParsedReminder | None:
-    """Parse the supported reminder sentences.
+    """Parse the supported reminder sentences against the real local clock.
 
     Supported forms:
       remind me in 10 minutes to take the chicken out
       remind me at 6pm to call Sam
       remind me tomorrow at 9am to send the invoice
+      remind me tomorrow at 3 to send the invoice
+      remind me next friday at 10am to call Sam
     """
     cleaned = PLEASE.sub("", text.strip())
     zone = zone_for(timezone_name)
@@ -133,7 +146,7 @@ def parse_reminder(
     if not absolute:
         return None
 
-    day_word = (absolute.group(1) or "").casefold()
+    day_word = " ".join((absolute.group(1) or "").casefold().split())
     hour = int(absolute.group(2))
     minute = int(absolute.group(3) or 0)
     meridiem = (absolute.group(4) or "").casefold()
@@ -148,11 +161,40 @@ def parse_reminder(
     elif hour > 23:
         return None
 
-    days_ahead = 1 if day_word == "tomorrow" else 0
-    target_date = local_now.date() + timedelta(days=days_ahead)
-    candidate = datetime.combine(target_date, time(hour, minute), tzinfo=zone)
-    if not day_word and candidate <= local_now:
-        candidate += timedelta(days=1)
+    days_ahead = 0
+    if day_word == "tomorrow":
+        days_ahead = 1
+    elif day_word.startswith("next "):
+        target = WEEKDAYS.get(day_word.split(" ", 1)[1])
+        if target is None:
+            return None
+        days_ahead = (target - local_now.weekday()) % 7 or 7
+
+    # A bare hour ("tomorrow at 3") is afternoon/evening for a named day.
+    # With no day word, pick the next upcoming occurrence of that hour.
+    if not meridiem and 1 <= hour <= 11 and day_word:
+        hour += 12
+
+    if not day_word and not meridiem and 1 <= hour <= 11:
+        choices: list[datetime] = []
+        for day_offset in (0, 1):
+            target_date = local_now.date() + timedelta(days=day_offset)
+            for candidate_hour in (hour, hour + 12):
+                candidate = datetime.combine(
+                    target_date, time(candidate_hour, minute), tzinfo=zone
+                )
+                if candidate > local_now:
+                    choices.append(candidate)
+        if not choices:
+            return None
+        candidate = min(choices)
+    else:
+        target_date = local_now.date() + timedelta(days=days_ahead)
+        candidate = datetime.combine(target_date, time(hour, minute), tzinfo=zone)
+        if not day_word and candidate <= local_now:
+            candidate += timedelta(days=1)
+        elif day_word == "today" and candidate <= local_now:
+            return None
 
     return ParsedReminder(
         text=body,

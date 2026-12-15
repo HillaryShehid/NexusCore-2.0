@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS users (
     is_admin INTEGER NOT NULL DEFAULT 0,
     tour_status TEXT NOT NULL DEFAULT 'not_started',
     tour_step INTEGER NOT NULL DEFAULT 0,
+    timezone TEXT NOT NULL DEFAULT 'America/Toronto',
     created_at TEXT NOT NULL
 );
 
@@ -94,6 +95,22 @@ CREATE TABLE IF NOT EXISTS reminders (
     message_id INTEGER,
     cancelled_at TEXT
 );
+
+CREATE TABLE IF NOT EXISTS tool_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    conversation_id TEXT,
+    tool TEXT NOT NULL,
+    query TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'ok',
+    detail TEXT NOT NULL DEFAULT '',
+    result_count INTEGER NOT NULL DEFAULT 0,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_tool_runs_user_created
+    ON tool_runs (user_id, id DESC);
 
 CREATE TABLE IF NOT EXISTS push_subscriptions (
     endpoint TEXT PRIMARY KEY,
@@ -507,6 +524,12 @@ def _initialize(path: str | Path) -> None:
         if "tour_step" not in _columns(connection, "users"):
             connection.execute(
                 "ALTER TABLE users ADD COLUMN tour_step INTEGER NOT NULL DEFAULT 0"
+            )
+        # Existing accounts start in the owner's zone and can change it later.
+        if "timezone" not in _columns(connection, "users"):
+            connection.execute(
+                "ALTER TABLE users ADD COLUMN timezone TEXT NOT NULL"
+                " DEFAULT 'America/Toronto'"
             )
         # Older email tables were created before the atomic send claim existed.
         if "send_token" not in _columns(connection, "emails"):

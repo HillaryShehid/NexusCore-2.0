@@ -162,6 +162,25 @@ export type AuthUser = {
   is_admin: boolean
   tour_status?: TourStatus
   tour_step?: number
+  timezone?: string
+}
+
+export type ClockInfo = {
+  now: string
+  timezone: string
+  date_line: string
+}
+
+export type ToolRun = {
+  id: number
+  conversation_id: string | null
+  tool: string
+  query: string
+  status: string
+  detail: string
+  result_count: number
+  duration_ms: number
+  created_at: string
 }
 
 export type AdminAccount = {
@@ -736,7 +755,7 @@ async function request<T>(
   }
 }
 
-function browserTimezone(): string {
+export function browserTimezone(): string {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
   } catch {
@@ -934,6 +953,22 @@ export function updateAccountPersonality(personality: string): Promise<AuthUser>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ personality }),
   })
+}
+
+export function updateAccountTimezone(timezone: string): Promise<AuthUser> {
+  return request<AuthUser>('/api/auth/me', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ timezone }),
+  })
+}
+
+export function listToolRuns(): Promise<ToolRun[]> {
+  return request<ToolRun[]>('/api/tool-runs')
+}
+
+export function getServerClock(): Promise<ClockInfo> {
+  return request<ClockInfo>('/api/clock')
 }
 
 export function saveTourProgress(

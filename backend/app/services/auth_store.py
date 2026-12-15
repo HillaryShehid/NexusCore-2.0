@@ -21,6 +21,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
 
+from app.services.clock import DEFAULT_TIMEZONE, valid_timezone
 from app.db import (
     LOCAL_OWNER_NAME,
     LOCAL_USER_ID,
@@ -72,6 +73,7 @@ class User:
     personality: str = ""
     tour_status: str = "not_started"
     tour_step: int = 0
+    timezone: str = DEFAULT_TIMEZONE
 
     @property
     def display_name(self) -> str:
@@ -97,6 +99,14 @@ def validate_name(name: str) -> str:
         raise ValueError(f"Enter a name between 1 and {USER_NAME_MAX} characters.")
     if len(cleaned) > USER_NAME_MAX:
         raise ValueError(f"Keep the name under {USER_NAME_MAX} characters.")
+    return cleaned
+
+
+def validate_timezone(timezone_name: str) -> str:
+    """Store a real IANA timezone name for clock and reminder resolution."""
+    cleaned = valid_timezone(timezone_name)
+    if not cleaned:
+        raise ValueError("Choose a valid timezone name like America/Toronto.")
     return cleaned
 
 
@@ -192,6 +202,7 @@ class UserStore:
             personality=str(row["personality"] or ""),
             tour_status=str(row["tour_status"] or "not_started"),
             tour_step=int(row["tour_step"] or 0),
+            timezone=str(row["timezone"] or DEFAULT_TIMEZONE),
         )
 
     def ensure_local_user(self) -> None:
@@ -210,7 +221,7 @@ class UserStore:
         with closing(connect(self.path)) as connection:
             row = connection.execute(
                 "SELECT id, email, name, personality, created_at, is_admin,"
-                " tour_status, tour_step FROM users WHERE id = ?",
+                " tour_status, tour_step, timezone FROM users WHERE id = ?",
                 (user_id,),
             ).fetchone()
         return self._user(row) if row is not None else None
@@ -234,6 +245,20 @@ class UserStore:
         with closing(connect(self.path)) as connection:
             connection.execute(
                 "UPDATE users SET personality = ? WHERE id = ?",
+                (cleaned, user_id),
+            )
+            connection.commit()
+        user = self.get_user(user_id)
+        if user is None:
+            raise LookupError("The account could not be found.")
+        return user
+
+    def set_timezone(self, user_id: str, timezone_name: str) -> User:
+        """Store the account timezone used for the clock and reminders."""
+        cleaned = validate_timezone(timezone_name)
+        with closing(connect(self.path)) as connection:
+            connection.execute(
+                "UPDATE users SET timezone = ? WHERE id = ?",
                 (cleaned, user_id),
             )
             connection.commit()
@@ -328,7 +353,7 @@ class UserStore:
         with closing(connect(self.path)) as connection:
             row = connection.execute(
                 "SELECT id, email, password_hash, name, personality, created_at, is_admin,"
-                " tour_status, tour_step FROM users WHERE email = ?",
+                " tour_status, tour_step, timezone FROM users WHERE email = ?",
                 (normalized,),
             ).fetchone()
         if row is None or not verify_password(password, row["password_hash"]):
@@ -390,7 +415,7 @@ class UserStore:
         with closing(connect(self.path)) as connection:
             row = connection.execute(
                 "SELECT u.id, u.email, u.name, u.personality, u.is_admin, u.created_at,"
-                " u.tour_status, u.tour_step, s.expires_at"
+                " u.tour_status, u.tour_step, u.timezone, s.expires_at"
                 " FROM sessions s JOIN users u ON u.id = s.user_id"
                 " WHERE s.token_hash = ?",
                 (_token_hash(token),),

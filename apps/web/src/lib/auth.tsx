@@ -9,6 +9,7 @@ import {
 } from 'react'
 import {
   ApiError,
+  browserTimezone,
   getAuthSession,
   readAuthToken,
   signIn as signInRequest,
@@ -16,6 +17,7 @@ import {
   signUp as signUpRequest,
   updateAccountName,
   updateAccountPersonality,
+  updateAccountTimezone,
   type AuthSession,
 } from './api'
 import { resetModelStatus } from './useModelStatus'
@@ -25,6 +27,7 @@ export type AuthContextValue = {
   signOut: () => Promise<void>
   updateName: (name: string) => Promise<void>
   updatePersonality: (personality: string) => Promise<void>
+  updateTimezone: (timezone: string) => Promise<void>
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null)
@@ -41,6 +44,12 @@ export function useAuth(): AuthContextValue {
 export function useDisplayName(fallback = 'Hilal'): string {
   const value = useContext(AuthContext)
   return value?.session.user?.display_name?.trim() || fallback
+}
+
+/** The stored account timezone, or the browser timezone in isolated tests. */
+export function useAccountTimezone(fallback = browserTimezone()): string {
+  const value = useContext(AuthContext)
+  return value?.session.user?.timezone?.trim() || fallback
 }
 
 function AuthScreen({ children }: { children: ReactNode }) {
@@ -323,6 +332,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
     )
   }, [])
 
+  const updateTimezone = useCallback(async (timezone: string) => {
+    const user = await updateAccountTimezone(timezone)
+    setSession((current) =>
+      current ? { ...current, user } : current,
+    )
+  }, [])
+
   if (loading) {
     return <AuthLoading />
   }
@@ -342,7 +358,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ session, signOut, updateName, updatePersonality }}>
+    <AuthContext.Provider value={{ session, signOut, updateName, updatePersonality, updateTimezone }}>
       {children}
     </AuthContext.Provider>
   )

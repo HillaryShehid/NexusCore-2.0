@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 
 from app.core.config import settings
 from app.db import LOCAL_OWNER_NAME, LOCAL_USER_ID
+from app.services.clock import DEFAULT_TIMEZONE
 from app.personality import PERSONALITY_MAX
 from app.services.auth_store import (
     SESSION_COOKIE,
@@ -44,6 +45,7 @@ class AccountUpdate(BaseModel):
     # The store trims and checks both fields, so the messages are clear.
     name: str | None = Field(default=None, min_length=1, max_length=120)
     personality: str | None = Field(default=None, max_length=PERSONALITY_MAX)
+    timezone: str | None = Field(default=None, max_length=64)
 
 
 class TourUpdate(BaseModel):
@@ -61,6 +63,7 @@ class AuthUser(BaseModel):
     is_admin: bool = False
     tour_status: str = "not_started"
     tour_step: int = 0
+    timezone: str = DEFAULT_TIMEZONE
 
 
 class AuthSession(BaseModel):
@@ -91,6 +94,7 @@ def _as_user(user, *, local: bool = False) -> AuthUser:
         is_admin=bool(user.is_admin),
         tour_status=user.tour_status,
         tour_step=user.tour_step,
+        timezone=user.timezone or DEFAULT_TIMEZONE,
     )
 
 
@@ -106,6 +110,7 @@ def _local_user(store: UserStore) -> AuthUser:
         is_admin=bool(stored.is_admin) if stored else False,
         tour_status=stored.tour_status if stored else "not_started",
         tour_step=stored.tour_step if stored else 0,
+        timezone=(stored.timezone if stored else "") or DEFAULT_TIMEZONE,
     )
 
 
@@ -332,11 +337,11 @@ def update_account(
     store: UserStore = Depends(get_user_store),
     user: AuthUser = Depends(get_current_user),
 ) -> AuthUser:
-    """Change the name or personality shown in the workspace."""
-    if payload.name is None and payload.personality is None:
+    """Change the name, personality or timezone of the account."""
+    if payload.name is None and payload.personality is None and payload.timezone is None:
         raise HTTPException(
             status_code=422,
-            detail="Send a display name or a personality prompt.",
+            detail="Send a display name, a personality prompt or a timezone.",
         )
     try:
         updated = None
@@ -344,6 +349,8 @@ def update_account(
             updated = store.set_name(user.id, payload.name)
         if payload.personality is not None:
             updated = store.set_personality(user.id, payload.personality)
+        if payload.timezone is not None:
+            updated = store.set_timezone(user.id, payload.timezone)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except LookupError as exc:

@@ -56,6 +56,8 @@ def _recall_line(now: datetime, conversation: Mapping[str, Any]) -> str | None:
     when = _moment(conversation.get("updated_at"))
     if when is None:
         return f"Last time we talked it was about “{title}”."
+    if when.tzinfo is not None and now.tzinfo is not None:
+        when = when.astimezone(now.tzinfo)
 
     days = (now.date() - when.date()).days
     if days <= 0:

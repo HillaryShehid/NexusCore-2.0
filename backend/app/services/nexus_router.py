@@ -1124,6 +1124,7 @@ class NexusRouter:
         *,
         compress: bool = True,
         stream: bool = False,
+        tools: Sequence[Mapping[str, Any]] | None = None,
     ) -> dict[str, Any] | Iterator[str]:
         """Answer a conversation. Set ``stream=True`` to get text chunks."""
         if not messages:
@@ -1137,7 +1138,7 @@ class NexusRouter:
         if stream:
             return self._stream_chat(prepared, mode)
 
-        result = self._chat_attempts(prepared, mode, "chat")
+        result = self._chat_attempts(prepared, mode, "chat", tools=tools)
         if compression is not None:
             result["compression"] = compression
         return result
@@ -1607,6 +1608,8 @@ class NexusRouter:
         messages: Sequence[Mapping[str, Any]],
         mode: str | None,
         capability: str,
+        *,
+        tools: Sequence[Mapping[str, Any]] | None = None,
     ) -> dict[str, Any]:
         chosen_mode, candidates = self._candidates(mode, capability)
         last_error: str | None = None
@@ -1614,9 +1617,32 @@ class NexusRouter:
         for entry, config, model in candidates:
             provider = entry.get("provider", "")
             started = time.time()
-            status, data, detail = self._send(
-                provider, self._base_url(entry, config), entry["api_key"], model, messages
-            )
+            if tools:
+                try:
+                    status, data, detail = self._send(
+                        provider,
+                        self._base_url(entry, config),
+                        entry["api_key"],
+                        model,
+                        messages,
+                        tools=tools,
+                    )
+                except TypeError:
+                    status, data, detail = self._send(
+                        provider,
+                        self._base_url(entry, config),
+                        entry["api_key"],
+                        model,
+                        messages,
+                    )
+            else:
+                status, data, detail = self._send(
+                    provider,
+                    self._base_url(entry, config),
+                    entry["api_key"],
+                    model,
+                    messages,
+                )
 
             if self._handle_failure(entry, status, detail):
                 if status == 402 and entry.get("keyless"):
@@ -1630,7 +1656,8 @@ class NexusRouter:
                 continue
 
             text = _extract_text(data)
-            if not text:
+            tool_calls = _extract_tool_calls(data)
+            if not text and not tool_calls:
                 last_error = f"{config['name']} returned an empty reply."
                 continue
 
@@ -1640,6 +1667,7 @@ class NexusRouter:
 
             return {
                 "reply": text,
+                "tool_calls": tool_calls,
                 "provider": provider,
                 "provider_name": config["name"],
                 "key_label": entry.get("label", ""),
@@ -1860,6 +1888,8 @@ class NexusRouter:
         api_key: str,
         model: str,
         messages: Sequence[Mapping[str, Any]],
+        *,
+        tools: Sequence[Mapping[str, Any]] | None = None,
     ) -> tuple[int, dict[str, Any] | None, str | None]:
         """Return (status, body, error detail). Status 0 means unreachable."""
         headers = {"Content-Type": "application/json"}
@@ -1867,7 +1897,14 @@ class NexusRouter:
             headers["Authorization"] = f"Bearer {api_key}"
         if provider == "openrouter":
             headers["X-Title"] = "NexusCore"
-        payload = {"model": model, "messages": list(messages), "temperature": 0.4}
+        payload: dict[str, Any] = {
+            "model": model,
+            "messages": list(messages),
+            "temperature": 0.4,
+        }
+        if tools:
+            payload["tools"] = list(tools)
+            payload["tool_choice"] = "auto"
         try:
             response = httpx.post(
                 f"{base_url.rstrip('/')}/chat/completions",
@@ -1943,6 +1980,23 @@ def _error_detail(data: Any, status_code: int) -> str:
         if isinstance(detail, str) and detail.strip():
             return detail.strip()
     return f"The provider returned {status_code}."
+
+
+def _extract_tool_calls(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """Read OpenAI-style tool calls from a response, if any are present."""
+    try:
+        message = data["choices"][0]["message"]
+    except (KeyError, IndexError, TypeError):
+        return []
+    if not isinstance(message, dict):
+        return []
+    raw = message.get("tool_calls")
+    if isinstance(raw, list):
+        return [dict(item) for item in raw if isinstance(item, dict)]
+    legacy = message.get("function_call")
+    if isinstance(legacy, dict) and legacy.get("name"):
+        return [{"id": "call_0", "type": "function", "function": dict(legacy)}]
+    return []
 
 
 def _extract_text(data: dict[str, Any]) -> str:

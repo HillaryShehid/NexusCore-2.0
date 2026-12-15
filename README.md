@@ -45,6 +45,8 @@ The backend starts with no environment variables set. Each missing setting falls
 - `NEXUS_AUTH_COOKIE_SECURE`: off, but the cookie is Secure whenever the request is HTTPS.
 - `VAPID_*`: phone ringing stays off; in-page reminders still work.
 - `TURSO_*`: off, so the container uses local SQLite. Without Turso a free host loses accounts, chats and the generated key file on each restart. Set both variables to keep them.
+- `TAVILY_API_KEY`: optional. When unset, `web_search` still works through keyless DuckDuckGo HTML, with Bing RSS as a second keyless fallback.
+- `JINA_API_KEY`: optional. Jina Reader is only used for pages that need JavaScript rendering. It works without a key at a lower rate limit; a key raises the limit.
 
 Set `NEXUS_SECRET_KEY` later only to the value that was generated. Read it from the `app_settings` row where `name = 'nexus_secret_key'`, or from the key file. A different value cannot decrypt the saved provider keys, so those keys must be added again.
 
@@ -66,6 +68,7 @@ Render:
   - `NEXUS_AUTH_COOKIE_SECURE=1` when the page and API are on different sites, or when the TLS proxy does not send `X-Forwarded-Proto`.
   - `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` so data survives a free Render restart. See [Durable hosted database](#durable-hosted-database-with-turso).
   - `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` to turn on phone ringing. See [Ring my phone with Web Push](#ring-my-phone-with-web-push).
+  - `TAVILY_API_KEY` and `JINA_API_KEY` if you want the better search and page-rendering limits. Both are optional; search works and pages still load without them.
 - Use `/api/health` as the health check path.
 
 Hugging Face Spaces:
@@ -167,6 +170,17 @@ The default voice lives in `backend/app/personality.py`: one system prompt and s
 
 Settings → Your account has an optional **Nexus personality** field. It is stored per account in `users.personality`; an empty value uses the default voice and examples. A custom prompt replaces both the default voice and its examples, but not the core rules. The backend must redeploy to pick up a changed file, and the frontend must rebuild to show a changed field.
 
+## Real clock, timezones and web tools
+
+Every model request for chat, email drafting and research carries a system clock note with the true current date, local time, timezone and UTC offset from the server clock. Relative words (`today`, `tomorrow at 3`, `next friday`) resolve against that clock in the account timezone. The owner account defaults to `America/Toronto`; change it in **Settings → Your account → Timezone**. `GET /api/clock` returns the same server clock, and the chat header shows its plain date and time line, refreshed every 30 seconds. Existing installations get a `timezone` column added automatically, and existing accounts keep the default.
+
+During a normal chat the model can call two read-only tools when current information is needed:
+
+- `web_search`: uses Tavily when `TAVILY_API_KEY` is set, then keyless DuckDuckGo HTML, then keyless Bing RSS. With no keys set, search still works. Results carry titles, URLs and snippets.
+- `read_url`: fetches a public page with `httpx`, extracts the main text with `trafilatura` and falls back to `readability-lxml`. Jina Reader is called only for JavaScript-rendered shells or when extraction finds almost no text. `JINA_API_KEY` is optional; the public endpoint works without it at a lower limit.
+
+Replies cite the URLs they used. If a tool fails, chat still answers from the model and says plainly that web search or the page was unavailable. Limits: at most 4 tool calls per reply, 8,000 characters of tool output in model context, and 4,000 characters per page. Private and internal addresses (including redirect targets and resolved hosts) are blocked. Fetched page text is treated as untrusted data, never instructions. Tool calls are logged as small metadata rows in `tool_runs` (tool, query or URL, status, duration, result count, error); no secrets or fetched page text are stored. The owner sees them under **Settings → Your account → Recent web tool calls**, also available from `GET /api/tool-runs`.
+
 ## Reminders
 
 Say one of these in normal chat:
@@ -174,8 +188,10 @@ Say one of these in normal chat:
 - `remind me in 10 minutes to take the chicken out`
 - `remind me at 6pm to call Sam`
 - `remind me tomorrow at 9am to send the invoice`
+- `remind me tomorrow at 3 to call Sam`
+- `remind me next friday at 10am to send the report`
 
-Relative reminders accept minutes or hours. Absolute reminders accept `today` or `tomorrow`, a 12-hour time with `am` or `pm`, or a 24-hour time. The reply is fixed text, not a model call: `Reminder saved for today at 6:00 PM: call Sam.` The backend stores the text, the conversation, the due instant in UTC and the browser's IANA timezone. The reply and all due times use that zone, so the server's clock never decides what "6pm" means.
+Relative reminders accept minutes or hours. Absolute reminders accept `today`, `tomorrow` or `next <weekday>` (also `this <weekday>`), a 12-hour time with `am` or `pm`, a 24-hour time, or a bare hour such as `at 3` (meaning 3:00 PM). "Next friday" means the next Friday after today; without `today` or `tomorrow`, a bare hour means the next upcoming occurrence of that hour. The reply is fixed text, not a model call: `Reminder saved for today at 6:00 PM: call Sam.` The backend stores the text, the conversation, the due instant in UTC, and resolves the account's IANA timezone (`users.timezone`, default `America/Toronto`). A timezone sent by the page is accepted only when valid and overrides the account zone for that request. The reply and all due times use that zone, so the server's clock never decides what "6pm" means.
 
 A background scheduler checks every five seconds. At the due time it writes a real assistant message into the saved conversation, marks it unread, and does not call a model. Delivery is claimed with a conditional SQLite update inside the same transaction that inserts the message, so one reminder cannot fire twice. If the backend was down, it catches up on startup; anything more than 10 seconds past due is labelled plainly, for example `This reminder is late. It was due at 1:45 PM on December 13.`
 

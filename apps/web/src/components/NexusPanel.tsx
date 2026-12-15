@@ -12,6 +12,7 @@ import {
   deleteMemory,
   getConversation,
   getGreeting,
+  getServerClock,
   isDemoMode,
   listMemories,
   listReminders,
@@ -19,6 +20,7 @@ import {
   sendChat,
   type ChatMessage,
   type ChatSource,
+  type ClockInfo,
   type Greeting,
   type Memory,
   type Reminder,
@@ -33,7 +35,7 @@ import {
 } from '../lib/push'
 import { createSpeechRecognition, speechSupport, type SpeechRecognitionLike } from '../lib/speech'
 import { readStored, writeStored } from '../lib/storage'
-import { useDisplayName } from '../lib/auth'
+import { useAccountTimezone, useDisplayName } from '../lib/auth'
 import {
   consumePendingAsk,
   consumePendingNewChat,
@@ -61,18 +63,29 @@ function currentNotificationPermission(): NotificationPermission | 'unsupported'
   return typeof Notification === 'undefined' ? 'unsupported' : Notification.permission
 }
 
-function dueLabel(value: string): string {
+function dueLabel(value: string, timeZone?: string): string {
   const due = new Date(value)
   if (Number.isNaN(due.getTime())) {
     return value
   }
-  return due.toLocaleString(undefined, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  })
+  try {
+    return due.toLocaleString(undefined, {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      ...(timeZone ? { timeZone } : {}),
+    })
+  } catch {
+    return due.toLocaleString(undefined, {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    })
+  }
 }
 
 function tabClass(active: boolean): string {
@@ -81,11 +94,48 @@ function tabClass(active: boolean): string {
   }`
 }
 
-function currentGreeting(): string {
-  const hour = new Date().getHours()
+function hourInZone(date: Date, timeZone?: string): number {
+  if (!timeZone) return date.getHours()
+  try {
+    const formatted = new Intl.DateTimeFormat('en-US', {
+      hour: 'numeric',
+      hour12: false,
+      timeZone,
+    }).format(date)
+    return Number(formatted) % 24
+  } catch {
+    return date.getHours()
+  }
+}
+
+function currentGreeting(date = new Date(), timeZone?: string): string {
+  const hour = hourInZone(date, timeZone)
   if (hour < 12) return 'Good morning'
   if (hour < 18) return 'Good afternoon'
   return 'Good evening'
+}
+
+/** Plain date and local time in the account timezone for the chat header. */
+function dateLine(date: Date, timeZone: string): string {
+  const zone = timeZone.trim()
+  try {
+    const day = new Intl.DateTimeFormat(undefined, {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: zone,
+    }).format(date)
+    const time = new Intl.DateTimeFormat(undefined, {
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone: zone,
+      timeZoneName: 'short',
+    }).format(date)
+    return `${day} · ${time} · ${zone}`
+  } catch {
+    return new Intl.DateTimeFormat(undefined, { dateStyle: 'full' }).format(date)
+  }
 }
 
 function MessageBubble({ message }: { message: ChatMessage }) {
@@ -131,6 +181,8 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
   const isPage = variant === 'page'
   const demo = isDemoMode()
   const displayName = useDisplayName()
+  const accountTimezone = useAccountTimezone()
+  const [clockInfo, setClockInfo] = useState<ClockInfo | null>(null)
   const [open, setOpen] = useState(isPage)
   const visible = isPage || open
   const [view, setView] = useState<View>('chat')
@@ -167,6 +219,30 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
   const [imageError, setImageError] = useState<string | null>(null)
   const [retryAt, setRetryAt] = useState<number | null>(null)
   const [retryLeft, setRetryLeft] = useState(0)
+
+  // Read the real server clock for this account's timezone and refresh it, so
+  // a wrong device clock never changes the date shown in chat.
+  useEffect(() => {
+    let cancelled = false
+    const sync = () => {
+      getServerClock()
+        .then((info) => {
+          if (!cancelled) setClockInfo(info)
+        })
+        .catch(() => {
+          // Keep the local display if the clock endpoint is unreachable.
+        })
+    }
+    sync()
+    const timer = window.setInterval(sync, 30_000)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [accountTimezone])
+
+  const clockNow = clockInfo ? new Date(clockInfo.now) : new Date()
+  const todayLine = clockInfo?.date_line || dateLine(clockNow, accountTimezone)
   const [speech] = useState(() => speechSupport())
   const [listening, setListening] = useState(false)
   const [speaking, setSpeaking] = useState(false)
@@ -813,7 +889,7 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
     ])
 
     try {
-      const reply = await sendChat(text, conversationId.current, attached)
+      const reply = await sendChat(text, conversationId.current, attached, accountTimezone)
       conversationId.current = reply.conversation_id
       writeStored(CONVERSATION_STORAGE_KEY, reply.conversation_id)
       // The attachment is kept until the send succeeds, so a provider error
@@ -1034,6 +1110,11 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
           <p className="nx-chat-panel-status mt-0.5 text-[10px] text-slate-500">
             {statusLabel}
           </p>
+          {!isPage && (
+            <p className="nx-chat-panel-date mt-0.5 text-[10px] text-slate-500">
+              {todayLine}
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -1116,7 +1197,7 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
                     </p>
                     <p className="mt-1 text-xs leading-relaxed text-amber-100">
                       This reminder reached you late. It was due at{' '}
-                      {dueLabel(returnedLate.due)}.
+                      {dueLabel(returnedLate.due, accountTimezone)}.
                     </p>
                   </div>
                 )}
@@ -1313,8 +1394,8 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
             <div className="flex-1 overflow-y-auto px-3 py-3">
               <p className="px-1 pb-2 text-[10px] leading-relaxed text-slate-500">
                 Reminders Nexus will speak first with. Set one in chat by typing
-                “remind me in 10 minutes to take the chicken out”. Times follow this
-                browser’s timezone.
+                “remind me in 10 minutes to take the chicken out”. Times follow your
+                account timezone ({accountTimezone}).
               </p>
 
               <div className="mb-3 space-y-2 rounded-xl border border-line bg-ink/50 px-3 py-2.5">
@@ -1466,7 +1547,7 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
                       {reminder.text}
                     </p>
                     <div className="mt-1 flex items-center justify-between gap-2">
-                      <p className="text-[10px] text-slate-500">{dueLabel(reminder.due_at)}</p>
+                      <p className="text-[10px] text-slate-500">{dueLabel(reminder.due_at, reminder.timezone)}</p>
                       <button
                         aria-label={`Cancel reminder: ${reminder.text}`}
                         className="rounded-lg border border-line px-1.5 py-0.5 text-[10px] text-slate-500 transition hover:border-rose-400/40 hover:text-rose-200 disabled:opacity-40"
@@ -1501,11 +1582,21 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
           <div className="nx-chat-hero-copy">
             <p className="eyebrow">Nexus · {statusLabel}</p>
             <h1 className="nx-chat-title">
-              {currentGreeting()}, {displayName}.
+              {currentGreeting(clockNow, accountTimezone)}, {displayName}.
             </h1>
             <p className="nx-chat-sub">
               Ask anything, set a reminder, or drop in a picture. Your conversation is saved,
               and the rest of NexusCore is one shortcut away.
+            </p>
+            <p
+              className="nx-chat-date"
+              title={
+                clockInfo
+                  ? 'Date and time from the server clock'
+                  : 'Date and time in your account timezone'
+              }
+            >
+              {todayLine}
             </p>
           </div>
           <div aria-hidden="true" className="nx-chat-hero-chip">

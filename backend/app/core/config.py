@@ -125,6 +125,25 @@ class GatewaySettings(BaseSettings):
     )
 
 
+class WebToolsSettings(BaseSettings):
+    """Optional web-tool keys. Both may be empty; DuckDuckGo still works."""
+
+    tavily_api_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("TAVILY_API_KEY", "NEXUSCORE_TAVILY_API_KEY"),
+    )
+    jina_api_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("JINA_API_KEY", "NEXUSCORE_JINA_API_KEY"),
+    )
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+
 class CorsSettings(BaseSettings):
     """Browser origins allowed to call the API from another host."""
 
@@ -138,6 +157,11 @@ class CorsSettings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+
+def load_web_tools_settings(env_file: str | None = ".env") -> WebToolsSettings:
+    """Read optional Tavily and Jina keys fresh so a restart picks them up."""
+    return WebToolsSettings(_env_file=env_file)
 
 
 def load_allowed_origins(env_file: str | None = ".env") -> list[str]:

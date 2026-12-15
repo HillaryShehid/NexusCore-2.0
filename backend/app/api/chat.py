@@ -7,7 +7,6 @@ in memory, recalled into later conversations, and never shown as markers.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from functools import lru_cache
 from typing import Literal
 
@@ -18,6 +17,7 @@ from app.api.auth import AuthUser, get_current_user
 from app.core.config import load_gateway_settings, settings
 from app.db import LOCAL_USER_ID
 from app.personality import system_prompt
+from app.services.clock import clock_context, now_utc, plain_date_line, resolve_timezone
 from app.services.chat_store import ChatStore, title_for
 from app.services.nexus_router import NexusRouter, get_key_pool
 from app.services.memory_store import MemoryStore, extract_facts
@@ -27,8 +27,9 @@ from app.services.reminders import (
     format_when,
     looks_like_reminder,
     parse_reminder,
-    zone_for,
 )
+from app.services.tool_run_store import ToolRunStore
+from app.services.web_tools import WebToolbox
 
 router = APIRouter()
 
@@ -77,6 +78,7 @@ def get_gateway(
     # The single .env gateway belongs to the local owner. A hosted person may
     # only use keys in their own encrypted pool.
     local_owner = user.id == LOCAL_USER_ID and not request.app.state.auth_required
+    zone = resolve_timezone(user.timezone)
     return ModelGateway(
         base_url=config.base_url,
         api_key=config.api_key if local_owner else "",
@@ -84,6 +86,7 @@ def get_gateway(
         timeout_seconds=config.timeout_seconds,
         system_prompt=system_prompt(user.personality),
         key_router=pool,
+        clock_context=clock_context(now_utc(), zone),
     )
 
 
@@ -103,7 +106,7 @@ class ChatRequest(BaseModel):
     # A data URL (data:image/png;base64,...) read by the browser.
     image: str | None = Field(default=None, max_length=MAX_IMAGE_CHARS)
     conversation_id: str | None = None
-    # The browser's IANA zone, so "6pm" means the user's 6pm, not the server's.
+    # Optional IANA zone override. When omitted, the account timezone is used.
     timezone: str | None = Field(default=None, max_length=64)
 
 
@@ -124,6 +127,24 @@ class ChatResponse(BaseModel):
     user_message_id: int | None = None
     assistant_message_id: int | None = None
     reminder: ReminderOut | None = None
+
+
+class ClockOut(BaseModel):
+    now: str
+    timezone: str
+    date_line: str
+
+
+class ToolRunOut(BaseModel):
+    id: int
+    conversation_id: str | None = None
+    tool: str
+    query: str
+    status: str
+    detail: str
+    result_count: int
+    duration_ms: int
+    created_at: str
 
 
 class MessageOut(BaseModel):
@@ -195,11 +216,16 @@ def send_message(
         conversation_id, "user", stored_text, user_id=user.id
     )
 
+    # One real clock reading powers this whole request: the reminder parser
+    # and the model/agent clock note use the same local timezone.
+    now = now_utc()
+    zone = resolve_timezone(payload.timezone, user.timezone)
+    if hasattr(gateway, "set_clock_context"):
+        gateway.set_clock_context(clock_context(now, zone))
+
     # Reminder sentences are a fixed, local feature: no model call, no key
     # pool, no cooldown. The parser runs only when there is no image.
     if image is None and looks_like_reminder(prompt):
-        now = datetime.now(timezone.utc)
-        zone = zone_for(payload.timezone)
         parsed = parse_reminder(prompt, now, zone.key)
         if parsed is None:
             reply_text = REMINDER_HELP
@@ -238,12 +264,28 @@ def send_message(
     memories = memory_store.search(
         prompt, limit=MAX_MEMORIES_IN_CONTEXT, user_id=user.id
     )
+    memory_context = build_memory_context(memories)
     try:
-        reply = gateway.reply(
-            store.history(conversation_id),
-            context=build_memory_context(memories),
-            image=image,
-        )
+        reply_with_tools = getattr(gateway, "reply_with_tools", None)
+        if callable(reply_with_tools):
+            toolbox = WebToolbox(
+                user_id=user.id,
+                conversation_id=conversation_id,
+                run_store=ToolRunStore(str(store.path)),
+                clock=lambda: now,
+            )
+            reply = reply_with_tools(
+                store.history(conversation_id),
+                toolbox=toolbox,
+                context=memory_context,
+                image=image,
+            )
+        else:
+            reply = gateway.reply(
+                store.history(conversation_id),
+                context=memory_context,
+                image=image,
+            )
     except ProviderBusyError as exc:
         raise HTTPException(
             status_code=429,
@@ -316,6 +358,30 @@ def mark_conversation_read(
     if not store.conversation_exists(conversation_id, user.id):
         raise HTTPException(status_code=404, detail="Conversation not found.")
     store.mark_read(conversation_id, user.id)
+
+
+@router.get("/clock", response_model=ClockOut, tags=["clock"])
+def read_clock(user: AuthUser = Depends(get_current_user)) -> ClockOut:
+    """The real server clock in this account's timezone, for plain display."""
+    current = now_utc()
+    zone = resolve_timezone(user.timezone)
+    return ClockOut(
+        now=current.isoformat(timespec="seconds"),
+        timezone=zone.key,
+        date_line=plain_date_line(current, zone),
+    )
+
+
+@router.get("/tool-runs", response_model=list[ToolRunOut], tags=["tools"])
+def list_tool_runs(
+    store: ChatStore = Depends(get_store),
+    user: AuthUser = Depends(get_current_user),
+) -> list[ToolRunOut]:
+    """Recent web tool calls for the owner, with no fetched page content."""
+    return [
+        ToolRunOut(**row)
+        for row in ToolRunStore(str(store.path)).recent(user_id=user.id, limit=20)
+    ]
 
 
 @router.get("/reminders", response_model=list[ReminderOut], tags=["reminders"])

@@ -1246,3 +1246,143 @@ describe('Guided tour', () => {
     expect(screen.getByRole('navigation', { name: 'Primary navigation' })).toBeInTheDocument()
   })
 })
+
+describe('Account timezone and web tool log', () => {
+  it('saves the account timezone and shows recent web tool calls', async () => {
+    const account = {
+      auth_required: true,
+      local: false,
+      setup_required: false,
+      user: {
+        id: 'person-1',
+        email: 'sam@example.com',
+        display_name: 'Sam',
+        local: false,
+        is_admin: false,
+        timezone: 'America/Toronto',
+      },
+    }
+    const baseFetch = globalThis.fetch
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const path = String(input)
+      if (path === '/api/auth/session') {
+        return Promise.resolve(jsonResponse(account))
+      }
+      if (path === '/api/auth/me') {
+        const body = JSON.parse(String(init?.body)) as { timezone?: string }
+        return Promise.resolve(
+          jsonResponse({ ...account.user, timezone: body.timezone ?? account.user.timezone }),
+        )
+      }
+      if (path === '/api/tool-runs') {
+        return Promise.resolve(
+          jsonResponse([
+            {
+              id: 1,
+              conversation_id: 'conv-1',
+              tool: 'web_search',
+              query: 'Toronto weather',
+              status: 'ok',
+              detail: 'duckduckgo; 2 results; 180 chars',
+              result_count: 2,
+              duration_ms: 42,
+              created_at: '2026-12-15T15:05:00+00:00',
+            },
+          ]),
+        )
+      }
+      return baseFetch(input, init)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await renderWithRouter('/settings')
+
+    expect(await screen.findByLabelText('Timezone')).toHaveValue('America/Toronto')
+    expect(await screen.findByText('Toronto weather')).toBeInTheDocument()
+    expect(screen.getByText('Recent web tool calls')).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Timezone'), {
+      target: { value: 'Asia/Tokyo' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save timezone' }))
+
+    expect(await screen.findByText('Timezone saved.')).toBeInTheDocument()
+    const savedCall = fetchMock.mock.calls.find(([path]) => path === '/api/auth/me')
+    expect(savedCall).toBeDefined()
+    expect(JSON.parse(String(savedCall?.[1]?.body))).toEqual({
+      timezone: 'Asia/Tokyo',
+    })
+  })
+
+  it('uses the stored account timezone in chat and shows the date plainly', async () => {
+    const account = {
+      auth_required: true,
+      local: false,
+      setup_required: false,
+      user: {
+        id: 'person-1',
+        email: 'sam@example.com',
+        display_name: 'Sam',
+        local: false,
+        is_admin: false,
+        timezone: 'Asia/Tokyo',
+      },
+    }
+    let chatBody: Record<string, unknown> | null = null
+    const baseFetch = globalThis.fetch
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const path = String(input)
+      if (path === '/api/auth/session') {
+        return Promise.resolve(jsonResponse(account))
+      }
+      if (path === '/api/clock') {
+        return Promise.resolve(
+          jsonResponse({
+            now: '2026-12-15T20:05:00+00:00',
+            timezone: 'Asia/Tokyo',
+            date_line: 'Wednesday, December 16, 2026 · 5:05 AM JST · Asia/Tokyo',
+          }),
+        )
+      }
+      if (path === '/api/chat') {
+        chatBody = JSON.parse(String(init?.body)) as Record<string, unknown>
+        return Promise.resolve(
+          jsonResponse({
+            conversation_id: 'conv-1',
+            reply: 'Tokyo says hello.',
+            source: 'model',
+            created_at: '2026-12-15T15:05:00+00:00',
+            user_message_id: 10,
+            assistant_message_id: 11,
+          }),
+        )
+      }
+      if (path === '/api/greeting') {
+        return Promise.resolve(jsonResponse({ detail: 'No greeting available.' }, 404))
+      }
+      return baseFetch(input, init)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await renderWithRouter('/')
+
+    const dateLine = await waitFor(() => {
+      const line = document.querySelector('.nx-chat-date')
+      expect(line?.textContent).toBe(
+        'Wednesday, December 16, 2026 · 5:05 AM JST · Asia/Tokyo',
+      )
+      return line
+    })
+    expect(dateLine?.textContent).toMatch(/\d{4}/)
+
+    fireEvent.change(screen.getByLabelText('Message Nexus'), {
+      target: { value: 'What is today in Tokyo?' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+
+    expect(await screen.findByText('Tokyo says hello.')).toBeInTheDocument()
+    const sent = chatBody as Record<string, unknown> | null
+    expect(sent).not.toBeNull()
+    expect(sent?.timezone).toBe('Asia/Tokyo')
+  })
+})

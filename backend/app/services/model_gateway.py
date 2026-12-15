@@ -7,6 +7,7 @@ clearly labelled mock mode instead of pretending a model replied.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
@@ -17,6 +18,7 @@ from app.personality import CORE_RULES, DEFAULT_PERSONALITY, few_shot_messages
 
 if TYPE_CHECKING:
     from app.services.nexus_router import NexusRouter
+    from app.services.web_tools import WebToolbox
 
 ChatSource = Literal["mock", "model"]
 MOCK_SOURCE: ChatSource = "mock"
@@ -60,6 +62,78 @@ def is_placeholder_key(api_key: str | None) -> bool:
     return (api_key or "").strip().lower() in PLACEHOLDER_KEYS
 
 
+def _with_tool_failure_notice(text: str, toolbox: Any) -> str:
+    """Guarantee a plain failure sentence even if the model ignores guidance."""
+    events = list(getattr(toolbox, "events", []) or [])
+    failed_tools = {
+        getattr(event, "tool", "")
+        for event in events
+        if not getattr(event, "ok", True)
+        and getattr(event, "status", "") in {"error", "blocked"}
+    }
+    lower = text.lower()
+    notices: list[str] = []
+    if "web_search" in failed_tools and not any(
+        phrase in lower
+        for phrase in (
+            "unavailable",
+            "could not search",
+            "couldn't search",
+            "cannot search",
+            "can't search",
+            "search failed",
+        )
+    ):
+        notices.append("Web search was unavailable for this reply.")
+    if "read_url" in failed_tools and not any(
+        phrase in lower
+        for phrase in (
+            "could not fetch",
+            "couldn't fetch",
+            "could not read",
+            "couldn't read",
+            "could not open",
+            "couldn't open",
+            "unable to fetch",
+            "unable to read",
+            "not be fetched",
+        )
+    ):
+        notices.append("I could not fetch the page.")
+    if not notices:
+        return text
+    return f"{text.rstrip()} {' '.join(notices)}".strip()
+
+
+def _normalize_tool_calls(raw: Any) -> list[dict[str, Any]]:
+    """Normalize OpenAI-style tool calls from any provider shape."""
+    if not isinstance(raw, list):
+        return []
+    normalized: list[dict[str, Any]] = []
+    for index, item in enumerate(raw[:16]):
+        if not isinstance(item, dict):
+            continue
+        function = item.get("function") if isinstance(item.get("function"), dict) else {}
+        name = str(function.get("name") or item.get("name") or "").strip()
+        if not name:
+            continue
+        arguments = function.get("arguments", item.get("arguments", "{}"))
+        if isinstance(arguments, dict):
+            arguments_text = json.dumps(arguments)
+        elif isinstance(arguments, str):
+            arguments_text = arguments or "{}"
+        else:
+            arguments_text = "{}"
+        normalized.append(
+            {
+                "id": str(item.get("id") or f"call_{index}"),
+                "type": "function",
+                "function": {"name": name, "arguments": arguments_text},
+            }
+        )
+    return normalized
+
+
 class ModelGateway:
     def __init__(
         self,
@@ -71,6 +145,7 @@ class ModelGateway:
         system_prompt: str = DEFAULT_PERSONALITY,
         key_router: "NexusRouter | None" = None,
         compress: bool = True,
+        clock_context: str | None = None,
     ) -> None:
         self.base_url = (base_url or "").rstrip("/")
         self.api_key = api_key or ""
@@ -81,6 +156,12 @@ class ModelGateway:
         self.key_router = key_router
         # NexusRoute slims prompts before they spend free-tier tokens.
         self.compress = compress
+        # Authoritative real clock note set by the chat/agent request.
+        self.clock_context = clock_context
+
+    def set_clock_context(self, clock_context: str | None) -> None:
+        """Give every following model turn the real date, time and timezone."""
+        self.clock_context = clock_context
 
     @property
     def configured(self) -> bool:
@@ -209,6 +290,247 @@ class ModelGateway:
 
         return ModelReply(text=text.strip(), source=MODEL_SOURCE)
 
+    def reply_with_tools(
+        self,
+        history: Sequence[Mapping[str, Any]],
+        *,
+        toolbox: "WebToolbox | None" = None,
+        context: str | None = None,
+        image: str | None = None,
+        skip_examples: bool = False,
+    ) -> "ModelReply":
+        """Let the model call read-only web tools, then return a cited answer.
+
+        Falls back to a plain reply when tools are unsupported, when a provider
+        rejects a tool turn, or when no provider is configured at all.
+        """
+        from app.services.web_tools import ensure_citations, tool_policy
+
+        conversation = [
+            {"role": item["role"], "content": item["content"]}
+            for item in history
+            if item.get("role") in {"user", "assistant"} and item.get("content")
+        ]
+        if not conversation:
+            raise ProviderError("There is nothing to send to the model yet.")
+        if image is not None or toolbox is None:
+            return self.reply(
+                history, context=context, image=image, skip_examples=skip_examples
+            )
+        has_pool = self.key_router is not None and self.key_router.has_keys()
+        if not has_pool and not self.configured:
+            return self.reply(
+                history, context=context, image=image, skip_examples=skip_examples
+            )
+
+        initial_conversation: list[dict[str, Any]] = list(conversation)
+        if has_pool and self.compress:
+            from app.services.nexus_router import compress_messages
+
+            compressed, _ = compress_messages(conversation)
+            initial_conversation = compressed
+        messages = self._compose(
+            initial_conversation,
+            context=context,
+            skip_examples=skip_examples,
+            tool_policy=tool_policy(toolbox.max_calls, toolbox.max_context_chars),
+        )
+        max_turns = toolbox.max_calls + 2
+        final_text = ""
+        final_pool_error: str | None = None
+
+        def plain_fallback() -> "ModelReply":
+            plain = self.reply(
+                history, context=context, image=image, skip_examples=skip_examples
+            )
+            if plain.source != MODEL_SOURCE:
+                return plain
+            text = _with_tool_failure_notice(plain.text, toolbox)
+            text = ensure_citations(text, toolbox.sources)
+            return ModelReply(text=text, source=plain.source)
+
+        for turn in range(max_turns):
+            remaining = toolbox.remaining_calls()
+            tools = toolbox.schemas() if remaining > 0 else None
+            try:
+                text, tool_calls, pool_error = self._tool_turn(messages, tools=tools)
+            except ProviderBusyError:
+                raise
+            except ProviderError as exc:
+                # A provider may reject the tools field, or fail after tool
+                # results. Retry once as a plain completion and fail open.
+                try:
+                    return plain_fallback()
+                except ProviderBusyError:
+                    raise
+                except ProviderError:
+                    raise exc from None
+            if not tool_calls:
+                final_text = text
+                final_pool_error = pool_error
+                break
+
+            messages.append(
+                {
+                    "role": "assistant",
+                    "content": text or "",
+                    "tool_calls": [dict(call) for call in tool_calls],
+                }
+            )
+            for index, call in enumerate(tool_calls):
+                function = call.get("function") or {}
+                name = str(function.get("name") or "")
+                arguments = function.get("arguments", "{}")
+                result = toolbox.execute(name, arguments)
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": call.get("id") or f"call_{turn}_{index}",
+                        "content": result.content,
+                    }
+                )
+            if toolbox.remaining_calls() <= 0 and turn + 1 < max_turns:
+                # One more pass without tools so the model summarizes what it
+                # gathered. If it still calls tools, the executor refuses them.
+                continue
+
+        if not final_text:
+            # The model kept requesting tools or returned no final text.
+            try:
+                return plain_fallback()
+            except ProviderBusyError:
+                raise
+            except ProviderError as exc:
+                raise ProviderError(
+                    self._pool_hint(
+                        "The model did not return a final answer after using tools.",
+                        final_pool_error,
+                    )
+                ) from exc
+
+        text = _with_tool_failure_notice(final_text, toolbox)
+        text = ensure_citations(text, toolbox.sources)
+        return ModelReply(text=text, source=MODEL_SOURCE)
+
+    def _tool_turn(
+        self,
+        messages: Sequence[Mapping[str, Any]],
+        *,
+        tools: Sequence[Mapping[str, Any]] | None,
+    ) -> tuple[str, list[dict[str, Any]], str | None]:
+        """Run one model turn that may return text, tool calls, or both."""
+        pool_error: str | None = None
+        if self.key_router is not None and self.key_router.has_keys():
+            from app.services.nexus_router import RouterCooldownError, RouterError
+
+            try:
+                if tools:
+                    try:
+                        result = self.key_router.chat(
+                            messages, compress=False, tools=tools
+                        )
+                    except TypeError:
+                        # Test doubles and older routers may not accept tools.
+                        result = self.key_router.chat(messages, compress=False)
+                else:
+                    result = self.key_router.chat(messages, compress=False)
+            except RouterCooldownError as exc:
+                raise ProviderBusyError(str(exc), exc.retry_after) from exc
+            except RouterError as exc:
+                if not self.configured:
+                    raise ProviderError(str(exc)) from exc
+                pool_error = str(exc)
+            else:
+                text = str(result.get("reply") or "").strip()
+                calls = _normalize_tool_calls(result.get("tool_calls"))
+                if text or calls:
+                    return text, calls, None
+                raise ProviderError(
+                    "The model provider returned an empty reply."
+                )
+
+        if not self.configured:
+            raise ProviderError(pool_error or "No model provider is configured.")
+
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "messages": list(messages),
+            "temperature": 0.4,
+        }
+        if tools:
+            payload["tools"] = list(tools)
+            payload["tool_choice"] = "auto"
+        try:
+            response = httpx.post(
+                f"{self.base_url}/chat/completions",
+                headers={
+                    "Authorization": f"Bearer {self.api_key}",
+                    "Content-Type": "application/json",
+                },
+                json=payload,
+                timeout=self.timeout_seconds,
+            )
+        except httpx.TimeoutException as exc:
+            raise ProviderError(
+                self._pool_hint(
+                    "The model provider did not respond in time. Check the configured "
+                    "endpoint and try again.",
+                    pool_error,
+                )
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise ProviderError(
+                self._pool_hint(
+                    f"Could not reach the model gateway at {self.base_url}. "
+                    "If you are using OmniRoute, check that it is running and that "
+                    "NEXUSCORE_LLM_BASE_URL matches its address.",
+                    pool_error,
+                )
+            ) from exc
+
+        if response.status_code >= 400:
+            raise ProviderError(
+                self._pool_hint(
+                    f"The model provider rejected the request ({response.status_code}). "
+                    f"{self._error_detail(response)}".strip(),
+                    pool_error,
+                )
+            )
+        try:
+            data = response.json()
+            message = data["choices"][0]["message"]
+        except (ValueError, KeyError, IndexError, TypeError) as exc:
+            raise ProviderError(
+                self._pool_hint(
+                    "The model provider returned an unexpected response shape.",
+                    pool_error,
+                )
+            ) from exc
+        if not isinstance(message, dict):
+            raise ProviderError(
+                self._pool_hint(
+                    "The model provider returned an unexpected response shape.",
+                    pool_error,
+                )
+            )
+        raw_content = message.get("content")
+        if isinstance(raw_content, str):
+            text = raw_content.strip()
+        elif isinstance(raw_content, list):
+            text = "".join(
+                str(part.get("text", ""))
+                for part in raw_content
+                if isinstance(part, dict) and isinstance(part.get("text"), str)
+            ).strip()
+        else:
+            text = ""
+        calls = _normalize_tool_calls(message.get("tool_calls"))
+        if not text and not calls:
+            raise ProviderError(
+                self._pool_hint("The model provider returned an empty reply.", pool_error)
+            )
+        return text, calls, pool_error
+
     @staticmethod
     def _pool_hint(message: str, pool_error: str | None) -> str:
         if not pool_error:
@@ -222,12 +544,15 @@ class ModelGateway:
         context: str | None = None,
         image: str | None = None,
         skip_examples: bool = False,
+        tool_policy: str | None = None,
     ) -> list[dict[str, Any]]:
-        """Build one request: voice, core rules, context, examples, history."""
+        """Build one request: voice, rules, clock, context, examples, tools, history."""
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": self.system_prompt},
             {"role": "system", "content": CORE_RULES},
         ]
+        if self.clock_context:
+            messages.append({"role": "system", "content": self.clock_context})
         if context:
             messages.append({"role": "system", "content": context})
         # A custom voice replaces the default persona and its examples. The
@@ -236,6 +561,8 @@ class ModelGateway:
         # stay the final instruction before the request.
         if not skip_examples and self.system_prompt.strip() == DEFAULT_PERSONALITY:
             messages.extend(few_shot_messages())
+        if tool_policy:
+            messages.append({"role": "system", "content": tool_policy})
         messages.extend(dict(message) for message in conversation)
         if image:
             messages = self._with_image(messages, image)

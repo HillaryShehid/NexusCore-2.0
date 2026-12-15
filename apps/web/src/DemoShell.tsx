@@ -7,6 +7,7 @@ import {
   signOut as signOutRequest,
   updateAccountName,
   updateAccountPersonality,
+  updateAccountTimezone,
   type AuthSession,
   type AuthUser,
 } from './lib/api'
@@ -44,6 +45,10 @@ export default function DemoShell() {
     setUser(await updateAccountPersonality(personality))
   }, [])
 
+  const updateTimezone = useCallback(async (timezone: string) => {
+    setUser(await updateAccountTimezone(timezone))
+  }, [])
+
   const session = useMemo<AuthSession>(
     () => ({
       auth_required: false,
@@ -56,8 +61,8 @@ export default function DemoShell() {
   )
 
   const value = useMemo<AuthContextValue>(
-    () => ({ session, signOut, updateName, updatePersonality }),
-    [session, signOut, updateName, updatePersonality],
+    () => ({ session, signOut, updateName, updatePersonality, updateTimezone }),
+    [session, signOut, updateName, updatePersonality, updateTimezone],
   )
 
   useEffect(() => {

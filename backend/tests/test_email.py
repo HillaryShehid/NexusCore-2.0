@@ -208,20 +208,22 @@ async def test_draft_creation_uses_nexusroute_persona_and_saves_a_draft(tmp_path
     assert body["sent_at"] is None
     assert body["error"] is None
 
-    # The existing gateway path is used: default playful persona first, then the
-    # plain/professional drafting rules as the last system message, with no
-    # playful chat few-shot examples to dilute the draft voice.
+    # The existing gateway path is used: default playful persona first, then
+    # core rules, the real clock, and the plain/professional drafting rules as
+    # the last system message, with no playful chat few-shot examples.
     assert len(pool.calls) == 1
     messages = pool.calls[0]
     assert [message["role"] for message in messages] == [
         "system",
         "system",
         "system",
+        "system",
         "user",
     ]
     assert messages[0] == {"role": "system", "content": DEFAULT_PERSONALITY}
+    assert "Current date and time from the real server clock" in messages[2]["content"]
     assert "plain, professional" in EMAIL_WRITING_RULES
-    assert messages[2] == {"role": "system", "content": EMAIL_WRITING_RULES}
+    assert messages[3] == {"role": "system", "content": EMAIL_WRITING_RULES}
     assert all(message["role"] != "assistant" for message in messages)
     assert "follow up with client@example.com about the invoice" in messages[-1]["content"]
 

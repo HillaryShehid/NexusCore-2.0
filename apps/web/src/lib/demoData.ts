@@ -350,7 +350,7 @@ function seedReminders(now: Date): Reminder[] {
       conversation_id: 'conv-1',
       text: 'Follow up with Willow & Stone about the wholesale quote',
       due_at: dayAt(now, 0, 17, 0).toISOString(),
-      timezone: 'UTC',
+      timezone: 'America/Toronto',
       created_at: isoDay(now, -1, 16, 40),
     },
     {
@@ -358,7 +358,7 @@ function seedReminders(now: Date): Reminder[] {
       conversation_id: 'conv-2',
       text: 'Send the Q1 invoice to Harbor Light Dental',
       due_at: dayAt(now, 1, 9, 0).toISOString(),
-      timezone: 'UTC',
+      timezone: 'America/Toronto',
       created_at: isoDay(now, -2, 15, 12),
     },
     {
@@ -366,7 +366,7 @@ function seedReminders(now: Date): Reminder[] {
       conversation_id: 'conv-3',
       text: 'Call Summit Outdoor about the spring order',
       due_at: dayAt(now, 2, 11, 30).toISOString(),
-      timezone: 'UTC',
+      timezone: 'America/Toronto',
       created_at: isoDay(now, -1, 9, 45),
     },
     {
@@ -374,7 +374,7 @@ function seedReminders(now: Date): Reminder[] {
       conversation_id: 'conv-2',
       text: 'Review the launch checklist with Jordan',
       due_at: dayAt(now, 4, 15, 0).toISOString(),
-      timezone: 'UTC',
+      timezone: 'America/Toronto',
       created_at: isoDay(now, -2, 15, 15),
     },
   ]
@@ -2142,6 +2142,7 @@ export function createDemoState(now: Date = new Date()): DemoState {
       is_admin: true,
       tour_status: 'done',
       tour_step: 8,
+      timezone: 'America/Toronto',
     },
     conversations: seedConversations(now),
     reminders: seedReminders(now),
