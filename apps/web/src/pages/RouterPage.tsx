@@ -27,6 +27,7 @@ import ModelListDialog, { type ModelListKind } from '../components/ModelListDial
 import AddKeyDialog from '../components/AddKeyDialog'
 import AddKeyFields from '../components/AddKeyFields'
 import FreeProvidersPanel from '../components/FreeProvidersPanel'
+import RouterProviderCatalog from '../components/RouterProviderCatalog'
 import { prefersReducedMotion } from '../lib/motion'
 import { routerPage } from './destinations'
 import {
@@ -510,6 +511,8 @@ export default function RouterPage() {
           {loadError}
         </p>
       )}
+
+      <RouterProviderCatalog onPoolChanged={refresh} />
 
       <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard

@@ -63,9 +63,13 @@ type Payload = Record<string, unknown>
 
 let state: DemoState = createDemoState()
 let installGuardAttached = false
+let demoKeylessEnabled = new Set<string>(['pollinations'])
+let demoCatalogLastChecked: string | null = null
 
 export function resetDemoState(): void {
   state = createDemoState()
+  demoKeylessEnabled = new Set<string>(['pollinations'])
+  demoCatalogLastChecked = null
 }
 
 export function getDemoUser(): AuthUser {
@@ -439,6 +443,292 @@ function routerModelLists(): RouterModelLists {
       },
     },
   }
+}
+
+const DEMO_CATALOG_PROVIDERS = [
+  {
+    id: 'pollinations',
+    name: 'Pollinations',
+    tier: 'keyless',
+    tier_label: 'Keyless',
+    keyless: true,
+    key_url: null,
+    good_for: 'Instant free chat and image generation with no account.',
+    models: ['openai'],
+    free_note: 'Free, no key. One reply every 45 seconds per IP.',
+    base_url: 'https://text.pollinations.ai/openai',
+  },
+  {
+    id: 'aihorde',
+    name: 'AI Horde',
+    tier: 'keyless',
+    tier_label: 'Keyless',
+    keyless: true,
+    key_url: null,
+    good_for: 'Crowdsourced open models on a shared volunteer queue. Good for casual chat; replies can be slow.',
+    models: ['koboldcpp/Apertus-v1.5-8B', 'Qwen/Qwen3.8-Flash-Next'],
+    free_note: 'Free, no key. Shared queue; slower than keyed providers.',
+    base_url: 'https://oai.aihorde.net/v1',
+  },
+  {
+    id: 'groq',
+    name: 'Groq',
+    tier: 'free',
+    tier_label: 'Free tier',
+    keyless: false,
+    key_url: 'https://console.groq.com/keys',
+    good_for: 'Very fast open models and Whisper speech-to-text.',
+    models: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'],
+    free_note: 'Free plan with per-model daily token limits.',
+    base_url: 'https://api.groq.com/openai/v1',
+  },
+  {
+    id: 'cerebras',
+    name: 'Cerebras',
+    tier: 'free',
+    tier_label: 'Free tier',
+    keyless: false,
+    key_url: 'https://cloud.cerebras.ai/',
+    good_for: 'Ultra-fast inference for open models with a free starting credit.',
+    models: ['gpt-oss-120b', 'zai-glm-4.7'],
+    free_note: 'One-time $5 starting credit; sign in and open API Keys in the console.',
+    base_url: 'https://api.cerebras.ai/v1',
+  },
+  {
+    id: 'gemini',
+    name: 'Google Gemini',
+    tier: 'free',
+    tier_label: 'Free tier',
+    keyless: false,
+    key_url: 'https://aistudio.google.com/apikey',
+    good_for: 'Large-context chat, vision and video with a Google AI Studio key.',
+    models: ['gemini-2.5-flash', 'gemini-2.5-pro'],
+    free_note: 'Free tier through Google AI Studio; daily and regional limits apply.',
+    base_url: 'https://generativelanguage.googleapis.com/v1beta/openai',
+  },
+  {
+    id: 'mistral',
+    name: 'Mistral',
+    tier: 'free',
+    tier_label: 'Free tier',
+    keyless: false,
+    key_url: 'https://console.mistral.ai/api-keys',
+    good_for: 'General chat, coding and vision with the Mistral API.',
+    models: ['mistral-small-latest', 'mistral-large-latest'],
+    free_note: 'Free Experiment tier: rate-limited access; limits can change.',
+    base_url: 'https://api.mistral.ai/v1',
+  },
+  {
+    id: 'openrouter',
+    name: 'OpenRouter',
+    tier: 'free',
+    tier_label: 'Free tier',
+    keyless: false,
+    key_url: 'https://openrouter.ai/keys',
+    good_for: 'One key for many models, including a rotating set of $0 :free models.',
+    models: ['meta-llama/llama-3.3-70b-instruct:free', 'qwen/qwen3-coder:free'],
+    free_note: 'Free models use the :free suffix with daily request limits.',
+    base_url: 'https://openrouter.ai/api/v1',
+  },
+  {
+    id: 'openai',
+    name: 'OpenAI',
+    tier: 'paid',
+    tier_label: 'Paid',
+    keyless: false,
+    key_url: 'https://platform.openai.com/api-keys',
+    good_for: "OpenAI's GPT models through the official API.",
+    models: ['gpt-5.4-mini', 'gpt-5.4'],
+    free_note: 'Paid API usage; prepaid credits or billing required.',
+    base_url: 'https://api.openai.com/v1',
+  },
+  {
+    id: 'xai',
+    name: 'xAI (Grok)',
+    tier: 'paid',
+    tier_label: 'Paid',
+    keyless: false,
+    key_url: 'https://console.x.ai/team/default/api-keys',
+    good_for: "Grok models through xAI's OpenAI-compatible API.",
+    models: ['grok-4.3', 'grok-4.6'],
+    free_note: 'Paid API usage; add credits to the xAI console.',
+    base_url: 'https://api.x.ai/v1',
+  },
+]
+
+function demoCatalogProvider(seed: (typeof DEMO_CATALOG_PROVIDERS)[number]) {
+  const matching = state.keys.filter(
+    (key) => !key.custom && key.provider === seed.id,
+  )
+  let providerState: 'connected' | 'not_connected' | 'error' = 'not_connected'
+  let maskedKey: string | null = null
+  let lastError: string | null = null
+  if (seed.keyless) {
+    providerState = demoKeylessEnabled.has(seed.id) ? 'connected' : 'not_connected'
+  } else if (matching.length) {
+    const working = matching.find(
+      (key) => key.status !== 'invalid' && key.status !== 'untested',
+    )
+    if (working) {
+      providerState = 'connected'
+      maskedKey = working.masked_key
+    } else {
+      providerState = 'error'
+      maskedKey = matching[0].masked_key
+      lastError = matching[0].last_error ?? 'The provider key did not work.'
+    }
+  }
+  return {
+    ...seed,
+    state: providerState,
+    working: providerState === 'connected',
+    masked_key: maskedKey,
+    connected_keys: matching.length,
+    last_error: lastError,
+    source: 'curated',
+  }
+}
+
+function demoCatalogSyncState() {
+  return {
+    last_checked_at: demoCatalogLastChecked,
+    source_commit: demoCatalogLastChecked
+      ? '094a1aa1c0b2c54a4c4e3065948b3d4e9c1d0165'
+      : null,
+    source_tag: demoCatalogLastChecked ? 'v3.8.53' : null,
+    source_release_name: demoCatalogLastChecked ? 'OmniRoute v3.8.53' : null,
+    source_repo: 'cheaper-inference/OmniRoute',
+    source_repo_url: 'https://github.com/cheaper-inference/OmniRoute',
+    pending: [],
+    pending_count: 0,
+    applyable_count: 0,
+    applied: [],
+    applied_count: 0,
+    errors: [],
+    files: [],
+    docs: {},
+  }
+}
+
+function routerProviderCatalog() {
+  const providers = DEMO_CATALOG_PROVIDERS.map(demoCatalogProvider)
+  const groups = (['keyless', 'free', 'paid'] as const).map((tier) => ({
+    id: tier,
+    title:
+      tier === 'keyless'
+        ? 'Ready with one click (no key)'
+        : tier === 'free'
+          ? 'Free tier — add a key'
+          : 'Paid — add a key',
+    providers: providers.filter((provider) => provider.tier === tier),
+  }))
+  return {
+    groups,
+    providers,
+    counts: {
+      keyless: providers.filter((provider) => provider.tier === 'keyless').length,
+      free: providers.filter((provider) => provider.tier === 'free').length,
+      paid: providers.filter((provider) => provider.tier === 'paid').length,
+      total: providers.length,
+    },
+    sync: demoCatalogSyncState(),
+    can_manage: true,
+    notice:
+      'Provider metadata derived from OmniRoute, Copyright (c) 2026 diegosouzapw, used under the MIT License.',
+    rule:
+      'Only providers that work from a hosted server with an API key or with no key are listed. Web-cookie, OAuth-subscription, local CLI and local-install providers are excluded.',
+    source: {
+      repo: 'cheaper-inference/OmniRoute',
+      repo_url: 'https://github.com/cheaper-inference/OmniRoute',
+      baseline_commit: '094a1aa1c0b2c54a4c4e3065948b3d4e9c1d0165',
+      license: 'MIT',
+      copyright: 'Copyright (c) 2026 diegosouzapw',
+    },
+  }
+}
+
+function demoCatalogAction(
+  providerId: string,
+  action: string,
+  method: string,
+  payload: Payload,
+) {
+  const seed = DEMO_CATALOG_PROVIDERS.find((item) => item.id === providerId)
+  if (!seed) {
+    fail('That provider is not in the demo catalog.')
+  }
+  if (seed.keyless) {
+    if (action === 'enable' && method === 'POST') {
+      demoKeylessEnabled.add(seed.id)
+      const provider = demoCatalogProvider(seed)
+      return {
+        provider_id: seed.id,
+        provider,
+        worked: true,
+        error: null,
+        reply: null,
+        model: null,
+        latency_ms: 0,
+        tokens: 0,
+        message: `${seed.name} is enabled. It needs no key and is ready for auto-routing.`,
+      }
+    }
+  }
+  if (action === 'connect') {
+    const apiKey = text(payload.api_key).trim()
+    if (apiKey.length < 8) {
+      fail('That API key is too short or contains spaces.')
+    }
+    const chosenModel = text(payload.model).trim() || seed.models[0]
+    state.keys = state.keys.filter(
+      (key) => key.custom || key.provider !== seed.id,
+    )
+    state.keys.push({
+      id: nextStringId('key'),
+      label: `${seed.name} key`,
+      provider: seed.id,
+      provider_name: seed.name,
+      masked_key: maskDemoKey(apiKey),
+      status: 'active',
+      cooldown_remaining: 0,
+      requests: 0,
+      tokens: 0,
+      last_latency_ms: 240,
+      last_error: null,
+      read_only: false,
+      selected_model: chosenModel,
+    })
+    const provider = demoCatalogProvider(seed)
+    return {
+      provider_id: seed.id,
+      provider,
+      worked: true,
+      error: null,
+      reply: 'OK',
+      model: chosenModel,
+      latency_ms: 240,
+      tokens: 4,
+      message: `Connected ${seed.name}. Test worked.`,
+    }
+  }
+  if (action === 'test') {
+    const provider = demoCatalogProvider(seed)
+    if (provider.state !== 'connected') {
+      fail(`No key is saved for ${seed.name}.`)
+    }
+    return {
+      provider_id: seed.id,
+      provider,
+      worked: true,
+      error: null,
+      reply: 'OK',
+      model: seed.models[0],
+      latency_ms: 220,
+      tokens: 4,
+      message: `${seed.name} works. The key is in your pool.`,
+    }
+  }
+  fail(`Demo mode does not handle ${action}.`)
 }
 
 // ---------------------------------------------------------------- leaderboard
@@ -1748,6 +2038,42 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
   }
 
   if (resource === 'router') {
+    if (id === 'catalog' && !sub && method === 'GET') {
+      return routerProviderCatalog()
+    }
+    if (id === 'catalog' && sub === 'omniroute' && method === 'POST') {
+      if (subId === 'sync') {
+        demoCatalogLastChecked = nowIso()
+        return demoCatalogSyncState()
+      }
+      if (subId === 'apply') {
+        return { ...demoCatalogSyncState(), applied_now: [], skipped: [] }
+      }
+    }
+    if (id === 'catalog' && sub === 'providers' && subId) {
+      const action = parts[5]
+      if (action && method === 'POST') {
+        return demoCatalogAction(subId, action, method, payload)
+      }
+      if (!action && method === 'DELETE') {
+        const seed = DEMO_CATALOG_PROVIDERS.find((item) => item.id === subId)
+        if (!seed) {
+          fail('That provider is not in the demo catalog.')
+        }
+        const before = state.keys.length
+        state.keys = state.keys.filter(
+          (key) => key.custom || key.provider !== seed.id,
+        )
+        const disabledKeyless = demoKeylessEnabled.delete(seed.id)
+        return {
+          provider_id: seed.id,
+          provider: demoCatalogProvider(seed),
+          removed_keys: before - state.keys.length,
+          disabled_keyless: disabledKeyless,
+          message: `Removed ${seed.name} from this account.`,
+        }
+      }
+    }
     if (id === 'stats' && method === 'GET') {
       return routerStats()
     }

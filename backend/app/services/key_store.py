@@ -38,7 +38,13 @@ class KeyStore(Protocol):
 
 
 def _empty_state() -> dict[str, Any]:
-    return {"mode": "fast", "last_provider": None, "keys": []}
+    return {
+        "mode": "fast",
+        "last_provider": None,
+        "keys": [],
+        "keyless_providers": [],
+        "keyless_disabled": [],
+    }
 
 
 def _now() -> str:

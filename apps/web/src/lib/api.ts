@@ -406,6 +406,93 @@ export type RouterTestResult = {
   tokens: number
 }
 
+export type CatalogProviderState = 'connected' | 'not_connected' | 'testing' | 'error'
+export type CatalogProviderTier = 'keyless' | 'free' | 'paid'
+
+export type RouterCatalogProvider = {
+  id: string
+  name: string
+  tier: CatalogProviderTier
+  tier_label: string
+  keyless: boolean
+  key_url: string | null
+  good_for: string
+  models: string[]
+  free_note: string
+  state: CatalogProviderState
+  working: boolean
+  masked_key: string | null
+  connected_keys: number
+  last_error: string | null
+  source: string
+}
+
+export type RouterCatalogGroup = {
+  id: CatalogProviderTier
+  title: string
+  providers: RouterCatalogProvider[]
+}
+
+export type OmniRoutePendingUpdate = {
+  id: string
+  name: string
+  kind: string
+  summary: string
+  current: Record<string, unknown> | null
+  candidate: Record<string, unknown>
+  applyable: boolean
+}
+
+export type OmniRouteSyncState = {
+  last_checked_at: string | null
+  source_commit: string | null
+  source_tag: string | null
+  source_release_name: string | null
+  source_repo: string
+  source_repo_url: string
+  pending: OmniRoutePendingUpdate[]
+  pending_count: number
+  applyable_count: number
+  applied: Array<Record<string, unknown>>
+  applied_count: number
+  applied_now?: Array<Record<string, unknown>>
+  skipped?: Array<Record<string, unknown>>
+  errors: string[]
+  files: string[]
+  docs: Record<string, unknown>
+}
+
+export type RouterProviderCatalog = {
+  groups: RouterCatalogGroup[]
+  providers: RouterCatalogProvider[]
+  counts: Record<string, number>
+  sync: OmniRouteSyncState
+  notice: string
+  rule: string
+  source: Record<string, unknown>
+  can_manage?: boolean
+}
+
+export type RouterCatalogAction = {
+  provider_id: string
+  provider: RouterCatalogProvider
+  worked: boolean
+  error: string | null
+  reply: string | null
+  model: string | null
+  latency_ms: number
+  tokens: number
+  message: string
+}
+
+export type RouterCatalogRemove = {
+  provider_id: string
+  provider: RouterCatalogProvider
+  removed_keys: number
+  disabled_keyless: boolean
+  message: string
+}
+
 export type LedgerKind = 'revenue' | 'cost'
 
 export type LedgerEntry = {
@@ -1463,6 +1550,67 @@ export function testRouter(mode?: RoutingMode): Promise<RouterTestResult> {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ mode: mode ?? null }),
+  })
+}
+
+export function getRouterCatalog(): Promise<RouterProviderCatalog> {
+  return request<RouterProviderCatalog>('/api/router/catalog')
+}
+
+export function connectRouterProvider(
+  providerId: string,
+  apiKey: string,
+  model?: string,
+): Promise<RouterCatalogAction> {
+  return request<RouterCatalogAction>(
+    `/api/router/catalog/providers/${encodeURIComponent(providerId)}/connect`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ api_key: apiKey.trim(), model: model?.trim() || null }),
+    },
+  )
+}
+
+export function testRouterProvider(
+  providerId: string,
+  model?: string,
+): Promise<RouterCatalogAction> {
+  return request<RouterCatalogAction>(
+    `/api/router/catalog/providers/${encodeURIComponent(providerId)}/test`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: model?.trim() || null }),
+    },
+  )
+}
+
+export function enableRouterProvider(providerId: string): Promise<RouterCatalogAction> {
+  return request<RouterCatalogAction>(
+    `/api/router/catalog/providers/${encodeURIComponent(providerId)}/enable`,
+    { method: 'POST' },
+  )
+}
+
+export function removeRouterProvider(providerId: string): Promise<RouterCatalogRemove> {
+  return request<RouterCatalogRemove>(
+    `/api/router/catalog/providers/${encodeURIComponent(providerId)}`,
+    { method: 'DELETE' },
+  )
+}
+
+export function syncOmniRouteCatalog(): Promise<OmniRouteSyncState> {
+  return request<OmniRouteSyncState>('/api/router/catalog/omniroute/sync', {
+    method: 'POST',
+  })
+}
+
+export function applyOmniRouteUpdates(ids?: string[]): Promise<OmniRouteSyncState> {
+  return request<OmniRouteSyncState>('/api/router/catalog/omniroute/apply', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids: ids ?? null }),
   })
 }
 

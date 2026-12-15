@@ -29,8 +29,9 @@ keys.json
 backend/data/keys/
 backend/data/secret_key
 
-# Generated free model catalog (model names only, no secrets)
+# Generated free model catalog and OmniRoute sync review state (no secrets)
 free_catalog.json
+omniroute_sync.json
 
 # Local application data and editor files
 *.sqlite3

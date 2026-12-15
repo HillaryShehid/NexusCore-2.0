@@ -44,7 +44,7 @@ from fastapi import Depends, Request
 from app.api.auth import AuthUser, get_current_user
 from app.core.config import settings
 from app.db import LOCAL_USER_ID
-from app.services import free_catalog
+from app.services import free_catalog, omniroute_catalog
 from app.services.key_store import (
     DatabaseKeyStore,
     FileKeyStore,
@@ -82,8 +82,8 @@ PROVIDER_CONFIGS: dict[str, dict[str, str]] = {
     "cerebras": {
         "name": "Cerebras",
         "base_url": "https://api.cerebras.ai/v1",
-        "fast_model": "llama-3.3-70b",
-        "smart_model": "qwen-3-32b",
+        "fast_model": "gpt-oss-120b",
+        "smart_model": "zai-glm-4.7",
     },
     "gemini": {
         "name": "Google Gemini",
@@ -122,6 +122,30 @@ PROVIDER_CONFIGS: dict[str, dict[str, str]] = {
         "smart_model": free_catalog.KEYLESS_TEXT["model"],
     },
 }
+
+# Add every other curated keyed provider to the routing table. Hugging Face's
+# router URL has no "api" substring, so it is served from the catalog directly
+# instead of this legacy dictionary.
+for _catalog_provider in omniroute_catalog.BASE_PROVIDERS:
+    if _catalog_provider["keyless"]:
+        continue
+    _catalog_id = _catalog_provider["id"]
+    if _catalog_id in PROVIDER_CONFIGS:
+        continue
+    if "api" not in _catalog_provider["base_url"]:
+        continue
+    PROVIDER_CONFIGS[_catalog_id] = {
+        "name": _catalog_provider["name"],
+        "base_url": _catalog_provider["base_url"],
+        "fast_model": _catalog_provider["fast_model"],
+        "smart_model": _catalog_provider["smart_model"],
+    }
+    if _catalog_provider.get("vision_model"):
+        PROVIDER_CONFIGS[_catalog_id]["vision_model"] = _catalog_provider["vision_model"]
+    if _catalog_provider.get("audio_model"):
+        PROVIDER_CONFIGS[_catalog_id]["audio_model"] = _catalog_provider["audio_model"]
+    if _catalog_provider.get("video_model"):
+        PROVIDER_CONFIGS[_catalog_id]["video_model"] = _catalog_provider["video_model"]
 
 FAST_ORDER = ["groq", "cerebras", "gemini", "mistral", "openrouter", "custom"]
 SMART_ORDER = ["gemini", "mistral", "openrouter", "cerebras", "groq", "custom"]
@@ -493,6 +517,88 @@ class NexusRouter:
                 entries.append(entry)
         return state, entries
 
+    # ------------------------------------------------------------ catalog glue
+
+    def _catalog_provider(self, provider: str) -> dict[str, Any] | None:
+        return omniroute_catalog.get_catalog_provider(provider, self.catalog_file)
+
+    def _provider_config(self, provider: str) -> dict[str, Any] | None:
+        entry = self._catalog_provider(provider)
+        base = PROVIDER_CONFIGS.get(provider)
+        if base is not None:
+            if entry and entry.get("name"):
+                return {**base, "name": str(entry["name"])}
+            return dict(base)
+        if entry:
+            return omniroute_catalog.provider_config(entry)
+        return None
+
+    def _keyless_providers(self, state: Mapping[str, Any] | None = None) -> list[str]:
+        raw = state.get("keyless_providers") if state is not None else None
+        if raw is None:
+            raw = self._read().get("keyless_providers") or []
+        if not isinstance(raw, list):
+            return []
+        result: list[str] = []
+        for item in raw:
+            value = str(item).strip().lower()
+            if value and value not in result:
+                result.append(value)
+        return result
+
+    def _disabled_keyless_providers(
+        self, state: Mapping[str, Any] | None = None
+    ) -> list[str]:
+        if state is None:
+            state = self._read()
+        raw = state.get("keyless_disabled") or []
+        if not isinstance(raw, list):
+            return []
+        result: list[str] = []
+        for item in raw:
+            value = str(item).strip().lower()
+            if value and value not in result:
+                result.append(value)
+        return result
+
+    def _pollinations_fallback(self, state: Mapping[str, Any] | None = None) -> bool:
+        if not self.keyless:
+            return False
+        return "pollinations" not in self._disabled_keyless_providers(state)
+
+    def _keyless_enabled(
+        self, provider: str, state: Mapping[str, Any] | None = None
+    ) -> bool:
+        if state is None:
+            state = self._read()
+        provider = provider.strip().lower()
+        if provider in self._disabled_keyless_providers(state):
+            return False
+        if provider in self._keyless_providers(state):
+            return True
+        # Pollinations starts as the zero-config fallback until the account
+        # explicitly removes it. Enable turns it back on.
+        return provider == "pollinations" and self._pollinations_fallback(state)
+
+    def _set_keyless_provider(self, provider: str, enabled: bool) -> list[str]:
+        provider = provider.strip().lower()
+        with self._lock:
+            state = self._read()
+            current = self._keyless_providers(state)
+            disabled = self._disabled_keyless_providers(state)
+            if enabled:
+                if provider not in current:
+                    current.append(provider)
+                disabled = [item for item in disabled if item != provider]
+            else:
+                current = [item for item in current if item != provider]
+                if provider not in disabled:
+                    disabled.append(provider)
+            state["keyless_providers"] = current
+            state["keyless_disabled"] = disabled
+            self._write(state)
+        return current
+
     # -------------------------------------------------------------- pool edits
 
     def add_key(
@@ -505,11 +611,25 @@ class NexusRouter:
         model: str | None = None,
     ) -> dict[str, Any]:
         provider = (provider or "").strip().lower()
-        if provider == "pollinations":
-            raise ValueError(
-                "Pollinations is keyless. No key is needed, and one cannot be added."
+        catalog_entry = omniroute_catalog.get_catalog_provider(
+            provider, self.catalog_file
+        )
+        if provider == "pollinations" or (
+            catalog_entry is not None and catalog_entry.get("keyless")
+        ):
+            name = (
+                catalog_entry.get("name")
+                if catalog_entry is not None
+                else "Pollinations"
             )
-        if provider not in PROVIDER_CONFIGS:
+            raise ValueError(
+                f"{name} is keyless. No key is needed, and one cannot be added."
+            )
+        if provider not in PROVIDER_CONFIGS and not (
+            catalog_entry is not None
+            and not catalog_entry.get("keyless")
+            and catalog_entry.get("base_url")
+        ):
             raise ValueError(
                 f"Unsupported provider “{provider}”. Choose one of: "
                 f"{', '.join(name for name in PROVIDER_CONFIGS if name != 'pollinations')}."
@@ -796,12 +916,18 @@ class NexusRouter:
         return mode
 
     def has_keys(self) -> bool:
-        if self.keyless:
+        state, entries = self._entries()
+        if self._pollinations_fallback(state):
+            return True
+        if any(
+            self._keyless_enabled(provider_id, state)
+            for provider_id in self._keyless_providers(state)
+        ):
             return True
         return any(
             entry.get("status") not in {"invalid", "untested"}
             and not self._custom_unreachable_reason(entry)
-            for entry in self._entries()[1]
+            for entry in entries
         )
 
     def has_usable_keys(self) -> bool:
@@ -830,10 +956,11 @@ class NexusRouter:
             status = "cooldown"
         custom = bool(entry.get("custom"))
         provider = str(entry.get("provider", ""))
+        config = self._provider_config(provider) or {}
         provider_name = (
             str(entry.get("provider_name") or entry.get("label") or provider)
             if custom
-            else PROVIDER_CONFIGS.get(provider, {}).get("name", provider)
+            else config.get("name", provider)
         )
         unreachable_reason = self._custom_unreachable_reason(entry)
         if unreachable_reason:
@@ -971,6 +1098,31 @@ class NexusRouter:
         state, entries = self._entries()
         keys = [self._sanitize(entry) for entry in entries]
         catalog = free_catalog.read_catalog(self.catalog_file)
+        keyless_rows: list[dict[str, Any]] = []
+        seen_keyless: set[str] = set()
+        if self._keyless_enabled("pollinations", state):
+            keyless_rows.append(
+                {
+                    "provider": "pollinations",
+                    "name": PROVIDER_CONFIGS["pollinations"]["name"],
+                    "model": "openai",
+                }
+            )
+            seen_keyless.add("pollinations")
+        for provider_id in self._keyless_providers(state):
+            if provider_id in seen_keyless or not self._keyless_enabled(provider_id, state):
+                continue
+            provider_entry = self._catalog_provider(provider_id)
+            if not provider_entry or not provider_entry.get("keyless"):
+                continue
+            keyless_rows.append(
+                {
+                    "provider": provider_id,
+                    "name": str(provider_entry.get("name") or provider_id),
+                    "model": str(provider_entry.get("fast_model") or ""),
+                }
+            )
+            seen_keyless.add(provider_id)
         return {
             "mode": state["mode"],
             "last_provider": state.get("last_provider") or self._last_provider,
@@ -981,17 +1133,7 @@ class NexusRouter:
             "keys": keys,
             "providers": self._provider_choices(keys),
             "custom_providers": [key for key in keys if key["custom"]],
-            "keyless": (
-                [
-                    {
-                        "provider": "pollinations",
-                        "name": PROVIDER_CONFIGS["pollinations"]["name"],
-                        "model": "openai",
-                    }
-                ]
-                if self.keyless
-                else []
-            ),
+            "keyless": keyless_rows,
             "catalog": (
                 {
                     "synced_at": catalog.get("synced_at"),
@@ -1035,6 +1177,7 @@ class NexusRouter:
         providers = catalog.get("providers") or {}
         openrouter_state = providers.get("openrouter") or {}
         keyless_config = PROVIDER_CONFIGS["pollinations"]
+        pollinations_ready = self._keyless_enabled("pollinations")
         keyless_models = (
             [
                 {
@@ -1048,7 +1191,7 @@ class NexusRouter:
                     "note": free_catalog.KEYLESS_TEXT["note"],
                 }
             ]
-            if self.keyless
+            if pollinations_ready
             else []
         )
 
@@ -1058,7 +1201,7 @@ class NexusRouter:
             "keyless": {
                 "provider": "pollinations",
                 "provider_name": keyless_config["name"],
-                "state": "ready" if self.keyless else "off",
+                "state": "ready" if pollinations_ready else "off",
                 "models": keyless_models,
             },
             "openrouter": (
@@ -1114,6 +1257,432 @@ class NexusRouter:
                 ),
             },
         }
+
+    # -------------------------------------------------------- provider catalog
+
+    def _provider_state(
+        self,
+        provider: Mapping[str, Any],
+        state: Mapping[str, Any],
+        entries: Sequence[dict[str, Any]],
+    ) -> tuple[str, dict[str, Any] | None, str | None]:
+        provider_id = str(provider.get("id") or "")
+        if provider.get("keyless"):
+            enabled = self._keyless_enabled(provider_id, state)
+            return ("connected" if enabled else "not_connected", None, None)
+        matches = [
+            entry
+            for entry in entries
+            if not entry.get("custom") and entry.get("provider") == provider_id
+        ]
+        if not matches:
+            return "not_connected", None, None
+        working = [
+            entry
+            for entry in matches
+            if entry.get("status") not in {"invalid", "untested"}
+            and not self._custom_unreachable_reason(entry)
+        ]
+        if working:
+            chosen = next(
+                (entry for entry in working if entry.get("status") == "active"),
+                working[0],
+            )
+            return "connected", chosen, None
+        chosen = matches[0]
+        reason = (
+            chosen.get("last_error")
+            or self._custom_unreachable_reason(chosen)
+            or "The provider key did not work."
+        )
+        return "error", chosen, str(reason)
+
+    def _catalog_provider_payload(
+        self,
+        provider: Mapping[str, Any],
+        state: Mapping[str, Any],
+        entries: Sequence[dict[str, Any]],
+    ) -> dict[str, Any]:
+        provider_id = str(provider.get("id") or "")
+        status, entry, last_error = self._provider_state(provider, state, entries)
+        matches = [
+            item
+            for item in entries
+            if not item.get("custom") and item.get("provider") == provider_id
+        ]
+        keyless = bool(provider.get("keyless"))
+        masked_key = None
+        if entry is not None and not keyless:
+            masked_key = self._sanitize(dict(entry))["masked_key"]
+        tier = str(provider.get("tier") or "paid")
+        return {
+            "id": provider_id,
+            "name": str(provider.get("name") or provider_id),
+            "tier": tier,
+            "tier_label": {
+                "keyless": "Keyless",
+                "free": "Free tier",
+                "paid": "Paid",
+            }.get(tier, "Paid"),
+            "keyless": keyless,
+            "key_url": None if keyless else provider.get("key_url"),
+            "good_for": str(provider.get("good_for") or ""),
+            "models": [str(model) for model in provider.get("models") or []],
+            "free_note": str(provider.get("free_note") or ""),
+            "state": status,
+            "working": status == "connected",
+            "masked_key": masked_key,
+            "connected_keys": len(matches),
+            "last_error": last_error if status == "error" else None,
+            "source": str(provider.get("source") or "curated"),
+        }
+
+    def get_provider_catalog(self) -> dict[str, Any]:
+        state, entries = self._entries()
+        providers = omniroute_catalog.effective_catalog(self.catalog_file)
+        groups: list[dict[str, Any]] = []
+        counts: dict[str, int] = {}
+        flat: list[dict[str, Any]] = []
+        for tier in omniroute_catalog.GROUP_ORDER:
+            rows = [
+                self._catalog_provider_payload(provider, state, entries)
+                for provider in providers
+                if provider.get("tier") == tier
+            ]
+            groups.append(
+                {
+                    "id": tier,
+                    "title": omniroute_catalog.GROUP_TITLES[tier],
+                    "providers": rows,
+                }
+            )
+            counts[tier] = len(rows)
+            flat.extend(rows)
+        counts["total"] = len(flat)
+        sync_state = omniroute_catalog.read_sync_state(self.catalog_file)
+        return {
+            "groups": groups,
+            "providers": flat,
+            "counts": counts,
+            "sync": omniroute_catalog.public_sync_state(sync_state),
+            "notice": omniroute_catalog.MIT_NOTICE,
+            "rule": omniroute_catalog.HOSTED_ONLY_RULE,
+            "source": {
+                "repo": omniroute_catalog.OMNIROUTE_REPO,
+                "repo_url": omniroute_catalog.OMNIROUTE_REPO_URL,
+                "baseline_commit": omniroute_catalog.OMNIROUTE_BASELINE_COMMIT,
+                "license": omniroute_catalog.OMNIROUTE_LICENSE,
+                "copyright": omniroute_catalog.OMNIROUTE_COPYRIGHT,
+                "license_url": f"{omniroute_catalog.OMNIROUTE_REPO_URL}/blob/main/LICENSE",
+            },
+        }
+
+    def _resolve_provider_model(
+        self, provider: Mapping[str, Any], model: str | None = None
+    ) -> str:
+        provider_id = str(provider.get("id") or "")
+        models = [str(item) for item in provider.get("models") or [] if str(item).strip()]
+        chosen = (model or "").strip()
+        if chosen:
+            if models and chosen not in models:
+                raise ValueError(f"That model is not listed for {provider.get('name') or provider_id}.")
+            return chosen
+        config = self._provider_config(provider_id) or omniroute_catalog.provider_config(dict(provider))
+        return (
+            str(provider.get("fast_model") or "").strip()
+            or str(config.get("fast_model") or "").strip()
+            or (models[0] if models else "")
+        )
+
+    def _mark_provider_test_failure(self, entry: dict[str, Any], detail: str) -> None:
+        if entry.get("read_only"):
+            runtime = self._runtime.setdefault(entry["id"], {})
+            runtime.update(status="invalid", last_error=detail, cooldown_until=0.0)
+            return
+        self._update(
+            entry["id"],
+            status="invalid",
+            verified=False,
+            last_error=detail,
+            cooldown_until=0.0,
+        )
+
+    def _run_provider_test(
+        self,
+        entry: dict[str, Any],
+        provider: Mapping[str, Any],
+        model: str,
+    ) -> dict[str, Any]:
+        provider_id = str(provider.get("id") or entry.get("provider") or "")
+        name = str(provider.get("name") or provider_id)
+        config = self._provider_config(provider_id) or omniroute_catalog.provider_config(
+            dict(provider)
+        )
+        base_url = self._base_url(entry, config)
+        api_key = str(entry.get("api_key") or config.get("anonymous_key") or "")
+        if not base_url:
+            detail = f"{name} has no API base URL in the catalog yet."
+            self._mark_provider_test_failure(entry, detail)
+            return {
+                "worked": False,
+                "error": detail,
+                "reply": None,
+                "model": model,
+                "latency_ms": 0,
+                "tokens": 0,
+            }
+        started = time.time()
+        status, data, detail = self._send(
+            provider_id,
+            base_url,
+            api_key,
+            model,
+            [{"role": "user", "content": CUSTOM_TEST_PROMPT}],
+        )
+        latency_ms = int((time.time() - started) * 1000)
+        if status == 0 or status >= 400:
+            message = detail or f"{name} returned {status}."
+            self._mark_provider_test_failure(entry, message)
+            return {
+                "worked": False,
+                "error": message,
+                "reply": None,
+                "model": model,
+                "latency_ms": latency_ms,
+                "tokens": 0,
+            }
+        text = _extract_text(data or {})
+        if not text:
+            message = f"{name} returned an empty reply."
+            self._mark_provider_test_failure(entry, message)
+            return {
+                "worked": False,
+                "error": message,
+                "reply": None,
+                "model": model,
+                "latency_ms": latency_ms,
+                "tokens": 0,
+            }
+        tokens = _extract_tokens(data or {})
+        self._record_success(entry, latency_ms, tokens, provider_id)
+        if not entry.get("read_only"):
+            self._update(
+                entry["id"],
+                verified=True,
+                status="active",
+                last_error=None,
+            )
+        return {
+            "worked": True,
+            "error": None,
+            "reply": text,
+            "model": model,
+            "latency_ms": latency_ms,
+            "tokens": tokens,
+        }
+
+    def _catalog_action_result(
+        self,
+        provider: Mapping[str, Any],
+        outcome: Mapping[str, Any],
+        *,
+        message: str,
+    ) -> dict[str, Any]:
+        state, entries = self._entries()
+        payload = self._catalog_provider_payload(provider, state, entries)
+        return {
+            "provider_id": str(provider.get("id") or ""),
+            "provider": payload,
+            "worked": bool(outcome.get("worked")),
+            "error": outcome.get("error"),
+            "reply": outcome.get("reply"),
+            "model": outcome.get("model"),
+            "latency_ms": int(outcome.get("latency_ms") or 0),
+            "tokens": int(outcome.get("tokens") or 0),
+            "message": message,
+        }
+
+    def connect_catalog_provider(
+        self,
+        provider_id: str,
+        api_key: str,
+        *,
+        label: str | None = None,
+        model: str | None = None,
+    ) -> dict[str, Any]:
+        provider = self._catalog_provider(provider_id)
+        if provider is None:
+            raise ValueError("That provider is not in the catalog.")
+        name = str(provider.get("name") or provider_id)
+        if provider.get("keyless"):
+            raise ValueError(f"{name} is keyless. Enable it without a key.")
+        cleaned = (api_key or "").strip()
+        if len(cleaned) < 8 or any(character.isspace() for character in cleaned):
+            raise ValueError("That API key is too short or contains spaces.")
+        chosen_model = self._resolve_provider_model(provider, model)
+        if not chosen_model:
+            raise ValueError(f"{name} has no model configured in the catalog yet.")
+        display_name = (label or "").strip()[:60] or f"{name} key"
+        with self._lock:
+            state = self._read()
+            state["keys"] = [
+                entry
+                for entry in state["keys"]
+                if not (
+                    not entry.get("custom")
+                    and entry.get("provider") == str(provider.get("id"))
+                )
+            ]
+            self._write(state)
+            created = self.add_key(
+                display_name,
+                str(provider.get("id")),
+                cleaned,
+                model=(model or "").strip() or None,
+            )
+            stored_state = self._read()
+            raw_entry = next(
+                (
+                    entry
+                    for entry in stored_state["keys"]
+                    if entry.get("id") == created.get("id")
+                ),
+                None,
+            )
+        if raw_entry is None:
+            raise RouterError("The provider key could not be saved.")
+        outcome = self._run_provider_test(raw_entry, provider, chosen_model)
+        if outcome["worked"]:
+            message = f"Connected {name}. Test worked."
+        else:
+            message = f"{name} failed the test: {outcome['error']}"
+        return self._catalog_action_result(provider, outcome, message=message)
+
+    def test_catalog_provider(
+        self, provider_id: str, *, model: str | None = None
+    ) -> dict[str, Any]:
+        provider = self._catalog_provider(provider_id)
+        if provider is None:
+            raise ValueError("That provider is not in the catalog.")
+        name = str(provider.get("name") or provider_id)
+        if provider.get("keyless"):
+            if not self._keyless_enabled(str(provider.get("id"))):
+                raise ValueError(f"Enable {name} first. It needs no key.")
+            entry = self._keyless_entry(str(provider.get("id")))
+            chosen_model = self._resolve_provider_model(provider, model)
+            if not chosen_model:
+                raise ValueError(f"{name} has no model configured yet.")
+            outcome = self._run_provider_test(entry, provider, chosen_model)
+        else:
+            _, entries = self._entries()
+            matches = [
+                entry
+                for entry in entries
+                if not entry.get("custom")
+                and entry.get("provider") == str(provider.get("id"))
+            ]
+            if not matches:
+                raise ValueError(f"No key is saved for {name}.")
+            entry = next(
+                (
+                    item
+                    for item in matches
+                    if item.get("status") not in {"invalid", "untested"}
+                ),
+                matches[0],
+            )
+            override = str(entry.get("model") or "").strip() or None
+            chosen_model = self._resolve_provider_model(provider, model or override)
+            if not chosen_model:
+                raise ValueError(f"{name} has no model configured yet.")
+            outcome = self._run_provider_test(entry, provider, chosen_model)
+        message = (
+            f"{name} works. The key is in your pool."
+            if outcome["worked"]
+            else f"{name} failed the test: {outcome['error']}"
+        )
+        return self._catalog_action_result(provider, outcome, message=message)
+
+    def enable_keyless_provider(self, provider_id: str) -> dict[str, Any]:
+        provider = self._catalog_provider(provider_id)
+        if provider is None:
+            raise ValueError("That provider is not in the catalog.")
+        name = str(provider.get("name") or provider_id)
+        if not provider.get("keyless"):
+            raise ValueError(f"{name} needs an API key. Paste one to connect it.")
+        self._set_keyless_provider(str(provider.get("id")), True)
+        outcome = {
+            "worked": True,
+            "error": None,
+            "reply": None,
+            "model": None,
+            "latency_ms": 0,
+            "tokens": 0,
+        }
+        return self._catalog_action_result(
+            provider,
+            outcome,
+            message=f"{name} is enabled. It needs no key and is ready for auto-routing.",
+        )
+
+    def remove_catalog_provider(self, provider_id: str) -> dict[str, Any]:
+        provider = self._catalog_provider(provider_id)
+        if provider is None:
+            raise ValueError("That provider is not in the catalog.")
+        provider_key = str(provider.get("id"))
+        is_keyless = bool(provider.get("keyless"))
+        with self._lock:
+            state = self._read()
+            before = len(state["keys"])
+            state["keys"] = [
+                entry
+                for entry in state["keys"]
+                if entry.get("custom") or entry.get("provider") != provider_key
+            ]
+            removed_keys = before - len(state["keys"])
+            keyless = self._keyless_providers(state)
+            disabled = self._disabled_keyless_providers(state)
+            was_explicit = provider_key in keyless
+            was_fallback = (
+                provider_key == "pollinations"
+                and self.keyless
+                and provider_key not in disabled
+            )
+            disabled_keyless = False
+            changed_keyless = False
+            if is_keyless:
+                if was_explicit:
+                    keyless = [item for item in keyless if item != provider_key]
+                    changed_keyless = True
+                if provider_key not in disabled:
+                    disabled.append(provider_key)
+                    changed_keyless = True
+                disabled_keyless = was_explicit or was_fallback
+            state["keyless_providers"] = keyless
+            state["keyless_disabled"] = disabled
+            if removed_keys or changed_keyless:
+                self._write(state)
+        state, entries = self._entries()
+        payload = self._catalog_provider_payload(provider, state, entries)
+        name = str(provider.get("name") or provider_id)
+        message = f"Removed {name} from this account."
+        if payload["state"] == "connected":
+            message = f"Removed saved keys for {name}. A read-only .env key is still active."
+        return {
+            "provider_id": provider_key,
+            "provider": payload,
+            "removed_keys": removed_keys,
+            "disabled_keyless": disabled_keyless,
+            "message": message,
+        }
+
+    def sync_omniroute_provider_catalog(self) -> dict[str, Any]:
+        return omniroute_catalog.sync_omniroute_catalog(self.catalog_file)
+
+    def apply_omniroute_provider_updates(
+        self, ids: list[str] | None = None
+    ) -> dict[str, Any]:
+        return omniroute_catalog.apply_omniroute_updates(self.catalog_file, ids)
 
     # ------------------------------------------------------------- completion
 
@@ -1307,12 +1876,41 @@ class NexusRouter:
     # ------------------------------------------------------------------ routing
 
     def _provider_choices(self, keys: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
-        choices: list[dict[str, Any]] = [
-            {"id": provider, "name": config["name"], "custom": False, "models": []}
-            for provider, config in PROVIDER_CONFIGS.items()
-            if provider != "pollinations"
-        ]
+        choices: list[dict[str, Any]] = []
+        for provider, config in PROVIDER_CONFIGS.items():
+            if provider == "pollinations" or provider == "custom":
+                continue
+            catalog_entry = self._catalog_provider(provider)
+            if catalog_entry and catalog_entry.get("keyless"):
+                continue
+            item = {"id": provider, "name": config["name"], "custom": False, "models": []}
+            if catalog_entry and catalog_entry.get("name"):
+                item["name"] = str(catalog_entry["name"])
+            choices.append(item)
         known = {choice["id"] for choice in choices}
+        for catalog_entry in omniroute_catalog.effective_catalog(self.catalog_file):
+            provider = str(catalog_entry.get("id") or "")
+            if not provider or provider in known or catalog_entry.get("keyless"):
+                continue
+            choices.append(
+                {
+                    "id": provider,
+                    "name": str(catalog_entry.get("name") or provider),
+                    "custom": False,
+                    "models": list(catalog_entry.get("models") or []),
+                }
+            )
+            known.add(provider)
+        if "custom" not in known:
+            choices.append(
+                {
+                    "id": "custom",
+                    "name": PROVIDER_CONFIGS["custom"]["name"],
+                    "custom": True,
+                    "models": [],
+                }
+            )
+            known.add("custom")
         for key in keys:
             provider = str(key.get("provider") or "")
             if not key.get("custom") or provider in known:
@@ -1330,7 +1928,7 @@ class NexusRouter:
 
     def _config_for(
         self, entry: Mapping[str, Any]
-    ) -> dict[str, str] | None:
+    ) -> dict[str, Any] | None:
         if entry.get("custom"):
             models = _models_from_entry(entry)
             selected = str(entry.get("selected_model") or "").strip()
@@ -1345,7 +1943,7 @@ class NexusRouter:
                 "fast_model": first,
                 "smart_model": first,
             }
-        return PROVIDER_CONFIGS.get(str(entry.get("provider") or ""))
+        return self._provider_config(str(entry.get("provider") or ""))
 
     def _base_url(self, entry: Mapping[str, Any], config: Mapping[str, str]) -> str:
         return str(entry.get("base_url") or config.get("base_url") or "").rstrip("/")
@@ -1377,8 +1975,15 @@ class NexusRouter:
         chosen_mode = (mode or state["mode"] or "fast").strip().lower()
         if chosen_mode not in MODES:
             raise RouterError(f"Unknown routing mode “{chosen_mode}”.")
+        enabled_keyless = [
+            provider
+            for provider in self._keyless_providers(state)
+            if self._keyless_enabled(provider, state)
+            and (self._catalog_provider(provider) or {}).get("keyless")
+        ]
+        has_keyless = bool(enabled_keyless) or self._pollinations_fallback(state)
 
-        if not entries and not self.keyless:
+        if not entries and not has_keyless:
             raise RouterError(
                 "The key pool is empty. Add a provider key on the NexusRoute page "
                 "or set GROQ_API_KEY (or another provider key) in .env."
@@ -1396,7 +2001,7 @@ class NexusRouter:
             and not self._custom_unreachable_reason(entry)
         ]
         if not available:
-            if not self.keyless:
+            if not has_keyless:
                 if blocked and len(blocked) == len(entries):
                     raise RouterError(
                         str(self._custom_unreachable_reason(blocked[0]))
@@ -1431,6 +2036,10 @@ class NexusRouter:
             entries = []
 
         order = list(SMART_ORDER if chosen_mode == "smart" else FAST_ORDER)
+        for catalog_entry in omniroute_catalog.effective_catalog(self.catalog_file):
+            catalog_id = str(catalog_entry.get("id") or "")
+            if catalog_id and not catalog_entry.get("keyless") and catalog_id not in order:
+                order.append(catalog_id)
         custom_ids: list[str] = []
         primary_ids: list[str] = []
         for entry in available:
@@ -1518,14 +2127,39 @@ class NexusRouter:
                     extras = []
                 chosen.extend((entry, config, name) for name in extras)
 
-        if capability == "chat" and self.keyless:
-            keyless = self._keyless_entry()
-            if float(keyless.get("cooldown_until", 0) or 0) <= time.time():
-                chosen.append((keyless, PROVIDER_CONFIGS["pollinations"], "openai"))
+        if capability == "chat":
+            added_keyless: set[str] = set()
+
+            def append_keyless(provider_id: str) -> None:
+                if provider_id in added_keyless:
+                    return
+                keyless_entry = self._keyless_entry(provider_id)
+                if float(keyless_entry.get("cooldown_until", 0) or 0) > time.time():
+                    return
+                keyless_config = self._provider_config(provider_id)
+                if keyless_config is None:
+                    return
+                keyless_model = (
+                    keyless_config.get("smart_model")
+                    if chosen_mode == "smart"
+                    else keyless_config.get("fast_model")
+                ) or keyless_config.get("fast_model") or keyless_config.get("smart_model")
+                if not keyless_model:
+                    return
+                chosen.append((keyless_entry, keyless_config, str(keyless_model)))
+                added_keyless.add(provider_id)
+
+            # Explicitly enabled keyless providers first, then the legacy
+            # Pollinations fallback that keeps chat alive with an empty pool
+            # unless the account has removed Pollinations.
+            for provider_id in enabled_keyless:
+                append_keyless(provider_id)
+            if self._keyless_enabled("pollinations", state):
+                append_keyless("pollinations")
 
         if not chosen:
             wait = self._keyless_wait_seconds()
-            if self.keyless and wait > 0:
+            if has_keyless and wait > 0:
                 raise RouterCooldownError("Keyless limit reached.", wait)
             raise RouterError(
                 f"No key in the pool can handle {capability} requests. "
@@ -1537,13 +2171,16 @@ class NexusRouter:
         remaining = float(self._keyless_entry().get("cooldown_until", 0) or 0) - time.time()
         return max(0, int(math.ceil(remaining)))
 
-    def _keyless_entry(self) -> dict[str, Any]:
-        runtime = self._runtime.get("keyless_pollinations", {})
+    def _keyless_entry(self, provider: str = "pollinations") -> dict[str, Any]:
+        provider = (provider or "pollinations").strip().lower()
+        runtime = self._runtime.get(f"keyless_{provider}", {})
+        config = self._provider_config(provider) or {}
+        name = str(config.get("name") or provider)
         return {
-            "id": "keyless_pollinations",
-            "label": "Pollinations (keyless)",
-            "provider": "pollinations",
-            "api_key": "",
+            "id": f"keyless_{provider}",
+            "label": f"{name} (keyless)",
+            "provider": provider,
+            "api_key": str(config.get("anonymous_key") or ""),
             "requests": 0,
             "tokens": 0,
             "cooldown_until": float(runtime.get("cooldown_until", 0) or 0),
@@ -1897,20 +2534,28 @@ class NexusRouter:
             headers["Authorization"] = f"Bearer {api_key}"
         if provider == "openrouter":
             headers["X-Title"] = "NexusCore"
+        provider_config = self._provider_config(provider) or {}
         payload: dict[str, Any] = {
             "model": model,
             "messages": list(messages),
             "temperature": 0.4,
         }
-        if tools:
+        if tools and not provider_config.get("no_tools"):
             payload["tools"] = list(tools)
             payload["tool_choice"] = "auto"
+        timeout = self.timeout_seconds
+        configured_timeout = provider_config.get("timeout_seconds")
+        if configured_timeout:
+            try:
+                timeout = max(timeout, float(configured_timeout))
+            except (TypeError, ValueError):
+                pass
         try:
             response = httpx.post(
                 f"{base_url.rstrip('/')}/chat/completions",
                 headers=headers,
                 json=payload,
-                timeout=self.timeout_seconds,
+                timeout=timeout,
             )
         except httpx.TimeoutException:
             return 0, None, "The provider did not answer in time."

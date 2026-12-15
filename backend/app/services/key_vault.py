@@ -100,13 +100,35 @@ def _atomic_write(path: Path, payload: bytes) -> None:
         raise
 
 
+def _normalize_provider_list(raw: Any) -> list[str]:
+    values: list[str] = []
+    if isinstance(raw, list):
+        for item in raw:
+            value = str(item).strip().lower()
+            if value and value not in values:
+                values.append(value)
+    return values
+
+
 def _empty_state() -> dict[str, Any]:
-    return {"mode": "fast", "last_provider": None, "keys": []}
+    return {
+        "mode": "fast",
+        "last_provider": None,
+        "keys": [],
+        "keyless_providers": [],
+        "keyless_disabled": [],
+    }
 
 
 def _shape(raw: Any) -> dict[str, Any]:
     if isinstance(raw, list):
-        return {"mode": "fast", "last_provider": None, "keys": raw}
+        return {
+            "mode": "fast",
+            "last_provider": None,
+            "keys": raw,
+            "keyless_providers": [],
+            "keyless_disabled": [],
+        }
     if not isinstance(raw, dict) or not isinstance(raw.get("keys", []), list):
         raise KeyVaultError("The old key pool has an unexpected shape.")
     mode = raw.get("mode")
@@ -114,6 +136,8 @@ def _shape(raw: Any) -> dict[str, Any]:
         "mode": mode if mode in {"fast", "smart"} else "fast",
         "last_provider": raw.get("last_provider"),
         "keys": raw["keys"],
+        "keyless_providers": _normalize_provider_list(raw.get("keyless_providers")),
+        "keyless_disabled": _normalize_provider_list(raw.get("keyless_disabled")),
     }
 
 

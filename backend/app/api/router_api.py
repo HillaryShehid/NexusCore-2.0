@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
+from app.api.auth import AuthUser, get_current_user
 from app.services.key_vault import KeyVaultError
 from app.services.nexus_router import (
     CUSTOM_TEST_PROMPT,
@@ -14,6 +15,7 @@ from app.services.nexus_router import (
     RouterError,
     get_key_pool,
 )
+from app.services.omniroute_catalog import CatalogSyncError
 
 router = APIRouter(prefix="/router", tags=["router"])
 
@@ -153,6 +155,104 @@ class KeyCreate(BaseModel):
     model: str | None = Field(default=None, max_length=120)
 
 
+class CatalogProviderOut(BaseModel):
+    id: str
+    name: str
+    tier: Literal["keyless", "free", "paid"]
+    tier_label: str
+    keyless: bool
+    key_url: str | None = None
+    good_for: str = ""
+    models: list[str] = []
+    free_note: str = ""
+    state: Literal["connected", "not_connected", "testing", "error"]
+    working: bool = False
+    masked_key: str | None = None
+    connected_keys: int = 0
+    last_error: str | None = None
+    source: str = "curated"
+
+
+class CatalogGroupOut(BaseModel):
+    id: Literal["keyless", "free", "paid"]
+    title: str
+    providers: list[CatalogProviderOut]
+
+
+class SyncPendingOut(BaseModel):
+    id: str
+    name: str = ""
+    kind: str
+    summary: str = ""
+    current: dict[str, Any] | None = None
+    candidate: dict[str, Any] = {}
+    applyable: bool = True
+
+
+class RouterCatalogSyncOut(BaseModel):
+    last_checked_at: str | None = None
+    source_commit: str | None = None
+    source_tag: str | None = None
+    source_release_name: str | None = None
+    source_repo: str
+    source_repo_url: str = ""
+    pending: list[SyncPendingOut] = []
+    pending_count: int = 0
+    applyable_count: int = 0
+    applied: list[dict[str, Any]] = []
+    applied_count: int = 0
+    applied_now: list[dict[str, Any]] = []
+    skipped: list[dict[str, Any]] = []
+    errors: list[str] = []
+    files: list[str] = []
+    docs: dict[str, Any] = {}
+
+
+class RouterProviderCatalogOut(BaseModel):
+    groups: list[CatalogGroupOut]
+    providers: list[CatalogProviderOut] = []
+    counts: dict[str, int] = {}
+    sync: RouterCatalogSyncOut
+    notice: str
+    rule: str
+    source: dict[str, Any] = {}
+    can_manage: bool = False
+
+
+class CatalogConnectRequest(BaseModel):
+    api_key: str = Field(min_length=8, max_length=4096)
+    label: str | None = Field(default=None, max_length=60)
+    model: str | None = Field(default=None, max_length=120)
+
+
+class CatalogTestRequest(BaseModel):
+    model: str | None = Field(default=None, max_length=120)
+
+
+class CatalogApplyRequest(BaseModel):
+    ids: list[str] | None = None
+
+
+class CatalogActionOut(BaseModel):
+    provider_id: str
+    provider: CatalogProviderOut
+    worked: bool
+    error: str | None = None
+    reply: str | None = None
+    model: str | None = None
+    latency_ms: int = 0
+    tokens: int = 0
+    message: str = ""
+
+
+class CatalogRemoveOut(BaseModel):
+    provider_id: str
+    provider: CatalogProviderOut
+    removed_keys: int = 0
+    disabled_keyless: bool = False
+    message: str = ""
+
+
 class CustomProviderCreate(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     base_url: str = Field(min_length=1, max_length=500)
@@ -238,6 +338,130 @@ def router_stats(pool: NexusRouter = Depends(get_key_pool)) -> RouterStats:
         return RouterStats(**pool.get_dashboard_stats())
     except (RouterError, KeyVaultError) as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+def _require_catalog_owner(
+    user: AuthUser = Depends(get_current_user),
+) -> AuthUser:
+    """Only the owner may run or apply shared OmniRoute catalog updates."""
+    if not (user.is_admin or user.local):
+        raise HTTPException(
+            status_code=403,
+            detail="Only the owner can check OmniRoute for updates or apply catalog changes.",
+        )
+    return user
+
+
+@router.get("/catalog", response_model=RouterProviderCatalogOut)
+def provider_catalog(
+    pool: NexusRouter = Depends(get_key_pool),
+    user: AuthUser = Depends(get_current_user),
+) -> RouterProviderCatalogOut:
+    try:
+        payload = pool.get_provider_catalog()
+        payload["can_manage"] = bool(user.is_admin or user.local)
+        return RouterProviderCatalogOut(**payload)
+    except (RouterError, KeyVaultError, CatalogSyncError) as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+def _catalog_value_error(exc: ValueError) -> HTTPException:
+    text = str(exc)
+    if "not in the catalog" in text or "No key is saved" in text:
+        return HTTPException(status_code=404, detail=text)
+    return HTTPException(status_code=409, detail=text)
+
+
+@router.post("/catalog/providers/{provider_id}/connect", response_model=CatalogActionOut)
+def connect_provider(
+    provider_id: str,
+    payload: CatalogConnectRequest,
+    pool: NexusRouter = Depends(get_key_pool),
+) -> CatalogActionOut:
+    try:
+        result = pool.connect_catalog_provider(
+            provider_id,
+            payload.api_key,
+            label=payload.label,
+            model=payload.model,
+        )
+    except ValueError as exc:
+        raise _catalog_value_error(exc) from exc
+    except (RouterError, KeyVaultError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return CatalogActionOut(**result)
+
+
+@router.post("/catalog/providers/{provider_id}/test", response_model=CatalogActionOut)
+def test_provider(
+    provider_id: str,
+    payload: CatalogTestRequest | None = None,
+    pool: NexusRouter = Depends(get_key_pool),
+) -> CatalogActionOut:
+    model = payload.model if payload else None
+    try:
+        result = pool.test_catalog_provider(provider_id, model=model)
+    except ValueError as exc:
+        raise _catalog_value_error(exc) from exc
+    except (RouterError, KeyVaultError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return CatalogActionOut(**result)
+
+
+@router.post("/catalog/providers/{provider_id}/enable", response_model=CatalogActionOut)
+def enable_keyless_provider(
+    provider_id: str,
+    pool: NexusRouter = Depends(get_key_pool),
+) -> CatalogActionOut:
+    try:
+        result = pool.enable_keyless_provider(provider_id)
+    except ValueError as exc:
+        raise _catalog_value_error(exc) from exc
+    except (RouterError, KeyVaultError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return CatalogActionOut(**result)
+
+
+@router.delete("/catalog/providers/{provider_id}", response_model=CatalogRemoveOut)
+def remove_catalog_provider(
+    provider_id: str,
+    pool: NexusRouter = Depends(get_key_pool),
+) -> CatalogRemoveOut:
+    try:
+        result = pool.remove_catalog_provider(provider_id)
+    except ValueError as exc:
+        raise _catalog_value_error(exc) from exc
+    except (RouterError, KeyVaultError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return CatalogRemoveOut(**result)
+
+
+@router.post("/catalog/omniroute/sync", response_model=RouterCatalogSyncOut)
+def sync_omniroute_catalog(
+    pool: NexusRouter = Depends(get_key_pool),
+    _owner: AuthUser = Depends(_require_catalog_owner),
+) -> RouterCatalogSyncOut:
+    try:
+        result = pool.sync_omniroute_provider_catalog()
+    except (CatalogSyncError, RouterError, KeyVaultError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return RouterCatalogSyncOut(**result)
+
+
+@router.post("/catalog/omniroute/apply", response_model=RouterCatalogSyncOut)
+def apply_omniroute_updates(
+    payload: CatalogApplyRequest | None = None,
+    pool: NexusRouter = Depends(get_key_pool),
+    _owner: AuthUser = Depends(_require_catalog_owner),
+) -> RouterCatalogSyncOut:
+    ids = payload.ids if payload else None
+    try:
+        result = pool.apply_omniroute_provider_updates(ids)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except (RouterError, KeyVaultError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return RouterCatalogSyncOut(**result)
 
 
 @router.get("/models", response_model=RouterModelLists)

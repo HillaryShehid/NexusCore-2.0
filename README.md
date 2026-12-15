@@ -366,6 +366,112 @@ Routes: `GET /api/router/stats`, `POST /api/router/keys`,
 `POST /api/router/test`, `POST /api/router/vision`, `POST /api/router/image`,
 `POST /api/router/grab`, `POST /api/router/catalog/sync`.
 
+### Provider catalog and one-click connect
+
+The `/router` page has a native provider catalog built by the backend, not the browser.
+Every row shows the provider name, a real logo mark or letter tile, a free / keyless / paid
+badge, and its state: Connected, Not connected, Testing or Error. Rows are grouped exactly as:
+**Ready with one click (no key)**, **Free tier — add a key**, and **Paid — add a key**.
+
+Hosted-only rule: include only providers that work from a hosted server with an API key or
+with no key at all. Exclude anything that needs a web cookie, an OAuth subscription, a CLI or
+a local install. The rule is written in `backend/app/services/omniroute_catalog.py` and in
+the catalog response. Anthropic is excluded because its API uses a native Claude wire format
+rather than the OpenAI-compatible chat format NexusRoute uses.
+
+Current curated catalog: **18 providers** — 2 keyless, 12 free tier, 4 paid.
+
+- **Ready with one click (no key)**: Pollinations and AI Horde. Click **Enable** once; no key
+  is asked for and the provider is usable straight away. Both were verified live on
+  2026-12-15: Pollinations answered in about 0.7 s; AI Horde answered anonymously with its
+  public anonymous key and three listed models (shared volunteer queue, 6–24 s, no tool
+  calling). Pollinations starts as the last-resort keyless fallback, so chat still answers
+  when an account has no connected provider. **Remove provider** turns that fallback off for
+  that account and shows Pollinations as Not connected; **Enable** turns it back on. A fresh
+  account never has to enable it first.
+- **Keyed providers**: click a row to open its panel. It shows a short plain line of what the
+  provider is good for, its models, and a **Get a key** link that opens the provider's real
+  key page in a new tab. Paste the key and click **Connect & test** once. NexusRoute tests it
+  with a live chat request, saves the key encrypted in that account's existing key pool,
+  marks it Connected when the test works and Error when it fails, and shows plainly whether
+  it worked or why it failed. The page never shows a saved key in plain text again, only the
+  existing masked form such as `gsk_…1234`. **Remove provider** deletes that account's keys
+  or disables its keyless provider in one click. Keys remain encrypted per account and never
+  cross accounts.
+
+Catalog routes: `GET /api/router/catalog`,
+`POST /api/router/catalog/providers/{id}/connect`,
+`POST /api/router/catalog/providers/{id}/test`,
+`POST /api/router/catalog/providers/{id}/enable`,
+`DELETE /api/router/catalog/providers/{id}`,
+`POST /api/router/catalog/omniroute/sync`,
+`POST /api/router/catalog/omniroute/apply`.
+
+#### OmniRoute catalog sync
+
+**Check OmniRoute for updates** on the page calls the backend sync endpoint. It fetches
+OmniRoute's current `main` commit, latest release and GitHub tag, all 13 provider registry
+files under `src/shared/constants/providers/apikey/*.ts`, `noauth.ts`, and the provider docs
+(`docs/reference/PROVIDER_REFERENCE.md`, `docs/reference/FREE_TIERS.md`). It parses those
+files with Python and compares them to the curated catalog. It reports a new provider, a new
+key URL, a changed free tier or a renamed provider as a review item. It never overwrites a
+curated row by itself. Sync state is saved to `omniroute_sync.json` beside the generated
+catalog and is not committed. Only the owner (the local owner or the hosted admin account)
+can run sync or apply changes; other accounts see the state read-only and get HTTP 403 on
+those two routes.
+
+Each pending item says whether it is ready to apply or needs manual review. A new provider
+is ready to apply only when OmniRoute supplies a valid HTTPS API base URL, at least one chat
+model and a valid HTTPS key page (or a hosted-safe keyless config with base URL and models).
+Anything missing that config stays in manual review, and applying re-checks the config and
+validates the whole merged catalog before writing, so a broken entry cannot enter the
+catalog. The owner can apply one item or all ready items; applied changes go to a separate
+overlay so curated entries stay reviewable and are not silently lost. The last-check time,
+source commit, release tag and pinned baseline commit
+(`094a1aa1c0b2c54a4c4e3065948b3d4e9c1d0165`) are shown on the page.
+
+Live check on 2026-12-15 against OmniRoute `main` commit
+`7984d2eb89c29a78856b51ad39596f359df3cf3b` (release `v3.8.55`) reported 247 review items
+from 14 provider files plus 2 docs: 240 new providers (0 ready to apply and 240 needing
+manual review because OmniRoute's provider files do not include a base URL and model list for
+them), 3 name differences (Google Gemini, Hugging Face and Pollinations) and 4 free-tier
+differences (Mistral, Hugging Face, DeepInfra and DeepSeek are marked paid in OmniRoute while
+this curated catalog lists them as free tier). The 7 rename/free-tier items were checked in
+a temporary copy and applied cleanly with a valid catalog; the 240 new providers were not
+applied. Web, local-profile and non-chat keyless entries (such as Veo AI Free and MiniMax
+Code) are filtered out under the hosted-only rule.
+
+OmniRoute data attribution and MIT notice:
+
+> Provider metadata derived from OmniRoute (https://github.com/cheaper-inference/OmniRoute),
+> Copyright (c) 2026 diegosouzapw, used under the MIT License.
+
+The upstream license is the MIT License:
+
+```text
+MIT License
+
+Copyright (c) 2026 diegosouzapw
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ### FreeLLMAPI presets
 
 Open the NexusRoute page, then use **Custom providers**. Choose one preset, paste
