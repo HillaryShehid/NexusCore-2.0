@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import * as THREE from 'three'
+import * as THREE from 'three-holo'
 import CoreOrb from './CoreOrb'
+import { createPointerReaction } from './holoPointer'
 
 type CoreStatus = 'pending' | 'live' | 'fallback'
 
 type Quality = 'high' | 'balanced' | 'low'
+
+const MAX_PIXEL_RATIO = 2
 
 // Detail is traded for frame time per tier. Pixels are the most expensive thing
 // to shade, so the pixel ratio drops along with the geometry.
@@ -38,13 +41,6 @@ function forcedQuality(): Quality | null {
   return value === 'high' || value === 'balanced' || value === 'low' ? value : null
 }
 
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  )
-}
-
 /**
  * Start from what the device reports, then let real frame timing correct the
  * guess. Software rasterisers (SwiftShader, llvmpipe, Basic Render) never keep
@@ -62,10 +58,6 @@ function detectQuality(gl: WebGLRenderingContext | WebGL2RenderingContext): Qual
   }
 
   if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(rendererName)) {
-    return 'low'
-  }
-
-  if (prefersReducedMotion()) {
     return 'low'
   }
 
@@ -286,7 +278,7 @@ function createArcRing(
   return group
 }
 
-function HoloCore({ className = '' }: { className?: string }) {
+function HoloCore({ className = '', still = false }: { className?: string; still?: boolean }) {
   const mountRef = useRef<HTMLDivElement | null>(null)
   const [status, setStatus] = useState<CoreStatus>('pending')
 
@@ -316,14 +308,16 @@ function HoloCore({ className = '' }: { className?: string }) {
     }
 
     const forced = forcedQuality()
-    let quality: Quality = forced ?? detectQuality(renderer.getContext())
+    let quality: Quality = forced ?? (still ? 'balanced' : detectQuality(renderer.getContext()))
 
     const scene = new THREE.Scene()
     const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100)
     camera.position.set(0, 0.55, 8.4)
     camera.lookAt(0, -0.05, 0)
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, qualityProfiles[quality].dpr))
+    renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO, qualityProfiles[quality].dpr),
+    )
     renderer.setClearColor(0x000000, 0)
     renderer.toneMapping = THREE.ACESFilmicToneMapping
     renderer.toneMappingExposure = 0.95
@@ -664,30 +658,11 @@ function HoloCore({ className = '' }: { className?: string }) {
     base.add(baseRing, innerBaseRing)
     world.add(base)
 
-    const motionSpeed = prefersReducedMotion() ? 0.22 : 1
-
-    const pointerTarget = { x: 0, y: 0 }
-    const pointer = { x: 0, y: 0 }
-    let boost = 0
+    const pointer = still ? null : createPointerReaction(mount)
+    const smoothed = { x: 0, y: 0 }
     let frame = 0
-
-    const handlePointerMove = (event: PointerEvent) => {
-      const rect = mount.getBoundingClientRect()
-      if (rect.width === 0 || rect.height === 0) return
-      pointerTarget.x = ((event.clientX - rect.left) / rect.width - 0.5) * 2
-      pointerTarget.y = ((event.clientY - rect.top) / rect.height - 0.5) * 2
-    }
-    const handlePointerLeave = () => {
-      pointerTarget.x = 0
-      pointerTarget.y = 0
-    }
-    const handlePointerDown = () => {
-      boost = 1
-    }
-
-    mount.addEventListener('pointermove', handlePointerMove)
-    mount.addEventListener('pointerleave', handlePointerLeave)
-    mount.addEventListener('pointerdown', handlePointerDown)
+    let running = false
+    let renderStillFrame: (() => void) | null = null
 
     const resize = () => {
       const width = mount.clientWidth
@@ -696,6 +671,7 @@ function HoloCore({ className = '' }: { className?: string }) {
       renderer.setSize(width, height, false)
       camera.aspect = width / height
       camera.updateProjectionMatrix()
+      renderStillFrame?.()
     }
     resize()
 
@@ -710,7 +686,9 @@ function HoloCore({ className = '' }: { className?: string }) {
     const applyQuality = (next: Quality) => {
       quality = next
       const profile = qualityProfiles[next]
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, profile.dpr))
+      renderer.setPixelRatio(
+        Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO, profile.dpr),
+      )
       resize()
       orbRings.forEach((ring, index) => {
         ring.group.visible = accentArcs.has(ring.group) || index < profile.rings
@@ -733,15 +711,19 @@ function HoloCore({ className = '' }: { className?: string }) {
     }
     applyQuality(quality)
 
-    // Stop drawing entirely while the card is scrolled out of view.
-    let inView = true
+    // Stop the loop completely while the tab is hidden or the orb is off
+    // screen. A still frame renders once and never starts the loop.
+    const initialRect = mount.getBoundingClientRect()
+    const viewportWidth = window.innerWidth || document.documentElement.clientWidth
+    const viewportHeight = window.innerHeight || document.documentElement.clientHeight
+    let inView =
+      initialRect.width === 0 || initialRect.height === 0
+        ? true
+        : initialRect.bottom > 0 &&
+          initialRect.right > 0 &&
+          initialRect.top < viewportHeight &&
+          initialRect.left < viewportWidth
     let visibilityObserver: IntersectionObserver | null = null
-    if (typeof IntersectionObserver !== 'undefined') {
-      visibilityObserver = new IntersectionObserver((entries) => {
-        inView = entries.some((entry) => entry.isIntersecting)
-      })
-      visibilityObserver.observe(mount)
-    }
 
     const clock = new THREE.Clock()
     let elapsed = 0
@@ -794,20 +776,13 @@ function HoloCore({ className = '' }: { className?: string }) {
       }
     }
 
-    const animate = (now = 0) => {
-      frame = requestAnimationFrame(animate)
-      const delta = Math.min(clock.getDelta(), 0.05)
-      if (document.hidden || !inView) return
-      sampleFrame(now)
-      // Skip work a slow GPU cannot finish instead of queueing it.
-      if (now - lastFrame < 15) return
-      lastFrame = now
+    const drawFrame = (delta: number) => {
       elapsed += delta
-      boost = Math.max(0, boost - delta * 0.9)
-
-      const time = elapsed * motionSpeed
-      pointer.x += (pointerTarget.x - pointer.x) * 0.06
-      pointer.y += (pointerTarget.y - pointer.y) * 0.06
+      pointer?.decay(delta)
+      const boost = pointer?.boost ?? 0
+      const time = elapsed
+      smoothed.x += ((pointer?.target.x ?? 0) - smoothed.x) * 0.06
+      smoothed.y += ((pointer?.target.y ?? 0) - smoothed.y) * 0.06
 
       const pulse = 0.45 + Math.sin(time * 1.35) * 0.28 + boost * 0.4
       coreMaterial.uniforms.uTime.value = time
@@ -824,7 +799,7 @@ function HoloCore({ className = '' }: { className?: string }) {
       shell.rotation.x = 0.5 + Math.sin(time * 0.26) * 0.1
 
       for (const { group, speed } of orbRings) {
-        group.rotation.z += speed * delta * motionSpeed
+        group.rotation.z += speed * delta
       }
 
       particleField.rotation.y = time * 0.07
@@ -855,13 +830,65 @@ function HoloCore({ className = '' }: { className?: string }) {
       scan.scale.setScalar(1 + cycle * 2.1)
       scanMaterial.opacity = (1 - cycle) * 0.32
 
-      world.rotation.y = pointer.x * 0.32 + Math.sin(time * 0.25) * 0.06
-      world.rotation.x = pointer.y * -0.16 + Math.sin(time * 0.2) * 0.03
+      world.rotation.y = smoothed.x * 0.32 + Math.sin(time * 0.25) * 0.06
+      world.rotation.x = smoothed.y * -0.16 + Math.sin(time * 0.2) * 0.03
       world.position.y = Math.sin(time * 0.9) * 0.035 - boost * 0.02
 
       renderer.render(scene, camera)
     }
-    animate()
+
+    function stopLoop() {
+      if (!running) return
+      running = false
+      cancelAnimationFrame(frame)
+      frame = 0
+    }
+
+    function startLoop() {
+      if (still || running || document.hidden || !inView) return
+      running = true
+      clock.getDelta()
+      previousTick = 0
+      frame = requestAnimationFrame(animate)
+    }
+
+    function animate(now = 0) {
+      if (!running) return
+      frame = requestAnimationFrame(animate)
+      const delta = Math.min(clock.getDelta(), 0.05)
+      if (document.hidden || !inView) {
+        stopLoop()
+        return
+      }
+      sampleFrame(now)
+      // Skip work a slow GPU cannot finish instead of queueing it.
+      if (now - lastFrame < 15) return
+      lastFrame = now
+      drawFrame(delta)
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) stopLoop()
+      else startLoop()
+    }
+
+    if (still) {
+      mount.dataset.coreStatic = 'true'
+      elapsed = 1.1
+      renderStillFrame = () => drawFrame(0)
+      drawFrame(0)
+    } else {
+      document.addEventListener('visibilitychange', handleVisibilityChange)
+      if (typeof IntersectionObserver !== 'undefined') {
+        visibilityObserver = new IntersectionObserver((entries) => {
+          inView = entries.some((entry) => entry.isIntersecting)
+          if (inView) startLoop()
+          else stopLoop()
+        })
+        visibilityObserver.observe(mount)
+      }
+      startLoop()
+    }
 
     const disposeScene = () => {
       scene.traverse((object) => {
@@ -880,25 +907,28 @@ function HoloCore({ className = '' }: { className?: string }) {
     setStatus('live')
 
     return () => {
-      cancelAnimationFrame(frame)
-      mount.removeEventListener('pointermove', handlePointerMove)
-      mount.removeEventListener('pointerleave', handlePointerLeave)
-      mount.removeEventListener('pointerdown', handlePointerDown)
+      stopLoop()
+      pointer?.dispose()
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
       observer?.disconnect()
       visibilityObserver?.disconnect()
       window.removeEventListener('resize', resize)
+      renderStillFrame = null
       disposeScene()
       renderer.dispose()
       if (renderer.domElement.parentNode === mount) {
         mount.removeChild(renderer.domElement)
       }
     }
-  }, [])
+  }, [still])
 
   return (
-    <div className={`holo-core ${className}`.trim()}>
+    <div
+      className={`holo-core ${className}`.trim()}
+      data-static={still ? 'true' : undefined}
+    >
       <div className="holo-core-canvas" ref={mountRef} />
-      {status === 'fallback' && <CoreOrb />}
+      {status !== 'live' && <CoreOrb />}
     </div>
   )
 }

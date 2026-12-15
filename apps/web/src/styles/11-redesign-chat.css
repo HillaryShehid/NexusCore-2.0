@@ -67,144 +67,69 @@
   white-space: nowrap;
 }
 
-/* The old CSS core, rebuilt small for the chat hero. */
-.nx-chat-orb {
+/* The original three.js plasma core, restored to the chat hero. The CSS core
+   is the first-paint and reduced-motion fallback. */
+.nx-chat-core {
+  --nx-chat-core-size: 176px;
   position: relative;
   flex: none;
-  width: clamp(96px, 10vw, 128px);
-  aspect-ratio: 1;
-  margin-right: clamp(4px, 1.5vw, 20px);
+  width: clamp(190px, 18vw, 248px);
+  height: clamp(180px, 23vh, 210px);
+  margin-right: clamp(4px, 1.2vw, 16px);
+  isolation: isolate;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.nx-chat-core:active {
+  cursor: grabbing;
+}
+
+.nx-chat-core::before {
+  position: absolute;
+  z-index: 0;
+  inset: 14%;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse closest-side,
+    rgba(95, 240, 211, 0.16),
+    rgba(139, 124, 246, 0.1) 52%,
+    transparent 100%
+  );
+  content: "";
+  filter: blur(22px);
   pointer-events: none;
 }
 
-.nx-chat-orb-body {
-  position: absolute;
-  inset: 0;
-  perspective: 320px;
-  transform-style: preserve-3d;
-  animation: nx-chat-orb-float 9s ease-in-out infinite;
-  will-change: transform;
-}
-
-.nx-chat-orb-halo {
-  position: absolute;
-  inset: 12%;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgb(95 240 211 / 22%), transparent 70%);
-  filter: blur(12px);
-  animation: nx-chat-orb-halo 6.4s ease-in-out infinite;
-}
-
-.nx-chat-orb-ring {
-  position: absolute;
-  border: 1px solid rgb(95 240 211 / 22%);
-  border-radius: 50%;
-}
-
-.nx-chat-orb-ring-a {
-  inset: 10%;
-  transform: rotateX(66deg) rotateZ(-18deg);
-}
-
-.nx-chat-orb-ring-b {
-  inset: 18% 3%;
-  border-color: rgb(122 212 244 / 26%);
-  transform: rotateX(64deg) rotateZ(46deg);
-}
-
-.nx-chat-orb-ring-c {
-  inset: 5% 27%;
-  border-color: rgb(95 240 211 / 15%);
-  transform: rotateY(66deg) rotateZ(24deg);
-}
-
-.nx-chat-orb-nucleus {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 34%;
+.nx-chat-core .core-orb-body {
+  width: min(100%, var(--nx-chat-core-size));
+  height: auto;
   aspect-ratio: 1;
-  border-radius: 50%;
-  background: radial-gradient(circle at 36% 32%, #effffb, #5ff0d3 36%, #1b7a76 68%, #0a1a1e 100%);
-  box-shadow:
-    0 0 18px rgb(95 240 211 / 42%),
-    0 0 44px rgb(95 240 211 / 16%);
-  transform: translate(-50%, -50%);
-  animation: nx-chat-orb-breathe 5.2s ease-in-out infinite;
 }
 
-.nx-chat-orb-particle {
-  position: absolute;
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: #b9fff4;
-  box-shadow: 0 0 8px 1px rgb(95 240 211 / 52%);
+.nx-chat-core .core-orb-nucleus {
+  width: 28%;
+  height: 28%;
 }
 
-.nx-chat-orb-particle-a {
-  top: 16%;
-  left: 30%;
+.nx-chat-core .core-orb-particle-a {
+  top: 13%;
+  left: 31%;
 }
 
-.nx-chat-orb-particle-b {
-  top: 42%;
+.nx-chat-core .core-orb-particle-b {
+  top: 41%;
   right: 7%;
-  background: #c9c2ff;
-  box-shadow: 0 0 8px 1px rgb(139 124 246 / 52%);
 }
 
-.nx-chat-orb-particle-c {
+.nx-chat-core .core-orb-particle-c {
   right: 28%;
-  bottom: 14%;
-  width: 2px;
-  height: 2px;
+  bottom: 12%;
 }
 
-.nx-chat-orb[data-paused="true"] .nx-chat-orb-body,
-.nx-chat-orb[data-paused="true"] .nx-chat-orb-halo,
-.nx-chat-orb[data-paused="true"] .nx-chat-orb-nucleus {
-  animation-play-state: paused;
-}
-
-.nx-chat-orb[data-reduced-motion="true"] .nx-chat-orb-body,
-.nx-chat-orb[data-reduced-motion="true"] .nx-chat-orb-halo,
-.nx-chat-orb[data-reduced-motion="true"] .nx-chat-orb-nucleus {
+.nx-chat-core[data-reduced-motion="true"] .core-orb-body {
   animation: none;
-}
-
-@keyframes nx-chat-orb-float {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-4px);
-  }
-}
-
-@keyframes nx-chat-orb-halo {
-  0%,
-  100% {
-    opacity: 0.72;
-    transform: scale(0.96);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.04);
-  }
-}
-
-@keyframes nx-chat-orb-breathe {
-  0%,
-  100% {
-    opacity: 0.94;
-    transform: translate(-50%, -50%) scale(1);
-  }
-  50% {
-    opacity: 1;
-    transform: translate(-50%, -50%) scale(1.06);
-  }
 }
 
 .nx-chat-hero-chip {

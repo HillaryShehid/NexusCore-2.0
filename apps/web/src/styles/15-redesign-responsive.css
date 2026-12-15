@@ -26,6 +26,12 @@
   .nx-tile-activity {
     min-height: 0;
   }
+
+  .nx-chat-core {
+    --nx-chat-core-size: 162px;
+    width: 204px;
+    height: 164px;
+  }
 }
 
 @media (max-width: 1023px) {
@@ -67,6 +73,13 @@
 
   .nx-chat-hero-chip {
     display: none;
+  }
+
+  .nx-chat-core {
+    --nx-chat-core-size: 148px;
+    width: clamp(184px, 24vw, 220px);
+    height: clamp(150px, 20vh, 176px);
+    margin-right: 0;
   }
 
   .nx-tabbar {
@@ -196,8 +209,10 @@
     padding: 0 6px;
   }
 
-  .nx-chat-orb {
-    width: 84px;
+  .nx-chat-core {
+    --nx-chat-core-size: 124px;
+    width: 150px;
+    height: 126px;
     margin-right: 2px;
   }
 
@@ -390,8 +405,10 @@
     gap: 10px;
   }
 
-  .nx-chat-orb {
-    width: 72px;
+  .nx-chat-core {
+    --nx-chat-core-size: 112px;
+    width: 116px;
+    height: 112px;
     margin-right: 0;
   }
 
