@@ -177,6 +177,12 @@ beforeEach(() => {
             from_name: '',
             masked_key: '',
             updated_at: null,
+            host: '',
+            port: 465,
+            username: '',
+            tls: true,
+            password_set: false,
+            masked_password: '',
           }),
         )
       }

@@ -1,22 +1,33 @@
-"""Email writing prompts, response parsing and real Resend delivery.
+"""Email writing prompts, response parsing, Resend delivery and SMTP delivery.
 
 Drafting uses the existing NexusRoute/provider gateway. The account's persona
 (playful by default) stays in the system prompt, while these drafting rules make
 the email itself plain, professional and ready to review. Sending only happens
 when the browser calls the send endpoint for the current, approved draft.
+
+The SMTP client uses the standard library only. Its blocking connect/login/send
+calls run inside FastAPI's worker thread pool because the email routes are sync
+def endpoints, so they do not block the event loop.
 """
 
 from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping
-from typing import Any, Final
+import smtplib
+import socket
+import ssl
+from collections.abc import Callable, Mapping
+from email.message import EmailMessage
+from typing import Any, Final, TypeVar
 
 import httpx
 
 RESEND_SEND_URL: Final = "https://api.resend.com/emails"
 RESEND_TIMEOUT_SECONDS: Final = 20.0
+SMTP_TIMEOUT_SECONDS: Final = 20.0
+SMTP_TEST_TIMEOUT_SECONDS: Final = 12.0
+_T = TypeVar("_T")
 DRAFT_TEXT_LIMIT: Final = 20000
 SUBJECT_LIMIT: Final = 300
 RECIPIENT_LIMIT: Final = 500
@@ -40,7 +51,7 @@ EMAIL_WRITING_RULES: Final = (
 
 
 class EmailSendError(RuntimeError):
-    """Resend did not accept or could not send the email."""
+    """The sending provider did not accept or could not send the email."""
 
 
 def draft_prompt(instruction: str) -> str:
@@ -275,3 +286,165 @@ def send_via_resend(
         data = {}
     message_id = data.get("id") if isinstance(data, dict) else None
     return str(message_id).strip() if message_id else ""
+
+
+def _exception_chain(exc: BaseException) -> list[BaseException]:
+    """Follow explicit/implicit causes so wrapped socket errors are seen."""
+    chain: list[BaseException] = []
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        chain.append(current)
+        current = current.__cause__ or current.__context__
+    return chain
+
+
+def _smtp_failure_message(exc: Exception, *, host: str, port: int) -> str:
+    """Turn an SMTP failure into a short, plain message without server logs."""
+    chain = _exception_chain(exc)
+    # smtplib wraps a greeting timeout in SMTPServerDisconnected; check causes
+    # first so a stalled server is reported as a timeout, not a closed socket.
+    if any(isinstance(item, (TimeoutError, socket.timeout)) for item in chain):
+        return f"The SMTP server at {host} did not answer in time. Check the host, port and TLS setting."
+    if isinstance(exc, smtplib.SMTPAuthenticationError):
+        return (
+            "The SMTP server rejected the username or password. For Gmail, use "
+            "your full Gmail address and a 16-character app password, not your "
+            "normal password."
+        )
+    if isinstance(exc, smtplib.SMTPRecipientsRefused):
+        return "The SMTP server rejected the recipient address. Check the To field and try again."
+    if isinstance(exc, smtplib.SMTPSenderRefused):
+        return "The SMTP server rejected the From address. Check that this address is allowed for the account."
+    if isinstance(exc, smtplib.SMTPDataError):
+        return "The SMTP server rejected the message. Check the From address and try again."
+    if isinstance(exc, smtplib.SMTPConnectError):
+        return f"Could not connect to {host} on port {port}. Check the host and port."
+    if isinstance(exc, smtplib.SMTPNotSupportedError):
+        return "The SMTP server does not support this TLS or sign-in method on that port. Check the port and TLS setting."
+    if isinstance(exc, smtplib.SMTPHeloError):
+        return "The SMTP server did not accept the greeting. Check the host, port and TLS setting."
+    if any(isinstance(item, ssl.SSLError) for item in chain):
+        return (
+            f"The secure TLS connection to {host} failed. Check the port and TLS "
+            "setting. Port 465 uses implicit TLS; port 587 uses STARTTLS."
+        )
+    if any(isinstance(item, socket.gaierror) for item in chain):
+        return f"Could not find the SMTP host “{host}”. Check the host name."
+    if isinstance(exc, smtplib.SMTPServerDisconnected):
+        return "The SMTP server closed the connection. Check the host, port and TLS setting."
+    if isinstance(exc, OSError):
+        return f"Could not reach the SMTP server at {host} on port {port}. Check the host, port and TLS setting."
+    if isinstance(exc, smtplib.SMTPException):
+        return "The SMTP server refused the request. Check the host, port, TLS setting, username and password."
+    return "The SMTP connection failed. Check the host, port, TLS setting, username and password."
+
+
+def _close_smtp(client: smtplib.SMTP) -> None:
+    try:
+        client.quit()
+    except (smtplib.SMTPException, OSError):
+        try:
+            client.close()
+        except (smtplib.SMTPException, OSError):
+            pass
+
+
+def _with_smtp(
+    account: Mapping[str, Any],
+    action: Callable[[smtplib.SMTP], _T],
+    *,
+    timeout: float,
+) -> _T:
+    """Open, secure and authenticate one SMTP connection, then run action.
+
+    Port 465 with TLS on uses implicit TLS (SMTP_SSL). Other ports with TLS on
+    use STARTTLS. TLS off uses a plain connection. The timeout applies to the
+    connect and every blocking socket action, including the send.
+    """
+    host = str(account.get("host") or "").strip()
+    try:
+        port = int(account.get("port") or 465)
+    except (TypeError, ValueError) as exc:
+        raise EmailSendError("The SMTP port is not valid. Check the port and try again.") from exc
+    username = str(account.get("username") or "")
+    password = str(account.get("password") or "")
+    tls = bool(account.get("tls", True))
+    wait = max(1.0, min(float(timeout), 60.0))
+    client: smtplib.SMTP | None = None
+    try:
+        context = ssl.create_default_context()
+        if tls and port == 465:
+            client = smtplib.SMTP_SSL(host, port, timeout=wait, context=context)
+        else:
+            client = smtplib.SMTP(host, port, timeout=wait)
+        client.ehlo()
+        if tls and port != 465:
+            client.starttls(context=context)
+            client.ehlo()
+        client.login(username, password)
+        return action(client)
+    except EmailSendError:
+        raise
+    except Exception as exc:
+        raise EmailSendError(_smtp_failure_message(exc, host=host, port=port)) from exc
+    finally:
+        if client is not None:
+            _close_smtp(client)
+
+
+def test_smtp_connection(
+    account: Mapping[str, Any], *, timeout: float = SMTP_TEST_TIMEOUT_SECONDS
+) -> str:
+    """Open the SMTP connection and sign in only. No message is sent."""
+    _with_smtp(account, lambda _client: None, timeout=timeout)
+    host = str(account.get("host") or "").strip()
+    port = int(account.get("port") or 465)
+    username = str(account.get("username") or "")
+    return f"Connected to {host} on port {port} and signed in as {username}. No email was sent."
+
+
+def send_via_smtp(
+    account: Mapping[str, Any],
+    *,
+    recipients: list[str],
+    subject: str,
+    body: str,
+    timeout: float = SMTP_TIMEOUT_SECONDS,
+) -> str:
+    """Send one approved email through SMTP. Returns an empty message id."""
+    message = EmailMessage()
+    message["From"] = format_from(
+        str(account.get("from_name") or ""), str(account.get("from_email") or "")
+    )
+    message["To"] = ", ".join(recipients)
+    message["Subject"] = subject
+    message.set_content(body)
+
+    def deliver(client: smtplib.SMTP) -> str:
+        refused = client.send_message(message)
+        if refused:
+            raise EmailSendError(
+                "The SMTP server rejected one or more recipient addresses. Check the To field and try again."
+            )
+        return ""
+
+    return _with_smtp(account, deliver, timeout=timeout)
+
+
+def send_email_via_account(
+    account: Mapping[str, Any],
+    *,
+    recipients: list[str],
+    subject: str,
+    body: str,
+) -> str:
+    """Send through the saved provider: Resend or SMTP."""
+    if account.get("provider") == "smtp":
+        return send_via_smtp(
+            account, recipients=recipients, subject=subject, body=body
+        )
+    return send_via_resend(
+        account, recipients=recipients, subject=subject, body=body
+    )

@@ -24,7 +24,8 @@ from app.services.email_service import (
     parse_draft,
     regenerate_prompt,
     revise_prompt,
-    send_via_resend,
+    send_email_via_account,
+    test_smtp_connection,
 )
 from app.services.email_store import (
     BODY_LIMIT,
@@ -35,6 +36,8 @@ from app.services.email_store import (
     EmailAccountStore,
     EmailConflictError,
     EmailStore,
+    clean_smtp_config,
+    clean_smtp_target,
     recipient_list,
 )
 from app.services.key_vault import KeyVaultError
@@ -110,18 +113,43 @@ class EmailSendIn(BaseModel):
 
 
 class EmailSettingsIn(BaseModel):
+    provider: Literal["resend", "smtp"] = "resend"
     api_key: str | None = Field(default=None, max_length=4096)
     from_email: str = Field(min_length=3, max_length=254)
     from_name: str = Field(default="", max_length=80)
+    host: str | None = Field(default=None, max_length=255)
+    port: int | None = Field(default=None, ge=1, le=65535)
+    username: str | None = Field(default=None, max_length=320)
+    password: str | None = Field(default=None, max_length=4096)
+    tls: bool = True
 
 
 class EmailSettingsOut(BaseModel):
     configured: bool
-    provider: Literal["resend"] = "resend"
+    provider: Literal["resend", "smtp"] = "resend"
     from_email: str
     from_name: str
     masked_key: str
     updated_at: str | None = None
+    host: str = ""
+    port: int = 465
+    username: str = ""
+    tls: bool = True
+    password_set: bool = False
+    masked_password: str = ""
+
+
+class SmtpTestIn(BaseModel):
+    host: str = Field(min_length=1, max_length=255)
+    port: int = Field(default=465, ge=1, le=65535)
+    username: str = Field(min_length=1, max_length=320)
+    password: str | None = Field(default=None, max_length=4096)
+    tls: bool = True
+
+
+class EmailTestOut(BaseModel):
+    ok: bool = True
+    message: str
 
 
 def _fail(exc: Exception) -> NoReturn:
@@ -209,9 +237,15 @@ def save_settings(
     try:
         saved = accounts.save(
             user.id,
+            provider=payload.provider,
             api_key=payload.api_key,
             from_email=payload.from_email,
             from_name=payload.from_name,
+            host=payload.host,
+            port=payload.port,
+            username=payload.username,
+            password=payload.password,
+            tls=payload.tls,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -229,6 +263,49 @@ def delete_settings(
         accounts.remove(user.id)
     except KeyVaultError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.post("/settings/test", response_model=EmailTestOut)
+def test_email_settings(
+    payload: SmtpTestIn,
+    accounts: EmailAccountStore = Depends(get_email_account_store),
+    user: AuthUser = Depends(get_current_user),
+) -> EmailTestOut:
+    """Open the SMTP connection and sign in only. No email is sent or saved.
+
+    This sync endpoint runs in FastAPI's thread pool, so the blocking SMTP
+    connect and login do not block other requests.
+    """
+    try:
+        target = clean_smtp_target(
+            host=payload.host, port=payload.port, username=payload.username
+        )
+        raw_password = (payload.password or "").strip()
+        if not raw_password:
+            existing = accounts.read(user.id)
+            if (
+                existing is not None
+                and existing["provider"] == "smtp"
+                and existing["host"] == target["host"]
+                and existing["username"] == target["username"]
+            ):
+                raw_password = existing["password"]
+        config = clean_smtp_config(
+            host=target["host"],
+            port=target["port"],
+            username=target["username"],
+            password=raw_password,
+            tls=payload.tls,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except KeyVaultError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    try:
+        message = test_smtp_connection(config)
+    except EmailSendError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return EmailTestOut(ok=True, message=message)
 
 
 @router.patch("/{email_id}", response_model=EmailOut)
@@ -324,8 +401,8 @@ def send_email(
         raise HTTPException(
             status_code=409,
             detail=(
-                "No sending account is set up. Add a Resend API key and From "
-                "address in Email settings before sending."
+                "No sending account is set up. Add Resend or SMTP details in "
+                "Email settings before sending."
             ),
         )
 
@@ -340,15 +417,18 @@ def send_email(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    # Claim the send before talking to Resend. Only the request that wins this
-    # conditional update may call the provider; edits and other sends get 409.
+    # Claim the send before talking to the provider. Only the request that wins
+    # this conditional update may send; edits and other sends get 409.
     try:
         claim_token = store.claim_for_send(email_id, user.id, payload.revision)
     except (LookupError, EmailConflictError) as exc:
         _fail(exc)
 
+    # This sync endpoint runs in FastAPI's thread pool, so a blocking SMTP
+    # connect/login/send does not block the event loop for other requests.
+    provider_label = "The SMTP server" if account["provider"] == "smtp" else "Resend"
     try:
-        message_id = send_via_resend(
+        message_id = send_email_via_account(
             account, recipients=recipients, subject=subject, body=body
         )
     except EmailSendError as exc:
@@ -377,8 +457,8 @@ def send_email(
         raise HTTPException(
             status_code=502,
             detail=(
-                "Resend accepted the email, but Nexus could not update this "
-                "draft. Check your send history before trying again."
+                f"{provider_label} accepted the email, but Nexus could not "
+                "update this draft. Check your send history before trying again."
             ),
         ) from exc
     return EmailOut(**saved)

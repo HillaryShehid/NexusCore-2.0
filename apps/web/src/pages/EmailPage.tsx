@@ -28,6 +28,12 @@ const EMPTY_SETTINGS: EmailAccountSettings = {
   from_name: '',
   masked_key: '',
   updated_at: null,
+  host: '',
+  port: 465,
+  username: '',
+  tls: true,
+  password_set: false,
+  masked_password: '',
 }
 
 const STATUS_DOT: Record<EmailStatus, string> = {
@@ -151,6 +157,7 @@ function EmailPage() {
       ? to !== selected.to || subject !== selected.subject || body !== selected.body
       : false
   const configured = Boolean(settings?.configured)
+  const senderName = settings?.provider === 'smtp' ? 'SMTP' : 'Resend'
   const busy = busyAction !== null || saving || writing
   const drafting = emails.filter((item) => item.status === 'draft').length
   const sentCount = emails.filter((item) => item.status === 'sent').length
@@ -267,7 +274,7 @@ function EmailPage() {
     if (!selected || selected.status === 'sent' || busyAction) return
     if (!configured) {
       setEditorError(
-        'Sending is blocked because no sending account is set up. Add a Resend API key in Sending account settings.',
+        'Sending is blocked because no sending account is set up. Add a sending account in Sending account settings.',
       )
       return
     }
@@ -346,7 +353,10 @@ function EmailPage() {
       behavior: prefersReducedMotion() ? 'auto' : 'smooth',
       block: 'start',
     })
-    document.getElementById('email-resend-key')?.focus({ preventScroll: true })
+    const target =
+      document.getElementById('email-smtp-host') ??
+      document.getElementById('email-resend-key')
+    target?.focus({ preventScroll: true })
   }
 
   return (
@@ -388,7 +398,7 @@ function EmailPage() {
           <p className="mt-1 text-2xl font-medium tracking-tight text-slate-100">
             {listLoading ? '—' : sentCount}
           </p>
-          <p className="mt-1 text-[10px] text-slate-600">Delivered through Resend</p>
+          <p className="mt-1 text-[10px] text-slate-600">Sent by your sending account</p>
         </article>
         <article className="rounded-2xl border border-line bg-card p-4">
           <p className="text-[11px] text-slate-500">Failed</p>
@@ -403,7 +413,7 @@ function EmailPage() {
             {settingsLoading ? '—' : configured ? 'Ready' : 'Not set up'}
           </p>
           <p className="mt-1 text-[10px] text-slate-600">
-            {configured ? 'Resend key saved' : 'Drafting and copy still work'}
+            {configured ? `${senderName} account saved` : 'Drafting and copy still work'}
           </p>
         </article>
       </section>
@@ -611,8 +621,8 @@ function EmailPage() {
                       className="text-[11px] leading-relaxed text-slate-500"
                       id="email-send-help"
                     >
-                      Send for real sends this exact draft now through Resend. It cannot
-                      be undone. Nothing sends on a timer.
+                      Send for real sends this exact draft now through {senderName}. It
+                      cannot be undone. Nothing sends on a timer.
                     </p>
                     <div className="mt-3 flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
                       <button

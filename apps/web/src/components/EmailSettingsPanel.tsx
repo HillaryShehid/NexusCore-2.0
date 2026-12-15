@@ -3,7 +3,9 @@ import {
   ApiError,
   deleteEmailSettings,
   saveEmailSettings,
+  testEmailSmtpConnection,
   type EmailAccountSettings,
+  type EmailProvider,
 } from '../lib/api'
 
 type Props = {
@@ -16,41 +18,128 @@ type Props = {
 const inputClass =
   'mt-1.5 w-full rounded-lg border border-line bg-ink/70 px-3 py-2 text-sm text-slate-200 outline-none placeholder:text-slate-600 focus:border-teal/40'
 
-/** The small Resend account panel. Keys are encrypted and only shown masked. */
+const secondaryButton =
+  'w-full rounded-lg border border-line px-3 py-2.5 text-xs text-slate-400 transition hover:border-teal/25 hover:text-slate-200 disabled:opacity-50 sm:w-auto'
+
+const GMAIL_HELP =
+  'For Gmail use smtp.gmail.com, port 465, your full Gmail address as username, and a 16-character Google app password — not your normal password.'
+
+/** The small sending account panel. Secrets are encrypted and only shown masked. */
 export default function EmailSettingsPanel({
   settings,
   loading,
   onSaved,
   onRemoved,
 }: Props) {
+  const [provider, setProvider] = useState<EmailProvider>(settings?.provider ?? 'resend')
   const [apiKey, setApiKey] = useState('')
+  const [host, setHost] = useState(settings?.provider === 'smtp' ? settings.host : '')
+  const [port, setPort] = useState(
+    String(settings?.provider === 'smtp' ? settings.port : 465),
+  )
+  const [username, setUsername] = useState(
+    settings?.provider === 'smtp' ? settings.username : '',
+  )
+  const [password, setPassword] = useState('')
+  const [tls, setTls] = useState(settings?.provider === 'smtp' ? settings.tls : true)
   const [fromEmail, setFromEmail] = useState(settings?.from_email ?? '')
   const [fromName, setFromName] = useState(settings?.from_name ?? '')
   const [saving, setSaving] = useState(false)
+  const [testing, setTesting] = useState(false)
   const [removing, setRemoving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(
+    null,
+  )
   const configured = Boolean(settings?.configured)
+  const savedProvider = settings?.provider ?? 'resend'
 
   useEffect(() => {
+    const nextProvider = settings?.provider ?? 'resend'
+    setProvider(nextProvider)
     setFromEmail(settings?.from_email ?? '')
     setFromName(settings?.from_name ?? '')
-  }, [settings?.from_email, settings?.from_name])
+    if (nextProvider === 'smtp') {
+      setHost(settings?.host ?? '')
+      setPort(String(settings?.port ?? 465))
+      setUsername(settings?.username ?? '')
+      setTls(settings?.tls ?? true)
+    }
+    setTestResult(null)
+  }, [settings])
+
+  const savedSmtp = settings?.provider === 'smtp' && Boolean(settings?.password_set)
+  const sameSmtpLogin =
+    savedSmtp &&
+    host.trim().toLowerCase() === settings?.host &&
+    username.trim() === settings?.username
+  const canReusePassword = Boolean(sameSmtpLogin)
+  const portNumber = Number(port.trim())
+  const portValid = Number.isInteger(portNumber) && portNumber >= 1 && portNumber <= 65535
+  const smtpCredentialsReady =
+    Boolean(host.trim()) &&
+    portValid &&
+    Boolean(username.trim()) &&
+    (Boolean(password.trim()) || canReusePassword)
+  const canSave =
+    provider === 'resend'
+      ? Boolean(fromEmail.trim()) &&
+        (Boolean(apiKey.trim()) || (configured && savedProvider === 'resend'))
+      : Boolean(fromEmail.trim()) && smtpCredentialsReady
+
+  function resetTest() {
+    setTestResult(null)
+    setError(null)
+    setNotice(null)
+  }
+
+  function selectProvider(next: EmailProvider) {
+    setProvider(next)
+    resetTest()
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (saving) return
+    if (saving || testing) return
+    if (provider === 'smtp' && !smtpCredentialsReady) {
+      setError(
+        !portValid
+          ? 'Enter a port between 1 and 65535.'
+          : !password.trim() && !canReusePassword
+            ? 'Paste the SMTP password or app password.'
+            : 'Fill in the SMTP host, port and username.',
+      )
+      return
+    }
     setSaving(true)
     setError(null)
     setNotice(null)
+    setTestResult(null)
     try {
-      const saved = await saveEmailSettings({
-        api_key: apiKey.trim() ? apiKey.trim() : null,
-        from_email: fromEmail.trim(),
-        from_name: fromName.trim(),
-      })
-      setApiKey('')
-      onSaved(saved)
+      if (provider === 'smtp') {
+        const saved = await saveEmailSettings({
+          provider: 'smtp',
+          host: host.trim(),
+          port: portNumber,
+          username: username.trim(),
+          password: password.trim() ? password.trim() : null,
+          tls,
+          from_email: fromEmail.trim(),
+          from_name: fromName.trim(),
+        })
+        setPassword('')
+        onSaved(saved)
+      } else {
+        const saved = await saveEmailSettings({
+          provider: 'resend',
+          api_key: apiKey.trim() ? apiKey.trim() : null,
+          from_email: fromEmail.trim(),
+          from_name: fromName.trim(),
+        })
+        setApiKey('')
+        onSaved(saved)
+      }
       setNotice('Sending account saved.')
     } catch (cause) {
       setError(
@@ -63,16 +152,66 @@ export default function EmailSettingsPanel({
     }
   }
 
+  async function testConnection() {
+    if (testing || saving || removing || provider !== 'smtp') return
+    if (!portValid) {
+      setTestResult({ ok: false, message: 'Enter a port between 1 and 65535.' })
+      return
+    }
+    if (
+      !host.trim() ||
+      !username.trim() ||
+      (!password.trim() && !canReusePassword)
+    ) {
+      setTestResult({
+        ok: false,
+        message: 'Fill in the SMTP host, port, username and password before testing.',
+      })
+      return
+    }
+    setTesting(true)
+    setError(null)
+    setNotice(null)
+    setTestResult(null)
+    try {
+      const result = await testEmailSmtpConnection({
+        host: host.trim(),
+        port: portNumber,
+        username: username.trim(),
+        password: password.trim() ? password.trim() : null,
+        tls,
+      })
+      setTestResult({ ok: true, message: result.message })
+    } catch (cause) {
+      setTestResult({
+        ok: false,
+        message:
+          cause instanceof ApiError
+            ? cause.message
+            : 'Could not test the SMTP connection.',
+      })
+    } finally {
+      setTesting(false)
+    }
+  }
+
   async function remove() {
     if (removing) return
     setRemoving(true)
     setError(null)
     setNotice(null)
+    setTestResult(null)
     try {
       await deleteEmailSettings()
       setApiKey('')
+      setPassword('')
+      setHost('')
+      setPort('465')
+      setUsername('')
+      setTls(true)
       setFromEmail('')
       setFromName('')
+      setProvider('resend')
       onRemoved()
       setNotice('Sending account removed. Drafts still work.')
     } catch (cause) {
@@ -98,8 +237,8 @@ export default function EmailSettingsPanel({
             Sending account
           </h2>
           <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-            Sending uses Resend. The key is encrypted with the same server secret as your
-            provider keys and is never shown in full again.
+            Send with Resend or your own SMTP server. Credentials are encrypted with the
+            same server secret as your provider keys and are never shown in full again.
           </p>
         </div>
         <span className="inline-flex shrink-0 items-center gap-1.5 pt-0.5 text-[10px] text-slate-500">
@@ -107,7 +246,11 @@ export default function EmailSettingsPanel({
             aria-hidden="true"
             className={`h-1.5 w-1.5 rounded-full ${configured ? 'bg-teal' : 'bg-slate-600'}`}
           />
-          {configured ? 'Resend ready' : 'Not set up'}
+          {configured
+            ? settings?.provider === 'smtp'
+              ? 'SMTP ready'
+              : 'Resend ready'
+            : 'Not set up'}
         </span>
       </div>
 
@@ -115,28 +258,192 @@ export default function EmailSettingsPanel({
         <p className="mt-4 text-[11px] text-slate-500">Reading the sending account…</p>
       ) : (
         <form className="mt-4 space-y-3" onSubmit={submit}>
-          <label className="block" htmlFor="email-resend-key">
-            <span className="text-[11px] font-medium text-slate-400">Resend API key</span>
-            <input
-              autoComplete="off"
-              className={inputClass}
-              id="email-resend-key"
-              onChange={(event) => {
-                setApiKey(event.target.value)
-                setNotice(null)
-              }}
-              placeholder={
-                configured ? 'Leave blank to keep the saved key' : 're_… from Resend'
-              }
-              type="password"
-              value={apiKey}
-            />
-          </label>
-          <p className="text-[10px] leading-relaxed text-slate-500">
-            {configured
-              ? `Saved key: ${settings?.masked_key}. Paste a new key only to replace it.`
-              : 'Find this in Resend under API Keys. Resend sends from a verified From address or domain.'}
-          </p>
+          <div>
+            <span
+              className="text-[11px] font-medium text-slate-400"
+              id="email-provider-label"
+            >
+              Sending method
+            </span>
+            <div
+              aria-labelledby="email-provider-label"
+              className="mt-1.5 grid grid-cols-2 gap-1 rounded-xl border border-line bg-ink/50 p-1"
+              role="group"
+            >
+              <button
+                aria-pressed={provider === 'resend'}
+                className={`rounded-lg px-3 py-2 text-xs font-medium transition ${
+                  provider === 'resend'
+                    ? 'bg-white/[0.06] text-slate-100'
+                    : 'text-slate-500 hover:text-slate-300'
+                }`}
+                onClick={() => selectProvider('resend')}
+                type="button"
+              >
+                Resend
+              </button>
+              <button
+                aria-pressed={provider === 'smtp'}
+                className={`rounded-lg px-3 py-2 text-xs font-medium transition ${
+                  provider === 'smtp'
+                    ? 'bg-white/[0.06] text-slate-100'
+                    : 'text-slate-500 hover:text-slate-300'
+                }`}
+                onClick={() => selectProvider('smtp')}
+                type="button"
+              >
+                SMTP
+              </button>
+            </div>
+            {configured && settings?.provider !== provider && (
+              <p className="mt-1.5 text-[10px] leading-relaxed text-slate-500">
+                {settings?.provider === 'smtp' ? 'SMTP' : 'Resend'} is the saved sending
+                account. Saving this option will replace it.
+              </p>
+            )}
+          </div>
+
+          {provider === 'resend' ? (
+            <>
+              <label className="block" htmlFor="email-resend-key">
+                <span className="text-[11px] font-medium text-slate-400">
+                  Resend API key
+                </span>
+                <input
+                  autoComplete="off"
+                  className={inputClass}
+                  id="email-resend-key"
+                  onChange={(event) => {
+                    setApiKey(event.target.value)
+                    resetTest()
+                  }}
+                  placeholder={
+                    configured && savedProvider === 'resend'
+                      ? 'Leave blank to keep the saved key'
+                      : 're_… from Resend'
+                  }
+                  type="password"
+                  value={apiKey}
+                />
+              </label>
+              <p className="text-[10px] leading-relaxed text-slate-500">
+                {configured && savedProvider === 'resend'
+                  ? `Saved key: ${settings?.masked_key}. Paste a new key only to replace it.`
+                  : 'Find this in Resend under API Keys. Resend sends from a verified From address or domain.'}
+              </p>
+            </>
+          ) : (
+            <>
+              <div className="grid grid-cols-[minmax(0,1fr)_92px] gap-2">
+                <label className="block" htmlFor="email-smtp-host">
+                  <span className="text-[11px] font-medium text-slate-400">Host</span>
+                  <input
+                    autoComplete="off"
+                    className={inputClass}
+                    id="email-smtp-host"
+                    maxLength={255}
+                    onChange={(event) => {
+                      setHost(event.target.value)
+                      resetTest()
+                    }}
+                    placeholder="smtp.example.com"
+                    type="text"
+                    value={host}
+                  />
+                </label>
+                <label className="block" htmlFor="email-smtp-port">
+                  <span className="text-[11px] font-medium text-slate-400">Port</span>
+                  <input
+                    className={inputClass}
+                    id="email-smtp-port"
+                    inputMode="numeric"
+                    max={65535}
+                    min={1}
+                    onChange={(event) => {
+                      setPort(event.target.value)
+                      resetTest()
+                    }}
+                    type="number"
+                    value={port}
+                  />
+                </label>
+              </div>
+
+              <label className="block" htmlFor="email-smtp-username">
+                <span className="text-[11px] font-medium text-slate-400">Username</span>
+                <input
+                  autoComplete="username"
+                  className={inputClass}
+                  id="email-smtp-username"
+                  maxLength={320}
+                  onChange={(event) => {
+                    setUsername(event.target.value)
+                    resetTest()
+                  }}
+                  placeholder="you@example.com"
+                  type="text"
+                  value={username}
+                />
+              </label>
+
+              <label className="block" htmlFor="email-smtp-password">
+                <span className="text-[11px] font-medium text-slate-400">Password</span>
+                <input
+                  autoComplete="new-password"
+                  className={inputClass}
+                  id="email-smtp-password"
+                  maxLength={4096}
+                  onChange={(event) => {
+                    setPassword(event.target.value)
+                    resetTest()
+                  }}
+                  placeholder={
+                    canReusePassword
+                      ? 'Leave blank to keep the saved password'
+                      : 'SMTP password or app password'
+                  }
+                  type="password"
+                  value={password}
+                />
+              </label>
+              <p className="text-[10px] leading-relaxed text-slate-500">
+                {settings?.provider === 'smtp' && settings.password_set
+                  ? canReusePassword
+                    ? `Saved password: ${settings.masked_password}. Paste a new one only to replace it.`
+                    : 'The saved password is hidden. Paste it again after changing the host or username.'
+                  : 'The password is encrypted and never shown again.'}
+              </p>
+
+              <div className="flex items-start justify-between gap-3 rounded-xl border border-line bg-ink/35 px-3 py-2.5">
+                <div>
+                  <label
+                    className="block cursor-pointer text-[11px] font-medium text-slate-400"
+                    htmlFor="email-smtp-tls"
+                  >
+                    Use TLS
+                  </label>
+                  <p
+                    className="mt-0.5 text-[10px] leading-relaxed text-slate-500"
+                    id="email-smtp-tls-hint"
+                  >
+                    On: port 465 uses implicit TLS; port 587 uses STARTTLS. Turn it off
+                    only if your mail server does not support TLS.
+                  </p>
+                </div>
+                <input
+                  aria-describedby="email-smtp-tls-hint"
+                  checked={tls}
+                  className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-teal"
+                  id="email-smtp-tls"
+                  onChange={(event) => {
+                    setTls(event.target.checked)
+                    resetTest()
+                  }}
+                  type="checkbox"
+                />
+              </div>
+            </>
+          )}
 
           <label className="block" htmlFor="email-from-email">
             <span className="text-[11px] font-medium text-slate-400">From email</span>
@@ -146,9 +453,9 @@ export default function EmailSettingsPanel({
               maxLength={254}
               onChange={(event) => {
                 setFromEmail(event.target.value)
-                setNotice(null)
+                resetTest()
               }}
-              placeholder="you@yourdomain.com"
+              placeholder={provider === 'smtp' ? 'you@example.com' : 'you@yourdomain.com'}
               type="email"
               value={fromEmail}
             />
@@ -164,7 +471,7 @@ export default function EmailSettingsPanel({
               maxLength={80}
               onChange={(event) => {
                 setFromName(event.target.value)
-                setNotice(null)
+                resetTest()
               }}
               placeholder="Hilal"
               type="text"
@@ -172,18 +479,28 @@ export default function EmailSettingsPanel({
             />
           </label>
 
-          <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:items-center">
+          <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:flex-wrap sm:items-center">
+            {provider === 'smtp' && (
+              <button
+                className="w-full rounded-lg border border-line bg-ink/60 px-3.5 py-2.5 text-xs font-medium text-slate-200 transition hover:border-teal/25 disabled:opacity-50 sm:w-auto"
+                disabled={saving || removing || testing || !smtpCredentialsReady}
+                onClick={() => void testConnection()}
+                type="button"
+              >
+                {testing ? 'Testing…' : 'Test connection'}
+              </button>
+            )}
             <button
               className="w-full rounded-lg border border-line bg-ink/60 px-3.5 py-2.5 text-xs font-medium text-slate-200 transition hover:border-teal/25 disabled:opacity-50 sm:w-auto"
-              disabled={saving || removing || !fromEmail.trim()}
+              disabled={saving || removing || testing || !canSave}
               type="submit"
             >
               {saving ? 'Saving…' : 'Save sending account'}
             </button>
             {configured && (
               <button
-                className="w-full rounded-lg border border-line px-3 py-2.5 text-xs text-slate-400 transition hover:border-rose-400/30 hover:text-rose-200 disabled:opacity-50 sm:w-auto"
-                disabled={saving || removing}
+                className={`${secondaryButton} hover:border-rose-400/30 hover:text-rose-200`}
+                disabled={saving || removing || testing}
                 onClick={() => void remove()}
                 type="button"
               >
@@ -191,6 +508,18 @@ export default function EmailSettingsPanel({
               </button>
             )}
           </div>
+          {testResult && (
+            <p
+              className={
+                testResult.ok
+                  ? 'text-[11px] leading-relaxed text-slate-300'
+                  : 'rounded-xl border border-rose-400/25 bg-rose-400/[0.07] px-3 py-2 text-[11px] leading-relaxed text-rose-200'
+              }
+              role={testResult.ok ? 'status' : 'alert'}
+            >
+              {testResult.message}
+            </p>
+          )}
           {notice && (
             <p className="text-[11px] leading-relaxed text-slate-400" role="status">
               {notice}
@@ -205,6 +534,12 @@ export default function EmailSettingsPanel({
             </p>
           )}
         </form>
+      )}
+
+      {provider === 'smtp' && (
+        <p className="mt-4 border-t border-line pt-3 text-[10px] leading-relaxed text-slate-500">
+          {GMAIL_HELP}
+        </p>
       )}
     </article>
   )

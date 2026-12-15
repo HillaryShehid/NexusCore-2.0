@@ -1,9 +1,10 @@
 """Email drafts, send history and the encrypted sending account.
 
 Drafts, sent mail and failed attempts live in the ``emails`` table, one row per
-owner account. The Resend API key lives in ``email_accounts`` as an encrypted
-payload built with the same Fernet codec as the provider key pool. A plaintext
-sending key is never stored and a stored key is never returned to the browser.
+owner account. The sending account (a Resend API key or SMTP sign-in details)
+lives in ``email_accounts`` as an encrypted payload built with the same Fernet
+codec as the provider key pool. A plaintext secret is never stored and a stored
+secret is never returned to the browser.
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ SEND_CLAIM_TTL_SECONDS: Final = 120.0
 SEND_IN_PROGRESS_MESSAGE: Final = (
     "This draft is being sent. Wait for the send to finish, then try again."
 )
+MASKED_SECRET: Final = "••••••••"
 EMAIL_PATTERN = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")
 _COLUMNS = (
     "id, instruction, recipient, subject, body, status, revision, error,"
@@ -103,6 +105,65 @@ def _clean_from_email(value: str) -> str:
     if len(cleaned) > 254 or not EMAIL_PATTERN.match(cleaned):
         raise ValueError("Enter a valid From email address, for example you@yourdomain.com.")
     return cleaned
+
+
+def clean_smtp_target(
+    *, host: str, port: int | None, username: str
+) -> dict[str, Any]:
+    """Check the SMTP address and login name (no secret) before connecting."""
+    cleaned_host = (host or "").strip().lower()
+    if not cleaned_host:
+        raise ValueError("Enter the SMTP server host, for example smtp.example.com.")
+    if (
+        len(cleaned_host) > 255
+        or any(character.isspace() for character in cleaned_host)
+        or any(character in cleaned_host for character in "/:\\")
+    ):
+        raise ValueError("Enter the SMTP host name only, for example smtp.gmail.com.")
+    try:
+        port_number = 465 if port is None else int(port)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Enter the SMTP port as a number between 1 and 65535.") from exc
+    if not 1 <= port_number <= 65535:
+        raise ValueError("Enter the SMTP port as a number between 1 and 65535.")
+    cleaned_username = (username or "").strip()
+    if not cleaned_username:
+        raise ValueError(
+            "Enter the SMTP username. For Gmail, use your full Gmail address."
+        )
+    if (
+        len(cleaned_username) > 320
+        or "\n" in cleaned_username
+        or "\r" in cleaned_username
+    ):
+        raise ValueError("Keep the SMTP username under 320 characters and on one line.")
+    return {
+        "host": cleaned_host,
+        "port": port_number,
+        "username": cleaned_username,
+    }
+
+
+def clean_smtp_config(
+    *,
+    host: str,
+    port: int | None,
+    username: str,
+    password: str,
+    tls: bool = True,
+) -> dict[str, Any]:
+    """Validate every SMTP field and return the secret-bearing config."""
+    target = clean_smtp_target(host=host, port=port, username=username)
+    cleaned_password = (password or "").strip()
+    if not cleaned_password:
+        raise ValueError("Paste the SMTP password or app password to set up SMTP.")
+    if (
+        len(cleaned_password) > 4096
+        or "\n" in cleaned_password
+        or "\r" in cleaned_password
+    ):
+        raise ValueError("Keep the SMTP password under 4096 characters and on one line.")
+    return {**target, "password": cleaned_password, "tls": bool(tls)}
 
 
 def _send_claim_active(row: Any, now: float | None = None) -> bool:
@@ -386,7 +447,7 @@ def _mask_key(raw: str) -> str:
 
 
 class EmailAccountStore:
-    """The owner's Resend sending account, encrypted with the server secret."""
+    """The owner's sending account (Resend or SMTP), encrypted with the server secret."""
 
     def __init__(self, path: str | Path, secret: str) -> None:
         self.path = Path(path)
@@ -415,20 +476,50 @@ class EmailAccountStore:
                 "The sending account could not be decrypted. NEXUS_SECRET_KEY may "
                 "have changed. Restore the original secret before starting."
             ) from exc
-        if (
-            not isinstance(data, dict)
-            or data.get("provider") != "resend"
-            or not isinstance(data.get("api_key"), str)
-            or not data["api_key"].strip()
-        ):
+        if not isinstance(data, dict):
             raise KeyVaultError("The stored sending account is damaged.")
-        return {
-            "provider": "resend",
-            "api_key": data["api_key"].strip(),
-            "from_email": str(data.get("from_email") or ""),
-            "from_name": str(data.get("from_name") or ""),
-            "updated_at": row["updated_at"],
-        }
+        provider = data.get("provider")
+        if provider == "resend":
+            if not isinstance(data.get("api_key"), str) or not data["api_key"].strip():
+                raise KeyVaultError("The stored sending account is damaged.")
+            return {
+                "provider": "resend",
+                "api_key": data["api_key"].strip(),
+                "from_email": str(data.get("from_email") or ""),
+                "from_name": str(data.get("from_name") or ""),
+                "updated_at": row["updated_at"],
+            }
+        if provider == "smtp":
+            try:
+                target = clean_smtp_target(
+                    host=data.get("host") if isinstance(data.get("host"), str) else "",
+                    port=data.get("port") if isinstance(data.get("port"), int) else None,
+                    username=(
+                        data.get("username")
+                        if isinstance(data.get("username"), str)
+                        else ""
+                    ),
+                )
+            except ValueError as exc:
+                raise KeyVaultError("The stored sending account is damaged.") from exc
+            password = data.get("password")
+            tls = data.get("tls")
+            if (
+                not isinstance(password, str)
+                or not password.strip()
+                or not isinstance(tls, bool)
+            ):
+                raise KeyVaultError("The stored sending account is damaged.")
+            return {
+                "provider": "smtp",
+                **target,
+                "password": password.strip(),
+                "tls": tls,
+                "from_email": str(data.get("from_email") or ""),
+                "from_name": str(data.get("from_name") or ""),
+                "updated_at": row["updated_at"],
+            }
+        raise KeyVaultError("The stored sending account is damaged.")
 
     def public(self, user_id: str = LOCAL_USER_ID) -> dict[str, Any]:
         account = self.read(user_id)
@@ -440,6 +531,27 @@ class EmailAccountStore:
                 "from_name": "",
                 "masked_key": "",
                 "updated_at": None,
+                "host": "",
+                "port": 465,
+                "username": "",
+                "tls": True,
+                "password_set": False,
+                "masked_password": "",
+            }
+        if account["provider"] == "smtp":
+            return {
+                "configured": True,
+                "provider": "smtp",
+                "from_email": account["from_email"],
+                "from_name": account["from_name"],
+                "masked_key": "",
+                "updated_at": account["updated_at"],
+                "host": account["host"],
+                "port": account["port"],
+                "username": account["username"],
+                "tls": account["tls"],
+                "password_set": True,
+                "masked_password": MASKED_SECRET,
             }
         return {
             "configured": True,
@@ -448,41 +560,83 @@ class EmailAccountStore:
             "from_name": account["from_name"],
             "masked_key": _mask_key(account["api_key"]),
             "updated_at": account["updated_at"],
+            "host": "",
+            "port": 465,
+            "username": "",
+            "tls": True,
+            "password_set": False,
+            "masked_password": "",
         }
 
     def save(
         self,
         user_id: str = LOCAL_USER_ID,
         *,
+        provider: str = "resend",
         api_key: str | None = None,
         from_email: str,
         from_name: str = "",
+        host: str | None = None,
+        port: int | None = None,
+        username: str | None = None,
+        password: str | None = None,
+        tls: bool = True,
     ) -> dict[str, Any]:
         email = _clean_from_email(from_email)
         name = _clean_from_name(from_name)
         existing = self.read(user_id)
-        raw_key = (api_key or "").strip()
-        if raw_key:
-            if len(raw_key) < 8 or any(character.isspace() for character in raw_key):
-                raise ValueError("That Resend API key is too short or contains spaces.")
-            if not raw_key.startswith("re_"):
-                raise ValueError(
-                    "Resend API keys start with re_. Copy the key from Resend → API Keys."
-                )
-            key = raw_key
-        elif existing is not None:
-            key = existing["api_key"]
-        else:
-            raise ValueError("Paste your Resend API key to set up sending.")
-
-        payload = self.codec.encode(
-            {
+        if provider == "resend":
+            raw_key = (api_key or "").strip()
+            if raw_key:
+                if len(raw_key) < 8 or any(character.isspace() for character in raw_key):
+                    raise ValueError("That Resend API key is too short or contains spaces.")
+                if not raw_key.startswith("re_"):
+                    raise ValueError(
+                        "Resend API keys start with re_. Copy the key from Resend → API Keys."
+                    )
+                key = raw_key
+            elif existing is not None and existing["provider"] == "resend":
+                key = existing["api_key"]
+            else:
+                raise ValueError("Paste your Resend API key to set up sending.")
+            data: dict[str, Any] = {
                 "provider": "resend",
                 "api_key": key,
                 "from_email": email,
                 "from_name": name,
             }
-        )
+        elif provider == "smtp":
+            target = clean_smtp_target(
+                host=host or "", port=port, username=username or ""
+            )
+            raw_password = (password or "").strip()
+            # Keep the saved SMTP password only for the same server and login
+            # name, so a changed host or username never receives the old secret.
+            if (
+                not raw_password
+                and existing is not None
+                and existing["provider"] == "smtp"
+                and existing["host"] == target["host"]
+                and existing["username"] == target["username"]
+            ):
+                raw_password = existing["password"]
+            config = clean_smtp_config(
+                host=target["host"],
+                port=target["port"],
+                username=target["username"],
+                password=raw_password,
+                tls=tls,
+            )
+            data = {
+                "provider": "smtp",
+                **config,
+                "from_email": email,
+                "from_name": name,
+            }
+        else:
+            raise ValueError("Choose Resend or SMTP as the sending method.")
+
+        payload = self.codec.encode(data)
         now = _now()
         with closing(connect(self.path)) as connection:
             connection.execute(

@@ -56,7 +56,7 @@ function SettingsPage() {
               Email
             </Link>
             : draft and approve emails. Its Sending account panel holds the encrypted
-            Resend API key and the From address.
+            Resend API key or SMTP sign-in details and the From address.
           </li>
           <li>
             <Link className="inline-link" to="/messages">

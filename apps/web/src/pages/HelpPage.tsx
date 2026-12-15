@@ -253,8 +253,8 @@ function HelpPage() {
                 </Link>
               </strong>
               : tell Nexus what to write, edit the draft, ask for changes in plain
-              words, and click Send for real to send through Resend. Drafts, sent mail
-              and failed attempts stay in the list.
+              words, and click Send for real to send through Resend or SMTP. Drafts,
+              sent mail and failed attempts stay in the list.
             </li>
             <li>
               <strong>
@@ -286,8 +286,8 @@ function HelpPage() {
           </div>
           <ul className="plain-list">
             <li>
-              Messages are internal. Email uses Resend and only sends outward; there is
-              no inbox, so Nexus cannot read or reply to incoming mail.
+              Messages are internal. Email uses Resend or SMTP and only sends outward;
+              there is no inbox, so Nexus cannot read or reply to incoming mail.
             </li>
             <li>
               Nexus drafts emails only on the Email page and never sends without your
@@ -350,7 +350,7 @@ function HelpPage() {
             </li>
             <li>
               Use Email to draft a message, edit it, and send it only when you approve.
-              Add a Resend API key in Sending account settings first.
+              Add a Resend API key or SMTP details in Sending account settings first.
             </li>
             <li>
               Open Leaderboard to see stored activity, and Settings to change your name

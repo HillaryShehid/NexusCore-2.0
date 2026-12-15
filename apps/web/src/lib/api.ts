@@ -1391,13 +1391,26 @@ export type EmailItem = {
   sent_at: string | null
 }
 
+export type EmailProvider = 'resend' | 'smtp'
+
 export type EmailAccountSettings = {
   configured: boolean
-  provider: 'resend'
+  provider: EmailProvider
   from_email: string
   from_name: string
   masked_key: string
   updated_at: string | null
+  host: string
+  port: number
+  username: string
+  tls: boolean
+  password_set: boolean
+  masked_password: string
+}
+
+export type EmailConnectionTest = {
+  ok: boolean
+  message: string
 }
 
 export function listEmails(): Promise<EmailItem[]> {
@@ -1458,12 +1471,32 @@ export function getEmailSettings(): Promise<EmailAccountSettings> {
 }
 
 export function saveEmailSettings(input: {
+  provider: EmailProvider
   api_key?: string | null
   from_email: string
   from_name: string
+  host?: string
+  port?: number
+  username?: string
+  password?: string | null
+  tls?: boolean
 }): Promise<EmailAccountSettings> {
   return request<EmailAccountSettings>('/api/email/settings', {
     method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+}
+
+export function testEmailSmtpConnection(input: {
+  host: string
+  port: number
+  username: string
+  password?: string | null
+  tls: boolean
+}): Promise<EmailConnectionTest> {
+  return request<EmailConnectionTest>('/api/email/settings/test', {
+    method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   })

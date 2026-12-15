@@ -445,6 +445,50 @@ def test_email_drafts_and_encrypted_sending_account_persist_on_the_remote_adapte
     assert key.encode() not in payload
 
 
+def test_smtp_sending_account_persists_encrypted_on_the_remote_adapter(
+    remote_database,
+) -> None:
+    local, remote, _ = remote_database
+    initialize(local)
+    account_id = "smtp-owner"
+    password = "smtp_remote_app_password_16"
+
+    accounts = EmailAccountStore(local, settings.secret_key)
+    saved = accounts.save(
+        account_id,
+        provider="smtp",
+        host="smtp.gmail.com",
+        port=465,
+        username="owner@gmail.com",
+        password=password,
+        tls=True,
+        from_email="owner@gmail.com",
+        from_name="Hilal",
+    )
+    assert saved["configured"] is True
+    assert saved["provider"] == "smtp"
+    assert saved["host"] == "smtp.gmail.com"
+    assert saved["port"] == 465
+    assert saved["username"] == "owner@gmail.com"
+    assert saved["tls"] is True
+    assert saved["password_set"] is True
+    assert saved["masked_password"] == "••••••••"
+    assert password not in str(saved)
+
+    reopened = EmailAccountStore(local, settings.secret_key)
+    stored = reopened.read(account_id)
+    assert stored["provider"] == "smtp"
+    assert stored["password"] == password
+    assert not local.exists()
+    with closing(sqlite3.connect(remote)) as connection:
+        payload = connection.execute(
+            "SELECT payload FROM email_accounts WHERE user_id = ?", (account_id,)
+        ).fetchone()[0]
+    assert isinstance(payload, bytes)
+    assert payload.startswith(MAGIC)
+    assert password.encode() not in payload
+
+
 def test_absent_turso_settings_keep_the_local_sqlite_file(
     tmp_path, monkeypatch
 ) -> None:

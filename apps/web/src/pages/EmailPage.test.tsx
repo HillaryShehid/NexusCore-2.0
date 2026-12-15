@@ -9,6 +9,7 @@ type State = {
   settings: EmailAccountSettings
   requests: RequestRecord[]
   sendError: string | null
+  testError: string | null
   tick: number
 }
 
@@ -19,15 +20,36 @@ const UNCONFIGURED: EmailAccountSettings = {
   from_name: '',
   masked_key: '',
   updated_at: null,
+  host: '',
+  port: 465,
+  username: '',
+  tls: true,
+  password_set: false,
+  masked_password: '',
 }
 
 const CONFIGURED: EmailAccountSettings = {
+  ...UNCONFIGURED,
   configured: true,
-  provider: 'resend',
   from_email: 'owner@example.com',
   from_name: 'Hilal',
   masked_key: 're_t…6789',
   updated_at: '2026-12-15T09:00:00+00:00',
+}
+
+const SMTP_CONFIGURED: EmailAccountSettings = {
+  ...UNCONFIGURED,
+  configured: true,
+  provider: 'smtp',
+  from_email: 'owner@gmail.com',
+  from_name: 'Hilal',
+  updated_at: '2026-12-15T09:30:00+00:00',
+  host: 'smtp.gmail.com',
+  port: 465,
+  username: 'owner@gmail.com',
+  tls: true,
+  password_set: true,
+  masked_password: '••••••••',
 }
 
 function draftItem(overrides: Partial<EmailItem> = {}): EmailItem {
@@ -68,6 +90,7 @@ function installFetch(initial: Partial<State> = {}) {
     settings: initial.settings ?? UNCONFIGURED,
     requests: [],
     sendError: initial.sendError ?? null,
+    testError: initial.testError ?? null,
     tick: initial.tick ?? 0,
   }
 
@@ -85,13 +108,46 @@ function installFetch(initial: Partial<State> = {}) {
     }
     if (url === '/api/email/settings' && method === 'PUT') {
       const old = state.settings
+      if (body.provider === 'smtp') {
+        const password =
+          typeof body.password === 'string' && body.password.trim()
+            ? body.password.trim()
+            : ''
+        const sameLogin =
+          old.provider === 'smtp' &&
+          old.password_set &&
+          old.host === String(body.host ?? '').trim().toLowerCase() &&
+          old.username === String(body.username ?? '').trim()
+        const hasPassword = Boolean(password || sameLogin)
+        state.settings = {
+          ...UNCONFIGURED,
+          configured: hasPassword,
+          provider: 'smtp',
+          from_email: body.from_email,
+          from_name: body.from_name,
+          updated_at: nextTimestamp(state),
+          host: String(body.host ?? '').trim().toLowerCase(),
+          port: Number(body.port),
+          username: String(body.username ?? '').trim(),
+          tls: body.tls !== false,
+          password_set: hasPassword,
+          masked_password: hasPassword ? '••••••••' : '',
+        }
+        return jsonResponse(state.settings)
+      }
       const key = typeof body.api_key === 'string' && body.api_key.trim() ? body.api_key.trim() : ''
+      const keepResend = old.provider === 'resend' && old.configured
       state.settings = {
-        configured: Boolean(key || old.configured),
+        ...UNCONFIGURED,
+        configured: Boolean(key || keepResend),
         provider: 'resend',
         from_email: body.from_email,
         from_name: body.from_name,
-        masked_key: key ? `${key.slice(0, 4)}…${key.slice(-4)}` : old.masked_key,
+        masked_key: key
+          ? `${key.slice(0, 4)}…${key.slice(-4)}`
+          : old.provider === 'resend'
+            ? old.masked_key
+            : '',
         updated_at: nextTimestamp(state),
       }
       return jsonResponse(state.settings)
@@ -99,6 +155,15 @@ function installFetch(initial: Partial<State> = {}) {
     if (url === '/api/email/settings' && method === 'DELETE') {
       state.settings = UNCONFIGURED
       return jsonResponse({}, 204)
+    }
+    if (url === '/api/email/settings/test' && method === 'POST') {
+      if (state.testError) {
+        return jsonResponse({ detail: state.testError }, 502)
+      }
+      return jsonResponse({
+        ok: true,
+        message: `Connected to ${body.host} on port ${body.port} and signed in as ${body.username}. No email was sent.`,
+      })
     }
     if (url === '/api/email/drafts' && method === 'POST') {
       const created: EmailItem = draftItem({
@@ -152,7 +217,7 @@ function installFetch(initial: Partial<State> = {}) {
           return jsonResponse(
             {
               detail:
-                'No sending account is set up. Add a Resend API key and From address in Email settings before sending.',
+                'No sending account is set up. Add Resend or SMTP details in Email settings before sending.',
             },
             409,
           )
@@ -403,6 +468,7 @@ describe('Email page', () => {
       (request) => request.method === 'PUT' && request.url === '/api/email/settings',
     )
     expect(put?.body).toEqual({
+      provider: 'resend',
       api_key: 're_test_secret_key_123456789',
       from_email: 'owner@example.com',
       from_name: 'Hilal',
@@ -411,5 +477,136 @@ describe('Email page', () => {
     expect(screen.getByLabelText(/resend api key/i)).toHaveValue('')
     expect(screen.queryByDisplayValue('re_test_secret_key_123456789')).not.toBeInTheDocument()
     expect(screen.getByText('Resend ready')).toBeInTheDocument()
+  })
+
+  it('switches to SMTP, saves the encrypted fields, and shows the Gmail helper line', async () => {
+    const state = installFetch()
+    render(<EmailPage />)
+    await screen.findByLabelText(/resend api key/i)
+
+    fireEvent.click(screen.getByRole('button', { name: 'SMTP' }))
+    expect(screen.queryByLabelText(/resend api key/i)).not.toBeInTheDocument()
+    const host = screen.getByLabelText(/^host$/i)
+    const port = screen.getByLabelText(/^port$/i)
+    const username = screen.getByLabelText(/^username$/i)
+    const password = screen.getByLabelText(/^password$/i)
+    const tls = screen.getByLabelText(/^use tls$/i)
+    expect(port).toHaveValue(465)
+    expect(tls).toBeChecked()
+    expect(
+      screen.getByText(
+        /For Gmail use smtp\.gmail\.com, port 465, your full Gmail address as username, and a 16-character Google app password — not your normal password\./i,
+      ),
+    ).toBeInTheDocument()
+
+    fireEvent.change(host, { target: { value: 'smtp.gmail.com' } })
+    fireEvent.change(port, { target: { value: '587' } })
+    fireEvent.change(username, { target: { value: 'owner@gmail.com' } })
+    fireEvent.change(password, { target: { value: 'abcdefghijklmnop' } })
+    fireEvent.click(tls)
+    fireEvent.change(screen.getByLabelText(/^from email$/i), {
+      target: { value: 'owner@gmail.com' },
+    })
+    fireEvent.change(screen.getByLabelText(/^from name \(optional\)$/i), {
+      target: { value: 'Hilal' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save sending account' }))
+
+    await waitFor(() => expect(screen.getByText('Sending account saved.')).toBeInTheDocument())
+    const put = state.requests.find(
+      (request) => request.method === 'PUT' && request.url === '/api/email/settings',
+    )
+    expect(put?.body).toEqual({
+      provider: 'smtp',
+      host: 'smtp.gmail.com',
+      port: 587,
+      username: 'owner@gmail.com',
+      password: 'abcdefghijklmnop',
+      tls: false,
+      from_email: 'owner@gmail.com',
+      from_name: 'Hilal',
+    })
+    expect(screen.getByText('SMTP ready')).toBeInTheDocument()
+    expect(screen.getByLabelText(/^password$/i)).toHaveValue('')
+    expect(screen.queryByDisplayValue('abcdefghijklmnop')).not.toBeInTheDocument()
+    expect(screen.getByText(/Saved password: ••••••••/i)).toBeInTheDocument()
+    expect(screen.getByText('SMTP account saved')).toBeInTheDocument()
+  })
+
+  it('shows a saved SMTP account with a hidden password and an enabled send button', async () => {
+    installFetch({ emails: [draftItem()], settings: SMTP_CONFIGURED })
+    render(<EmailPage />)
+    await waitFor(() => expect(screen.getByText('SMTP ready')).toBeInTheDocument())
+    expect(screen.getByLabelText(/^host$/i)).toHaveValue('smtp.gmail.com')
+    expect(screen.getByLabelText(/^port$/i)).toHaveValue(465)
+    expect(screen.getByLabelText(/^username$/i)).toHaveValue('owner@gmail.com')
+    expect(screen.getByLabelText(/^password$/i)).toHaveValue('')
+    expect(screen.getByLabelText(/^use tls$/i)).toBeChecked()
+    expect(screen.getByText(/Saved password: ••••••••/i)).toBeInTheDocument()
+
+    await selectEmail(/invoice follow-up/i)
+    expect(screen.getByRole('button', { name: 'Send for real' })).toBeEnabled()
+    expect(screen.getByText(/now through SMTP/i)).toBeInTheDocument()
+  })
+
+  it('tests the SMTP connection without sending and shows the plain result', async () => {
+    const state = installFetch()
+    render(<EmailPage />)
+    await screen.findByLabelText(/resend api key/i)
+    fireEvent.click(screen.getByRole('button', { name: 'SMTP' }))
+    expect(screen.getByRole('button', { name: 'Test connection' })).toBeDisabled()
+
+    fireEvent.change(screen.getByLabelText(/^host$/i), {
+      target: { value: 'smtp.gmail.com' },
+    })
+    fireEvent.change(screen.getByLabelText(/^username$/i), {
+      target: { value: 'owner@gmail.com' },
+    })
+    fireEvent.change(screen.getByLabelText(/^password$/i), {
+      target: { value: 'abcdefghijklmnop' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Test connection' }))
+
+    expect(await screen.findByText(/No email was sent/i)).toBeInTheDocument()
+    const testRequest = state.requests.find(
+      (request) => request.url === '/api/email/settings/test',
+    )
+    expect(testRequest?.method).toBe('POST')
+    expect(testRequest?.body).toEqual({
+      host: 'smtp.gmail.com',
+      port: 465,
+      username: 'owner@gmail.com',
+      password: 'abcdefghijklmnop',
+      tls: true,
+    })
+    expect(
+      state.requests.some(
+        (request) => request.method === 'PUT' || request.url.endsWith('/send'),
+      ),
+    ).toBe(false)
+  })
+
+  it('shows a plain message when the SMTP connection test fails', async () => {
+    installFetch({
+      testError:
+        'The SMTP server rejected the username or password. For Gmail, use your full Gmail address and a 16-character app password, not your normal password.',
+    })
+    render(<EmailPage />)
+    await screen.findByLabelText(/resend api key/i)
+    fireEvent.click(screen.getByRole('button', { name: 'SMTP' }))
+    fireEvent.change(screen.getByLabelText(/^host$/i), {
+      target: { value: 'smtp.gmail.com' },
+    })
+    fireEvent.change(screen.getByLabelText(/^username$/i), {
+      target: { value: 'owner@gmail.com' },
+    })
+    fireEvent.change(screen.getByLabelText(/^password$/i), {
+      target: { value: 'wrong-password' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Test connection' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(/rejected the username or password/i)
+    expect(alert).toHaveTextContent(/app password/i)
   })
 })
