@@ -461,7 +461,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
       <div
         aria-labelledby="tour-title"
         aria-modal="false"
-        className="pointer-events-auto fixed rounded-2xl border border-line bg-panel px-5 py-4 shadow-2xl outline-none"
+        className="pointer-events-auto fixed rounded-2xl border border-line bg-card px-5 py-4 shadow-2xl outline-none"
         ref={cardRef}
         role="dialog"
         style={placement}

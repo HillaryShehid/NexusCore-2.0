@@ -109,7 +109,7 @@ function ModelTable({ models, empty }: { models: RouterModelRow[]; empty: string
     <div className="mt-3 overflow-hidden rounded-xl border border-line">
       <div className="max-h-[50vh] overflow-y-auto">
         <table className="w-full border-collapse text-left text-xs">
-          <thead className="sticky top-0 bg-panel">
+          <thead className="sticky top-0 bg-card">
             <tr className="text-[9px] uppercase tracking-[0.14em] text-slate-600">
               <th className="px-3 py-2 font-medium" scope="col">
                 Model ID
@@ -224,7 +224,7 @@ export default function ModelListDialog({
       <div
         aria-labelledby="model-list-title"
         aria-modal="true"
-        className="w-full max-w-2xl rounded-2xl border border-line bg-panel shadow-2xl outline-none"
+        className="w-full max-w-2xl rounded-2xl border border-line bg-card shadow-2xl outline-none"
         ref={panelRef}
         role="dialog"
         tabIndex={-1}

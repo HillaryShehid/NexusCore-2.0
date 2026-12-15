@@ -69,7 +69,7 @@ const statusStyles: Record<KeyStatus, string> = {
 
 function StatCard({ label, value, detail }: { label: string; value: string; detail?: string }) {
   return (
-    <article className="rounded-2xl border border-line bg-panel/55 p-4">
+    <article className="rounded-2xl border border-line bg-card p-4">
       <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">{label}</p>
       <p className="mt-2 text-2xl font-medium tracking-tight text-white">{value}</p>
       {detail && <p className="mt-1 truncate text-[11px] text-slate-500">{detail}</p>}
@@ -451,7 +451,7 @@ export default function RouterPage() {
 
       <div className="mt-8 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
         <div className="space-y-4">
-          <article className="rounded-2xl border border-line bg-panel/55 p-5">
+          <article className="rounded-2xl border border-line bg-panel p-5">
             <h2 className="text-sm font-medium text-slate-200">Routing mode</h2>
             <p className="mt-1 text-xs text-slate-500">
               The mode is saved in the pool, so Nexus chat uses it too.
@@ -484,7 +484,7 @@ export default function RouterPage() {
           </article>
 
           <form
-            className="rounded-2xl border border-line bg-panel/55 p-5"
+            className="rounded-2xl border border-line bg-panel p-5"
             data-tour="router-add-key"
             onSubmit={submitKey}
           >
@@ -647,7 +647,7 @@ export default function RouterPage() {
           </form>
         </div>
 
-        <article className="self-start rounded-2xl border border-line bg-panel/55 p-5">
+        <article className="self-start rounded-2xl border border-line bg-panel p-5">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-sm font-medium text-slate-200">Key pool</h2>
             <span className="text-[10px] uppercase tracking-[0.14em] text-slate-600">
@@ -760,7 +760,7 @@ export default function RouterPage() {
         </article>
       </div>
 
-      <article className="mt-8 rounded-2xl border border-line bg-panel/55 p-5">
+      <article className="mt-8 rounded-2xl border border-line bg-panel p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-sm font-medium text-slate-200">Custom providers</h2>
