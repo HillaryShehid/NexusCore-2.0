@@ -248,6 +248,16 @@ function HelpPage() {
             </li>
             <li>
               <strong>
+                <Link className="inline-link" to="/email">
+                  Email
+                </Link>
+              </strong>
+              : tell Nexus what to write, edit the draft, ask for changes in plain
+              words, and click Send for real to send through Resend. Drafts, sent mail
+              and failed attempts stay in the list.
+            </li>
+            <li>
+              <strong>
                 <Link className="inline-link" to="/leaderboard">
                   Leaderboard
                 </Link>
@@ -275,8 +285,14 @@ function HelpPage() {
             <span className="panel-tag">Not in this build</span>
           </div>
           <ul className="plain-list">
-            <li>Messages are internal. There is no email or social inbox.</li>
-            <li>Nexus does not draft or send replies for you.</li>
+            <li>
+              Messages are internal. Email uses Resend and only sends outward; there is
+              no inbox, so Nexus cannot read or reply to incoming mail.
+            </li>
+            <li>
+              Nexus drafts emails only on the Email page and never sends without your
+              click. Chat replies are still just chat.
+            </li>
             <li>
               Business and Payments only hold what you type. There is no bank sync, tax
               report, invoice document, currency conversion or upload. Builder makes a
@@ -331,6 +347,10 @@ function HelpPage() {
             <li>
               Use Messages for one person. Use Team Chat for a shared thread. Invite by
               the email on that person’s account.
+            </li>
+            <li>
+              Use Email to draft a message, edit it, and send it only when you approve.
+              Add a Resend API key in Sending account settings first.
             </li>
             <li>
               Open Leaderboard to see stored activity, and Settings to change your name

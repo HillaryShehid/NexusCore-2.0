@@ -52,6 +52,13 @@ function SettingsPage() {
             : add a business, log a call and set a follow-up date.
           </li>
           <li>
+            <Link className="inline-link" to="/email">
+              Email
+            </Link>
+            : draft and approve emails. Its Sending account panel holds the encrypted
+            Resend API key and the From address.
+          </li>
+          <li>
             <Link className="inline-link" to="/messages">
               Messages
             </Link>{' '}
@@ -63,7 +70,8 @@ function SettingsPage() {
           </li>
         </ul>
         <p className="panel-note">
-          There are no other settings panels. This page does not show empty controls.
+          These are the real settings panels. Email's sending account lives on the Email
+          page.
         </p>
       </section>
     </section>

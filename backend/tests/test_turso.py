@@ -16,6 +16,7 @@ from app.services.auth_store import UserStore
 from app.services.business_store import BusinessStore
 from app.services.builder_store import BuilderStore
 from app.services.chat_store import ChatStore
+from app.services.email_store import EmailAccountStore, EmailStore
 from app.services.finder_store import FinderStore
 from app.services.ledger_store import LedgerStore
 from app.services.partner_store import PartnerStore
@@ -385,6 +386,63 @@ def test_workspace_sections_persist_and_stay_private_on_the_remote_adapter(
         } <= tables
         assert connection.execute("SELECT COUNT(*) FROM ledger_entries").fetchone()[0] == 1
         assert connection.execute("SELECT COUNT(*) FROM partner_interactions").fetchone()[0] == 1
+
+
+def test_email_drafts_and_encrypted_sending_account_persist_on_the_remote_adapter(
+    remote_database,
+) -> None:
+    local, remote, _ = remote_database
+    initialize(local)
+    account_id = "email-owner"
+    key = "re_remote_secret_key_123456789"
+
+    store = EmailStore(local)
+    draft = store.create_draft(
+        instruction="follow up about the invoice",
+        recipient="client@example.com",
+        subject="Invoice follow-up",
+        body="Hello Sam,",
+        user_id=account_id,
+    )
+    edited = store.update_draft(
+        draft["id"], account_id, body="Hello Sam, a short note.", expected_revision=1
+    )
+    assert edited["revision"] == 2
+    claim_token = store.claim_for_send(draft["id"], account_id, edited["revision"])
+    sent = store.mark_sent(draft["id"], account_id, claim_token, "msg_remote")
+    assert sent["status"] == "sent"
+    assert sent["provider_message_id"] == "msg_remote"
+
+    accounts = EmailAccountStore(local, settings.secret_key)
+    saved = accounts.save(
+        account_id,
+        api_key=key,
+        from_email="owner@example.com",
+        from_name="Hilal",
+    )
+    assert saved["configured"] is True
+    assert saved["masked_key"] == "re_r…6789"
+    assert key not in str(accounts.public(account_id))
+    reopened = EmailAccountStore(local, settings.secret_key)
+    assert reopened.read(account_id)["api_key"] == key
+    assert store.get_email(draft["id"], account_id)["status"] == "sent"
+
+    assert not local.exists()
+    with closing(sqlite3.connect(remote)) as connection:
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        }
+        assert {"emails", "email_accounts"} <= tables
+        assert connection.execute("SELECT COUNT(*) FROM emails").fetchone()[0] == 1
+        payload = connection.execute(
+            "SELECT payload FROM email_accounts WHERE user_id = ?", (account_id,)
+        ).fetchone()[0]
+    assert isinstance(payload, bytes)
+    assert payload.startswith(MAGIC)
+    assert key.encode() not in payload
 
 
 def test_absent_turso_settings_keep_the_local_sqlite_file(

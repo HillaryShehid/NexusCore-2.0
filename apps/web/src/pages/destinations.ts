@@ -26,6 +26,13 @@ export const messagesPage: PageDef = {
   description: 'Direct threads between two accounts, with unread counts.',
 }
 
+export const emailPage: PageDef = {
+  label: 'Email',
+  path: '/email',
+  icon: '✉',
+  description: 'Tell Nexus what to write, edit the draft, and send it only when you approve.',
+}
+
 export const teamChatPage: PageDef = {
   label: 'Team Chat',
   path: '/team-chat',
@@ -129,7 +136,10 @@ export const workspacePages: PageDef[] = [overviewPage, routerPage]
 
 /** The nine sections plus every page that already worked. */
 export const railGroups: { label: string; items: PageDef[] }[] = [
-  { label: 'Operations', items: [callsPage, messagesPage, teamChatPage, teamPage, leaderboardPage] },
+  {
+    label: 'Operations',
+    items: [callsPage, messagesPage, emailPage, teamChatPage, teamPage, leaderboardPage],
+  },
   { label: 'Build', items: [builderPage, researchPage, websitesPage, businessPage] },
   { label: 'Money', items: [paymentsPage, partnersPage] },
   { label: 'Personal', items: [personalPage, finderPage] },
@@ -142,6 +152,7 @@ export const livePages: PageDef[] = [
   routerPage,
   callsPage,
   messagesPage,
+  emailPage,
   teamChatPage,
   teamPage,
   leaderboardPage,

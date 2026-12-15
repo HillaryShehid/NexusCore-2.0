@@ -248,6 +248,35 @@ CREATE TABLE IF NOT EXISTS websites (
 
 CREATE INDEX IF NOT EXISTS idx_websites_user_updated
     ON websites (user_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS emails (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    instruction TEXT NOT NULL,
+    recipient TEXT NOT NULL DEFAULT '',
+    subject TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'draft'
+        CHECK (status IN ('draft', 'sent', 'failed')),
+    revision INTEGER NOT NULL DEFAULT 1,
+    error TEXT,
+    provider_message_id TEXT,
+    send_token TEXT,
+    send_started_at REAL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    sent_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_emails_user_updated
+    ON emails (user_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS email_accounts (
+    user_id TEXT PRIMARY KEY,
+    payload BLOB NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 """
 
 
@@ -479,6 +508,11 @@ def _initialize(path: str | Path) -> None:
             connection.execute(
                 "ALTER TABLE users ADD COLUMN tour_step INTEGER NOT NULL DEFAULT 0"
             )
+        # Older email tables were created before the atomic send claim existed.
+        if "send_token" not in _columns(connection, "emails"):
+            connection.execute("ALTER TABLE emails ADD COLUMN send_token TEXT")
+        if "send_started_at" not in _columns(connection, "emails"):
+            connection.execute("ALTER TABLE emails ADD COLUMN send_started_at REAL")
         assign_first_admin(connection)
 
         # The CREATE TABLE above leaves an older memories table untouched, and

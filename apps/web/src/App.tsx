@@ -9,6 +9,7 @@ import BuilderPage from './pages/BuilderPage'
 import BusinessPage from './pages/BusinessPage'
 import CallsPage from './pages/CallsPage'
 import ConversationPage from './pages/ConversationPage'
+import EmailPage from './pages/EmailPage'
 import FinderPage from './pages/FinderPage'
 import HelpPage from './pages/HelpPage'
 import LeaderboardPage from './pages/LeaderboardPage'
@@ -155,7 +156,7 @@ function AppLayout() {
   const initial = session.user?.display_name?.trim().charAt(0).toUpperCase() || 'N'
 
   useEffect(() => {
-    // With 17 destinations the phone strip can start scrolled away from the
+    // With 18 destinations the phone strip can start scrolled away from the
     // current page. Bring its active item back into view.
     const active = document.querySelector('.mobile-nav-item[aria-current="page"]')
     active?.scrollIntoView?.({ block: 'nearest', inline: 'center' })
@@ -260,6 +261,7 @@ export const appRoutes: RouteObject[] = [
       { path: 'router', element: <RouterPage /> },
       { path: 'calls', element: <CallsPage /> },
       { path: 'messages', element: <ThreadsPage kind="direct" /> },
+      { path: 'email', element: <EmailPage /> },
       { path: 'team-chat', element: <ThreadsPage kind="shared" /> },
       { path: 'team', element: <TeamPage /> },
       { path: 'leaderboard', element: <LeaderboardPage /> },

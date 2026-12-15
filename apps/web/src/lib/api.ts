@@ -1373,3 +1373,102 @@ export function testRouter(mode?: RoutingMode): Promise<RouterTestResult> {
     body: JSON.stringify({ mode: mode ?? null }),
   })
 }
+
+export type EmailStatus = 'draft' | 'sent' | 'failed'
+
+export type EmailItem = {
+  id: string
+  instruction: string
+  to: string
+  subject: string
+  body: string
+  status: EmailStatus
+  revision: number
+  error: string | null
+  provider_message_id: string | null
+  created_at: string
+  updated_at: string
+  sent_at: string | null
+}
+
+export type EmailAccountSettings = {
+  configured: boolean
+  provider: 'resend'
+  from_email: string
+  from_name: string
+  masked_key: string
+  updated_at: string | null
+}
+
+export function listEmails(): Promise<EmailItem[]> {
+  return request<EmailItem[]>('/api/email')
+}
+
+export function createEmailDraft(instruction: string): Promise<EmailItem> {
+  return request<EmailItem>('/api/email/drafts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ instruction }),
+  })
+}
+
+export function updateEmailDraft(
+  emailId: string,
+  input: { to?: string; subject?: string; body?: string },
+): Promise<EmailItem> {
+  return request<EmailItem>(`/api/email/${encodeURIComponent(emailId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+}
+
+export function reviseEmailDraft(
+  emailId: string,
+  change: string,
+): Promise<EmailItem> {
+  return request<EmailItem>(`/api/email/${encodeURIComponent(emailId)}/revise`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ change, regenerate: false }),
+  })
+}
+
+export function regenerateEmailDraft(emailId: string): Promise<EmailItem> {
+  return request<EmailItem>(`/api/email/${encodeURIComponent(emailId)}/revise`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ change: null, regenerate: true }),
+  })
+}
+
+export function sendEmailDraft(
+  emailId: string,
+  revision: number,
+): Promise<EmailItem> {
+  return request<EmailItem>(`/api/email/${encodeURIComponent(emailId)}/send`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ approved: true, revision }),
+  })
+}
+
+export function getEmailSettings(): Promise<EmailAccountSettings> {
+  return request<EmailAccountSettings>('/api/email/settings')
+}
+
+export function saveEmailSettings(input: {
+  api_key?: string | null
+  from_email: string
+  from_name: string
+}): Promise<EmailAccountSettings> {
+  return request<EmailAccountSettings>('/api/email/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+}
+
+export function deleteEmailSettings(): Promise<void> {
+  return request<void>('/api/email/settings', { method: 'DELETE' })
+}

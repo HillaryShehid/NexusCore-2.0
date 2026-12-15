@@ -13,6 +13,7 @@ from app.api.auth import router as auth_router
 from app.api.briefing import router as briefing_router
 from app.api.builder import router as builder_router
 from app.api.calls import router as calls_router
+from app.api.email import router as email_router
 from app.api.finder import router as finder_router
 from app.api.ledger import router as ledger_router
 from app.api.partners import router as partners_router
@@ -264,6 +265,7 @@ def create_app(
     app.include_router(push_router, prefix="/api")
     app.include_router(chat_router, prefix="/api")
     app.include_router(threads_router, prefix="/api")
+    app.include_router(email_router, prefix="/api")
     app.include_router(leaderboard_router, prefix="/api")
     app.include_router(research_router, prefix="/api")
     app.include_router(briefing_router, prefix="/api")

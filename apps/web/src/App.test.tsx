@@ -165,6 +165,21 @@ beforeEach(() => {
       if (path.startsWith('/api/threads')) {
         return Promise.resolve(jsonResponse([]))
       }
+      if (path === '/api/email') {
+        return Promise.resolve(jsonResponse([]))
+      }
+      if (path === '/api/email/settings') {
+        return Promise.resolve(
+          jsonResponse({
+            configured: false,
+            provider: 'resend',
+            from_email: '',
+            from_name: '',
+            masked_key: '',
+            updated_at: null,
+          }),
+        )
+      }
       return Promise.resolve(jsonResponse({ detail: 'Not found' }, 404))
     }),
   )
@@ -199,6 +214,7 @@ describe('NexusCore navigation', () => {
     ['Overview', /hilal/i],
     ['Calls', 'Calls'],
     ['Messages', 'Messages'],
+    ['Email', 'Email'],
     ['Team Chat', 'Team Chat'],
     ['Team', 'Team'],
     ['Leaderboard', 'Leaderboard'],
@@ -230,6 +246,7 @@ describe('NexusCore navigation', () => {
     for (const label of [
       'Calls',
       'Messages',
+      'Email',
       'Team Chat',
       'Team',
       'Leaderboard',

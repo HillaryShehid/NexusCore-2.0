@@ -1,0 +1,800 @@
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type FormEvent,
+  type MouseEvent,
+} from 'react'
+import EmailSettingsPanel from '../components/EmailSettingsPanel'
+import {
+  ApiError,
+  createEmailDraft,
+  getEmailSettings,
+  listEmails,
+  regenerateEmailDraft,
+  reviseEmailDraft,
+  sendEmailDraft,
+  updateEmailDraft,
+  type EmailAccountSettings,
+  type EmailItem,
+  type EmailStatus,
+} from '../lib/api'
+import { prefersReducedMotion } from '../lib/motion'
+
+const EMPTY_SETTINGS: EmailAccountSettings = {
+  configured: false,
+  provider: 'resend',
+  from_email: '',
+  from_name: '',
+  masked_key: '',
+  updated_at: null,
+}
+
+const STATUS_DOT: Record<EmailStatus, string> = {
+  draft: 'bg-slate-400',
+  sent: 'bg-teal',
+  failed: 'bg-rose-400',
+}
+
+const STATUS_LABEL: Record<EmailStatus, string> = {
+  draft: 'Draft',
+  sent: 'Sent',
+  failed: 'Failed',
+}
+
+const fieldClass =
+  'mt-1.5 w-full rounded-lg border border-line bg-ink/70 px-3 py-2 text-sm text-slate-200 outline-none placeholder:text-slate-600 focus:border-teal/40 disabled:opacity-60'
+const quietButton =
+  'w-full rounded-lg border border-line bg-ink/60 px-3.5 py-2.5 text-xs font-medium text-slate-300 transition hover:border-teal/25 hover:text-slate-200 disabled:opacity-50 sm:w-auto'
+
+function message(cause: unknown, fallback: string): string {
+  return cause instanceof ApiError ? cause.message : fallback
+}
+
+function timeLabel(value: string): string {
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime())) return value
+  return parsed.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+function EmailStatusBadge({ status }: { status: EmailStatus }) {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1.5 text-[10px] text-slate-400">
+      <span
+        aria-hidden="true"
+        className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT[status]}`}
+      />
+      {STATUS_LABEL[status]}
+    </span>
+  )
+}
+
+function EmailPage() {
+  const [emails, setEmails] = useState<EmailItem[]>([])
+  const [listLoading, setListLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [settings, setSettings] = useState<EmailAccountSettings | null>(null)
+  const [settingsLoading, setSettingsLoading] = useState(true)
+
+  const [instruction, setInstruction] = useState('')
+  const [writing, setWriting] = useState(false)
+  const [writeError, setWriteError] = useState<string | null>(null)
+
+  const [selected, setSelected] = useState<EmailItem | null>(null)
+  const [to, setTo] = useState('')
+  const [subject, setSubject] = useState('')
+  const [body, setBody] = useState('')
+  const [change, setChange] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [busyAction, setBusyAction] = useState<'revise' | 'regenerate' | 'send' | null>(
+    null,
+  )
+  const [editorError, setEditorError] = useState<string | null>(null)
+  const [editorNotice, setEditorNotice] = useState<string | null>(null)
+
+  const refreshEmails = useCallback(async () => {
+    try {
+      const rows = await listEmails()
+      setEmails(rows)
+      setLoadError(null)
+      return rows
+    } catch (cause) {
+      setLoadError(message(cause, 'Could not read your emails.'))
+      return null
+    } finally {
+      setListLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      try {
+        const rows = await listEmails()
+        if (!cancelled) {
+          setEmails(rows)
+          setLoadError(null)
+        }
+      } catch (cause) {
+        if (!cancelled) setLoadError(message(cause, 'Could not read your emails.'))
+      } finally {
+        if (!cancelled) setListLoading(false)
+      }
+    })()
+    void (async () => {
+      try {
+        const account = await getEmailSettings()
+        if (!cancelled) setSettings(account)
+      } catch (cause) {
+        if (!cancelled) {
+          setSettings(EMPTY_SETTINGS)
+          setLoadError((current) => current ?? message(cause, 'Could not read the sending account.'))
+        }
+      } finally {
+        if (!cancelled) setSettingsLoading(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const readOnly = selected?.status === 'sent'
+  const editable = selected !== null && !readOnly
+  const dirty =
+    editable && selected !== null
+      ? to !== selected.to || subject !== selected.subject || body !== selected.body
+      : false
+  const configured = Boolean(settings?.configured)
+  const busy = busyAction !== null || saving || writing
+  const drafting = emails.filter((item) => item.status === 'draft').length
+  const sentCount = emails.filter((item) => item.status === 'sent').length
+  const failedCount = emails.filter((item) => item.status === 'failed').length
+
+  function upsertEmail(next: EmailItem) {
+    setEmails((current) => {
+      const rest = current.filter((item) => item.id !== next.id)
+      return [next, ...rest].sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+    })
+  }
+
+  function showInEditor(next: EmailItem) {
+    setSelected(next)
+    setTo(next.to)
+    setSubject(next.subject)
+    setBody(next.body)
+    setChange('')
+    setEditorError(null)
+    setEditorNotice(null)
+  }
+
+  async function saveIfDirty(): Promise<EmailItem | null> {
+    if (!selected) return null
+    if (selected.status === 'sent') return selected
+    if (!dirty) return selected
+    setSaving(true)
+    try {
+      const updated = await updateEmailDraft(selected.id, { to, subject, body })
+      upsertEmail(updated)
+      setSelected(updated)
+      setEditorError(null)
+      return updated
+    } catch (cause) {
+      setEditorError(message(cause, 'Could not save this draft.'))
+      return null
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleSaveDraft() {
+    if (!dirty || busy) return
+    const saved = await saveIfDirty()
+    if (saved) setEditorNotice('Draft saved.')
+  }
+
+  async function handleWriteDraft(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const text = instruction.trim()
+    if (!text || writing) return
+    if (editable && dirty) {
+      const saved = await saveIfDirty()
+      if (!saved) return
+    }
+    setWriting(true)
+    setWriteError(null)
+    try {
+      const created = await createEmailDraft(text)
+      upsertEmail(created)
+      showInEditor(created)
+      setInstruction('')
+    } catch (cause) {
+      setWriteError(message(cause, 'Nexus could not write the draft.'))
+    } finally {
+      setWriting(false)
+    }
+  }
+
+  async function handleRevise() {
+    if (!selected || selected.status === 'sent' || busyAction) return
+    const request = change.trim()
+    if (!request) {
+      setEditorError(
+        'Tell Nexus what to change first, for example “shorter” or “mention the deadline Friday”.',
+      )
+      return
+    }
+    setBusyAction('revise')
+    setEditorError(null)
+    setEditorNotice(null)
+    try {
+      const saved = await saveIfDirty()
+      if (!saved) return
+      const updated = await reviseEmailDraft(saved.id, request)
+      upsertEmail(updated)
+      showInEditor(updated)
+      setEditorNotice('Draft updated. Review it before sending.')
+    } catch (cause) {
+      setEditorError(message(cause, 'Nexus could not update this draft.'))
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
+  async function handleRegenerate() {
+    if (!selected || selected.status === 'sent' || busyAction) return
+    setBusyAction('regenerate')
+    setEditorError(null)
+    setEditorNotice(null)
+    try {
+      const updated = await regenerateEmailDraft(selected.id)
+      upsertEmail(updated)
+      showInEditor(updated)
+      setEditorNotice('Fresh draft ready. Review it before sending.')
+    } catch (cause) {
+      setEditorError(message(cause, 'Nexus could not regenerate this draft.'))
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
+  async function handleSend() {
+    if (!selected || selected.status === 'sent' || busyAction) return
+    if (!configured) {
+      setEditorError(
+        'Sending is blocked because no sending account is set up. Add a Resend API key in Sending account settings.',
+      )
+      return
+    }
+    const id = selected.id
+    setBusyAction('send')
+    setEditorError(null)
+    setEditorNotice(null)
+    try {
+      const saved = await saveIfDirty()
+      if (!saved) return
+      if (!saved.to.trim()) {
+        setEditorError('Add a recipient in the To field before sending.')
+        return
+      }
+      if (!saved.subject.trim()) {
+        setEditorError('Add a subject before sending.')
+        return
+      }
+      if (!saved.body.trim()) {
+        setEditorError('Write a body before sending.')
+        return
+      }
+      const sent = await sendEmailDraft(saved.id, saved.revision)
+      upsertEmail(sent)
+      showInEditor(sent)
+      setEditorNotice('Sent. The email is now in your list as sent.')
+    } catch (cause) {
+      setEditorError(message(cause, 'The email could not be sent.'))
+      // A failed send is stored with status failed. Refresh so the list and the
+      // editor show the real saved state.
+      const rows = await refreshEmails()
+      const latest = rows?.find((item) => item.id === id)
+      if (latest) {
+        setSelected(latest)
+        setTo(latest.to)
+        setSubject(latest.subject)
+        setBody(latest.body)
+      }
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
+  async function selectEmail(item: EmailItem) {
+    if (busy) return
+    if (selected?.id === item.id) {
+      showInEditor(item)
+      return
+    }
+    if (editable && dirty) {
+      const saved = await saveIfDirty()
+      if (!saved) return
+    }
+    showInEditor(item)
+  }
+
+  async function copyDraft() {
+    const lines: string[] = []
+    if (to.trim()) lines.push(`To: ${to.trim()}`)
+    lines.push(`Subject: ${subject.trim()}`, '', body)
+    const text = lines.join('\n')
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error('Clipboard is not available.')
+      }
+      await navigator.clipboard.writeText(text)
+      setEditorNotice('Draft copied.')
+    } catch {
+      setEditorNotice('Clipboard is not available here. Select the text and copy it.')
+    }
+  }
+
+  function focusSettings(event: MouseEvent<HTMLAnchorElement>) {
+    event.preventDefault()
+    document.getElementById('email-settings')?.scrollIntoView?.({
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+      block: 'start',
+    })
+    document.getElementById('email-resend-key')?.focus({ preventScroll: true })
+  }
+
+  return (
+    <section aria-labelledby="email-title" className="section-page">
+      <header className="section-hero">
+        <span aria-hidden="true" className="section-watermark">
+          ✉
+        </span>
+        <p className="eyebrow">Communication</p>
+        <div className="section-title-row">
+          <h1 className="section-heading" id="email-title">
+            Email
+          </h1>
+          <span className="status-pill">Draft first · you approve every send</span>
+        </div>
+        <p className="section-lede">
+          Tell Nexus what to write. It drafts with your own configured model through
+          NexusRoute. Read it, edit it, and ask for changes in plain words. Nothing sends
+          until you click Send for real.
+        </p>
+      </header>
+
+      {loadError && (
+        <p className="error-banner" role="alert">
+          {loadError}
+        </p>
+      )}
+
+      <section aria-label="Email summary" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <article className="rounded-2xl border border-line bg-card p-4">
+          <p className="text-[11px] text-slate-500">Drafts</p>
+          <p className="mt-1 text-2xl font-medium tracking-tight text-slate-100">
+            {listLoading ? '—' : drafting}
+          </p>
+          <p className="mt-1 text-[10px] text-slate-600">Waiting for your review</p>
+        </article>
+        <article className="rounded-2xl border border-line bg-card p-4">
+          <p className="text-[11px] text-slate-500">Sent</p>
+          <p className="mt-1 text-2xl font-medium tracking-tight text-slate-100">
+            {listLoading ? '—' : sentCount}
+          </p>
+          <p className="mt-1 text-[10px] text-slate-600">Delivered through Resend</p>
+        </article>
+        <article className="rounded-2xl border border-line bg-card p-4">
+          <p className="text-[11px] text-slate-500">Failed</p>
+          <p className="mt-1 text-2xl font-medium tracking-tight text-slate-100">
+            {listLoading ? '—' : failedCount}
+          </p>
+          <p className="mt-1 text-[10px] text-slate-600">Kept with the error</p>
+        </article>
+        <article className="rounded-2xl border border-line bg-card p-4">
+          <p className="text-[11px] text-slate-500">Sending account</p>
+          <p className="mt-1 text-lg font-medium tracking-tight text-slate-100">
+            {settingsLoading ? '—' : configured ? 'Ready' : 'Not set up'}
+          </p>
+          <p className="mt-1 text-[10px] text-slate-600">
+            {configured ? 'Resend key saved' : 'Drafting and copy still work'}
+          </p>
+        </article>
+      </section>
+
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(300px,0.85fr)]">
+        <div className="min-w-0 space-y-5">
+          <article
+            aria-labelledby="email-compose-title"
+            className="rounded-2xl border border-line bg-card p-5"
+          >
+            <h2 className="text-sm font-medium text-slate-200" id="email-compose-title">
+              Write an email
+            </h2>
+            <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+              Give Nexus a short instruction. It writes the first draft with your
+              configured model, then opens it below for editing.
+            </p>
+            <form className="mt-4 space-y-3" onSubmit={handleWriteDraft}>
+              <label className="block" htmlFor="email-instruction">
+                <span className="text-[11px] font-medium text-slate-400">
+                  What should Nexus write?
+                </span>
+                <textarea
+                  className={`${fieldClass} resize-y`}
+                  id="email-instruction"
+                  maxLength={2000}
+                  onChange={(event) => setInstruction(event.target.value)}
+                  placeholder="Follow up with the client about the invoice"
+                  rows={3}
+                  value={instruction}
+                />
+              </label>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-[10px] leading-relaxed text-slate-600">
+                  The draft opens below. Nothing sends from here.
+                </p>
+                <button
+                  className="w-full rounded-lg border border-teal/25 bg-teal/10 px-4 py-2.5 text-xs font-medium text-slate-100 transition hover:bg-teal/15 disabled:opacity-50 sm:w-auto"
+                  disabled={writing || !instruction.trim()}
+                  type="submit"
+                >
+                  {writing ? 'Writing draft…' : 'Write draft'}
+                </button>
+              </div>
+              {writeError && (
+                <p
+                  className="rounded-xl border border-rose-400/25 bg-rose-400/[0.07] px-3 py-2 text-[11px] leading-relaxed text-rose-200"
+                  role="alert"
+                >
+                  {writeError}
+                </p>
+              )}
+            </form>
+          </article>
+
+          {!selected ? (
+            <article className="rounded-2xl border border-dashed border-line px-5 py-8 text-center">
+              <h2 className="text-sm font-medium text-slate-300">Your draft opens here</h2>
+              <p className="mx-auto mt-1 max-w-md text-[11px] leading-relaxed text-slate-500">
+                Write an instruction above or choose a draft from the list. You can edit
+                To, Subject and Body, ask Nexus for changes, or copy the draft out. Nothing
+                sends without your click.
+              </p>
+            </article>
+          ) : (
+            <article
+              aria-labelledby="email-editor-title"
+              className="rounded-2xl border border-line bg-card p-5"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line pb-3">
+                <div>
+                  <h2
+                    className="text-sm font-medium text-slate-200"
+                    id="email-editor-title"
+                  >
+                    {selected.status === 'sent'
+                      ? 'Sent email'
+                      : selected.status === 'failed'
+                        ? 'Failed email'
+                        : 'Edit draft'}
+                  </h2>
+                  <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                    {selected.status === 'sent'
+                      ? 'This email was sent. Sent mail cannot be changed.'
+                      : selected.status === 'failed'
+                        ? 'The last send failed. Edit the draft and click Send for real to try again.'
+                        : 'Review every field. Edits stay drafts until you send them.'}
+                  </p>
+                </div>
+                <div className="flex flex-col items-start gap-1 sm:items-end">
+                  <EmailStatusBadge status={selected.status} />
+                  <time
+                    className="text-[10px] text-slate-600"
+                    dateTime={selected.sent_at ?? selected.updated_at}
+                  >
+                    {selected.status === 'sent' && selected.sent_at
+                      ? `Sent ${timeLabel(selected.sent_at)}`
+                      : `Updated ${timeLabel(selected.updated_at)}`}
+                  </time>
+                </div>
+              </div>
+
+              <div className="mt-4 space-y-3">
+                <label className="block" htmlFor="email-to">
+                  <span className="text-[11px] font-medium text-slate-400">To</span>
+                  <input
+                    className={fieldClass}
+                    disabled={readOnly || busyAction !== null}
+                    id="email-to"
+                    maxLength={500}
+                    onChange={(event) => {
+                      setTo(event.target.value)
+                      setEditorNotice(null)
+                    }}
+                    placeholder="client@example.com"
+                    type="text"
+                    value={to}
+                  />
+                </label>
+                <label className="block" htmlFor="email-subject">
+                  <span className="text-[11px] font-medium text-slate-400">Subject</span>
+                  <input
+                    className={fieldClass}
+                    disabled={readOnly || busyAction !== null}
+                    id="email-subject"
+                    maxLength={300}
+                    onChange={(event) => {
+                      setSubject(event.target.value)
+                      setEditorNotice(null)
+                    }}
+                    placeholder="Invoice follow-up"
+                    type="text"
+                    value={subject}
+                  />
+                </label>
+                <label className="block" htmlFor="email-body">
+                  <span className="text-[11px] font-medium text-slate-400">Body</span>
+                  <textarea
+                    className={`${fieldClass} min-h-[190px] resize-y leading-relaxed`}
+                    disabled={readOnly || busyAction !== null}
+                    id="email-body"
+                    maxLength={20000}
+                    onChange={(event) => {
+                      setBody(event.target.value)
+                      setEditorNotice(null)
+                    }}
+                    placeholder="Write the email body"
+                    value={body}
+                  />
+                </label>
+              </div>
+
+              {selected.status === 'failed' && selected.error && (
+                <p
+                  className="mt-3 rounded-xl border border-rose-400/25 bg-rose-400/[0.07] px-3 py-2 text-[11px] leading-relaxed text-rose-200"
+                  role="alert"
+                >
+                  Last attempt failed: {selected.error}
+                </p>
+              )}
+
+              {editable && (
+                <>
+                  <div className="mt-4 rounded-xl border border-line bg-ink/35 p-3">
+                    <label
+                      className="text-[11px] font-medium text-slate-400"
+                      htmlFor="email-change"
+                    >
+                      Tell Nexus what to change
+                    </label>
+                    <div className="mt-2 flex flex-col gap-2">
+                      <input
+                        className="w-full rounded-lg border border-line bg-ink/70 px-3 py-2 text-sm text-slate-200 outline-none placeholder:text-slate-600 focus:border-teal/40 disabled:opacity-60"
+                        disabled={busy}
+                        id="email-change"
+                        maxLength={1000}
+                        onChange={(event) => setChange(event.target.value)}
+                        placeholder="Shorter, less formal, mention the deadline Friday"
+                        type="text"
+                        value={change}
+                      />
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <button
+                          className="w-full rounded-lg border border-line bg-ink/60 px-3.5 py-2.5 text-xs font-medium text-slate-300 transition hover:border-teal/25 hover:text-slate-200 disabled:opacity-50 sm:w-auto"
+                          disabled={busy || !change.trim()}
+                          onClick={() => void handleRevise()}
+                          type="button"
+                        >
+                          {busyAction === 'revise' ? 'Updating…' : 'Update draft'}
+                        </button>
+                        <button
+                          className={quietButton}
+                          disabled={busy}
+                          onClick={() => void handleRegenerate()}
+                          type="button"
+                        >
+                          {busyAction === 'regenerate' ? 'Regenerating…' : 'Regenerate'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 border-t border-line pt-4">
+                    <p
+                      className="text-[11px] leading-relaxed text-slate-500"
+                      id="email-send-help"
+                    >
+                      Send for real sends this exact draft now through Resend. It cannot
+                      be undone. Nothing sends on a timer.
+                    </p>
+                    <div className="mt-3 flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                      <button
+                        className={`${quietButton} whitespace-nowrap`}
+                        onClick={() => void copyDraft()}
+                        type="button"
+                      >
+                        Copy draft
+                      </button>
+                      <button
+                        className={`${quietButton} whitespace-nowrap`}
+                        disabled={busy || !dirty}
+                        onClick={() => void handleSaveDraft()}
+                        type="button"
+                      >
+                        {saving ? 'Saving…' : 'Save draft'}
+                      </button>
+                      <button
+                        className="w-full whitespace-nowrap rounded-lg border border-line px-3.5 py-2.5 text-xs font-medium text-slate-400 transition hover:border-teal/25 hover:text-slate-200 disabled:opacity-50 sm:w-auto"
+                        disabled={busyAction === 'send'}
+                        onClick={() => {
+                          setSelected(null)
+                          setEditorError(null)
+                          setEditorNotice(null)
+                        }}
+                        type="button"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        aria-describedby={
+                          configured
+                            ? 'email-send-help'
+                            : 'email-send-help email-send-blocked'
+                        }
+                        className="w-full whitespace-nowrap rounded-lg border border-teal/25 bg-teal/10 px-4 py-2.5 text-xs font-medium text-slate-100 transition hover:bg-teal/15 disabled:opacity-50 sm:ml-auto sm:w-auto"
+                        disabled={!configured || busy}
+                        onClick={() => void handleSend()}
+                        type="button"
+                      >
+                        {busyAction === 'send' ? 'Sending…' : 'Send for real'}
+                      </button>
+                    </div>
+                    {!configured && (
+                      <p
+                        className="mt-3 rounded-xl border border-line bg-ink/35 px-3 py-2 text-[11px] leading-relaxed text-slate-400"
+                        id="email-send-blocked"
+                      >
+                        Sending is off because no sending account is set up yet. Your draft
+                        and edits still work, and you can copy the draft out.{' '}
+                        <a
+                          className="text-slate-200 underline decoration-white/25 underline-offset-2 transition hover:decoration-white/50"
+                          href="#email-settings"
+                          onClick={focusSettings}
+                        >
+                          Open sending settings
+                        </a>
+                      </p>
+                    )}
+                    {dirty && !saving && (
+                      <p className="mt-2 text-[10px] text-slate-600">Unsaved changes</p>
+                    )}
+                  </div>
+                </>
+              )}
+
+              {readOnly && (
+                <div className="mt-4 flex flex-col gap-2 border-t border-line pt-4 sm:flex-row sm:items-center">
+                  <button
+                    className={quietButton}
+                    onClick={() => void copyDraft()}
+                    type="button"
+                  >
+                    Copy draft
+                  </button>
+                  <button
+                    className={quietButton}
+                    onClick={() => {
+                      setSelected(null)
+                      setEditorError(null)
+                      setEditorNotice(null)
+                    }}
+                    type="button"
+                  >
+                    Close
+                  </button>
+                </div>
+              )}
+
+              {editorError && (
+                <p
+                  className="mt-3 rounded-xl border border-rose-400/25 bg-rose-400/[0.07] px-3 py-2 text-[11px] leading-relaxed text-rose-200"
+                  role="alert"
+                >
+                  {editorError}
+                </p>
+              )}
+              {editorNotice && (
+                <p className="mt-3 text-[11px] leading-relaxed text-slate-400" role="status">
+                  {editorNotice}
+                </p>
+              )}
+            </article>
+          )}
+        </div>
+
+        <div className="min-w-0 space-y-5">
+          <article
+            aria-labelledby="email-list-title"
+            className="rounded-2xl border border-line bg-card p-5"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-sm font-medium text-slate-200" id="email-list-title">
+                Your emails
+              </h2>
+              <span className="rounded-md border border-line bg-ink/50 px-2 py-0.5 text-[10px] text-slate-500">
+                {emails.length}
+              </span>
+            </div>
+            <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+              Drafts, sent mail and failed attempts. Nothing is deleted automatically.
+            </p>
+            {listLoading ? (
+              <p className="mt-4 text-[11px] text-slate-500">Loading your emails…</p>
+            ) : emails.length === 0 ? (
+              <p className="mt-4 rounded-xl border border-dashed border-line px-4 py-6 text-center text-[11px] leading-relaxed text-slate-500">
+                No emails yet. Write an instruction above to make your first draft.
+              </p>
+            ) : (
+              <ul className="mt-3 divide-y divide-line/70">
+                {emails.map((item) => (
+                  <li key={item.id}>
+                    <button
+                      aria-pressed={selected?.id === item.id}
+                      className={`-mx-2 flex w-[calc(100%+16px)] flex-col gap-1 rounded-lg px-2 py-3 text-left transition ${
+                        selected?.id === item.id
+                          ? 'bg-white/[0.035] text-slate-100'
+                          : 'text-slate-300 hover:bg-white/[0.02] hover:text-slate-100'
+                      }`}
+                      onClick={() => void selectEmail(item)}
+                      type="button"
+                    >
+                      <span className="flex items-start justify-between gap-2">
+                        <span className="min-w-0 truncate text-xs font-medium">
+                          {item.subject || '(No subject)'}
+                        </span>
+                        <EmailStatusBadge status={item.status} />
+                      </span>
+                      <span className="truncate text-[11px] text-slate-500">
+                        {item.to ? `To: ${item.to}` : 'No recipient yet'}
+                      </span>
+                      <time
+                        className="text-[10px] text-slate-600"
+                        dateTime={
+                          item.status === 'sent' && item.sent_at
+                            ? item.sent_at
+                            : item.updated_at
+                        }
+                      >
+                        {timeLabel(
+                          item.status === 'sent' && item.sent_at
+                            ? item.sent_at
+                            : item.updated_at,
+                        )}
+                      </time>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </article>
+
+          <EmailSettingsPanel
+            loading={settingsLoading}
+            onRemoved={() => setSettings(EMPTY_SETTINGS)}
+            onSaved={setSettings}
+            settings={settings}
+          />
+        </div>
+      </div>
+    </section>
+  )
+}
+
+export default EmailPage

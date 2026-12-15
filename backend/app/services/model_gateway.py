@@ -92,6 +92,7 @@ class ModelGateway:
         *,
         context: str | None = None,
         image: str | None = None,
+        skip_examples: bool = False,
     ) -> ModelReply:
         conversation = [
             {"role": item["role"], "content": item["content"]}
@@ -101,7 +102,9 @@ class ModelGateway:
         if not conversation:
             raise ProviderError("There is nothing to send to the model yet.")
 
-        messages = self._compose(conversation, context=context, image=image)
+        messages = self._compose(
+            conversation, context=context, image=image, skip_examples=skip_examples
+        )
 
         pool_error: str | None = None
         if self.key_router is not None and self.key_router.has_keys():
@@ -121,7 +124,11 @@ class ModelGateway:
                     pool_messages = messages
                     if self.compress:
                         compressed, _ = compress_messages(conversation)
-                        pool_messages = self._compose(compressed, context=context)
+                        pool_messages = self._compose(
+                            compressed,
+                            context=context,
+                            skip_examples=skip_examples,
+                        )
                     result = self.key_router.chat(pool_messages, compress=False)
             except RouterCooldownError as exc:
                 # The keyless free tier sets its own retry time. Do not fall
@@ -214,6 +221,7 @@ class ModelGateway:
         *,
         context: str | None = None,
         image: str | None = None,
+        skip_examples: bool = False,
     ) -> list[dict[str, Any]]:
         """Build one request: voice, core rules, context, examples, history."""
         messages: list[dict[str, Any]] = [
@@ -224,7 +232,9 @@ class ModelGateway:
             messages.append({"role": "system", "content": context})
         # A custom voice replaces the default persona and its examples. The
         # core rules stay so honesty, privacy and memory markers still apply.
-        if self.system_prompt.strip() == DEFAULT_PERSONALITY:
+        # A task such as email drafting may skip chat examples so its own rules
+        # stay the final instruction before the request.
+        if not skip_examples and self.system_prompt.strip() == DEFAULT_PERSONALITY:
             messages.extend(few_shot_messages())
         messages.extend(dict(message) for message in conversation)
         if image:
