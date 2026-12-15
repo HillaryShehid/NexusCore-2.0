@@ -512,6 +512,65 @@ def test_streaming_reports_an_empty_pool(tmp_path) -> None:
 # --------------------------------------------------------------------- http
 
 
+def test_provider_config_merge_keeps_catalog_flags(tmp_path, monkeypatch) -> None:
+    from app.services import omniroute_catalog
+
+    pool = NexusRouter(tmp_path / "keys.json", env={})
+    assert pool._provider_config("pollinations")["no_tools"] is True
+    assert omniroute_catalog.get_catalog_provider("pollinations")["no_tools"] is True
+
+    monkeypatch.setattr(
+        pool,
+        "_catalog_provider",
+        lambda provider: {
+            "id": "groq",
+            "name": "Groq Relay",
+            "no_tools": True,
+            "timeout_seconds": 15,
+            "anonymous_key": "anon-key",
+        },
+    )
+    config = pool._provider_config("groq")
+
+    assert config["name"] == "Groq Relay"
+    assert config["no_tools"] is True
+    assert config["timeout_seconds"] == 15.0
+    assert config["anonymous_key"] == "anon-key"
+    assert config["base_url"].startswith("https://api.groq.com")
+
+
+def test_pollinations_request_body_has_no_tools(tmp_path, monkeypatch) -> None:
+    captured: dict = {}
+
+    class FakeResponse:
+        status_code = 200
+        headers = {"content-type": "application/json"}
+
+        def json(self):
+            return {"choices": [{"message": {"content": "Plain answer."}}]}
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        captured.update(json or {})
+        return FakeResponse()
+
+    monkeypatch.setattr(nexus_router.httpx, "post", fake_post)
+    pool = NexusRouter(tmp_path / "keys.json", env={}, keyless=True)
+    tools = [
+        {
+            "type": "function",
+            "function": {"name": "web_search", "parameters": {"type": "object"}},
+        }
+    ]
+
+    result = pool.chat(MESSAGES, compress=False, tools=tools)
+
+    assert result["provider"] == "pollinations"
+    assert result["reply"] == "Plain answer."
+    assert result["tool_calls"] == []
+    assert "tools" not in captured
+    assert "tool_choice" not in captured
+
+
 def test_http_errors_are_reported_with_the_provider_message(tmp_path, monkeypatch) -> None:
     pool = NexusRouter(tmp_path / "keys.json", env={})
     add(pool, "Groq", "groq", "gsk_http_key_1234567890")

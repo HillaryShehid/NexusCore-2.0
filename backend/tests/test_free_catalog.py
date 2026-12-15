@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from app.services import free_catalog
 from app.services.free_catalog import is_free_pricing, sync_catalog
-from app.services.nexus_router import NexusRouter
+from app.services.nexus_router import NexusRouter, RouterError
 
 
 class FakeResponse:
@@ -400,3 +402,457 @@ def test_catalog_models_are_tried_when_the_primary_fails(tmp_path) -> None:
 
     assert result["model"] == "llama-3.1-8b-instant"
     assert pool.calls[:2] == ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]
+
+
+def test_live_free_list_replaces_the_curated_list(tmp_path) -> None:
+    catalog_path = tmp_path / "free_catalog.json"
+    catalog_path.write_text(
+        json.dumps(
+            {
+                "providers": {
+                    "openrouter": {
+                        "models": ["fresh/one:free", "fresh/two:free"],
+                        "source": "live",
+                    }
+                }
+            }
+        )
+    )
+
+    class FakeRouter(NexusRouter):
+        def __init__(self, path):
+            super().__init__(path, env={})
+            self.calls = []
+
+        def _send(self, provider, base_url, api_key, model, messages):
+            self.calls.append(model)
+            return 200, {"choices": [{"message": {"content": "Fresh."}}]}, None
+
+    pool = FakeRouter(tmp_path / "keys.json")
+    pool.add_key("OpenRouter", "openrouter", "sk-or-v1-" + "l" * 40)
+
+    for mode in (None, "fast", "smart"):
+        result = pool.chat([{"role": "user", "content": "Hello"}], compress=False, mode=mode)
+        assert result["model"] == "fresh/one:free"
+
+    assert pool.calls == ["fresh/one:free"] * 3
+    assert "meta-llama/llama-3.3-70b-instruct:free" not in pool.calls
+    assert "qwen/qwen3-coder:free" not in pool.calls
+
+
+def test_stale_saved_live_list_is_refreshed_on_demand(tmp_path, monkeypatch) -> None:
+    catalog_path = tmp_path / "free_catalog.json"
+    catalog_path.write_text(
+        json.dumps(
+            {
+                "synced_at": "2020-01-01T00:00:00+00:00",
+                "providers": {
+                    "openrouter": {
+                        "models": ["stale/old:free"],
+                        "source": "live",
+                    }
+                },
+            }
+        )
+    )
+    fetch_calls: list[float] = []
+
+    def fake_fetch(timeout=20.0):
+        fetch_calls.append(timeout)
+        return (
+            [
+                {
+                    "id": "fresh/new:free",
+                    "name": "Fresh New",
+                    "context_length": 1000,
+                    "vision": False,
+                    "audio": False,
+                }
+            ],
+            None,
+        )
+
+    monkeypatch.setattr(free_catalog, "fetch_openrouter_free", fake_fetch)
+
+    class FakeRouter(NexusRouter):
+        def __init__(self, path):
+            super().__init__(path, env={})
+            self.calls = []
+
+        def _send(self, provider, base_url, api_key, model, messages):
+            self.calls.append(model)
+            return 200, {"choices": [{"message": {"content": "Fresh."}}]}, None
+
+    pool = FakeRouter(tmp_path / "keys.json")
+    pool.add_key("OpenRouter", "openrouter", "sk-or-v1-" + "s" * 40)
+
+    result = pool.chat([{"role": "user", "content": "Hello"}], compress=False)
+
+    assert result["model"] == "fresh/new:free"
+    assert pool.calls == ["fresh/new:free"]
+    assert fetch_calls
+    saved = json.loads(catalog_path.read_text())
+    assert saved["providers"]["openrouter"]["models"] == ["fresh/new:free"]
+
+
+def test_model_error_refreshes_live_list_in_the_same_request(
+    tmp_path, monkeypatch
+) -> None:
+    catalog_path = tmp_path / "free_catalog.json"
+    catalog_path.write_text(
+        json.dumps(
+            {
+                "providers": {
+                    "openrouter": {
+                        "models": ["stale/old:free"],
+                        "source": "live",
+                    }
+                }
+            }
+        )
+    )
+
+    def fake_fetch(timeout=20.0):
+        return (
+            [
+                {
+                    "id": "fresh/new:free",
+                    "name": "Fresh New",
+                    "context_length": 1000,
+                    "vision": False,
+                    "audio": False,
+                }
+            ],
+            None,
+        )
+
+    monkeypatch.setattr(free_catalog, "fetch_openrouter_free", fake_fetch)
+
+    class FakeRouter(NexusRouter):
+        def __init__(self, path):
+            super().__init__(path, env={})
+            self.calls = []
+
+        def _send(self, provider, base_url, api_key, model, messages):
+            self.calls.append(model)
+            if model == "stale/old:free":
+                return (
+                    404,
+                    None,
+                    "This model is unavailable for free. The paid version is "
+                    "available now - use this slug instead: fresh/new:free",
+                )
+            return 200, {"choices": [{"message": {"content": "Refreshed."}}]}, None
+
+    pool = FakeRouter(tmp_path / "keys.json")
+    pool.add_key("OpenRouter", "openrouter", "sk-or-v1-" + "f" * 40)
+
+    result = pool.chat([{"role": "user", "content": "Hello"}], compress=False)
+
+    assert result["reply"] == "Refreshed."
+    assert result["model"] == "fresh/new:free"
+    assert pool.calls == ["stale/old:free", "fresh/new:free"]
+    saved = json.loads(catalog_path.read_text())
+    assert saved["providers"]["openrouter"]["models"] == ["fresh/new:free"]
+
+
+def test_missing_catalog_file_fetches_live_list_on_demand(tmp_path, monkeypatch) -> None:
+    catalog_path = tmp_path / "free_catalog.json"
+    assert not catalog_path.exists()
+    monkeypatch.setattr(
+        free_catalog,
+        "fetch_openrouter_free",
+        lambda timeout=20.0: (
+            [
+                {
+                    "id": "fresh/new:free",
+                    "name": "Fresh New",
+                    "context_length": 1000,
+                    "vision": False,
+                    "audio": False,
+                }
+            ],
+            None,
+        ),
+    )
+
+    class FakeRouter(NexusRouter):
+        def __init__(self, path):
+            super().__init__(path, env={})
+            self.calls = []
+
+        def _send(self, provider, base_url, api_key, model, messages):
+            self.calls.append(model)
+            return 200, {"choices": [{"message": {"content": "Fetched."}}]}, None
+
+    pool = FakeRouter(tmp_path / "keys.json")
+    pool.add_key("OpenRouter", "openrouter", "sk-or-v1-" + "m" * 40)
+
+    result = pool.chat([{"role": "user", "content": "Hello"}], compress=False)
+
+    assert result["model"] == "fresh/new:free"
+    assert pool.calls == ["fresh/new:free"]
+    saved = json.loads(catalog_path.read_text())
+    assert saved["providers"]["openrouter"]["source"] == "live"
+    assert saved["providers"]["openrouter"]["models"] == ["fresh/new:free"]
+
+
+def test_missing_live_list_is_fetched_on_demand(tmp_path, monkeypatch) -> None:
+    catalog_path = tmp_path / "free_catalog.json"
+    catalog_path.write_text(
+        json.dumps(
+            {
+                "providers": {
+                    "openrouter": {"models": [], "source": "default"}
+                }
+            }
+        )
+    )
+
+    def fake_fetch(timeout=20.0):
+        return (
+            [
+                {
+                    "id": "fresh/ondemand:free",
+                    "name": "On Demand",
+                    "context_length": 1000,
+                    "vision": False,
+                    "audio": False,
+                }
+            ],
+            None,
+        )
+
+    monkeypatch.setattr(free_catalog, "fetch_openrouter_free", fake_fetch)
+
+    class FakeRouter(NexusRouter):
+        def __init__(self, path):
+            super().__init__(path, env={})
+            self.calls = []
+
+        def _send(self, provider, base_url, api_key, model, messages):
+            self.calls.append(model)
+            return 200, {"choices": [{"message": {"content": "Fetched."}}]}, None
+
+    pool = FakeRouter(tmp_path / "keys.json")
+    pool.add_key("OpenRouter", "openrouter", "sk-or-v1-" + "r" * 40)
+
+    result = pool.chat([{"role": "user", "content": "Hello"}], compress=False)
+
+    assert result["model"] == "fresh/ondemand:free"
+    saved = json.loads(catalog_path.read_text())
+    assert saved["providers"]["openrouter"]["source"] == "live"
+    assert saved["providers"]["openrouter"]["models"] == ["fresh/ondemand:free"]
+
+
+def test_curated_list_is_used_when_live_fetch_fails(tmp_path, monkeypatch) -> None:
+    catalog_path = tmp_path / "free_catalog.json"
+    catalog_path.write_text(
+        json.dumps(
+            {"providers": {"openrouter": {"models": [], "source": "default"}}}
+        )
+    )
+    monkeypatch.setattr(
+        free_catalog, "fetch_openrouter_free", lambda timeout=20.0: ([], "offline")
+    )
+
+    class FakeRouter(NexusRouter):
+        def __init__(self, path):
+            super().__init__(path, env={})
+            self.calls = []
+
+        def _send(self, provider, base_url, api_key, model, messages):
+            self.calls.append(model)
+            return 200, {"choices": [{"message": {"content": "Curated."}}]}, None
+
+    pool = FakeRouter(tmp_path / "keys.json")
+    pool.add_key("OpenRouter", "openrouter", "sk-or-v1-" + "c" * 40)
+
+    result = pool.chat([{"role": "user", "content": "Hello"}], compress=False)
+
+    assert result["model"] in {
+        "meta-llama/llama-3.3-70b-instruct:free",
+        "qwen/qwen3-coder:free",
+        "qwen/qwen2.5-vl-72b-instruct:free",
+    }
+    assert result["reply"] == "Curated."
+
+
+@pytest.mark.parametrize(
+    "status, detail",
+    [
+        (
+            404,
+            "This model is unavailable for free. The paid version is available now - use this slug instead: fresh/next:free",
+        ),
+        (
+            400,
+            'Invalid model or alias: "openai/gpt-6-luna:classic". Must be a valid model name or alias.',
+        ),
+    ],
+)
+def test_unavailable_model_moves_to_the_next_model_and_prunes_it(
+    tmp_path, status, detail
+) -> None:
+    catalog_path = tmp_path / "free_catalog.json"
+    catalog_path.write_text(
+        json.dumps(
+            {
+                "providers": {
+                    "openrouter": {
+                        "models": ["stale/model:free", "good/model:free"],
+                        "source": "live",
+                    }
+                },
+                "openrouter_free": [
+                    {"id": "stale/model:free", "vision": False},
+                    {"id": "good/model:free", "vision": False},
+                ],
+                "openrouter_free_count": 2,
+            }
+        )
+    )
+
+    class FakeRouter(NexusRouter):
+        def __init__(self, path):
+            super().__init__(path, env={})
+            self.calls = []
+
+        def _send(self, provider, base_url, api_key, model, messages):
+            self.calls.append(model)
+            if model == "stale/model:free":
+                return status, None, detail
+            return 200, {"choices": [{"message": {"content": "Recovered."}}]}, None
+
+    pool = FakeRouter(tmp_path / "keys.json")
+    pool.add_key("OpenRouter", "openrouter", "sk-or-v1-" + "u" * 40)
+
+    result = pool.chat([{"role": "user", "content": "Hello"}], compress=False)
+
+    assert result["reply"] == "Recovered."
+    assert result["model"] == "good/model:free"
+    assert pool.calls == ["stale/model:free", "good/model:free"]
+    saved = json.loads(catalog_path.read_text())
+    assert saved["providers"]["openrouter"]["models"] == ["good/model:free"]
+    assert [item["id"] for item in saved["openrouter_free"]] == ["good/model:free"]
+
+
+def test_provider_test_uses_the_live_model(tmp_path) -> None:
+    catalog_path = tmp_path / "free_catalog.json"
+    catalog_path.write_text(
+        json.dumps(
+            {
+                "providers": {
+                    "openrouter": {
+                        "models": ["fresh/live:free"],
+                        "source": "live",
+                    }
+                }
+            }
+        )
+    )
+
+    class FakeRouter(NexusRouter):
+        def __init__(self, path):
+            super().__init__(path, env={})
+            self.calls = []
+
+        def _send(self, provider, base_url, api_key, model, messages):
+            self.calls.append(model)
+            return 200, {"choices": [{"message": {"content": "OK"}}]}, None
+
+    pool = FakeRouter(tmp_path / "keys.json")
+    pool.add_key(
+        "OpenRouter",
+        "openrouter",
+        "sk-or-v1-" + "t" * 40,
+        model="meta-llama/llama-3.3-70b-instruct:free",
+    )
+
+    result = pool.test_catalog_provider("openrouter")
+
+    assert result["worked"] is True
+    assert result["model"] == "fresh/live:free"
+    assert pool.calls == ["fresh/live:free"]
+    assert result["provider"]["state"] == "connected"
+
+
+def test_provider_test_model_error_does_not_invalidate_the_key(tmp_path) -> None:
+    catalog_path = tmp_path / "free_catalog.json"
+    catalog_path.write_text(
+        json.dumps(
+            {
+                "providers": {
+                    "openrouter": {
+                        "models": ["gone/model:free"],
+                        "source": "live",
+                    }
+                }
+            }
+        )
+    )
+    detail = (
+        "This model is unavailable for free. The paid version is available now "
+        "- use this slug instead: paid/model"
+    )
+
+    class FakeRouter(NexusRouter):
+        def __init__(self, path):
+            super().__init__(path, env={})
+            self.calls = []
+
+        def _send(self, provider, base_url, api_key, model, messages):
+            self.calls.append(model)
+            return 404, None, detail
+
+    pool = FakeRouter(tmp_path / "keys.json")
+    pool.add_key("OpenRouter", "openrouter", "sk-or-v1-" + "n" * 40)
+
+    result = pool.test_catalog_provider("openrouter")
+
+    assert result["worked"] is False
+    assert detail in (result["error"] or "")
+    assert pool.calls == ["gone/model:free"]
+    saved = pool.get_dashboard_stats()["keys"][0]
+    assert saved["status"] == "active"
+
+
+def test_all_fail_is_one_human_line_with_technical_detail(tmp_path) -> None:
+    catalog_path = tmp_path / "free_catalog.json"
+    catalog_path.write_text(
+        json.dumps(
+            {
+                "providers": {
+                    "openrouter": {
+                        "models": ["gone/one:free", "gone/two:free"],
+                        "source": "live",
+                    }
+                }
+            }
+        )
+    )
+    detail = (
+        "This model is unavailable for free. The paid version is available now "
+        "- use this slug instead: paid/model"
+    )
+
+    class FakeRouter(NexusRouter):
+        def __init__(self, path):
+            super().__init__(path, env={})
+            self.calls = []
+
+        def _send(self, provider, base_url, api_key, model, messages):
+            self.calls.append(model)
+            return 404, None, detail
+
+    pool = FakeRouter(tmp_path / "keys.json")
+    pool.add_key("OpenRouter", "openrouter", "sk-or-v1-" + "a" * 40)
+
+    with pytest.raises(RouterError) as caught:
+        pool.chat([{"role": "user", "content": "Hello"}], compress=False)
+
+    message = str(caught.value)
+    assert message.startswith("Every available key failed the chat request. Last error: ")
+    assert detail in message
+    assert "\n" not in message
+    assert pool.calls == ["gone/one:free", "gone/two:free"]

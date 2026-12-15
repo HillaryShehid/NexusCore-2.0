@@ -73,11 +73,13 @@ MAX_INLINE_MEDIA_BYTES = 14 * 1024 * 1024  # ~18.6 MB after base64
 BREAKER_FAILURE_THRESHOLD = 3
 BREAKER_COOLDOWN_SECONDS = 30.0
 MAX_BREAKER_COOLDOWN_SECONDS = 300.0
+LIVE_MODEL_REFRESH_SECONDS = 900.0
+LIVE_MODEL_REFRESH_BACKOFF_SECONDS = 60.0
 
 # These are API base URLs, not the providers' websites. The request path
 # "/chat/completions" is appended to each one. Groq's marketing site
 # (groq.com) answers with HTML, so a key pointed there can never work.
-PROVIDER_CONFIGS: dict[str, dict[str, str]] = {
+PROVIDER_CONFIGS: dict[str, dict[str, Any]] = {
     "groq": {
         "name": "Groq",
         "base_url": "https://api.groq.com/openai/v1",
@@ -127,6 +129,7 @@ PROVIDER_CONFIGS: dict[str, dict[str, str]] = {
         "base_url": free_catalog.KEYLESS_TEXT["base_url"],
         "fast_model": free_catalog.KEYLESS_TEXT["model"],
         "smart_model": free_catalog.KEYLESS_TEXT["model"],
+        "no_tools": True,
     },
 }
 
@@ -433,6 +436,7 @@ class NexusRouter:
         # Per-provider breaker and response history. This lives in memory on
         # this router instance only, so accounts never share breakers.
         self._health: dict[str, dict[str, Any]] = {}
+        self._live_refresh_attempts: dict[str, float] = {}
         self._breaker_failure_threshold = BREAKER_FAILURE_THRESHOLD
         self._breaker_cooldown_seconds = BREAKER_COOLDOWN_SECONDS
         self._catalog_cache: tuple[dict[str, list[str]], float | None] = ({}, None)
@@ -767,9 +771,20 @@ class NexusRouter:
         entry = self._catalog_provider(provider)
         base = PROVIDER_CONFIGS.get(provider)
         if base is not None:
-            if entry and entry.get("name"):
-                return {**base, "name": str(entry["name"])}
-            return dict(base)
+            merged: dict[str, Any] = dict(base)
+            if entry:
+                if entry.get("name"):
+                    merged["name"] = str(entry["name"])
+                if "no_tools" in entry:
+                    merged["no_tools"] = bool(entry.get("no_tools"))
+                if entry.get("timeout_seconds") not in (None, ""):
+                    try:
+                        merged["timeout_seconds"] = float(entry["timeout_seconds"])
+                    except (TypeError, ValueError):
+                        pass
+                if entry.get("anonymous_key"):
+                    merged["anonymous_key"] = str(entry["anonymous_key"])
+            return merged
         if entry:
             return omniroute_catalog.provider_config(entry)
         return None
@@ -1260,6 +1275,247 @@ class NexusRouter:
             self._catalog_vision_cache = (models, stamp)
         return models
 
+    def _catalog_provider_record(self, provider: str) -> dict[str, Any]:
+        data = free_catalog.read_catalog(self.catalog_file) or {}
+        providers = data.get("providers")
+        if not isinstance(providers, dict):
+            return {}
+        entry = providers.get((provider or "").strip().lower())
+        return entry if isinstance(entry, dict) else {}
+
+    def _saved_live_models(self, provider: str) -> list[str]:
+        """The saved live list for one provider, or [] when only curated data exists."""
+        entry = self._catalog_provider_record(provider)
+        if not entry:
+            return []
+        if str(entry.get("source") or "live").strip().lower() == "default":
+            return []
+        raw = entry.get("models")
+        if not isinstance(raw, list):
+            return []
+        models: list[str] = []
+        for name in raw:
+            value = str(name or "").strip()
+            if value and value not in models:
+                models.append(value)
+        return models
+
+    def _saved_live_vision_models(self, provider: str) -> list[str]:
+        entry = self._catalog_provider_record(provider)
+        if not entry:
+            return []
+        if str(entry.get("source") or "live").strip().lower() == "default":
+            return []
+        raw = entry.get("vision_models")
+        if not isinstance(raw, list):
+            return []
+        models: list[str] = []
+        for name in raw:
+            value = str(name or "").strip()
+            if value and value not in models:
+                models.append(value)
+        return models
+
+    def _saved_live_stamp(self, provider: str) -> float | None:
+        data = free_catalog.read_catalog(self.catalog_file) or {}
+        providers = data.get("providers")
+        entry = providers.get(provider) if isinstance(providers, dict) else None
+        raw = entry.get("synced_at") if isinstance(entry, dict) else None
+        if not raw:
+            raw = data.get("synced_at")
+        if not isinstance(raw, str) or not raw.strip():
+            return None
+        try:
+            return datetime.fromisoformat(raw.strip().replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            return None
+
+    def _live_models_stale(self, provider: str) -> bool:
+        stamp = self._saved_live_stamp(provider)
+        if stamp is None:
+            # Older fixtures without a timestamp are treated as current.
+            # A model error still triggers a forced refresh.
+            return False
+        return time.time() - stamp > LIVE_MODEL_REFRESH_SECONDS
+
+    def _refresh_provider_live_models(
+        self, provider: str, api_key: str = ""
+    ) -> list[str] | None:
+        """Fetch and save one provider's live list; return None on failure."""
+        provider = (provider or "").strip().lower()
+        if not provider:
+            return None
+        timeout = min(self.timeout_seconds, 10.0)
+        models: list[str] = []
+        try:
+            if provider == "openrouter":
+                free, error = free_catalog.fetch_openrouter_free(timeout=timeout)
+                models = [
+                    str(item.get("id") or "").strip()
+                    for item in free
+                    if isinstance(item, dict) and item.get("id")
+                ]
+                if error or not models:
+                    logger.warning(
+                        "Could not refresh free models for openrouter: %s",
+                        error or "empty list",
+                    )
+                    return None
+                free_catalog.save_live_models(
+                    self.catalog_file,
+                    "openrouter",
+                    models,
+                    openrouter_free=free,
+                )
+            else:
+                if not api_key:
+                    return None
+                models, error = free_catalog.fetch_provider_models(
+                    provider, api_key, timeout=timeout
+                )
+                if error or not models:
+                    logger.warning(
+                        "Could not refresh free models for %s: %s",
+                        provider,
+                        error or "empty list",
+                    )
+                    return None
+                free_catalog.save_live_models(self.catalog_file, provider, models)
+        except Exception as exc:  # noqa: BLE001 - catalog refresh must not break chat
+            logger.warning("Could not save live models for %s: %s", provider, exc)
+            return None
+        self._catalog_cache = ({}, None)
+        self._catalog_vision_cache = ({}, None)
+        return self._saved_live_models(provider) or models
+
+    def _ensure_live_models(
+        self, provider: str, api_key: str = "", *, force: bool = False
+    ) -> list[str]:
+        """Return the live model list, refreshing it on demand when needed."""
+        provider = (provider or "").strip().lower()
+        if not provider or provider in {"custom", "pollinations"}:
+            return []
+        live_supported = provider == "openrouter" or provider in free_catalog.PROVIDER_MODEL_URLS
+        if not live_supported:
+            return []
+        saved = self._saved_live_models(provider)
+        now = time.time()
+        if saved and not force and not self._live_models_stale(provider):
+            return saved
+        if not force:
+            last = self._live_refresh_attempts.get(provider)
+            if last is not None and now - last < LIVE_MODEL_REFRESH_BACKOFF_SECONDS:
+                return saved
+        self._live_refresh_attempts[provider] = now
+        fetched = self._refresh_provider_live_models(provider, api_key)
+        return fetched if fetched else saved
+
+    def _refresh_live_models_from_entries(
+        self, entries: Sequence[Mapping[str, Any]]
+    ) -> None:
+        seen: dict[str, list[str]] = {}
+        for entry in entries:
+            if entry.get("custom"):
+                continue
+            provider = str(entry.get("provider") or "").strip().lower()
+            if not provider or provider in {"custom", "pollinations"}:
+                continue
+            if provider != "openrouter" and provider not in free_catalog.PROVIDER_MODEL_URLS:
+                continue
+            keys = seen.setdefault(provider, [])
+            api_key = str(entry.get("api_key") or "").strip()
+            if api_key and api_key not in keys:
+                keys.append(api_key)
+        now = time.time()
+        for provider, keys in seen.items():
+            if provider != "openrouter" and not keys:
+                continue
+            saved = self._saved_live_models(provider)
+            if saved and not self._live_models_stale(provider):
+                continue
+            last = self._live_refresh_attempts.get(provider)
+            if last is not None and now - last < LIVE_MODEL_REFRESH_BACKOFF_SECONDS:
+                continue
+            self._live_refresh_attempts[provider] = now
+            if provider == "openrouter":
+                self._refresh_provider_live_models(provider)
+                continue
+            for api_key in keys:
+                if self._refresh_provider_live_models(provider, api_key):
+                    break
+
+    def _append_live_candidates(
+        self,
+        provider: str,
+        entry: Mapping[str, Any],
+        config: Mapping[str, Any],
+        allow_open: bool,
+        candidates: list[tuple[dict[str, Any], dict[str, Any], str, bool]],
+        unusable_models: set[tuple[str, str]],
+        *,
+        insert_at: int | None = None,
+    ) -> None:
+        """Fetch a fresh live list after a model error and queue new models."""
+        provider = (provider or "").strip().lower()
+        if (
+            not provider
+            or provider in {"custom", "pollinations"}
+            or entry.get("custom")
+            or provider.startswith("custom_")
+        ):
+            return
+        if provider != "openrouter" and provider not in free_catalog.PROVIDER_MODEL_URLS:
+            return
+        fetched = self._refresh_provider_live_models(
+            provider, str(entry.get("api_key") or "")
+        )
+        if not fetched:
+            return
+        known = {
+            (str(item.get("provider") or "").strip().lower(), str(name))
+            for item, _config, name, _allow_open in candidates
+        }
+        new_candidates: list[tuple[dict[str, Any], dict[str, Any], str, bool]] = []
+        for name in fetched:
+            pair = (provider, str(name))
+            if pair in known or pair in unusable_models:
+                continue
+            known.add(pair)
+            new_candidates.append((dict(entry), dict(config), str(name), allow_open))
+        if not new_candidates:
+            return
+        if insert_at is None:
+            candidates.extend(new_candidates)
+        else:
+            position = max(0, min(insert_at, len(candidates)))
+            candidates[position:position] = new_candidates
+    def _prune_unavailable_model(self, provider: str, model: str) -> None:
+        provider = (provider or "").strip().lower()
+        if (
+            not provider
+            or not model
+            or provider in {"custom", "pollinations"}
+            or provider.startswith("custom_")
+        ):
+            return
+        try:
+            changed = free_catalog.prune_free_model(self.catalog_file, provider, model)
+        except Exception as exc:  # noqa: BLE001 - prune is best effort
+            logger.warning("Could not prune unavailable model %s/%s: %s", provider, model, exc)
+            return
+        if changed:
+            self._catalog_cache = ({}, None)
+            self._catalog_vision_cache = ({}, None)
+
+    @staticmethod
+    def _is_model_unavailable(status: int, detail: str | None) -> bool:
+        text = (detail or "").lower()
+        if status == 404:
+            return "model is unavailable" in text or "use this slug instead" in text
+        if status == 400:
+            return "invalid model or alias" in text
+        return False
+
     def sync_free_catalog(self) -> dict[str, Any]:
         """Fetch OpenRouter $0 models, keyless endpoints and provider lists."""
         keys: dict[str, str] = {}
@@ -1638,21 +1894,43 @@ class NexusRouter:
         }
 
     def _resolve_provider_model(
-        self, provider: Mapping[str, Any], model: str | None = None
+        self,
+        provider: Mapping[str, Any],
+        model: str | None = None,
+        *,
+        entry: Mapping[str, Any] | None = None,
     ) -> str:
         provider_id = str(provider.get("id") or "")
         models = [str(item) for item in provider.get("models") or [] if str(item).strip()]
+        config = self._provider_config(provider_id) or omniroute_catalog.provider_config(
+            dict(provider)
+        )
+        available = self._available_chat_models(provider_id, entry, config)
+        live = self._saved_live_models(provider_id)
+        known: list[str] = []
+        for source in (
+            available,
+            models,
+            [config.get("fast_model"), config.get("smart_model")],
+        ):
+            for name in source:
+                value = str(name or "").strip()
+                if value and value not in known:
+                    known.append(value)
         chosen = (model or "").strip()
         if chosen:
-            if models and chosen not in models:
+            if known and chosen not in known:
                 raise ValueError(f"That model is not listed for {provider.get('name') or provider_id}.")
             return chosen
-        config = self._provider_config(provider_id) or omniroute_catalog.provider_config(dict(provider))
-        return (
+        if live and available:
+            return available[0]
+        fallback = (
             str(provider.get("fast_model") or "").strip()
             or str(config.get("fast_model") or "").strip()
-            or (models[0] if models else "")
         )
+        if fallback:
+            return fallback
+        return available[0] if available else (models[0] if models else "")
 
     def _mark_provider_test_failure(self, entry: dict[str, Any], detail: str) -> None:
         if entry.get("read_only"):
@@ -1691,54 +1969,88 @@ class NexusRouter:
                 "latency_ms": 0,
                 "tokens": 0,
             }
-        started = time.time()
-        status, data, detail = self._send(
-            provider_id,
-            base_url,
-            api_key,
-            model,
-            [{"role": "user", "content": CUSTOM_TEST_PROMPT}],
-        )
-        latency_ms = int((time.time() - started) * 1000)
-        if status == 0 or status >= 400:
-            message = detail or f"{name} returned {status}."
-            self._mark_provider_test_failure(entry, message)
-            return {
-                "worked": False,
-                "error": message,
-                "reply": None,
-                "model": model,
-                "latency_ms": latency_ms,
-                "tokens": 0,
-            }
-        text = _extract_text(data or {})
-        if not text:
-            message = f"{name} returned an empty reply."
-            self._mark_provider_test_failure(entry, message)
-            return {
-                "worked": False,
-                "error": message,
-                "reply": None,
-                "model": model,
-                "latency_ms": latency_ms,
-                "tokens": 0,
-            }
-        tokens = _extract_tokens(data or {})
-        self._record_success(entry, latency_ms, tokens, provider_id)
-        if not entry.get("read_only"):
-            self._update(
-                entry["id"],
-                verified=True,
-                status="active",
-                last_error=None,
+        candidates: list[str] = []
+        for candidate in [model, *self._available_chat_models(provider_id, entry, config)]:
+            cleaned = str(candidate or "").strip()
+            if cleaned and cleaned not in candidates:
+                candidates.append(cleaned)
+        if not candidates:
+            candidates = [model]
+        last_error: str | None = None
+        last_latency_ms = 0
+        for candidate in candidates:
+            started = time.time()
+            status, data, detail = self._send(
+                provider_id,
+                base_url,
+                api_key,
+                candidate,
+                [{"role": "user", "content": CUSTOM_TEST_PROMPT}],
             )
+            latency_ms = int((time.time() - started) * 1000)
+            last_latency_ms = latency_ms
+            if status == 0 or status >= 400:
+                if self._is_model_unavailable(status, detail):
+                    self._prune_unavailable_model(provider_id, candidate)
+                    last_error = detail or f"{name} returned {status}."
+                    continue
+                message = detail or f"{name} returned {status}."
+                self._mark_provider_test_failure(entry, message)
+                return {
+                    "worked": False,
+                    "error": message,
+                    "reply": None,
+                    "model": candidate,
+                    "latency_ms": latency_ms,
+                    "tokens": 0,
+                }
+            text = _extract_text(data or {})
+            if not text:
+                message = f"{name} returned an empty reply."
+                self._mark_provider_test_failure(entry, message)
+                return {
+                    "worked": False,
+                    "error": message,
+                    "reply": None,
+                    "model": candidate,
+                    "latency_ms": latency_ms,
+                    "tokens": 0,
+                }
+            tokens = _extract_tokens(data or {})
+            self._record_success(entry, latency_ms, tokens, provider_id)
+            if not entry.get("read_only"):
+                self._update(
+                    entry["id"],
+                    verified=True,
+                    status="active",
+                    last_error=None,
+                )
+            return {
+                "worked": True,
+                "error": None,
+                "reply": text,
+                "model": candidate,
+                "latency_ms": latency_ms,
+                "tokens": tokens,
+            }
+        message = last_error or f"{name} returned no usable model."
+        if last_error:
+            # Every model failed, not the key. Keep the key usable and report
+            # the model error instead of marking it invalid.
+            if entry.get("read_only"):
+                runtime = self._runtime.setdefault(entry["id"], {})
+                runtime.update(last_error=message)
+            else:
+                self._update(entry["id"], last_error=message)
+        else:
+            self._mark_provider_test_failure(entry, message)
         return {
-            "worked": True,
-            "error": None,
-            "reply": text,
-            "model": model,
-            "latency_ms": latency_ms,
-            "tokens": tokens,
+            "worked": False,
+            "error": message,
+            "reply": None,
+            "model": candidates[-1] if candidates else model,
+            "latency_ms": last_latency_ms,
+            "tokens": 0,
         }
 
     def _catalog_action_result(
@@ -1811,6 +2123,16 @@ class NexusRouter:
             )
         if raw_entry is None:
             raise RouterError("The provider key could not be saved.")
+        try:
+            self._ensure_live_models(
+                str(provider.get("id") or ""), cleaned, force=True
+            )
+        except Exception as exc:  # noqa: BLE001 - catalog refresh must not block connect
+            logger.warning("Could not refresh live models on connect: %s", exc)
+        if not (model or "").strip():
+            refreshed = self._resolve_provider_model(provider, None, entry=raw_entry)
+            if refreshed:
+                chosen_model = refreshed
         outcome = self._run_provider_test(raw_entry, provider, chosen_model)
         if outcome["worked"]:
             message = f"Connected {name}. Test worked."
@@ -1851,8 +2173,21 @@ class NexusRouter:
                 ),
                 matches[0],
             )
+            provider_key = str(provider.get("id") or "")
+            try:
+                self._ensure_live_models(
+                    provider_key,
+                    str(entry.get("api_key") or ""),
+                    force=True,
+                )
+            except Exception as exc:  # noqa: BLE001 - catalog refresh must not block test
+                logger.warning("Could not refresh live models on test: %s", exc)
             override = str(entry.get("model") or "").strip() or None
-            chosen_model = self._resolve_provider_model(provider, model or override)
+            if not (model or "").strip() and override and self._saved_live_models(provider_key):
+                override = None
+            chosen_model = self._resolve_provider_model(
+                provider, model or override, entry=entry
+            )
             if not chosen_model:
                 raise ValueError(f"{name} has no model configured yet.")
             outcome = self._run_provider_test(entry, provider, chosen_model)
@@ -2359,6 +2694,13 @@ class NexusRouter:
                 return True
             return False
 
+    def _release_provider_trial(self, provider: str) -> None:
+        """Clear a half-open trial after a model error that is not a provider failure."""
+        with self._lock:
+            record = self._health.get(provider)
+            if record is not None:
+                record["trial_in_flight"] = False
+
     def _record_provider_success(self, provider: str, latency_ms: int = 0) -> None:
         now = time.time()
         with self._lock:
@@ -2483,16 +2825,19 @@ class NexusRouter:
             model = str(config.get("fast_model") or config.get("smart_model") or "").strip()
             return [model] if model else []
         provider_def = self._catalog_provider(provider) or {}
-        live = self.free_models().get(provider) or []
+        live = self._saved_live_models(provider)
         defaults = free_catalog.DEFAULT_FREE_MODELS.get(provider, [])
         catalog_models = [
             str(name) for name in provider_def.get("models") or [] if str(name).strip()
         ]
         override = str((entry or {}).get("model") or "").strip()
-        ordered: list[str] = []
+        if live:
+            # A discovered live list is authoritative. Per-key overrides and
+            # the curated fallback are used only when no live list exists.
+            return list(live)
+        ordered = []
         for source in (
             catalog_models,
-            live,
             defaults,
             [config.get("fast_model"), config.get("smart_model"), override],
         ):
@@ -2515,6 +2860,8 @@ class NexusRouter:
         if provider == "pollinations" or config is None:
             return []
         provider_def = self._catalog_provider(provider) or {}
+        if self._saved_live_models(provider):
+            return self._saved_live_vision_models(provider)
         live = self.vision_models().get(provider) or []
         defaults = free_catalog.DEFAULT_VISION_MODELS.get(provider, [])
         ordered: list[str] = []
@@ -2827,7 +3174,6 @@ class NexusRouter:
             rotated = []
 
         chosen: list[tuple[dict[str, Any], dict[str, Any], str, bool]] = []
-        catalog_models = self.free_models()
         catalog_vision = self.vision_models()
         for entry in rotated:
             provider = entry.get("provider", "")
@@ -2852,24 +3198,23 @@ class NexusRouter:
                 chosen.extend((entry, config, name, False) for name in models[1:])
                 continue
 
+            if capability == "chat":
+                available = self._available_chat_models(provider, entry, config)
+                if not available:
+                    continue
+                preferred = self._model_for(entry, config, chosen_mode, capability)
+                ordered = list(
+                    dict.fromkeys(
+                        ([preferred] if preferred in available else []) + available
+                    )
+                )
+                chosen.extend((entry, config, name, False) for name in ordered)
+                continue
+
             model = self._model_for(entry, config, chosen_mode, capability)
             if not model:
                 continue
             chosen.append((entry, config, model, False))
-            if capability == "chat":
-                if entry.get("custom"):
-                    extras = [
-                        name for name in _models_from_entry(entry) if name != model
-                    ]
-                elif provider not in {"custom", "pollinations"}:
-                    extras = [
-                        name
-                        for name in catalog_models.get(provider, [])
-                        if name != model
-                    ]
-                else:
-                    extras = []
-                chosen.extend((entry, config, name, False) for name in extras)
 
         if capability == "chat":
             added_keyless: set[str] = set()
@@ -3464,6 +3809,11 @@ class NexusRouter:
         decision = dict(decision)
         if capability == "chat" and decision.get("task") == "vision":
             capability = "vision"
+        try:
+            _, live_entries = self._entries()
+            self._refresh_live_models_from_entries(live_entries)
+        except Exception as exc:  # noqa: BLE001 - catalog refresh must not break chat
+            logger.warning("Could not refresh live models: %s", exc)
         chosen_mode, candidates = self._candidates(
             mode,
             capability,
@@ -3472,12 +3822,16 @@ class NexusRouter:
         last_error: str | None = None
         blocked_entries: set[str] = set()
         blocked_providers: set[str] = set()
+        unusable_models: set[tuple[str, str]] = set()
+        refreshed_providers: set[str] = set()
         attempts = 0
 
-        for entry, config, model, allow_open in candidates:
+        for index, (entry, config, model, allow_open) in enumerate(candidates):
             provider = entry.get("provider", "")
             entry_id = str(entry.get("id") or "")
             if provider in blocked_providers or entry_id in blocked_entries:
+                continue
+            if (str(provider), str(model)) in unusable_models:
                 continue
             if not self._claim_provider_attempt(provider, allow_open=allow_open):
                 continue
@@ -3509,6 +3863,25 @@ class NexusRouter:
                     model,
                     messages,
                 )
+
+            if self._is_model_unavailable(status, detail):
+                provider_key = str(provider)
+                self._release_provider_trial(provider_key)
+                unusable_models.add((provider_key, str(model)))
+                self._prune_unavailable_model(provider_key, str(model))
+                last_error = detail or f"{config['name']} returned {status}."
+                if provider_key not in refreshed_providers:
+                    refreshed_providers.add(provider_key)
+                    self._append_live_candidates(
+                        provider_key,
+                        entry,
+                        config,
+                        allow_open,
+                        candidates,
+                        unusable_models,
+                        insert_at=index + 1,
+                    )
+                continue
 
             if self._handle_failure(entry, status, detail):
                 self._record_provider_failure(provider, status, detail)
@@ -3591,6 +3964,11 @@ class NexusRouter:
             decision = routing_brain.classify_task(messages)
         decision = dict(decision)
         stream_capability = "vision" if decision.get("task") == "vision" else "chat"
+        try:
+            _, live_entries = self._entries()
+            self._refresh_live_models_from_entries(live_entries)
+        except Exception as exc:  # noqa: BLE001 - catalog refresh must not break chat
+            logger.warning("Could not refresh live models: %s", exc)
         chosen_mode, candidates = self._candidates(
             mode,
             stream_capability,
@@ -3599,11 +3977,15 @@ class NexusRouter:
         last_error: str | None = None
         blocked_entries: set[str] = set()
         blocked_providers: set[str] = set()
+        unusable_models: set[tuple[str, str]] = set()
+        refreshed_providers: set[str] = set()
 
-        for entry, config, model, allow_open in candidates:
+        for index, (entry, config, model, allow_open) in enumerate(candidates):
             provider = str(entry.get("provider") or "")
             entry_id = str(entry.get("id") or "")
             if provider in blocked_providers or entry_id in blocked_entries:
+                continue
+            if (provider, str(model)) in unusable_models:
                 continue
             if not self._claim_provider_attempt(provider, allow_open=allow_open):
                 continue
@@ -3624,6 +4006,26 @@ class NexusRouter:
                     stream_status = response.status_code
                     if response.status_code != 200:
                         detail = _response_error(response)
+                        if self._is_model_unavailable(response.status_code, detail):
+                            self._release_provider_trial(provider)
+                            unusable_models.add((provider, str(model)))
+                            self._prune_unavailable_model(provider, str(model))
+                            last_error = (
+                                detail
+                                or f"{config['name']} returned {response.status_code}."
+                            )
+                            if provider not in refreshed_providers:
+                                refreshed_providers.add(provider)
+                                self._append_live_candidates(
+                                    provider,
+                                    entry,
+                                    config,
+                                    allow_open,
+                                    candidates,
+                                    unusable_models,
+                                    insert_at=index + 1,
+                                )
+                            continue
                         # Some OpenAI-compatible servers reject stream=true.
                         # Retry those as one plain request instead of failing.
                         if not (
@@ -3696,6 +4098,12 @@ class NexusRouter:
                     model,
                     messages,
                 )
+                if self._is_model_unavailable(status, detail):
+                    self._release_provider_trial(provider)
+                    unusable_models.add((provider, str(model)))
+                    self._prune_unavailable_model(provider, str(model))
+                    last_error = detail or f"{config['name']} returned {status}."
+                    continue
                 if not self._handle_failure(entry, status, detail):
                     text = _extract_text(data or {})
                     if text:

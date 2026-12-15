@@ -186,6 +186,7 @@ BASE_PROVIDERS: list[dict[str, Any]] = [
         base_url="https://text.pollinations.ai/openai",
         fast_model="openai",
         smart_model="openai",
+        no_tools=True,
         free_note="Free, no key. One reply every 45 seconds per IP.",
     ),
     _entry(

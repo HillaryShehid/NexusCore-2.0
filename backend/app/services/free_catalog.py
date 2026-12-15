@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -80,6 +81,8 @@ PROVIDER_MODEL_URLS = {
     "mistral": "https://api.mistral.ai/v1/models",
     "gemini": "https://generativelanguage.googleapis.com/v1beta/models",
 }
+
+_CATALOG_LOCK = threading.RLock()
 
 
 def catalog_path_for(keys_file: str | Path) -> Path:
@@ -255,6 +258,142 @@ def read_catalog(path: str | Path) -> dict[str, Any] | None:
     except (OSError, ValueError):
         return None
     return data if isinstance(data, dict) else None
+
+
+def save_live_models(
+    path: str | Path,
+    provider: str,
+    models: list[str] | tuple[str, ...],
+    *,
+    openrouter_free: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Save one provider's live list without touching other providers or keys."""
+    provider = (provider or "").strip().lower()
+    cleaned: list[str] = []
+    for name in models or []:
+        value = str(name or "").strip()
+        if value and value not in cleaned:
+            cleaned.append(value)
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    with _CATALOG_LOCK:
+        catalog = read_catalog(path) or {}
+        providers = catalog.get("providers")
+        if not isinstance(providers, dict):
+            providers = {}
+        if provider == "openrouter":
+            previous_entries = catalog.get("openrouter_free")
+            previous_by_id: dict[str, dict[str, Any]] = {}
+            if isinstance(previous_entries, list):
+                for item in previous_entries:
+                    if isinstance(item, dict) and item.get("id"):
+                        previous_by_id[str(item["id"])] = dict(item)
+            entries: list[dict[str, Any]] = []
+            if openrouter_free is not None:
+                for item in openrouter_free:
+                    if (
+                        isinstance(item, dict)
+                        and str(item.get("id") or "") in cleaned
+                    ):
+                        entries.append(dict(item))
+            seen = {str(item.get("id") or "") for item in entries}
+            for name in cleaned:
+                if name not in seen:
+                    entries.append(
+                        previous_by_id.get(name)
+                        or {
+                            "id": name,
+                            "name": name,
+                            "context_length": None,
+                            "vision": False,
+                            "audio": False,
+                        }
+                    )
+            order = {name: index for index, name in enumerate(cleaned)}
+            entries = [
+                item
+                for item in entries
+                if str(item.get("id") or "") in order
+            ]
+            entries.sort(key=lambda item: order[str(item.get("id") or "")])
+            catalog["openrouter_free"] = entries
+            catalog["openrouter_free_count"] = len(entries)
+            catalog["synced_at"] = now
+            vision = sorted(
+                (str(item["id"]) for item in entries if item.get("vision")),
+                key=_vision_rank,
+            )
+            providers["openrouter"] = {
+                "models": cleaned,
+                "vision_models": vision,
+                "source": "live" if cleaned else "default",
+                "error": None,
+                "synced_at": now,
+            }
+        else:
+            curated_vision = list(DEFAULT_VISION_MODELS.get(provider, []))
+            providers[provider] = {
+                "models": cleaned,
+                "vision_models": [name for name in curated_vision if name in cleaned],
+                "source": "live" if cleaned else "default",
+                "error": None,
+                "synced_at": now,
+            }
+        catalog["providers"] = providers
+        catalog.setdefault("keyless", KEYLESS_ENDPOINTS)
+        catalog.setdefault("errors", [])
+        _write_atomic(Path(path), catalog)
+        return catalog
+
+
+def prune_free_model(path: str | Path, provider: str, model: str) -> bool:
+    """Drop one unusable model from the saved list for that provider."""
+    provider = (provider or "").strip().lower()
+    target = str(model or "").strip()
+    if not provider or not target:
+        return False
+    with _CATALOG_LOCK:
+        catalog = read_catalog(path)
+        if not isinstance(catalog, dict):
+            return False
+        providers = catalog.get("providers")
+        if not isinstance(providers, dict):
+            return False
+        changed = False
+        entry = providers.get(provider)
+        if isinstance(entry, dict):
+            raw_models = entry.get("models")
+            if isinstance(raw_models, list):
+                kept = [str(name) for name in raw_models if str(name) != target]
+                if len(kept) != len(raw_models):
+                    entry["models"] = kept
+                    changed = True
+            raw_vision = entry.get("vision_models")
+            if isinstance(raw_vision, list) and any(
+                str(name) == target for name in raw_vision
+            ):
+                entry["vision_models"] = [
+                    str(name) for name in raw_vision if str(name) != target
+                ]
+                changed = True
+        if provider == "openrouter":
+            free = catalog.get("openrouter_free")
+            if isinstance(free, list):
+                kept_free = [
+                    item
+                    for item in free
+                    if not (
+                        isinstance(item, dict)
+                        and str(item.get("id") or "") == target
+                    )
+                ]
+                if len(kept_free) != len(free):
+                    catalog["openrouter_free"] = kept_free
+                    catalog["openrouter_free_count"] = len(kept_free)
+                    changed = True
+        if not changed:
+            return False
+        _write_atomic(Path(path), catalog)
+        return True
 
 
 def sync_catalog(
