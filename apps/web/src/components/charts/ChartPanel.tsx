@@ -1,4 +1,5 @@
-import { useId } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { useReducedMotion } from '../../lib/motion'
 import { Bar } from './bar'
 import { BarChart } from './bar-chart'
 import { BarXAxis } from './bar-x-axis'
@@ -46,9 +47,32 @@ export default function ChartPanel({
   formatValue = defaultFormat,
 }: ChartPanelProps) {
   const titleId = useId()
+  const frameRef = useRef<HTMLDivElement>(null)
+  const reduced = useReducedMotion()
+  const [inView, setInView] = useState(reduced)
   const hasData =
     data.length > 0 &&
     data.some((row) => series.some((item) => Number(row[item.key]) > 0))
+
+  useEffect(() => {
+    if (!hasData || reduced || typeof IntersectionObserver === 'undefined') {
+      setInView(true)
+      return
+    }
+    const node = frameRef.current
+    if (!node) return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setInView(true)
+          observer.disconnect()
+        }
+      },
+      { rootMargin: '0px 0px -10% 0px', threshold: 0.15 },
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [hasData, reduced])
 
   return (
     <section aria-labelledby={titleId} className="panel chart-panel">
@@ -62,48 +86,50 @@ export default function ChartPanel({
 
       {hasData ? (
         <>
-          <div aria-hidden="true" className="chart-frame">
-            <BarChart
-              animationDuration={0}
-              barGap={0.5}
-              className="chart-frame-inner"
-              data={data}
-              margin={{ top: 24, right: 16, bottom: 40, left: 16 }}
-              xDataKey="label"
-              yDomainTween={false}
-            >
-              <Grid
-                horizontal
-                numTicksRows={4}
-                stroke="var(--chart-grid)"
-                strokeDasharray="3 6"
-              />
-              {series.map((item) => (
-                <Bar
-                  animate={false}
-                  dataKey={item.key}
-                  fill={item.color}
-                  key={item.key}
-                  lineCap="round"
+          <div aria-hidden="true" className="chart-frame" ref={frameRef}>
+            {inView ? (
+              <BarChart
+                animationDuration={reduced ? 0 : 650}
+                barGap={0.5}
+                className="chart-frame-inner"
+                data={data}
+                margin={{ top: 24, right: 16, bottom: 40, left: 16 }}
+                xDataKey="label"
+                yDomainTween={false}
+              >
+                <Grid
+                  horizontal
+                  numTicksRows={4}
+                  stroke="var(--chart-grid)"
+                  strokeDasharray="3 6"
                 />
-              ))}
-              <BarXAxis maxLabels={{ base: 4, md: 8 }} />
-              <ChartTooltip
-                animateSize={false}
-                damping={0}
-                rows={(point) =>
-                  series.map((item) => ({
-                    color: item.color,
-                    label: item.label,
-                    value: formatValue(
-                      Number(point[item.key] ?? 0),
-                      point as ChartRow,
-                      item.key,
-                    ),
-                  }))
-                }
-              />
-            </BarChart>
+                {series.map((item) => (
+                  <Bar
+                    animate={!reduced}
+                    dataKey={item.key}
+                    fill={item.color}
+                    key={item.key}
+                    lineCap="round"
+                  />
+                ))}
+                <BarXAxis maxLabels={{ base: 4, md: 8 }} />
+                <ChartTooltip
+                  animateSize={false}
+                  damping={0}
+                  rows={(point) =>
+                    series.map((item) => ({
+                      color: item.color,
+                      label: item.label,
+                      value: formatValue(
+                        Number(point[item.key] ?? 0),
+                        point as ChartRow,
+                        item.key,
+                      ),
+                    }))
+                  }
+                />
+              </BarChart>
+            ) : null}
           </div>
 
           <table className="visually-hidden">
