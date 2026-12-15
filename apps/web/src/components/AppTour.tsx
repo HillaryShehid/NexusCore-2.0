@@ -313,8 +313,12 @@ export function TourProvider({ children }: { children: ReactNode }) {
       setRect(null)
       return
     }
+    // A step change must not keep the previous step's spotlight visible.
+    setRect(null)
     if (pathname !== currentStep.page) {
-      navigate(currentStep.page)
+      // Replace the history entry: Back should leave the tour, not walk
+      // through every stop again.
+      navigate(currentStep.page, { replace: true })
       return
     }
     let cancelled = false

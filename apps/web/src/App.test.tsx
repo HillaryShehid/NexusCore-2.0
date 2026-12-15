@@ -932,12 +932,12 @@ describe('Guided tour', () => {
     expect(screen.getByText(/step 4 of 8/i)).toBeInTheDocument()
   })
 
-  it('finishes on the last step and saves the tour as done', async () => {
+  it('finishes on the last step, saves done and stays gone after a reload', async () => {
     const { state } = installTourFetch({
       user: { tour_status: 'in_progress', tour_step: 8 },
     })
 
-    renderTour('/')
+    const first = renderTour('/')
 
     expect(await screen.findByText('No fake features')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Finish' }))
@@ -946,6 +946,42 @@ describe('Guided tour', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
     )
     expect(state.saves.at(-1)).toEqual({ status: 'done', step: 8 })
+
+    first.unmount()
+    renderTour('/')
+    expect(await screen.findByText(/every number below/i)).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('skips the tour and saves it as done', async () => {
+    const { state } = installTourFetch()
+
+    renderTour('/')
+    fireEvent.click(await screen.findByRole('button', { name: 'Start tour' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Skip tour' }))
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    )
+    expect(state.saves.at(-1)).toEqual({ status: 'done', step: 1 })
+  })
+
+  it('shows the owner view line only to the owner', async () => {
+    installTourFetch({
+      user: { is_admin: true, tour_status: 'in_progress', tour_step: 7 },
+    })
+    const first = renderTour('/')
+    expect(await screen.findByText(/stays read only/i)).toBeInTheDocument()
+    first.unmount()
+
+    installTourFetch({
+      user: { is_admin: false, tour_status: 'in_progress', tour_step: 7 },
+    })
+    renderTour('/')
+    expect(
+      await screen.findByText(/the links below point to keys/i),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/stays read only/i)).not.toBeInTheDocument()
   })
 
   it('dismisses the welcome card and does not show it again', async () => {
@@ -984,9 +1020,7 @@ describe('Guided tour', () => {
 
     fireEvent.keyDown(window, { key: 'Escape' })
     await waitFor(() =>
-      expect(
-        screen.getByRole('heading', { name: /good evening, new person/i }),
-      ).toHaveFocus(),
+      expect(screen.getByRole('heading', { name: /new person/i })).toHaveFocus(),
     )
   })
 

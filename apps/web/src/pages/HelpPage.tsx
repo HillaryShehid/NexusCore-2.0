@@ -103,7 +103,7 @@ function HelpPage() {
         </p>
       </header>
 
-      <section className="panel" aria-labelledby="help-tour" data-tour="help">
+      <section className="panel" aria-labelledby="help-tour">
         <div className="panel-head">
           <h2 className="panel-title" id="help-tour">
             Take the tour
@@ -267,7 +267,7 @@ function HelpPage() {
           </ul>
         </section>
 
-        <section className="panel" aria-labelledby="help-limits">
+        <section className="panel" aria-labelledby="help-limits" data-tour="help">
           <div className="panel-head">
             <h2 className="panel-title" id="help-limits">
               Known limits
