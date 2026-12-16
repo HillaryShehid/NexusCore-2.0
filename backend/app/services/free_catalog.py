@@ -217,8 +217,7 @@ def fetch_provider_models(
     headers = {"Authorization": f"Bearer {api_key}"}
     params = None
     if provider == "gemini":
-        headers = {}
-        params = {"key": api_key}
+        headers = {"x-goog-api-key": api_key}
 
     try:
         response = httpx.get(url, headers=headers, params=params, timeout=timeout)

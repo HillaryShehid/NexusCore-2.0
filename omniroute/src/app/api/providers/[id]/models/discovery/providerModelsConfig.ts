@@ -723,7 +723,18 @@ export const PROVIDER_MODELS_CONFIG: Record<string, ProviderModelsConfigEntry> =
     url: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",
     method: "GET",
     headers: { "Content-Type": "application/json" },
-    authQuery: "key", // Use query param for API key
+    // AQ. AI Studio keys work with the native x-goog-api-key header; avoid the
+    // query-string credential so the key is never part of the request URL.
+    buildHeaders: (token, context) => {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      const apiKey = typeof context?.apiKey === "string" ? context.apiKey.trim() : "";
+      if (apiKey.startsWith("AQ.") || (apiKey && !context?.accessToken)) {
+        headers["x-goog-api-key"] = apiKey;
+      } else {
+        headers["Authorization"] = `Bearer ${token}`;
+      }
+      return headers;
+    },
     parseResponse: (data) => parseGeminiModelsList(data),
   },
   huggingface: {

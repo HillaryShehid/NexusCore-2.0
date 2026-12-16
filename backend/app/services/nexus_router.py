@@ -45,7 +45,13 @@ from fastapi import Depends, Request
 from app.api.auth import AuthUser, get_current_user
 from app.core.config import settings
 from app.db import LOCAL_USER_ID
-from app.services import free_catalog, omniroute_catalog, routing_brain, token_compressor
+from app.services import (
+    free_catalog,
+    gemini_native,
+    omniroute_catalog,
+    routing_brain,
+    token_compressor,
+)
 from app.services.request_log_store import RequestLogStore
 from app.services.usage_store import UsageStore, day_key, minute_key
 from app.services.key_store import (
@@ -4640,14 +4646,31 @@ class NexusRouter:
                 meta["provider"] = provider
                 meta["provider_name"] = str(config.get("name") or provider)
                 meta["model"] = str(model or "")
-            url = f"{self._base_url(entry, config)}/chat/completions"
-            headers = {
-                "Authorization": f"Bearer {entry['api_key']}",
-                "Content-Type": "application/json",
-            }
-            if provider == "openrouter":
-                headers["X-Title"] = "NexusCore"
-            body = {"model": model, "messages": list(messages), "temperature": 0.4, "stream": True}
+            base_url = self._base_url(entry, config)
+            api_key = str(entry.get("api_key") or "")
+            native_gemini = gemini_native.should_use_native_gemini(
+                provider, base_url, api_key
+            )
+            if native_gemini:
+                url = gemini_native.build_url(base_url, model, stream=True)
+                headers = gemini_native.build_headers(api_key)
+                body = gemini_native.openai_to_gemini_request(
+                    model, messages, temperature=0.4
+                )
+            else:
+                url = f"{base_url}/chat/completions"
+                headers = {
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                }
+                if provider == "openrouter":
+                    headers["X-Title"] = "NexusCore"
+                body = {
+                    "model": model,
+                    "messages": list(messages),
+                    "temperature": 0.4,
+                    "stream": True,
+                }
             produced = False
             stream_status = 200
             try:
@@ -4713,6 +4736,12 @@ class NexusRouter:
                             try:
                                 chunk = json.loads(payload)
                             except ValueError:
+                                continue
+                            if native_gemini:
+                                text_chunk = gemini_native.gemini_stream_text(chunk)
+                                if text_chunk:
+                                    produced = True
+                                    yield text_chunk
                                 continue
                             try:
                                 delta = chunk["choices"][0]["delta"].get("content")
@@ -4866,7 +4895,10 @@ class NexusRouter:
             try:
                 response = httpx.post(
                     url,
-                    params={"key": api_key},
+                    headers={
+                        "Content-Type": "application/json",
+                        "x-goog-api-key": api_key,
+                    },
                     json=body,
                     timeout=self.timeout_seconds,
                 )
@@ -4923,20 +4955,8 @@ class NexusRouter:
         tools: Sequence[Mapping[str, Any]] | None = None,
     ) -> tuple[int, dict[str, Any] | None, str | None]:
         """Return (status, body, error detail). Status 0 means unreachable."""
-        headers = {"Content-Type": "application/json"}
-        if api_key:
-            headers["Authorization"] = f"Bearer {api_key}"
-        if provider == "openrouter":
-            headers["X-Title"] = "NexusCore"
         provider_config = self._provider_config(provider) or {}
-        payload: dict[str, Any] = {
-            "model": model,
-            "messages": list(messages),
-            "temperature": 0.4,
-        }
-        if tools and not provider_config.get("no_tools"):
-            payload["tools"] = list(tools)
-            payload["tool_choice"] = "auto"
+        use_tools = bool(tools and not provider_config.get("no_tools"))
         timeout = self.timeout_seconds
         configured_timeout = provider_config.get("timeout_seconds")
         if configured_timeout:
@@ -4944,6 +4964,47 @@ class NexusRouter:
                 timeout = max(timeout, float(configured_timeout))
             except (TypeError, ValueError):
                 pass
+        if gemini_native.should_use_native_gemini(provider, base_url, api_key):
+            native_payload = gemini_native.openai_to_gemini_request(
+                model,
+                messages,
+                tools=list(tools) if use_tools and tools else None,
+                temperature=0.4,
+            )
+            try:
+                response = httpx.post(
+                    gemini_native.build_url(base_url, model, stream=False),
+                    headers=gemini_native.build_headers(api_key),
+                    json=native_payload,
+                    timeout=timeout,
+                )
+            except httpx.TimeoutException:
+                return 0, None, "The provider did not answer in time."
+            except httpx.HTTPError as exc:
+                return 0, None, f"Could not reach the provider: {exc.__class__.__name__}."
+            data = _safe_json(response)
+            if response.status_code >= 400:
+                return response.status_code, None, _error_detail(data, response.status_code)
+            if not isinstance(data, dict):
+                return response.status_code, None, None
+            return (
+                response.status_code,
+                gemini_native.gemini_to_openai_response(data, model),
+                None,
+            )
+        headers = {"Content-Type": "application/json"}
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
+        if provider == "openrouter":
+            headers["X-Title"] = "NexusCore"
+        payload: dict[str, Any] = {
+            "model": model,
+            "messages": list(messages),
+            "temperature": 0.4,
+        }
+        if use_tools and tools:
+            payload["tools"] = list(tools)
+            payload["tool_choice"] = "auto"
         try:
             response = httpx.post(
                 f"{base_url.rstrip('/')}/chat/completions",

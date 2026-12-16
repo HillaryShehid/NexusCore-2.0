@@ -34,6 +34,7 @@ KEY_PORTALS: list[tuple[str, str, str]] = [
 # opened on the page but never guessed from the clipboard.
 KEY_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("gemini", re.compile(r"^AIza[0-9A-Za-z_\-]{30,60}$")),
+    ("gemini", re.compile(r"^AQ\.[0-9A-Za-z_\-.]{20,200}$")),
     ("groq", re.compile(r"^gsk_[0-9A-Za-z]{20,}$")),
     ("cerebras", re.compile(r"^csk-[0-9A-Za-z_\-]{20,}$")),
     ("openrouter", re.compile(r"^sk-or-v1-[0-9a-fA-F]{20,}$")),
@@ -139,8 +140,7 @@ def probe_key(provider: str, api_key: str, timeout: float = 15.0) -> tuple[bool,
     headers = {"Authorization": f"Bearer {api_key}"}
     params = None
     if provider == "gemini":
-        headers = {}
-        params = {"key": api_key}
+        headers = {"x-goog-api-key": api_key}
 
     try:
         response = httpx.get(url, headers=headers, params=params, timeout=timeout)

@@ -147,7 +147,9 @@ def test_a_keyed_provider_gets_its_live_free_list(tmp_path, monkeypatch) -> None
         if url == free_catalog.OPENROUTER_MODELS_URL:
             return FakeResponse({"data": []})
         if "generativelanguage" in url:
-            assert params["key"] == "AIzaLiveKey1234567890123456789012345"
+            assert params is None
+            assert headers["x-goog-api-key"] == "AIzaLiveKey1234567890123456789012345"
+            assert "Authorization" not in headers
             return FakeResponse(
                 {
                     "models": [

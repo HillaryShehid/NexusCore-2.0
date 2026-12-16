@@ -339,7 +339,7 @@ def test_video_goes_to_gemini_with_inline_data(tmp_path, monkeypatch) -> None:
             }
 
     def fake_post(url, params=None, json=None, timeout=None, headers=None):
-        captured.update(url=url, params=params, json=json)
+        captured.update(url=url, params=params, json=json, headers=headers)
         return FakeResponse()
 
     monkeypatch.setattr(nexus_router.httpx, "post", fake_post)
@@ -348,6 +348,9 @@ def test_video_goes_to_gemini_with_inline_data(tmp_path, monkeypatch) -> None:
 
     assert result["reply"] == "A cat jumps."
     assert ":generateContent" in captured["url"]
+    assert captured["params"] is None
+    assert captured["headers"]["x-goog-api-key"] == "AIzaVideoKey123456789"
+    assert "Authorization" not in captured["headers"]
     parts = captured["json"]["contents"][0]["parts"]
     assert parts[1]["inline_data"]["mime_type"] == "video/mp4"
     assert parts[1]["inline_data"]["data"]

@@ -527,9 +527,18 @@ async function applyStructuredTransport(
   const canonical = hasStructuredEmbeddingInput(runtime.body.input);
   const isJinaProtocol = runtime.providerConfig.structuredInputProtocol === "jina-v1";
   const passThroughJina = isJinaProtocol && jinaNative && !canonical;
+  const geminiApiKey = runtime.credentials?.apiKey;
+  const isAqGeminiKey =
+    runtime.provider === "gemini" &&
+    typeof geminiApiKey === "string" &&
+    geminiApiKey.startsWith("AQ.");
   const useGeminiNative =
     runtime.providerConfig.structuredInputProtocol === "gemini-embed-content" &&
-    (isGeminiEmbedding2Family(runtime.model) || canonical || geminiNative || jinaNative);
+    (isGeminiEmbedding2Family(runtime.model) ||
+      canonical ||
+      geminiNative ||
+      jinaNative ||
+      isAqGeminiKey);
 
   if (isJinaProtocol && jinaNative && canonical) {
     await prepareMixedJinaInput(runtime, prepared);

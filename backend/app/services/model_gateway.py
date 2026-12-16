@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import httpx
 
 from app.personality import CORE_RULES, DEFAULT_PERSONALITY, few_shot_messages
-from app.services import routing_brain, token_compressor
+from app.services import gemini_native, routing_brain, token_compressor
 
 if TYPE_CHECKING:
     from app.services.nexus_router import NexusRouter
@@ -131,13 +131,15 @@ def _normalize_tool_calls(raw: Any) -> list[dict[str, Any]]:
             arguments_text = arguments or "{}"
         else:
             arguments_text = "{}"
-        normalized.append(
-            {
-                "id": str(item.get("id") or f"call_{index}"),
-                "type": "function",
-                "function": {"name": name, "arguments": arguments_text},
-            }
-        )
+        entry = {
+            "id": str(item.get("id") or f"call_{index}"),
+            "type": "function",
+            "function": {"name": name, "arguments": arguments_text},
+        }
+        signature = item.get("thoughtSignature") or item.get("thought_signature")
+        if isinstance(signature, str) and signature:
+            entry["thoughtSignature"] = signature
+        normalized.append(entry)
     return normalized
 
 
@@ -425,16 +427,8 @@ class ModelGateway:
             }
         retried_original = False
 
-        def post_gateway(body: dict[str, Any]) -> httpx.Response:
-            return httpx.post(
-                f"{self.base_url}/chat/completions",
-                headers={
-                    "Authorization": f"Bearer {self.api_key}",
-                    "Content-Type": "application/json",
-                },
-                json=body,
-                timeout=self.timeout_seconds,
-            )
+        def post_gateway(body: dict[str, Any]) -> Any:
+            return self._post_chat(body)
 
         try:
             try:
@@ -770,15 +764,7 @@ class ModelGateway:
             payload["tools"] = list(tools)
             payload["tool_choice"] = "auto"
         try:
-            response = httpx.post(
-                f"{self.base_url}/chat/completions",
-                headers={
-                    "Authorization": f"Bearer {self.api_key}",
-                    "Content-Type": "application/json",
-                },
-                json=payload,
-                timeout=self.timeout_seconds,
-            )
+            response = self._post_chat(payload)
         except httpx.TimeoutException as exc:
             raise ProviderError(
                 self._pool_hint(
@@ -859,6 +845,38 @@ class ModelGateway:
             "tokens_out": counts["tokens_out"],
         }
         return text, calls, pool_error, routing, usage_event
+
+    def _post_chat(self, body: Mapping[str, Any]) -> Any:
+        """Post one chat completion, using native Gemini for AQ. keys."""
+        model = str(body.get("model") or self.model or "")
+        tools = body.get("tools") if isinstance(body.get("tools"), list) else None
+        if gemini_native.should_use_native_gemini("", self.base_url, self.api_key):
+            messages = body.get("messages")
+            raw_temperature = body.get("temperature")
+            temperature = (
+                float(raw_temperature)
+                if isinstance(raw_temperature, (int, float))
+                else 0.4
+            )
+            return gemini_native.post_chat(
+                self.base_url,
+                self.api_key,
+                model,
+                messages if isinstance(messages, Sequence) else [],
+                tools=tools,
+                temperature=temperature,
+                tool_choice=body.get("tool_choice") or "auto",
+                timeout=self.timeout_seconds,
+            )
+        return httpx.post(
+            f"{self.base_url}/chat/completions",
+            headers={
+                "Authorization": f"Bearer {self.api_key}",
+                "Content-Type": "application/json",
+            },
+            json=dict(body),
+            timeout=self.timeout_seconds,
+        )
 
     @staticmethod
     def _pool_hint(message: str, pool_error: str | None) -> str:

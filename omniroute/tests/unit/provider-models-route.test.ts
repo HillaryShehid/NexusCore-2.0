@@ -1234,11 +1234,13 @@ test("provider models route paginates generic providers and filters hidden model
   modelsDb.mergeModelCompatOverride("gemini", "gemini-hidden", { isHidden: true });
   const seenUrls = [];
 
-  globalThis.fetch = async (url) => {
+  globalThis.fetch = async (url, init) => {
     const currentUrl = String(url);
+    const headers = new Headers(init?.headers as HeadersInit | undefined);
     seenUrls.push(currentUrl);
+    assert.equal(headers.get("x-goog-api-key"), "gm-key");
+    assert.doesNotMatch(currentUrl, /[?&]key=/);
     if (!currentUrl.includes("pageToken=")) {
-      assert.match(currentUrl, /key=gm-key/);
       return Response.json({
         models: [
           {
@@ -1257,7 +1259,6 @@ test("provider models route paginates generic providers and filters hidden model
     }
 
     assert.match(currentUrl, /pageToken=page-2/);
-    assert.match(currentUrl, /key=gm-key/);
     return Response.json({
       models: [
         {

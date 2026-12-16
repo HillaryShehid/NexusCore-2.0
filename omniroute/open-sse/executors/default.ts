@@ -424,6 +424,8 @@ export class DefaultExecutor extends BaseExecutor {
           ? `${this.config.baseUrl}?beta=true`
           : this.config.baseUrl;
       case "gemini":
+        // AQ. AI Studio keys only work on the native generateContent route with
+        // x-goog-api-key (set in buildHeaders). Older keys use the same route.
         return `${this.config.baseUrl}/${model}:${stream ? "streamGenerateContent?alt=sse" : "generateContent"}`;
       default: {
         // Honor a user-supplied custom base URL (providerSpecificData.baseUrl) for

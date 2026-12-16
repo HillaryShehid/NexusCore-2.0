@@ -325,17 +325,29 @@ export async function validateGeminiLikeProvider({
     }
 
     const normalizedAuthType = String(authType || "query").toLowerCase();
+    const isAqKey = typeof apiKey === "string" && apiKey.startsWith("AQ.");
     // Strip a trailing /models before appending — the default Gemini registry baseUrl is
     // `.../v1beta/models` (for the chat urlBuilder), so naively appending /models produced
     // `.../v1beta/models/models` → upstream 404 on connection validation (#2545).
+    // A saved OpenAI-compatible override (`.../v1beta/openai`) must also be normalized:
+    // AQ. keys only work on the native Gemini API.
     const baseForModels = String(baseUrl)
       .replace(/\/models\/?$/, "")
+      .replace(/\/openai\/?$/i, "")
+      .replace(/\/models\/?$/, "")
       .replace(/\/$/, "");
-    const requestUrl =
+    const rawRequestUrl =
       typeof providerSpecificData?.modelsUrl === "string" &&
       providerSpecificData.modelsUrl.trim() !== ""
         ? providerSpecificData.modelsUrl.trim()
         : `${baseForModels}/models`;
+    const requestUrl = isAqKey
+      ? `${rawRequestUrl
+          .replace(/\/models\/?$/, "")
+          .replace(/\/openai\/?$/i, "")
+          .replace(/\/models\/?$/, "")
+          .replace(/\/$/, "")}/models`
+      : rawRequestUrl;
 
     // Use the correct auth header based on provider config:
     // - gemini (API key): x-goog-api-key
@@ -348,7 +360,7 @@ export async function validateGeminiLikeProvider({
       // connection is configured as an API-key provider. Checked first so authType
       // "apikey"/"header" doesn't shadow it with x-goog-api-key.
       headers["Authorization"] = `Bearer ${apiKey}`;
-    } else if (normalizedAuthType === "header" || normalizedAuthType === "apikey") {
+    } else if (isAqKey || normalizedAuthType === "header" || normalizedAuthType === "apikey") {
       headers["x-goog-api-key"] = apiKey;
     } else if (normalizedAuthType === "oauth" || normalizedAuthType === "bearer") {
       headers["Authorization"] = `Bearer ${apiKey}`;

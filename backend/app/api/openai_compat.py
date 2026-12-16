@@ -402,13 +402,15 @@ def _normalize_tool_calls(raw: Any) -> list[dict[str, Any]]:
                 arguments = json.dumps(arguments, ensure_ascii=False)
             except (TypeError, ValueError):
                 arguments = "{}"
-        calls.append(
-            {
-                "id": str(item.get("id") or f"call_{index}"),
-                "type": "function",
-                "function": {"name": name, "arguments": arguments},
-            }
-        )
+        entry = {
+            "id": str(item.get("id") or f"call_{index}"),
+            "type": "function",
+            "function": {"name": name, "arguments": arguments},
+        }
+        signature = item.get("thoughtSignature") or item.get("thought_signature")
+        if isinstance(signature, str) and signature:
+            entry["thoughtSignature"] = signature
+        calls.append(entry)
     return calls
 
 
