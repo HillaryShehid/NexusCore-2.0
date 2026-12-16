@@ -449,6 +449,14 @@ function BusinessPage() {
       ...callForm.checklist,
       sold: callForm.outcome === 'sold' ? true : callForm.checklist.sold,
     }
+    if (
+      !checklist.sold &&
+      (callForm.outcome === 'follow_up' || checklist.follow_up_required) &&
+      !callForm.next_follow_up
+    ) {
+      setActionError('Add a next follow-up date for this call.')
+      return
+    }
     const payload: BusinessCallInput = {
       company_id: callForm.company_id,
       outcome: callForm.outcome,
@@ -537,14 +545,34 @@ function BusinessPage() {
     }
   }
 
-  async function setPaymentStatus(payment: BusinessPayment, status: BusinessPaymentStatus) {
+  async function setPaymentStatus(
+    payment: BusinessPayment,
+    status: BusinessPaymentStatus,
+    useToday = false,
+  ) {
     clearMessages()
     try {
-      await updateBusinessPayment(payment.id, { status })
+      const changes: { status: BusinessPaymentStatus; payment_date?: string } = { status }
+      if (status === 'paid' && useToday) {
+        changes.payment_date = localToday()
+      }
+      await updateBusinessPayment(payment.id, changes)
       setNotice(`Marked ${payment.project_name} as ${labelOf(PAYMENT_STATUS_OPTIONS, status).toLowerCase()}.`)
       await refresh()
     } catch (cause) {
       setActionError(errorMessage(cause, 'Could not update that payment.'))
+    }
+  }
+
+  async function setPaymentDate(payment: BusinessPayment, date: string) {
+    if (!date || date === payment.payment_date) return
+    clearMessages()
+    try {
+      await updateBusinessPayment(payment.id, { payment_date: date })
+      setNotice(`Updated the date for ${payment.project_name}.`)
+      await refresh()
+    } catch (cause) {
+      setActionError(errorMessage(cause, 'Could not update that payment date.'))
     }
   }
 
@@ -783,7 +811,7 @@ function BusinessPage() {
                           <button
                             aria-label={`Mark ${payment.project_name} as paid`}
                             className="button button-quiet biz-small-button"
-                            onClick={() => void setPaymentStatus(payment, 'paid')}
+                            onClick={() => void setPaymentStatus(payment, 'paid', true)}
                             type="button"
                           >
                             Mark paid
@@ -1665,6 +1693,18 @@ function BusinessPage() {
                           {payment.note && <p className="biz-row-text">{payment.note}</p>}
                         </div>
                         <div className="biz-row-actions">
+                          <label className="visually-hidden" htmlFor={`payment-date-${payment.id}`}>
+                            Payment date for {payment.project_name}
+                          </label>
+                          <input
+                            className="biz-inline-date"
+                            id={`payment-date-${payment.id}`}
+                            onChange={(event) =>
+                              void setPaymentDate(payment, event.target.value)
+                            }
+                            type="date"
+                            value={payment.payment_date}
+                          />
                           <label className="visually-hidden" htmlFor={`payment-status-${payment.id}`}>
                             Payment status for {payment.project_name}
                           </label>
@@ -1689,7 +1729,7 @@ function BusinessPage() {
                             <button
                               aria-label={`Mark ${payment.project_name} as paid`}
                               className="biz-link-button"
-                              onClick={() => void setPaymentStatus(payment, 'paid')}
+                              onClick={() => void setPaymentStatus(payment, 'paid', true)}
                               type="button"
                             >
                               Mark paid

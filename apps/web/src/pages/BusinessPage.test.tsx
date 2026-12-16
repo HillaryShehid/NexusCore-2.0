@@ -658,6 +658,41 @@ describe('Business page', () => {
     expect(within(callsRegion).getAllByText(/Sam Rivera/).length).toBeGreaterThan(0)
   })
 
+  it('requires a follow-up date when a call needs a follow-up', async () => {
+    const today = localToday()
+    const team = [sampleTeam({ open_follow_up_count: 0, open_follow_ups: [] })]
+    const companies = [sampleCompany({ next_follow_up: null, follow_up_overdue: false })]
+    const server = installServer({
+      companies,
+      team,
+      dashboard: {
+        ...emptyDashboard(today),
+        pipeline: { new: 0, interested: 1, call_booked: 0, sold: 0, lost: 0, total: 1 },
+        team,
+      },
+    })
+    renderPage()
+    await screen.findByRole('region', { name: 'Calls' })
+
+    const form = screen.getByRole('form', { name: 'Log a call' })
+    fireEvent.change(within(form).getByLabelText('Company'), {
+      target: { value: 'co-1' },
+    })
+    fireEvent.change(within(form).getByLabelText('Outcome'), {
+      target: { value: 'follow_up' },
+    })
+    fireEvent.click(within(form).getByRole('button', { name: 'Log call' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Add a next follow-up date for this call.',
+    )
+    expect(
+      server.requests.some(
+        (request) => request.method === 'POST' && request.url === '/api/business/calls',
+      ),
+    ).toBe(false)
+  })
+
   it('records a payment and marks an expected payment as paid', async () => {
     const today = localToday()
     const team = [sampleTeam({ open_follow_up_count: 0, open_follow_ups: [] })]
@@ -669,7 +704,7 @@ describe('Business page', () => {
       project_name: 'Booking page',
       amount_cents: 120000,
       status: 'expected',
-      payment_date: today,
+      payment_date: '2027-01-15',
       note: 'Waiting on deposit',
       created_at: '2026-12-14T10:00:00+00:00',
       updated_at: '2026-12-14T10:00:00+00:00',
@@ -727,7 +762,7 @@ describe('Business page', () => {
     expect(await within(paymentsRegion).findByText('Site refresh')).toBeInTheDocument()
     expect(within(paymentsRegion).getByText('Paid in full')).toBeInTheDocument()
 
-    // Marking the expected payment as paid sends a PATCH with only the status.
+    // Marking a planned payment as paid records today's date so this month's revenue counts it.
     const markButtons = within(paymentsRegion).getAllByRole('button', {
       name: 'Mark Booking page as paid',
     })
@@ -743,7 +778,61 @@ describe('Business page', () => {
     const patch = server.requests.find(
       (request) => request.method === 'PATCH' && request.url === '/api/business/payments/pay-2',
     )
-    expect(patch?.body).toEqual({ status: 'paid' })
+    expect(patch?.body).toEqual({ status: 'paid', payment_date: today })
+    await waitFor(() =>
+      expect(
+        (within(paymentsRegion).getByLabelText('Payment date for Booking page') as HTMLInputElement)
+          .value,
+      ).toBe(today),
+    )
+  })
+
+  it('edits a payment date from the payment list', async () => {
+    const today = localToday()
+    const team = [sampleTeam({ open_follow_up_count: 0, open_follow_ups: [] })]
+    const companies = [sampleCompany({ next_follow_up: null, follow_up_overdue: false })]
+    const payment: BusinessPayment = {
+      id: 'pay-2',
+      company_id: 'co-1',
+      company_name: 'Northwind Bakery',
+      project_name: 'Booking page',
+      amount_cents: 120000,
+      status: 'invoiced',
+      payment_date: today,
+      note: 'Invoice sent',
+      created_at: '2026-12-14T10:00:00+00:00',
+      updated_at: '2026-12-14T10:00:00+00:00',
+    }
+    const server = installServer({
+      companies,
+      team,
+      payments: [payment],
+      dashboard: {
+        ...emptyDashboard(today),
+        pipeline: { new: 0, interested: 1, call_booked: 0, sold: 0, lost: 0, total: 1 },
+        unpaid_payments: [payment],
+        team,
+      },
+    })
+    renderPage()
+    const paymentsRegion = await screen.findByRole('region', { name: 'Payments' })
+
+    fireEvent.change(within(paymentsRegion).getByLabelText('Payment date for Booking page'), {
+      target: { value: '2026-12-20' },
+    })
+    await waitFor(() =>
+      expect(
+        server.requests.some(
+          (request) =>
+            request.method === 'PATCH' && request.url === '/api/business/payments/pay-2',
+        ),
+      ).toBe(true),
+    )
+    const patch = server.requests.find(
+      (request) => request.method === 'PATCH' && request.url === '/api/business/payments/pay-2',
+    )
+    expect(patch?.body).toEqual({ payment_date: '2026-12-20' })
+    expect(await screen.findByText('Updated the date for Booking page.')).toBeInTheDocument()
   })
 
   it('adds a team member and shows their open follow-ups', async () => {

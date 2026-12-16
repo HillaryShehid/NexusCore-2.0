@@ -118,10 +118,6 @@ class ChecklistIn(BaseModel):
     sold: bool = False
 
 
-class ChecklistOut(ChecklistIn):
-    pass
-
-
 class CallOut(BaseModel):
     id: str
     company_id: str
@@ -133,7 +129,7 @@ class CallOut(BaseModel):
     outcome: CallOutcome
     notes: str = ""
     next_follow_up: str | None = None
-    checklist: ChecklistOut
+    checklist: ChecklistIn
     created_at: str
 
 
@@ -258,7 +254,7 @@ class CallCreate(BaseModel):
     outcome: CallOutcome
     notes: str | None = Field(default=None, max_length=4000)
     next_follow_up: str | None = Field(default=None, max_length=10)
-    checklist: ChecklistIn = Field(default_factory=ChecklistIn)
+    checklist: ChecklistIn | None = None
 
 
 class PaymentCreate(BaseModel):
@@ -370,7 +366,7 @@ def list_calls(
 @router.post("/calls", response_model=CallOut, status_code=201)
 def create_call(payload: CallCreate, user: AuthUser = Depends(get_current_user), store: BusinessFoundationStore = Depends(get_business_store)) -> CallOut:
     data = payload.model_dump()
-    data["checklist"] = payload.checklist.model_dump()
+    data["checklist"] = payload.checklist.model_dump() if payload.checklist is not None else {}
     with _errors():
         return CallOut(**store.create_call(user.id, data))
 

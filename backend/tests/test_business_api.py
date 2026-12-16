@@ -429,18 +429,30 @@ def test_follow_up_uses_latest_call_and_ignores_closed_companies(tmp_path) -> No
     )
     assert store.get_company(owner, other["id"])["status"] == "sold"
 
-    # Assigning the follow-up through the company owner changes who is listed.
+    # The follow-up belongs to the person who made the call, not the company owner.
     member = store.create_team_member(owner, name="Avery", email="avery@example.com")
     second = store.create_company(owner, {"company_name": "Cedar Cafe", "assigned_to": member["id"]})
-    store.create_call(
+    outside = store.create_call(
         owner,
         {"company_id": second["id"], "caller_name": "Outside caller", "outcome": "follow_up", "called_at": "2026-12-14T08:00", "next_follow_up": "2026-12-15"},
     )
+    assert outside["checklist"]["contacted"] is True
+    assert outside["checklist"]["follow_up_required"] is True
     follow_ups = store.list_follow_ups(owner, "2026-12-15")
-    assert follow_ups[0]["caller_id"] == member["id"]
-    assert follow_ups[0]["caller_name"] == "Avery"
+    assert follow_ups[0]["caller_id"] is None
+    assert follow_ups[0]["caller_name"] == "Outside caller"
     assert follow_ups[0]["last_caller_name"] == "Outside caller"
-    assert store.list_team(owner, "2026-12-15")[0]["open_follow_ups"][0]["company_name"] == "Cedar Cafe"
+    avery = store.list_team(owner, "2026-12-15")[0]
+    assert avery["open_follow_up_count"] == 0
+    assert avery["open_follow_ups"] == []
+
+    # The person who made the call sees the follow-up on their own list.
+    store.create_call(
+        owner,
+        {"company_id": second["id"], "caller_id": member["id"], "outcome": "follow_up", "called_at": "2026-12-15T08:00", "next_follow_up": "2026-12-16"},
+    )
+    avery = store.list_team(owner, "2026-12-15")[0]
+    assert avery["open_follow_ups"][0]["company_name"] == "Cedar Cafe"
 
 
 def test_business_tables_migrate_safely_and_survive_restart(tmp_path) -> None:
@@ -550,9 +562,93 @@ def test_business_store_rejects_bad_input_and_isolates_accounts(tmp_path) -> Non
         store.create_call("alice", {"company_id": company["id"], "outcome": "maybe"})
     with pytest.raises(ValueError):
         store.create_call("alice", {"company_id": company["id"], "outcome": "no_answer", "next_follow_up": "tomorrow"})
+    with pytest.raises(ValueError, match="next follow-up date"):
+        store.create_call("alice", {"company_id": company["id"], "outcome": "follow_up"})
+    with pytest.raises(ValueError, match="next follow-up date"):
+        store.create_call(
+            "alice",
+            {"company_id": company["id"], "outcome": "no_answer", "checklist": {"follow_up_required": True}},
+        )
     with pytest.raises(ValueError):
         store.create_team_member("alice", name="Bad Email", email="not-an-email")
     with pytest.raises(ValueError):
         store.revenue_summary("alice", "2026-13")
     with pytest.raises(LookupError):
         store.delete_payment("bob", "missing")
+
+
+@pytest.mark.anyio
+async def test_follow_up_date_rules_and_outcome_checklist_defaults(tmp_path) -> None:
+    app, _, _, _ = build_hosted(tmp_path, "rules.db")
+    today = "2026-12-20"
+    async with client_for(app) as owner:
+        await signup(owner, "rules@example.com")
+        company = (
+            await owner.post("/api/business/companies", json={"company_name": "Cedar Cafe"})
+        ).json()
+
+        # A follow-up outcome, or a checked follow-up box, needs a date.
+        missing = await owner.post(
+            "/api/business/calls",
+            json={
+                "company_id": company["id"],
+                "outcome": "follow_up",
+                "called_at": "2026-12-18T09:00",
+            },
+        )
+        assert missing.status_code == 422
+        assert "next follow-up date" in missing.json()["detail"]
+        checked_missing = await owner.post(
+            "/api/business/calls",
+            json={
+                "company_id": company["id"],
+                "outcome": "no_answer",
+                "called_at": "2026-12-18T09:10",
+                "checklist": {"follow_up_required": True},
+            },
+        )
+        assert checked_missing.status_code == 422
+
+        # Without a checklist, the outcome fills sensible boxes.
+        defaulted = await owner.post(
+            "/api/business/calls",
+            json={
+                "company_id": company["id"],
+                "outcome": "decision_maker_reached",
+                "called_at": "2026-12-18T09:20",
+            },
+        )
+        assert defaulted.status_code == 201, defaulted.text
+        checklist = defaulted.json()["checklist"]
+        assert checklist["contacted"] is True
+        assert checklist["decision_maker_reached"] is True
+        assert checklist["follow_up_required"] is False
+
+        follow = await owner.post(
+            "/api/business/calls",
+            json={
+                "company_id": company["id"],
+                "outcome": "follow_up",
+                "called_at": "2026-12-19T09:00",
+                "next_follow_up": today,
+            },
+        )
+        assert follow.status_code == 201, follow.text
+        assert follow.json()["checklist"]["contacted"] is True
+        assert follow.json()["checklist"]["follow_up_required"] is True
+        due = (await owner.get(f"/api/business/dashboard?today={today}")).json()["due_follow_ups"]
+        assert [item["company_name"] for item in due] == ["Cedar Cafe"]
+
+        # A sold call closes the follow-up and needs no date.
+        sold = await owner.post(
+            "/api/business/calls",
+            json={
+                "company_id": company["id"],
+                "outcome": "sold",
+                "called_at": "2026-12-20T09:00",
+            },
+        )
+        assert sold.status_code == 201, sold.text
+        assert sold.json()["next_follow_up"] is None
+        assert sold.json()["checklist"]["sold"] is True
+        assert (await owner.get(f"/api/business/dashboard?today={today}")).json()["due_follow_ups"] == []

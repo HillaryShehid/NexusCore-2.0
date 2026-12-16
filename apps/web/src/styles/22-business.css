@@ -219,6 +219,8 @@
   display: flex;
   flex: none;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
   align-items: center;
   justify-content: flex-end;
   gap: 2px 4px;
@@ -456,7 +458,8 @@
 }
 
 .biz-inline-field select,
-.biz-inline-select {
+.biz-inline-select,
+.biz-inline-date {
   min-height: 40px;
   max-width: 100%;
   padding: 0 30px 0 12px;
@@ -469,8 +472,14 @@
   color-scheme: dark;
 }
 
+.biz-inline-date {
+  padding: 0 10px;
+  max-width: 150px;
+}
+
 .biz-inline-field select:focus-visible,
-.biz-inline-select:focus-visible {
+.biz-inline-select:focus-visible,
+.biz-inline-date:focus-visible {
   border-color: rgba(95, 240, 211, 0.45);
   outline: 2px solid rgba(95, 240, 211, 0.28);
   outline-offset: 1px;
@@ -781,6 +790,10 @@
     flex-wrap: wrap;
   }
 
+  .biz-row > .biz-row-actions {
+    flex: 1 1 100%;
+  }
+
   .biz-row > .biz-link-button {
     min-height: 44px;
   }
@@ -795,7 +808,8 @@
     min-height: 44px;
   }
 
-  .biz-inline-select {
+  .biz-inline-select,
+  .biz-inline-date {
     min-height: 44px;
   }
 

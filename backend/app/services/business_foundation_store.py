@@ -177,32 +177,6 @@ class BusinessFoundationStore:
         initialize(self.path)
 
     # ------------------------------------------------------------------ team
-    def _team_row(self, connection: sqlite3.Connection, user_id: str, member_id: str) -> dict[str, Any] | None:
-        row = connection.execute(
-            """
-            SELECT t.*,
-                   (SELECT COUNT(*)
-                      FROM business_calls c
-                      JOIN business_companies co
-                        ON co.id = c.company_id AND co.user_id = c.user_id
-                     WHERE c.user_id = t.user_id
-                       AND c.id = (
-                           SELECT c2.id FROM business_calls c2
-                            WHERE c2.company_id = c.company_id AND c2.user_id = c.user_id
-                            ORDER BY c2.called_at DESC, c2.created_at DESC, c2.rowid DESC
-                            LIMIT 1
-                       )
-                       AND c.next_follow_up IS NOT NULL AND c.next_follow_up != ''
-                       AND co.status NOT IN ('sold', 'lost')
-                       AND COALESCE(NULLIF(co.assigned_to, ''), c.caller_id) = t.id
-                   ) AS open_follow_up_count
-              FROM business_team t
-             WHERE t.id = ? AND t.user_id = ?
-            """,
-            (member_id, user_id),
-        ).fetchone()
-        return dict(row) if row else None
-
     def list_team(self, user_id: str = OWNER, today: str | None = None) -> list[dict[str, Any]]:
         today_date = date.fromisoformat(_clean_date(today, "Today") or date.today().isoformat())
         with connect(self.path) as connection:
@@ -222,7 +196,7 @@ class BusinessFoundationStore:
                            )
                            AND c.next_follow_up IS NOT NULL AND c.next_follow_up != ''
                            AND co.status NOT IN ('sold', 'lost')
-                           AND COALESCE(NULLIF(co.assigned_to, ''), c.caller_id) = t.id
+                           AND c.caller_id = t.id
                        ) AS open_follow_up_count
                   FROM business_team t
                  WHERE t.user_id = ?
@@ -578,6 +552,12 @@ class BusinessFoundationStore:
         if outcome == "follow_up" and not checklist_in:
             checklist["contacted"] = True
             checklist["follow_up_required"] = True
+        needs_follow_up_date = (
+            not checklist["sold"]
+            and (outcome == "follow_up" or checklist["follow_up_required"])
+        )
+        if needs_follow_up_date and not next_follow_up:
+            raise ValueError("Add a next follow-up date when the call needs a follow-up.")
 
         caller_raw = _text(data.get("caller_id"), "Caller", 64)
         caller_name_input = _text(data.get("caller_name"), "Caller name", 120)
@@ -684,16 +664,12 @@ class BusinessFoundationStore:
                    c.next_follow_up AS due_date,
                    c.caller_id AS call_caller_id,
                    COALESCE(tc.name, c.caller_name) AS call_caller_name,
-                   co.company_name, co.status AS company_status,
-                   co.assigned_to AS assigned_to_id,
-                   ta.name AS assigned_to_name
+                   co.company_name, co.status AS company_status
               FROM business_calls c
               JOIN business_companies co
                 ON co.id = c.company_id AND co.user_id = c.user_id
               LEFT JOIN business_team tc
                 ON tc.id = c.caller_id AND tc.user_id = c.user_id
-              LEFT JOIN business_team ta
-                ON ta.id = co.assigned_to AND ta.user_id = co.user_id
              WHERE c.user_id = ?
                AND c.id = (
                    SELECT c2.id FROM business_calls c2
@@ -718,8 +694,8 @@ class BusinessFoundationStore:
             except ValueError:
                 continue
             overdue = due_date < today_date
-            caller_id = row["assigned_to_id"] or row["call_caller_id"]
-            caller_name = row["assigned_to_name"] or row["call_caller_name"] or "Unassigned"
+            caller_id = row["call_caller_id"]
+            caller_name = row["call_caller_name"] or "Unassigned"
             items.append(
                 {
                     "company_id": row["company_id"],
@@ -727,7 +703,7 @@ class BusinessFoundationStore:
                     "company_status": row["company_status"],
                     "caller_id": caller_id,
                     "caller_name": caller_name,
-                    "last_caller_name": row["call_caller_name"] or "Unassigned",
+                    "last_caller_name": caller_name,
                     "outcome": row["outcome"],
                     "due_date": due_date.isoformat(),
                     "overdue": overdue,

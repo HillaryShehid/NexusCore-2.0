@@ -1987,9 +1987,6 @@ function demoBizFollowUps(today: string): BusinessFollowUp[] {
     const callMember = call.caller_id
       ? demoFoundation.team.find((member) => member.id === call.caller_id)
       : undefined
-    const assigned = company.assigned_to
-      ? demoFoundation.team.find((member) => member.id === company.assigned_to)
-      : undefined
     const rawCaller = callMember?.name || call.caller_name || 'Unassigned'
     const due = call.next_follow_up
     const overdue = due < today
@@ -2005,8 +2002,8 @@ function demoBizFollowUps(today: string): BusinessFollowUp[] {
       company_id: company.id,
       company_name: company.company_name,
       company_status: company.status,
-      caller_id: assigned?.id ?? call.caller_id ?? null,
-      caller_name: assigned?.name ?? rawCaller,
+      caller_id: call.caller_id ?? null,
+      caller_name: rawCaller,
       last_caller_name: rawCaller,
       outcome: call.outcome,
       due_date: due,
@@ -2362,10 +2359,29 @@ function handleDemoBusiness(
       if (!company) fail('Choose the company for this call.')
       const outcome = text(payload.outcome) as BusinessCallOutcome
       if (!BIZ_OUTCOMES.includes(outcome)) fail('Choose the call outcome.')
+      const hasChecklist =
+        Boolean(payload.checklist) &&
+        typeof payload.checklist === 'object' &&
+        Object.keys(payload.checklist as object).length > 0
       const checklist = demoBizChecklist(payload.checklist)
       if (outcome === 'sold' || checklist.sold) {
         checklist.sold = true
         checklist.contacted = true
+      } else if (!hasChecklist) {
+        if (outcome === 'no_answer') checklist.contacted = true
+        if (outcome === 'decision_maker_reached') {
+          checklist.contacted = true
+          checklist.decision_maker_reached = true
+        }
+        if (outcome === 'interested') {
+          checklist.contacted = true
+          checklist.decision_maker_reached = true
+          checklist.interested = true
+        }
+        if (outcome === 'follow_up') {
+          checklist.contacted = true
+          checklist.follow_up_required = true
+        }
       }
       const callerId = text(payload.caller_id).trim()
       const member = callerId
@@ -2375,6 +2391,13 @@ function handleDemoBusiness(
         member?.name || text(payload.caller_name).trim().slice(0, 120) || 'Unassigned'
       let nextFollowUp = text(payload.next_follow_up).trim() || null
       if (outcome === 'sold' || checklist.sold) nextFollowUp = null
+      if (
+        !checklist.sold &&
+        (outcome === 'follow_up' || checklist.follow_up_required) &&
+        !nextFollowUp
+      ) {
+        fail('Add a next follow-up date when the call needs a follow-up.')
+      }
       company.status = demoBizStatusAfterCall(company.status, outcome, checklist)
       company.last_touched_at = nowIso()
       const call: BusinessCall = {
