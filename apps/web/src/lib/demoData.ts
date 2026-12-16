@@ -17,6 +17,7 @@ import type {
   Conversation,
   EmailAccountSettings,
   EmailItem,
+  FixProposal,
   FollowUp,
   Goal,
   LedgerEntry,
@@ -120,6 +121,7 @@ export type DemoState = {
   customProviders: RouterKey[]
   grab: RouterGrabState
   adminExtras: DemoAdminExtras[]
+  fixProposals: FixProposal[]
 }
 
 const MAYA: ThreadMember = {
@@ -2168,6 +2170,41 @@ function seedAdminExtras(now: Date): DemoAdminExtras[] {
   ]
 }
 
+function seedFixProposals(now: Date): FixProposal[] {
+  return [
+    {
+      id: 'fix-demo-1',
+      title: 'Switch the live chat model to gemini-2.5-flash',
+      reason: 'The pinned pro model is retired and returns 404 from the provider.',
+      exact_change:
+        'In NexusRoute, change the live account key model from models/gemini-2.5-pro to models/gemini-2.5-flash, then run one health check.',
+      risk: 'medium',
+      status: 'pending',
+      decision_note: '',
+      decided_by: null,
+      decided_at: null,
+      created_at: isoDay(now, -1, 16, 20),
+      updated_at: isoDay(now, -1, 16, 20),
+      execution_mode: 'manual',
+    },
+    {
+      id: 'fix-demo-2',
+      title: 'Add an index for reminder lookups by account',
+      reason: 'Reminder queries scan the table as the number of saved reminders grows.',
+      exact_change:
+        'Add CREATE INDEX IF NOT EXISTS idx_reminders_user_due ON reminders (user_id, fired_at, due_at) in a schema migration and deploy nexus-backend after tests pass.',
+      risk: 'low',
+      status: 'approved',
+      decision_note: 'Approved for the next maintenance chat.',
+      decided_by: 'user-maya',
+      decided_at: isoDay(now, -3, 11, 0),
+      created_at: isoDay(now, -4, 9, 15),
+      updated_at: isoDay(now, -3, 11, 0),
+      execution_mode: 'manual',
+    },
+  ]
+}
+
 export function createDemoState(now: Date = new Date()): DemoState {
   const calls = seedCalls(now)
   const businesses = recomputeBusinesses(seedBusinesses(now), calls)
@@ -2223,6 +2260,7 @@ export function createDemoState(now: Date = new Date()): DemoState {
     customProviders: router.customProviders,
     grab: router.grab,
     adminExtras: seedAdminExtras(now),
+    fixProposals: seedFixProposals(now),
   }
 }
 

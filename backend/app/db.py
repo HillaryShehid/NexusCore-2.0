@@ -494,6 +494,63 @@ CREATE TABLE IF NOT EXISTS knowledge_entries (
     updated_at TEXT NOT NULL,
     PRIMARY KEY (user_id, slug)
 );
+
+CREATE TABLE IF NOT EXISTS owner_audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    action TEXT NOT NULL,
+    target TEXT NOT NULL DEFAULT '',
+    summary TEXT NOT NULL DEFAULT '',
+    before_json TEXT NOT NULL DEFAULT 'null',
+    after_json TEXT NOT NULL DEFAULT 'null',
+    status TEXT NOT NULL DEFAULT 'ok'
+        CHECK (status IN ('ok', 'error', 'blocked')),
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_owner_audit_user
+    ON owner_audit_log (user_id, id DESC);
+
+CREATE TABLE IF NOT EXISTS fix_proposals (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    title TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    exact_change TEXT NOT NULL,
+    risk TEXT NOT NULL CHECK (risk IN ('low', 'medium', 'high')),
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'approved', 'rejected')),
+    decision_note TEXT NOT NULL DEFAULT '',
+    decided_by TEXT,
+    decided_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_fix_proposals_user_status
+    ON fix_proposals (user_id, status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS owner_jobs (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    kind TEXT NOT NULL CHECK (kind IN ('health_check', 'refresh_knowledge')),
+    title TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'queued'
+        CHECK (status IN ('queued', 'running', 'done', 'failed')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    result_json TEXT NOT NULL DEFAULT 'null',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    started_at TEXT,
+    finished_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_owner_jobs_user_created
+    ON owner_jobs (user_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_owner_jobs_status
+    ON owner_jobs (status, created_at ASC);
 """
 
 

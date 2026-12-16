@@ -209,6 +209,24 @@ export type AdminMessage = {
   created_at: string
 }
 
+export type FixProposalRisk = 'low' | 'medium' | 'high'
+export type FixProposalStatus = 'pending' | 'approved' | 'rejected'
+
+export type FixProposal = {
+  id: string
+  title: string
+  reason: string
+  exact_change: string
+  risk: FixProposalRisk
+  status: FixProposalStatus
+  decision_note: string
+  decided_by: string | null
+  decided_at: string | null
+  created_at: string
+  updated_at: string
+  execution_mode?: 'manual'
+}
+
 export type AuthSession = {
   auth_required: boolean
   local: boolean
@@ -1161,6 +1179,41 @@ export function listAdminMessages(
 ): Promise<AdminMessage[]> {
   return request<AdminMessage[]>(
     `/api/admin/conversations/${encodeURIComponent(conversationId)}/messages`,
+  )
+}
+
+export function listFixProposals(
+  status?: FixProposalStatus,
+): Promise<FixProposal[]> {
+  const query = status ? `?status=${encodeURIComponent(status)}` : ''
+  return request<FixProposal[]>(`/api/fix-proposals${query}`)
+}
+
+export function approveFixProposal(
+  proposalId: string,
+  note = '',
+): Promise<FixProposal> {
+  return request<FixProposal>(
+    `/api/fix-proposals/${encodeURIComponent(proposalId)}/approve`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ note }),
+    },
+  )
+}
+
+export function rejectFixProposal(
+  proposalId: string,
+  note = '',
+): Promise<FixProposal> {
+  return request<FixProposal>(
+    `/api/fix-proposals/${encodeURIComponent(proposalId)}/reject`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ note }),
+    },
   )
 }
 

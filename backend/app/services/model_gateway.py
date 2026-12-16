@@ -579,6 +579,11 @@ class ModelGateway:
                 toolbox.max_calls,
                 toolbox.max_context_chars,
                 getattr(toolbox, "knowledge_context_chars", 10000),
+                (
+                    getattr(toolbox, "owner_context_chars", 0)
+                    if getattr(toolbox, "owner_tools", None) is not None
+                    else 0
+                ),
             ),
         )
         max_turns = toolbox.max_calls + 2

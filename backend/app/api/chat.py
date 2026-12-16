@@ -24,6 +24,7 @@ from app.services.nexus_router import NexusRouter, get_key_pool
 from app.services.knowledge_store import knowledge_store_for
 from app.services.memory_store import MemoryStore, extract_facts
 from app.services.model_gateway import ModelGateway, ProviderBusyError, ProviderError
+from app.services.owner_tools import OwnerToolExecutor
 from app.services.reminders import (
     ReminderStore,
     format_when,
@@ -32,7 +33,7 @@ from app.services.reminders import (
 )
 from app.services.tool_run_store import ToolRunStore
 from app.services.usage_store import UsageStore, day_key, minute_key
-from app.services.web_tools import WebToolbox
+from app.services.web_tools import MAX_TOOL_CALLS, OWNER_MAX_TOOL_CALLS, WebToolbox
 
 logger = logging.getLogger(__name__)
 
@@ -260,6 +261,7 @@ def _record_chat_usage_background(
 def send_message(
     payload: ChatRequest,
     background_tasks: BackgroundTasks,
+    request: Request,
     store: ChatStore = Depends(get_store),
     memory_store: MemoryStore = Depends(get_memory_store),
     gateway: ModelGateway = Depends(get_gateway),
@@ -356,11 +358,38 @@ def send_message(
     try:
         reply_with_tools = getattr(gateway, "reply_with_tools", None)
         if callable(reply_with_tools):
+            owner_tools = None
+            if getattr(user, "is_admin", False):
+                owner_tools = OwnerToolExecutor(
+                    database_path=str(store.path),
+                    user_id=user.id,
+                    conversation_id=conversation_id,
+                    app=request.app,
+                    key_pool=getattr(gateway, "key_router", None),
+                    auth_required=bool(
+                        getattr(
+                            request.app.state,
+                            "auth_required",
+                            settings.auth_required,
+                        )
+                    ),
+                    secret_key=str(
+                        getattr(request.app.state, "secret_key", "")
+                        or settings.secret_key
+                        or ""
+                    ),
+                    timezone_name=zone.key,
+                    clock=lambda: now,
+                )
             toolbox = WebToolbox(
                 user_id=user.id,
                 conversation_id=conversation_id,
                 run_store=ToolRunStore(str(store.path)),
                 knowledge_store=knowledge_store_for(str(store.path)),
+                owner_tools=owner_tools,
+                max_calls=(
+                    OWNER_MAX_TOOL_CALLS if owner_tools is not None else MAX_TOOL_CALLS
+                ),
                 clock=lambda: now,
             )
             reply = reply_with_tools(

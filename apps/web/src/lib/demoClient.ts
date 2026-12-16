@@ -2816,6 +2816,27 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
     return leaderboard(period)
   }
 
+  if (resource === 'fix-proposals') {
+    if (!id && method === 'GET') {
+      const filter = query.get('status')
+      return state.fixProposals.filter((item) => !filter || item.status === filter)
+    }
+    if (id && (sub === 'approve' || sub === 'reject') && method === 'POST') {
+      const proposal = state.fixProposals.find((item) => item.id === id)
+      if (!proposal) notFound('fix proposal')
+      if (proposal.status !== 'pending') {
+        fail(`This proposal is already ${proposal.status}.`)
+      }
+      const stamp = nowIso()
+      proposal.status = sub === 'approve' ? 'approved' : 'rejected'
+      proposal.decision_note = text(payload.note).trim().slice(0, 1000)
+      proposal.decided_by = state.user.id
+      proposal.decided_at = stamp
+      proposal.updated_at = stamp
+      return proposal
+    }
+  }
+
   if (resource === 'admin') {
     if (id === 'accounts' && !sub && method === 'GET') {
       return [mayaAdminAccount(), ...state.adminExtras.map((item) => item.account)]

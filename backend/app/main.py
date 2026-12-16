@@ -24,6 +24,7 @@ from app.api.built_sites import (
 )
 from app.api.calls import router as calls_router
 from app.api.email import router as email_router
+from app.api.fix_proposals import router as fix_proposals_router
 from app.api.finder import router as finder_router
 from app.api.ledger import router as ledger_router
 from app.api.partners import router as partners_router
@@ -49,6 +50,7 @@ from app.db import database_backend, initialize
 from app.services.api_key_store import KeyRateLimiter
 from app.services.key_store import migrate_all_key_files
 from app.services.key_vault import EncryptedKeyCodec
+from app.services.owner_jobs import run_owner_job_scheduler
 from app.services.reminders import run_reminder_scheduler
 
 logger = logging.getLogger("nexuscore.startup")
@@ -217,10 +219,20 @@ async def lifespan(app: FastAPI):
             name="nexus-reminders",
         ).start()
 
+    stop_owner_jobs = threading.Event()
+    if os.environ.get("NEXUS_OWNER_JOB_SCHEDULER", "1") != "0":
+        threading.Thread(
+            target=run_owner_job_scheduler,
+            args=(stop_owner_jobs, settings.database_path),
+            daemon=True,
+            name="nexus-owner-jobs",
+        ).start()
+
     try:
         yield
     finally:
         stop_reminders.set()
+        stop_owner_jobs.set()
 
 
 def create_app(
@@ -330,6 +342,7 @@ def create_app(
     app.include_router(health_router, prefix="/api")
     app.include_router(auth_router, prefix="/api")
     app.include_router(admin_router, prefix="/api")
+    app.include_router(fix_proposals_router, prefix="/api")
     app.include_router(push_router, prefix="/api")
     app.include_router(chat_router, prefix="/api")
     app.include_router(knowledge_router, prefix="/api")
