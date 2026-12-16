@@ -532,6 +532,27 @@ USER node
 
 # ── Hosted NexusRoute gateway target ───────────────────────────────────────
 # Upstream keeps the CLI image as the last stage. Render builds the last stage
-# when no target is set, so expose the lightweight web runner (the gateway plus
-# the themed dashboard) as the final target for the hosted NexusRoute service.
-FROM runner-base AS runner-hosted
+# when no target is set, so expose the browser-enabled web runner as the final
+# target for the hosted NexusRoute service.
+#
+# runner-hosted inherits runner-web's Playwright + Chromium runtime (and its
+# "no Wolfi chromium package" policy), so Cloudflare Playground and the
+# DuckDuckGo browser transport work in the hosted container. The low-memory
+# flags live in open-sse/utils/playwrightChromium.ts; OMNIROUTE_HOSTED also
+# forces the five local-CLI no-auth providers off on this deployment.
+FROM runner-web AS runner-hosted
+
+ENV OMNIROUTE_HOSTED=true \
+    OMNIROUTE_BROWSER_POOL=on \
+    OMNIROUTE_BROWSER_POOL_IDLE_MS=15000 \
+    WEB_COOKIE_USE_BROWSER=1 \
+    PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=""
+
+# Playwright browser locations inherited from runner-web:
+#   PLAYWRIGHT_BROWSERS_PATH=/home/node/.cache/ms-playwright
+#   /usr/bin/chromium -> Playwright full Chromium (fallback via
+#     CLOUDFLARE_PLAYGROUND_CHROME_PATH if the headless shell is ever blocked)
+# The empty executable override makes headless launches use Playwright's
+# chromium-headless-shell, which uses less RAM than full Chromium. The browser
+# pool closes after 15s idle so DuckDuckGo and Cloudflare Playground browsers do
+# not stay resident together on the 512 MB Render free plan.

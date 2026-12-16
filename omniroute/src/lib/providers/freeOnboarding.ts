@@ -1,5 +1,6 @@
 import { NOAUTH_PROVIDERS } from "@/shared/constants/providers";
 import { FREE_TIER_TOS } from "@omniroute/open-sse/config/freeTierCatalog";
+import { isLocalOnlyDisabledOnHosted } from "@omniroute/open-sse/config/localOnlyNoAuthProviders";
 import { REGISTRY } from "@omniroute/open-sse/config/providerRegistry";
 
 interface NoAuthOnboardingMetadata {
@@ -85,7 +86,10 @@ function toOnboardingProvider(provider: NoAuthOnboardingMetadata): FreeOnboardin
 
 export function getEligibleFreeOnboardingProviders(): FreeOnboardingProvider[] {
   return Object.values(NOAUTH_PROVIDERS as Record<string, NoAuthOnboardingMetadata>)
-    .filter((provider) => isEligibleFreeOnboardingProvider(provider))
+    .filter(
+      (provider) =>
+        isEligibleFreeOnboardingProvider(provider) && !isLocalOnlyDisabledOnHosted(provider.id)
+    )
     .map(toOnboardingProvider)
     .sort((left, right) => left.id.localeCompare(right.id));
 }

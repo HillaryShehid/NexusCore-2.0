@@ -713,6 +713,8 @@ export interface ProviderPageData {
   expirations: any | null;
   blockedProviders: string[] | null;
   settings: any | null;
+  /** Hosted-mode runtime flags exposed by `/api/settings` (GET). */
+  runtime: { hosted: boolean; localOnlyProviderIds: string[] } | null;
   /**
    * OpenRouter-sourced popularity/identity enrichment, still loading when the rest is
    * returned: never part of the first-paint gate (see loadOpenRouterProviderStats). Resolves
@@ -803,6 +805,15 @@ export async function loadProviderPageData(
       ? settingsData.blockedProviders
       : null,
     settings: settingsData ?? null,
+    runtime:
+      settingsData?.runtime && typeof settingsData.runtime === "object"
+        ? {
+            hosted: settingsData.runtime.hosted === true,
+            localOnlyProviderIds: Array.isArray(settingsData.runtime.localOnlyProviderIds)
+              ? settingsData.runtime.localOnlyProviderIds
+              : [],
+          }
+        : null,
     openRouterProviderStats,
   };
 }

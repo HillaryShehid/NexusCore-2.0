@@ -5,6 +5,17 @@ import {
   resolveProviderId,
   getProviderAlias,
 } from "@/shared/constants/providers";
+import {
+  getHostedLocalOnlyBlockedKeys,
+  getLocalOnlyNoAuthProviderKeys,
+  isLocalOnlyDisabledOnHosted,
+  isLocalOnlyNoAuthProviderKey,
+} from "@omniroute/open-sse/config/localOnlyNoAuthProviders.ts";
+
+export {
+  isLocalOnlyNoAuthProviderKey,
+  isLocalOnlyDisabledOnHosted,
+} from "@omniroute/open-sse/config/localOnlyNoAuthProviders.ts";
 
 type ProviderWithAlias = { alias?: string };
 type NoAuthProviderEntry = { id: string; alias?: string };
@@ -44,10 +55,28 @@ export function normalizeBlockedProviderSet(blockedProviders: unknown): Set<stri
   );
 }
 
+/**
+ * Effective blocked list for a runtime: on hosted deployments the local-only
+ * providers are always included (id + alias) so no UI or aggregate can show
+ * them as enabled or failing. `hosted` defaults to the real runtime; client
+ * components pass the flag they received from `/api/settings`.
+ */
+export function withLocalOnlyBlockedProviders(
+  blockedProviders: unknown,
+  hosted: boolean = getHostedLocalOnlyBlockedKeys().length > 0
+): string[] {
+  const set = normalizeBlockedProviderSet(blockedProviders);
+  if (hosted) {
+    for (const key of getLocalOnlyNoAuthProviderKeys()) set.add(key);
+  }
+  return Array.from(set);
+}
+
 export function isProviderBlockedByIdOrAlias(
   providerId: string,
   blockedProviders: unknown
 ): boolean {
+  if (isLocalOnlyDisabledOnHosted(providerId)) return true;
   const blockedProviderSet = normalizeBlockedProviderSet(blockedProviders);
   const provider = getProviderById(providerId) as ProviderWithAlias | undefined;
   const baseId = providerId.replace(/-search$/, "");
@@ -64,10 +93,16 @@ export function isNoAuthProviderKey(...keys: Array<string | null | undefined>): 
   );
 }
 
+/** True when `key` is one of the five local CLI no-auth providers. */
+export function isLocalOnlyNoAuthKey(key: string | null | undefined): boolean {
+  return isLocalOnlyNoAuthProviderKey(key);
+}
+
 export function isNoAuthProviderBlocked(
   blockedProviders: unknown,
   ...keys: Array<string | null | undefined>
 ): boolean {
+  if (keys.some((key) => isLocalOnlyDisabledOnHosted(key))) return true;
   const blockedProviderSet = normalizeBlockedProviderSet(blockedProviders);
   return noAuthProviderEntries.some(
     (provider) =>

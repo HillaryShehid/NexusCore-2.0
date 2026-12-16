@@ -26,7 +26,7 @@
 
 import { Buffer } from "node:buffer";
 
-import { resolveChromiumOverride } from "../utils/playwrightChromium.ts";
+import { lowMemoryChromiumArgs, resolveChromiumOverride } from "../utils/playwrightChromium.ts";
 import { connectObscuraBrowser } from "./obscura.ts";
 import { ensureVirtualDisplay, stopVirtualDisplay } from "./virtualDisplay.ts";
 import { toPlaywrightProxy, isRelayProxyRecord } from "../utils/playwrightProxy.ts";
@@ -124,6 +124,22 @@ interface PoolState {
 }
 
 const POOL_IDLE_TIMEOUT_MS = 5 * 60 * 1000;
+const MIN_POOL_IDLE_TIMEOUT_MS = 5 * 1000;
+const MAX_POOL_IDLE_TIMEOUT_MS = 10 * 60 * 1000;
+
+/**
+ * Idle shutdown delay for the pooled headless browser. Hosted NexusRoute sets a
+ * short value so a Chromium process does not stay resident on the 512 MB plan
+ * while other providers (for example Cloudflare Playground) launch their own
+ * browser.
+ */
+export function resolvePoolIdleTimeoutMs(
+  env: Record<string, string | undefined> = process.env
+): number {
+  const raw = Number(env.OMNIROUTE_BROWSER_POOL_IDLE_MS);
+  if (!Number.isFinite(raw) || raw <= 0) return POOL_IDLE_TIMEOUT_MS;
+  return Math.min(MAX_POOL_IDLE_TIMEOUT_MS, Math.max(MIN_POOL_IDLE_TIMEOUT_MS, Math.round(raw)));
+}
 const CONTEXT_TTL_MS = 10 * 60 * 1000; // 10 min — evict stale contexts
 const EVICT_INTERVAL_MS = 60 * 1000; // check every 60s
 const DEFAULT_USER_AGENT =
@@ -188,7 +204,7 @@ function resetIdleTimer(): void {
       return;
     }
     void shutdownPool("idle-timeout");
-  }, POOL_IDLE_TIMEOUT_MS);
+  }, resolvePoolIdleTimeoutMs());
   state.idleTimer.unref?.();
 }
 
@@ -459,12 +475,7 @@ export function resolvePlainBrowserLaunchOptions(
     // that has Chrome installed but no Playwright-managed headless shell fails to
     // launch at all, even though the executor already resolved a working binary.
     ...(executablePath ? { executablePath } : {}),
-    args: [
-      "--no-sandbox",
-      "--disable-dev-shm-usage",
-      "--disable-blink-features=AutomationControlled",
-      ...(!headless ? ["--window-position=-32000,-32000"] : []),
-    ],
+    args: lowMemoryChromiumArgs({ headless }),
   };
 }
 
@@ -499,7 +510,7 @@ async function launchBrowserInstance(
     state.engine = "cloakbrowser";
     return cloakLaunch({
       headless: true,
-      args: ["--no-sandbox", "--disable-dev-shm-usage"],
+      args: lowMemoryChromiumArgs({ headless: true }),
     });
   }
 
@@ -743,6 +754,22 @@ export async function releaseBrowserContext(key: string): Promise<void> {
   if (state.contexts.size === 0) {
     await shutdownPool("last-context-closed");
   }
+}
+
+/**
+ * Shut the pooled browser down only when no request page is in use. Used by
+ * executors that launch their own short-lived browser (Cloudflare Playground)
+ * so an idle DuckDuckGo browser does not overlap with it on low-memory plans.
+ */
+export async function shutdownIdleBrowserPool(reason: string): Promise<boolean> {
+  if (!state.browser && !state.headedBrowser && !state.launching && !state.headedLaunching) {
+    return false;
+  }
+  for (const pooled of state.contexts.values()) {
+    if (hasActiveRequestPage(pooled)) return false;
+  }
+  await shutdownPool(reason);
+  return true;
 }
 
 export async function shutdownPool(reason: string): Promise<void> {

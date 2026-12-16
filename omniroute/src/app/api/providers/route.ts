@@ -80,6 +80,11 @@ import {
   isCompatibleQuotaProvider,
 } from "@/shared/utils/compatibleQuotaCheck";
 import { sanitizeErrorMessage } from "@omniroute/open-sse/utils/error.ts";
+import {
+  hostedLocalOnlyMessage,
+  isHostedRuntime,
+  isLocalOnlyDisabledOnHosted,
+} from "@omniroute/open-sse/config/localOnlyNoAuthProviders.ts";
 import { getProviderNodeById } from "@/lib/db/providers/nodes";
 import {
   SYSTEM_ONE_NODE_ID_PREFIX,
@@ -149,8 +154,15 @@ export async function GET(request: Request) {
       Number.isInteger(parsedOffset) && parsedOffset && parsedOffset > 0 ? parsedOffset : 0;
     const filter = provider ? { provider } : {};
 
-    const connections = await getProviderConnections(filter, limit, offset);
-    const total = getProviderConnectionsCount(filter);
+    const fetchedConnections = await getProviderConnections(filter, limit, offset);
+    // Hosted NexusRoute: local-only CLI providers cannot run in this container.
+    // Hide any stale connection rows from the dashboard and health views.
+    const connections = isHostedRuntime()
+      ? fetchedConnections.filter((c) => !isLocalOnlyDisabledOnHosted(c.provider))
+      : fetchedConnections;
+    const total = isHostedRuntime()
+      ? connections.length
+      : getProviderConnectionsCount(filter);
     const revealKeys = isApiKeyRevealEnabled();
 
     const quotaCache = connections.some((c) => c.provider === "codex")
@@ -269,6 +281,12 @@ export async function POST(request: Request) {
       proxyEnabled,
     } = validation.data;
     const provider = resolveProviderId(requestedProvider);
+    if (isLocalOnlyDisabledOnHosted(provider) || isLocalOnlyDisabledOnHosted(requestedProvider)) {
+      return NextResponse.json(
+        { error: hostedLocalOnlyMessage(provider || requestedProvider) },
+        { status: 400 }
+      );
+    }
     if (provider === "cloudflare-ai" && Object.hasOwn(body, "accountId")) {
       return NextResponse.json(
         {

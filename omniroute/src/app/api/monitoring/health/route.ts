@@ -15,6 +15,10 @@ import { AI_PROVIDERS } from "@/shared/constants/providers";
 import { isAuthenticated } from "@/shared/utils/apiAuth";
 import { requireManagementAuth } from "@/lib/api/requireManagementAuth";
 import { buildErrorBody } from "@omniroute/open-sse/utils/error";
+import {
+  hostedLocalOnlyMessage,
+  isLocalOnlyDisabledOnHosted,
+} from "@omniroute/open-sse/config/localOnlyNoAuthProviders.ts";
 
 /**
  * GET /api/monitoring/health — System health overview
@@ -157,6 +161,19 @@ async function poolHealthResponse(request: Request, authError: Response | null) 
     );
   }
   const { provider, unhealthRatioThreshold } = parsed.data;
+  if (isLocalOnlyDisabledOnHosted(provider)) {
+    return NextResponse.json({
+      provider,
+      total: 0,
+      healthy: 0,
+      unhealthy: 0,
+      unhealthyRatio: 0,
+      unhealthRatioThreshold,
+      summaryHealth: true,
+      localOnly: true,
+      message: hostedLocalOnlyMessage(provider),
+    });
+  }
   const connections = await getProviderConnections({ provider, isActive: true });
   const nowMs = Date.now();
   const unhealthy = connections.filter(
@@ -347,7 +364,16 @@ async function rebuildHealthPayload(generation: number): Promise<unknown> {
       ? readHealthValue("local providers", () => localHealthModule.value.getAllHealthStatuses(), {})
       : {};
   const settings = settingsResult.status === "fulfilled" ? settingsResult.value : {};
-  const connections = connectionsResult.status === "fulfilled" ? connectionsResult.value : [];
+  const rawConnections = connectionsResult.status === "fulfilled" ? connectionsResult.value : [];
+  // Hosted NexusRoute: local-only CLI providers are not runnable here and must
+  // never count toward active connections, health summaries, or alerts.
+  const connections = rawConnections.filter((connection) => {
+    const provider = (connection as { provider?: unknown }).provider;
+    return typeof provider !== "string" || !isLocalOnlyDisabledOnHosted(provider);
+  });
+  const visibleCircuitBreakers = circuitBreakers.filter(
+    (breaker) => !isLocalOnlyDisabledOnHosted(breaker.name)
+  );
   const adaptiveAdmission =
     adaptiveAdmissionModule.status === "fulfilled"
       ? readHealthValue(
@@ -390,7 +416,7 @@ async function rebuildHealthPayload(generation: number): Promise<unknown> {
     catalogCount: Object.keys(AI_PROVIDERS).length,
     settings,
     connections,
-    circuitBreakers,
+    circuitBreakers: visibleCircuitBreakers,
     rateLimitStatus,
     learnedLimits,
     lockouts,

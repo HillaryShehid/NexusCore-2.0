@@ -60,6 +60,10 @@ import { CLI_RUNTIME_PROVIDER_MAP, hasQoderToken } from "./cliRuntimeProviderMap
 import { testChatGptConnection } from "./chatgptTest";
 import { isOperatorDisabled } from "@/lib/providers/operatorDisable";
 import { getRequestPeerLocality } from "@/shared/utils/apiAuth";
+import {
+  hostedLocalOnlyMessage,
+  isLocalOnlyDisabledOnHosted,
+} from "@omniroute/open-sse/config/localOnlyNoAuthProviders.ts";
 
 /** POST body is optional; when present, only known fields are validated. */
 const providerConnectionTestBodySchema = z.object({
@@ -1015,6 +1019,21 @@ export async function testSingleConnection(
     };
   }
   retirement.assertProviderAvailable(provider);
+
+  // Hosted NexusRoute: local-only CLI providers are disabled, not broken.
+  // Return a skipped, non-failure result before any health write or spawn.
+  if (isLocalOnlyDisabledOnHosted(provider)) {
+    const message = hostedLocalOnlyMessage(provider);
+    return {
+      valid: true,
+      skipped: true,
+      localOnly: true,
+      error: null,
+      warning: message,
+      diagnosis: makeDiagnosis("local_only", "local", message, "local_only_hosted"),
+      latencyMs: 0,
+    };
+  }
 
   let proxyInfo: any = null;
   try {

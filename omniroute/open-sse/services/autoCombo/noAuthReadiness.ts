@@ -12,6 +12,7 @@
  * Direct `<alias>/<model>` routing is unaffected; this only gates auto/* admission.
  */
 import { BROWSER_BACKED_NOAUTH_PROVIDER_IDS } from "./emulatedNoAuthAllowlist";
+import { isLocalOnlyDisabledOnHosted } from "../../config/localOnlyNoAuthProviders.ts";
 
 /** Returns true only when the provider is confirmed ready right now. */
 export type NoAuthReadinessProbe = () => boolean;
@@ -35,6 +36,9 @@ export function registerNoAuthReadiness(providerId: string, probe: NoAuthReadine
 
 /** True unless `providerId` needs a probe that has not confirmed it (or is missing/throws). */
 export function isNoAuthProviderReadyForAutoRouting(providerId: string): boolean {
+  // Local-only CLI providers can never run on hosted NexusRoute, regardless of
+  // what a probe or allowlist says. Local installs keep the existing behavior.
+  if (isLocalOnlyDisabledOnHosted(providerId)) return false;
   const probe = probes.get(providerId);
   if (!probe) return !PROBE_REQUIRED.has(providerId);
   try {

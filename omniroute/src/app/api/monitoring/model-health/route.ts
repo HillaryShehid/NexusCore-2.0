@@ -6,6 +6,7 @@ import { resolveProviderId } from "@/shared/constants/providers";
 import { requireManagementAuth } from "@/lib/api/requireManagementAuth";
 import { getSyncedAvailableModelsByConnection } from "@/lib/db/models";
 import { sanitizeErrorMessage } from "@omniroute/open-sse/utils/error";
+import { isLocalOnlyDisabledOnHosted } from "@omniroute/open-sse/config/localOnlyNoAuthProviders.ts";
 import {
   classifyModelState,
   type ModelHealthState,
@@ -328,7 +329,8 @@ export async function GET(request: Request) {
     const breakerStatuses = getAllCircuitBreakerStatuses();
     const allRows = (await getCachedProviderConnections())
       .map(asProviderConnectionRow)
-      .filter((row): row is ProviderConnectionRow => row !== null);
+      .filter((row): row is ProviderConnectionRow => row !== null)
+      .filter((row) => !isLocalOnlyDisabledOnHosted(row.provider));
 
     const providers: ProviderHealth[] = [];
     const summary = emptySummary();

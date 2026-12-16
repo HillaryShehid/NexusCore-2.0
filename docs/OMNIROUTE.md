@@ -37,6 +37,17 @@ Set these on the OmniRoute Render service:
 - `OMNIROUTE_PUBLIC_URL=https://nexus-route.onrender.com`: used for SSO
   redirects instead of the container's internal bind address.
 
+The image's final `runner-hosted` target builds on `runner-web`, so Playwright,
+Chromium and `chromium-headless-shell` are installed in the hosted container.
+It sets `OMNIROUTE_HOSTED=true`, `OMNIROUTE_BROWSER_POOL=on`,
+`WEB_COOKIE_USE_BROWSER=1` and `OMNIROUTE_BROWSER_POOL_IDLE_MS=15000`. Headless
+browser launches use low-memory flags and the smaller headless shell; the full
+Chromium at `/usr/bin/chromium` remains available as
+`CLOUDFLARE_PLAYGROUND_CHROME_PATH` if a fingerprint fallback is ever needed.
+The idle browser pool shuts down after 15 seconds, and Cloudflare Playground
+releases an idle pooled browser before launching its own, so both browser
+providers fit within the Render free plan's 512 MB memory budget.
+
 `/api/auth/nexus-exchange` is public only as a route, but it requires a valid
 signed token and a valid expiry before it sets the dashboard cookie. A request
 without a valid token lands on `/login?error=nexus_sso`.
@@ -78,10 +89,43 @@ from the Render dashboard owner. On the free service, plan to click **Copy my
 providers in** again after a restart; combos, OmniRoute-created keys, settings
 and request logs are lost unless exported first.
 
+## Browser-backed no-auth providers
+
+Cloudflare AI Playground (`cfp/*`) and DuckDuckGo AI Chat use Playwright and
+Chromium inside the `nexus-route` container. Chromium runs headless with
+low-memory flags (one renderer, a 128 MB page JS heap, `/dev/shm` disabled) and
+the smaller headless shell. Cloudflare Playground loads a small same-origin
+endpoint and opens its chat WebSocket from page context instead of loading the
+full Playground app, which keeps the browser peak well inside 512 MB.
+
+DuckDuckGo remains dependent on its upstream anti-abuse checks. If DuckDuckGo
+rejects the hosted IP, the gateway returns its clear error message (for example
+an ERR_BN_LIMIT rate-limit message) instead of a raw browser/503 error.
+
+## Local-only no-auth providers
+
+These no-auth providers run CLI programs and use an account signed in on the
+user's own computer, so the hosted container marks them **Local-only**, keeps
+them off, and hides them from provider forms, gateway routing, "Test all", and
+health/error summaries:
+
+- Augment (Auggie CLI)
+- Devin CLI Agentic Bridge
+- ZCode (GLM Coding Plan)
+- MiniMax Code
+- OpenAI Codex (App-Server)
+
+They remain available in a local, non-hosted OmniRoute install. Hosted mode is
+enabled by `OMNIROUTE_HOSTED=true` (also implied by Render's `RENDER=true`;
+explicit `OMNIROUTE_HOSTED=false` wins for local runs).
+
 ## What is not hosted
 
 This is the full web engine plus its OpenAI-compatible gateway. Left out of
 the hosted service are desktop-only Electron shells, local CLI binaries and
-CLI proxy bridges, browser-cookie or Playwright-backed providers, the MITM
+CLI proxy bridges (the five providers above show as Local-only cards), the MITM
 traffic inspector, and the generated `docs/i18n` translation tree (removed only
-to keep the repository size down).
+to keep the repository size down). Browser-cookie providers that need a personal
+account (for example Gemini Web or Claude Web) still need that account in a
+local browser session; the browser runtime itself is present for the no-auth
+browser providers listed above.

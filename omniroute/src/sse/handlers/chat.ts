@@ -183,6 +183,10 @@ import {
 } from "./chat/customNodeReplayPolicy.ts";
 import { resolveProviderId } from "@/shared/constants/providers";
 import {
+  hostedLocalOnlyMessage,
+  isLocalOnlyDisabledOnHosted,
+} from "@omniroute/open-sse/config/localOnlyNoAuthProviders.ts";
+import {
   extractReasoningIntent,
   type ExtractedReasoningIntent,
   type ReasoningRuleDecision,
@@ -1813,6 +1817,11 @@ async function handleSingleModelChat(
   })();
   // Custom OpenAI-compatible node: a POST with an ambiguous outcome is never replayed
   // (see chat/customNodeReplayPolicy.ts); definite rejections keep normal fallback.
+  // Hosted NexusRoute: local-only CLI providers are disabled, not broken. Give
+  // a clear message before any credential selection, cooldown, or executor spawn.
+  if (isLocalOnlyDisabledOnHosted(provider)) {
+    return errorResponse(HTTP_STATUS.BAD_REQUEST, hostedLocalOnlyMessage(provider));
+  }
   const customProviderNoReplay = isCustomOpenAICompatibleProvider(provider);
   const resolvedModelGate = resolvedPolicy.createVisibleResolvedModelGate({
     apiKeyInfo,

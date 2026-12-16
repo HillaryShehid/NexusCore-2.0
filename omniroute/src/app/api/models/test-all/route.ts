@@ -18,6 +18,10 @@ import { setModelIsHidden } from "@/lib/db/models";
 import { sanitizeErrorMessage } from "@omniroute/open-sse/utils/error";
 import { getSettings } from "@/lib/db/settings";
 import { getProviderConnections } from "@/lib/db/providers";
+import {
+  hostedLocalOnlyMessage,
+  isLocalOnlyDisabledOnHosted,
+} from "@omniroute/open-sse/config/localOnlyNoAuthProviders.ts";
 import { isFreeModel, providerHasFreeModels } from "@/shared/utils/freeModels";
 import * as log from "@/sse/utils/logger";
 import {
@@ -97,6 +101,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: validation.error.format() }, { status: 400 });
   }
   const { providerId, modelIds, connectionId, respectRateLimit, autoHideFailed } = validation.data;
+  if (isLocalOnlyDisabledOnHosted(providerId)) {
+    return NextResponse.json(
+      { error: { message: hostedLocalOnlyMessage(providerId) } },
+      { status: 400 }
+    );
+  }
   const providerConnections = await getProviderConnections({ provider: providerId });
   if (
     providerConnections.length > 0 &&

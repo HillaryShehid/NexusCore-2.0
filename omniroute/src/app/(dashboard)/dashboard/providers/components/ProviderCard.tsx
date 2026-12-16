@@ -110,6 +110,8 @@ interface ProviderCardProps {
   };
   stats: ProviderStats;
   authType?: string;
+  /** Hosted NexusRoute local-only card: locked off, no toggle or test action. */
+  localOnlyHosted?: boolean;
   onToggle: (active: boolean) => void;
   onCardClick?: (id: string) => void;
 }
@@ -313,7 +315,15 @@ export type ProviderCardHandle = {
 };
 
 const ProviderCard = forwardRef<ProviderCardHandle, ProviderCardProps>(function ProviderCard(
-  { providerId, provider, stats, authType = "apikey", onToggle, onCardClick },
+  {
+    providerId,
+    provider,
+    stats,
+    authType = "apikey",
+    localOnlyHosted = false,
+    onToggle,
+    onCardClick,
+  },
   ref
 ) {
   const t = useTranslations("providers");
@@ -396,6 +406,7 @@ const ProviderCard = forwardRef<ProviderCardHandle, ProviderCardProps>(function 
   const isKimiPartner = isKimiPartnerProviderId(provider.id || providerId);
   const isCheaperInferencePartner = isCheaperInferenceProviderId(provider.id || providerId);
   const isSponsorPartner = isKimiPartner || isCheaperInferencePartner;
+  const isLocalOnlyHosted = localOnlyHosted === true;
   const sponsorBrand = SPONSOR_BRAND_COLORS[provider.id || providerId];
   const openRouterStat = useOpenRouterProviderStat(provider.id || providerId);
   const codexServiceTierChip = renderCodexServiceTierChip(providerId, stats.codexServiceTier, t);
@@ -496,7 +507,12 @@ const ProviderCard = forwardRef<ProviderCardHandle, ProviderCardProps>(function 
   }, [onCardClick, providerId]);
 
   return (
-    <div ref={innerRef} id={`provider-${providerId}`} className="flex flex-col h-full">
+    <div
+      ref={innerRef}
+      id={`provider-${providerId}`}
+      className="flex flex-col h-full"
+      data-local-only={isLocalOnlyHosted ? "true" : undefined}
+    >
       <Link
         ref={linkElementRef}
         href={`/dashboard/providers/${providerId}`}
@@ -592,8 +608,23 @@ const ProviderCard = forwardRef<ProviderCardHandle, ProviderCardProps>(function 
               isCcCompatible ||
               isAnthropicCompatible ||
               isSponsorPartner ||
+              isLocalOnlyHosted ||
               Boolean(openRouterStat)) && (
               <div className="flex flex-wrap items-center gap-1">
+                {isLocalOnlyHosted && (
+                  <Badge
+                    variant="info"
+                    size="sm"
+                    icon={<Icon name="lock" size={12} />}
+                    title={providerText(
+                      t,
+                      "localOnlyHostedTitle",
+                      "Local-only provider. Runs on your computer; not available on hosted NexusRoute."
+                    )}
+                  >
+                    {providerText(t, "localOnlyBadge", "Local-only")}
+                  </Badge>
+                )}
                 {kimiOfficialSupporterChip}
                 {cheaperInferenceSupporterChip}
                 {openRouterPopularityChip}
@@ -623,10 +654,30 @@ const ProviderCard = forwardRef<ProviderCardHandle, ProviderCardProps>(function 
               </div>
             )}
 
+            {isLocalOnlyHosted && (
+              <p
+                className="text-xs leading-5 text-text-muted"
+                data-testid="local-only-description"
+              >
+                {providerText(
+                  t,
+                  "localOnlyHostedDescription",
+                  "Needs a CLI program and a signed-in account on your computer. Not available on hosted NexusRoute; add it in a local install."
+                )}
+              </p>
+            )}
+
             {/* Row 3 — Footer: connection status + controls (toggle, test) */}
             <div className="flex items-center justify-between gap-2 mt-auto pt-1.5 border-t border-border/40">
               <div className="flex items-center gap-1.5 text-xs flex-nowrap min-w-0 overflow-hidden">
-                {allDisabled ? (
+                {isLocalOnlyHosted ? (
+                  <Badge variant="default" size="sm">
+                    <span className="flex items-center gap-1">
+                      <Icon name="lock" size={12} />
+                      {providerText(t, "localOnlyOffBadge", "Local-only · off")}
+                    </span>
+                  </Badge>
+                ) : allDisabled ? (
                   <Badge variant="default" size="sm">
                     <span className="flex items-center gap-1">
                       <Icon name="pause_circle" size={12} />
@@ -668,7 +719,7 @@ const ProviderCard = forwardRef<ProviderCardHandle, ProviderCardProps>(function 
                 )}
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                {(Number(stats.total || 0) > 0 || authType === "no-auth") && (
+                {!isLocalOnlyHosted && (Number(stats.total || 0) > 0 || authType === "no-auth") && (
                   <div onClick={handleToggle}>
                     <Toggle
                       size="xs"
@@ -678,7 +729,7 @@ const ProviderCard = forwardRef<ProviderCardHandle, ProviderCardProps>(function 
                     />
                   </div>
                 )}
-                {isLlmProvider && (
+                {isLlmProvider && !isLocalOnlyHosted && (
                   <Button
                     size="2xs"
                     variant="outline"
@@ -689,7 +740,7 @@ const ProviderCard = forwardRef<ProviderCardHandle, ProviderCardProps>(function 
                     {tp("testLabel")}
                   </Button>
                 )}
-                {!isLlmProvider && (
+                {(!isLlmProvider || isLocalOnlyHosted) && (
                   <Icon
                     name="chevron_right"
                     className="text-text-muted opacity-0 group-hover:opacity-100 transition-opacity"
@@ -700,8 +751,10 @@ const ProviderCard = forwardRef<ProviderCardHandle, ProviderCardProps>(function 
           </div>
         </Card>
       </Link>
-      {!!stats.routingSkips?.length && <ProviderRoutingWarning skips={stats.routingSkips} />}
-      {isLlmProvider && (
+      {!!stats.routingSkips?.length && !isLocalOnlyHosted && (
+        <ProviderRoutingWarning skips={stats.routingSkips} />
+      )}
+      {isLlmProvider && !isLocalOnlyHosted && (
         <ProviderTestSlideOver
           isOpen={testExpanded}
           onClose={() => setTestExpanded(false)}

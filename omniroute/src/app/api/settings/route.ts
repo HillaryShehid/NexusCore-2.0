@@ -56,6 +56,27 @@ import {
   AUTHZ_HEADER_AUTH_KIND,
   AUTHZ_HEADER_PEER_LOCALITY,
 } from "@/server/authz/headers";
+import { getHostedRuntimeInfo } from "@omniroute/open-sse/config/localOnlyNoAuthProviders.ts";
+import { withLocalOnlyBlockedProviders } from "@/shared/utils/noAuthProviders";
+
+function settingsRuntimePayload() {
+  const runtime = getHostedRuntimeInfo();
+  return {
+    runtime,
+    hosted: runtime.hosted,
+  };
+}
+
+function withHostedLocalOnlyBlocked(
+  settings: Record<string, unknown>,
+  runtime: ReturnType<typeof getHostedRuntimeInfo>
+): Record<string, unknown> {
+  if (!runtime.hosted) return settings;
+  return {
+    ...settings,
+    blockedProviders: withLocalOnlyBlockedProviders(settings.blockedProviders, true),
+  };
+}
 
 /**
  * Force this route to run dynamically per-request and never be cached/prerendered.
@@ -221,11 +242,13 @@ export async function GET(request: Request) {
       // best effort — don't fail GET /api/settings if this lookup fails
     }
 
+    const runtimeInfo = getHostedRuntimeInfo();
     return NextResponse.json(
       {
-        ...maskSecretSettings(safeSettings),
+        ...withHostedLocalOnlyBlocked(maskSecretSettings(safeSettings), runtimeInfo),
         antigravityCreditsMode: resolveAntigravityCreditsMode(settings.antigravityCreditsMode),
         settingsRevision,
+        ...settingsRuntimePayload(),
         hasPassword: hasManagementPasswordConfigured(settings),
         runtimePorts,
         apiPort: runtimePorts.apiPort,
@@ -767,11 +790,13 @@ export async function PATCH(request: Request) {
       ...safeSettings
     } = settings;
     const settingsRevision = await getSettingsRevision();
+    const runtimeInfo = getHostedRuntimeInfo();
     const response = NextResponse.json(
       {
-        ...maskSecretSettings(safeSettings),
+        ...withHostedLocalOnlyBlocked(maskSecretSettings(safeSettings), runtimeInfo),
         antigravityCreditsMode: resolveAntigravityCreditsMode(settings.antigravityCreditsMode),
         settingsRevision,
+        ...settingsRuntimePayload(),
         ...(ignoredKeys.length > 0 ? { ignoredKeys } : {}),
       },
       { headers: settingsResponseHeaders(settingsRevision) }

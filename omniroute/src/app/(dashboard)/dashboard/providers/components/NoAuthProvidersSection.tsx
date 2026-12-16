@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { SectionHeader } from "@omniroute/ui-kit/page-header";
 import { Badge, Button, ProviderCardGrid } from "@/shared/components";
-import { computeNextBlockedProviders } from "@/shared/utils/noAuthProviders";
+import { computeNextBlockedProviders, isLocalOnlyNoAuthKey } from "@/shared/utils/noAuthProviders";
 import type { ProviderEntry } from "../providerPageUtils";
 import ProviderCard from "./ProviderCard";
 import { CategoryDot } from "./CategoryDot";
@@ -35,6 +35,8 @@ interface NoAuthProvidersSectionProps {
   blockedEntries: NoAuthEntry[];
   /** Current blocked-provider list (id/alias), used to compute the un-block delta. */
   blockedProviders: string[];
+  /** Hosted NexusRoute: local CLI providers are shown as locked local-only cards. */
+  hosted?: boolean;
   /** Persist a new blocked-provider list after a block / un-block. */
   onBlockedChange: (next: string[]) => void;
   /** Surface a failure message (block / un-block PATCH failed). */
@@ -58,6 +60,7 @@ export default function NoAuthProvidersSection({
   count,
   blockedEntries,
   blockedProviders,
+  hosted = false,
   onBlockedChange,
   onError,
   testingMode,
@@ -65,6 +68,12 @@ export default function NoAuthProvidersSection({
   onToggleProvider,
 }: NoAuthProvidersSectionProps) {
   const t = useTranslations("providers");
+  const localOnlyEntries = hosted
+    ? blockedEntries.filter((entry) => isLocalOnlyNoAuthKey(entry.providerId))
+    : [];
+  const disabledEntries = blockedEntries.filter(
+    (entry) => !localOnlyEntries.some((localOnly) => localOnly.providerId === entry.providerId)
+  );
 
   const updateBlocked = async (targetIds: string[], enable: boolean) => {
     const previous = blockedProviders;
@@ -124,9 +133,9 @@ export default function NoAuthProvidersSection({
             </Button>
             <BulkToggleButtons
               canDisable={visibleEntries.length > 0}
-              canEnable={blockedEntries.length > 0}
+              canEnable={disabledEntries.length > 0}
               onDisableAll={() => setEntriesActive(visibleEntries, false)}
-              onEnableAll={() => setEntriesActive(blockedEntries, true)}
+              onEnableAll={() => setEntriesActive(disabledEntries, true)}
             />
           </>
         }
@@ -143,13 +152,13 @@ export default function NoAuthProvidersSection({
           />
         ))}
       </ProviderCardGrid>
-      {blockedEntries.length > 0 && (
+      {disabledEntries.length > 0 && (
         <div className="flex flex-col gap-2">
           <p className="ci-eyebrow" data-weight="medium">
             {t("disabled")}
           </p>
           <ProviderCardGrid>
-            {blockedEntries.map((entry) => (
+            {disabledEntries.map((entry) => (
               <div
                 key={entry.providerId}
                 className="flex items-center justify-between gap-2 rounded-xl border border-border bg-bg-subtle px-3 py-2.5 opacity-80"
@@ -172,6 +181,32 @@ export default function NoAuthProvidersSection({
                   {t("enableProvider")}
                 </Button>
               </div>
+            ))}
+          </ProviderCardGrid>
+        </div>
+      )}
+      {hosted && localOnlyEntries.length > 0 && (
+        <div className="flex flex-col gap-2" data-testid="local-only-providers">
+          <div className="flex flex-col gap-1">
+            <p className="ci-eyebrow" data-weight="medium">
+              Local-only providers
+            </p>
+            <p className="text-xs text-text-muted">
+              These need a CLI program and a signed-in account on your computer. They are
+              disabled on hosted NexusRoute and can be enabled in a local install.
+            </p>
+          </div>
+          <ProviderCardGrid>
+            {localOnlyEntries.map((entry) => (
+              <ProviderCard
+                key={`local-only-${entry.providerId}`}
+                providerId={entry.providerId}
+                provider={entry.provider}
+                stats={entry.stats}
+                authType="no-auth"
+                localOnlyHosted
+                onToggle={() => {}}
+              />
             ))}
           </ProviderCardGrid>
         </div>

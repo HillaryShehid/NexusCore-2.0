@@ -52,6 +52,9 @@ export const ProviderSchema = z.object({
   oauthProviderId: z.string().min(1).optional(),
   serviceKinds: z.array(z.enum(SERVICE_KIND_VALUES)),
   noAuth: z.boolean().optional(),
+  isLocalCli: z.boolean().optional(),
+  localOnly: z.boolean().optional(),
+  browserBacked: z.boolean().optional(),
   anonymousFallback: z.boolean().optional(),
   managedAccount: z.boolean().optional(),
 });

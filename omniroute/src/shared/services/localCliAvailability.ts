@@ -15,6 +15,10 @@
 import { existsSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import {
+  getHostedLocalOnlyBlockedKeys,
+  isHostedRuntime,
+} from "@omniroute/open-sse/config/localOnlyNoAuthProviders.ts";
 
 type Ctx = { env: NodeJS.ProcessEnv; platform: string; homedir: string };
 
@@ -130,6 +134,11 @@ export function getUnavailableLocalCliProviderKeys(
     if (detect(full)) continue;
     keys.add(id);
     keys.add(alias);
+  }
+  // Hosted mode can never run the local CLI providers (including the ones
+  // without a binary detector); exclude all of their ids and aliases.
+  if (isHostedRuntime(full.env)) {
+    for (const key of getHostedLocalOnlyBlockedKeys(full.env)) keys.add(key);
   }
   if (useCache) cache = { at: now, keys };
   return keys;

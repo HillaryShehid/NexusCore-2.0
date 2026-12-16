@@ -39,21 +39,24 @@ import { containsMediaKind } from "../utils/mediaParts.ts";
 import { isMissingBrowserExecutable } from "./browserExecutableCheck.ts";
 import { makeExecutorErrorResult as makeErrorResult } from "../utils/error.ts";
 import { connectObscuraBrowser } from "../services/obscura.ts";
+import { shutdownIdleBrowserPool } from "../services/browserPool.ts";
 import {
   importPlaywright,
+  lowMemoryChromiumArgs,
   resolveCloudflareChromiumOverride,
 } from "../utils/playwrightChromium.ts";
 import type { Browser, Page } from "playwright";
 
 export const PLAYGROUND_URL = "https://playground.ai.cloudflare.com/";
+// The chat runs over a WebSocket opened from page context; the page does not
+// need the full Playground React app. Loading this tiny same-origin document
+// gives the WebSocket the right origin and browser TLS stack without pulling
+// in the app bundle (much lower RAM on small containers).
+const PLAYGROUND_BOOTSTRAP_URL = "https://playground.ai.cloudflare.com/api/config";
 const PLAYGROUND_WS_BASE = "wss://playground.ai.cloudflare.com/agents/playground/";
 const PLAYGROUND_UA =
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36";
-const BROWSER_ARGS = [
-  "--disable-blink-features=AutomationControlled",
-  "--no-first-run",
-  "--no-default-browser-check",
-];
+const BROWSER_ARGS = lowMemoryChromiumArgs({ headless: true });
 const MODEL_PREFIX = "@cf/";
 const DEFAULT_MODEL = "zai-org/glm-4.7-flash";
 const DEFAULT_TEMPERATURE = 0.7;
@@ -400,6 +403,9 @@ export class PlaywrightCfTransport implements CfTransport {
 
   async start(config: CfTransportConfig): Promise<CfTransportStartResult> {
     try {
+      // On small hosted plans, release an idle pooled browser (DuckDuckGo) before
+      // starting this request's browser so two Chromium instances do not overlap.
+      await shutdownIdleBrowserPool("cloudflare-playground").catch(() => false);
       // #12274: prefer the shared Obscura browser (browser-grade TLS fingerprint
       // on the WS upgrade, ~30MB) over a full Chromium per request; fall back to
       // a direct Chromium launch when Obscura is unavailable.
@@ -418,7 +424,7 @@ export class PlaywrightCfTransport implements CfTransport {
       const context = await this.browser.newContext({ userAgent: PLAYGROUND_UA });
       const page = await context.newPage();
       this.page = page;
-      await page.goto(PLAYGROUND_URL, { waitUntil: "domcontentloaded", timeout: NAV_TIMEOUT_MS });
+      await page.goto(PLAYGROUND_BOOTSTRAP_URL, { waitUntil: "domcontentloaded", timeout: NAV_TIMEOUT_MS });
       const title = await page.title().catch(() => "");
       if (title.includes("Attention Required")) {
         // #10494: this branch used to return without closing the browser it

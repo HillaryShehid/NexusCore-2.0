@@ -6,6 +6,11 @@ import { useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Card, Button, CardSkeleton } from "@/shared/components";
+import Icon from "@/shared/components/Icon";
+import {
+  hostedLocalOnlyMessage,
+  isLocalOnlyNoAuthProviderKey,
+} from "@omniroute/open-sse/config/localOnlyNoAuthProviders.ts";
 import FalNativeGate from "./components/FalNativeGate";
 import ProviderTosNotice from "@/shared/components/ProviderTosNotice";
 import {
@@ -122,10 +127,33 @@ function useProviderRadarReferral(providerId: string) {
     : null;
 }
 
-export default function ProviderDetailPageClient() {
+export default function ProviderDetailPageClient({
+  initialHostedMode = false,
+}: {
+  initialHostedMode?: boolean;
+} = {}) {
   const params = useParams();
   const searchParams = useSearchParams();
   const providerId = params.id as string;
+
+  // Hosted NexusRoute: local CLI providers are locked off and explained here.
+  // The server wrapper passes the initial hosted flag so there is no hydration
+  // flash; the settings refresh keeps it correct if runtime settings load later.
+  const [hostedMode, setHostedMode] = useState(initialHostedMode);
+  const isLocalOnlyProvider = isLocalOnlyNoAuthProviderKey(providerId);
+  const hostedLocalOnly = isLocalOnlyProvider && hostedMode;
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/settings", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data) setHostedMode(data?.runtime?.hosted === true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // ── UI-only modal state (not owned by hooks) ─────────────────────────────
   const [showOAuthModal, _setShowOAuthModal] = useState(false);
@@ -641,6 +669,40 @@ export default function ProviderDetailPageClient() {
     );
   }
 
+  if (hostedLocalOnly) {
+    return (
+      <div className="flex flex-col gap-8">
+        <ProviderPageHeader
+          providerId={providerId}
+          providerInfo={{ ...providerInfo, website: officialUrl }}
+          connectionsCount={0}
+          isOpenAICompatible={isOpenAICompatible}
+          isAnthropicProtocolCompatible={isAnthropicProtocolCompatible}
+          onOpenTutorial={() => setShowTutorialModal(true)}
+          t={t}
+          referral={referral}
+        />
+        <div
+          className="flex items-start gap-3 rounded-xl border border-border bg-bg-subtle p-4"
+          data-testid="local-only-banner"
+        >
+          <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface text-text-muted border border-border">
+            <Icon name="lock" size={18} />
+          </span>
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-text-main">Local-only provider</p>
+            <p className="mt-1 text-sm leading-6 text-text-muted">
+              {hostedLocalOnlyMessage(providerId)}
+            </p>
+            <p className="mt-2 text-sm leading-6 text-text-muted">
+              No accounts, tests or routing are enabled for this provider on hosted NexusRoute.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-8">
       <ProviderPageHeader
@@ -686,7 +748,7 @@ export default function ProviderDetailPageClient() {
           }}
         />
       )}
-      {!isUpstreamProxyProvider && isFreeNoAuth && (
+      {!isUpstreamProxyProvider && isFreeNoAuth && !hostedLocalOnly && (
         <NoAuthProviderControls
           providerId={providerId}
           providerName={providerInfo?.name || providerId}

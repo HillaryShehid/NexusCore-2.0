@@ -6,6 +6,7 @@ import { updateModelAliasSchema } from "@/shared/validation/schemas";
 import { isValidationFailure, validateBody } from "@/shared/validation/helpers";
 import { hasEligibleConnectionForModel } from "@/domain/connectionModelRules";
 import { getSettings } from "@/lib/db/settings";
+import { isLocalOnlyDisabledOnHosted } from "@omniroute/open-sse/config/localOnlyNoAuthProviders.ts";
 import {
   createModelCapabilityResolutionSnapshot,
   getResolvedModelCapabilities,
@@ -82,7 +83,9 @@ export async function handleGetModels(request: Request, dependencies: GetModelsD
     if (!showAll) {
       try {
         const connections = await getProviderConnections();
-        const active = connections.filter((c: any) => c.isActive !== false);
+        const active = connections.filter(
+          (c: any) => c.isActive !== false && !isLocalOnlyDisabledOnHosted(c.provider)
+        );
         // Include both provider IDs and their aliases in the active set.
         // PROVIDER_MODELS keys are aliases (e.g. 'cc' for 'claude', 'gh' for 'github').
         // DB connections are stored under provider IDs ('claude', 'github').
@@ -152,6 +155,7 @@ export async function handleGetModels(request: Request, dependencies: GetModelsD
     // needless capability work. One request-local snapshot supplies all persisted
     // capability and custom-vision rows to the remaining resolutions.
     const candidates = AI_MODELS.filter((model: any) => {
+      if (isLocalOnlyDisabledOnHosted(model.provider)) return false;
       if (!showAll && activeProviders && !activeProviders.has(model.provider)) return false;
       return (
         !hidePaid ||

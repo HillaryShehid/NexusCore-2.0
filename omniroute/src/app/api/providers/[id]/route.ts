@@ -50,6 +50,10 @@ import { parseM365RefreshToken } from "@/lib/providers/m365RefreshToken";
 import { sanitizeErrorMessage } from "@omniroute/open-sse/utils/error.ts";
 import { getQuotaCacheState } from "@/domain/quotaCacheState";
 import { retireUnreportedQuotaWindows } from "@/domain/quotaSnapshotPersistence";
+import {
+  hostedLocalOnlyMessage,
+  isLocalOnlyDisabledOnHosted,
+} from "@omniroute/open-sse/config/localOnlyNoAuthProviders.ts";
 
 // providerSpecificData keys only server-side writers set (key rotation health, Antigravity
 // verification state, Alibaba free-tier quota state, custom header origins). A form loaded earlier carries
@@ -199,6 +203,12 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     }
     const retirementResponse = rejectRetiredCommonChatGptWebProvider(existing.provider);
     if (retirementResponse) return retirementResponse;
+    if (isLocalOnlyDisabledOnHosted(existing.provider)) {
+      return NextResponse.json(
+        { error: hostedLocalOnlyMessage(existing.provider) },
+        { status: 400 }
+      );
+    }
 
     const m365Token = parseM365RefreshToken(existing.provider, rawIncomingPsd);
     if (!m365Token.success) {

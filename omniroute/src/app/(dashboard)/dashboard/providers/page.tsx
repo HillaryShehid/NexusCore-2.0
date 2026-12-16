@@ -19,7 +19,10 @@ import {
   IMAGE_ONLY_PROVIDER_IDS,
   VIDEO_PROVIDER_IDS,
 } from "@/shared/constants/providers";
-import { partitionNoAuthEntriesByBlocked } from "@/shared/utils/noAuthProviders";
+import {
+  partitionNoAuthEntriesByBlocked,
+  withLocalOnlyBlockedProviders,
+} from "@/shared/utils/noAuthProviders";
 import { buttonVariants } from "@omniroute/ui-kit/button";
 import { EmptyState as KitEmptyState } from "@omniroute/ui-kit/empty-state";
 import { SectionHeader } from "@omniroute/ui-kit/page-header";
@@ -244,6 +247,7 @@ function ProvidersPageContent() {
   const [providerNodes, setProviderNodes] = useState<any[]>([]);
   const [ccCompatibleProviderEnabled, setCcCompatibleProviderEnabled] = useState(false);
   const [blockedProviders, setBlockedProviders] = useState<string[]>([]);
+  const [hostedRuntime, setHostedRuntime] = useState<{ hosted: boolean }>({ hosted: false });
   const [expirations, setExpirations] = useState<any>(null);
   const [codexGlobalServiceMode, setCodexGlobalServiceMode] =
     useState<CodexGlobalServiceMode>("none");
@@ -326,6 +330,7 @@ function ProvidersPageContent() {
         setCcCompatibleProviderEnabled(data.ccCompatibleProviderEnabled);
         if (data.expirations) setExpirations(data.expirations);
         if (data.blockedProviders) setBlockedProviders(data.blockedProviders);
+        setHostedRuntime({ hosted: data.runtime?.hosted === true });
         setCodexGlobalServiceMode(getCodexGlobalServiceMode(data.settings));
         void data.openRouterProviderStats.then(setOpenRouterProviderStats);
       } catch (error) {
@@ -598,8 +603,12 @@ function ProvidersPageContent() {
   // which left users unable to find/restore a disabled no-auth provider (#5166/#5183).
   // `noAuthEntriesAll` keeps only the visible (non-blocked) entries, so every downstream
   // aggregate/count/model list that consumes it is unchanged.
+  const effectiveBlockedProviders = withLocalOnlyBlockedProviders(
+    blockedProviders,
+    hostedRuntime.hosted
+  );
   const { visible: noAuthEntriesAll, blocked: blockedNoAuthEntries } =
-    partitionNoAuthEntriesByBlocked(rawNoAuthEntriesAll, blockedProviders);
+    partitionNoAuthEntriesByBlocked(rawNoAuthEntriesAll, effectiveBlockedProviders);
   const visibleBlockedNoAuthEntries =
     connectionStatus === "all" ? blockedNoAuthEntries : filterEntries(blockedNoAuthEntries);
   const noAuthEntries = filterEntries(noAuthEntriesAll);
@@ -1250,7 +1259,8 @@ function ProvidersPageContent() {
                   visibleEntries={noAuthEntries}
                   count={countConfigured(noAuthEntriesAll)}
                   blockedEntries={visibleBlockedNoAuthEntries}
-                  blockedProviders={blockedProviders}
+                  blockedProviders={effectiveBlockedProviders}
+                  hosted={hostedRuntime.hosted}
                   onBlockedChange={setBlockedProviders}
                   onError={(msg) => notify.error(msg)}
                   testingMode={testingMode}

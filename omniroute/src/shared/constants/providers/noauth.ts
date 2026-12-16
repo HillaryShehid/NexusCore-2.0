@@ -15,6 +15,7 @@ export const NOAUTH_PROVIDERS = {
     hasFree: false,
     serviceKinds: ["llm"],
     isLocalCli: true,
+    localOnly: true,
     toolCalling: "emulated",
     authHint: "Authentication is owned by the official Devin CLI in its isolated bridge volume.",
     notice: {
@@ -92,6 +93,7 @@ export const NOAUTH_PROVIDERS = {
     hasFree: false,
     serviceKinds: ["llm"],
     isLocalCli: true,
+    localOnly: true,
     freeNote:
       "Local passthrough — runs the Augment CLI (`auggie`) on this machine. Auth is handled by `auggie login`, not OmniRoute.",
     authHint:
@@ -112,6 +114,7 @@ export const NOAUTH_PROVIDERS = {
     hasFree: false,
     serviceKinds: ["llm"],
     isLocalCli: true,
+    localOnly: true,
     authHint:
       "No API key stored by OmniRoute. The local ZCode app-server uses the existing builtin:zai-coding-plan login.",
     notice: {
@@ -129,6 +132,7 @@ export const NOAUTH_PROVIDERS = {
     noAuth: true,
     hasFree: false,
     serviceKinds: ["llm"],
+    localOnly: true,
     toolCalling: "native",
     authHint:
       "No API key stored by OmniRoute. The provider reads the local MiniMax Code profile to authenticate a run. You can also sign in to your MiniMax account from this page (device code) \u2014 the credential is written into that same local profile.",
@@ -148,6 +152,7 @@ export const NOAUTH_PROVIDERS = {
     hasFree: false,
     serviceKinds: ["llm"],
     isLocalCli: true,
+    localOnly: true,
     // No subscriptionRisk / riskNoticeVariant: unlike the `codex` provider (which
     // replays your ChatGPT/OpenAI session token to the API), this transport drives
     // the Codex CLI's own `codex app-server` over JSON-RPC/WebSocket. The CLI owns

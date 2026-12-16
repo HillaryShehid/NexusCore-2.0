@@ -22,6 +22,7 @@ import { isValidationFailure, validateBody } from "@/shared/validation/helpers";
 import { requireManagementAuth } from "@/lib/api/requireManagementAuth";
 import { sanitizeErrorMessage } from "@omniroute/open-sse/utils/error";
 import { getRequestPeerLocality } from "@/shared/utils/apiAuth";
+import { isLocalOnlyDisabledOnHosted } from "@omniroute/open-sse/config/localOnlyNoAuthProviders.ts";
 
 // Determine auth type group for a provider id
 function getAuthGroup(providerId) {
@@ -148,6 +149,13 @@ export async function POST(request) {
         { status: 400 }
       );
     }
+
+    // Hosted NexusRoute: local-only CLI providers can never work in the
+    // container. Exclude them from every batch mode so they never show up as
+    // failures in Test all summaries or notifications.
+    connectionsToTest = connectionsToTest.filter(
+      (conn) => !isLocalOnlyDisabledOnHosted(conn.provider)
+    );
 
     if (connectionsToTest.length === 0) {
       // Include a summary so consumers gated on `summary` still get feedback

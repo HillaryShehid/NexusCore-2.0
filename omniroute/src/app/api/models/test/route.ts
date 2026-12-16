@@ -8,6 +8,10 @@ import { isModelEndpointCapabilityGateEnabled } from "@/lib/providerModels/endpo
 import { sanitizeErrorMessage } from "@omniroute/open-sse/utils/error.ts";
 import { getSettings } from "@/lib/db/settings";
 import { isFreeModel, providerHasFreeModels } from "@/shared/utils/freeModels";
+import {
+  hostedLocalOnlyMessage,
+  isLocalOnlyDisabledOnHosted,
+} from "@omniroute/open-sse/config/localOnlyNoAuthProviders";
 
 const testModelSchema = z.object({
   providerId: z.string().min(1),
@@ -43,6 +47,18 @@ export async function POST(request: Request) {
       );
     }
     const { providerId, modelId, connectionId } = validation.data;
+    // Hosted NexusRoute: local CLI providers are skipped, never shown as failures.
+    if (isLocalOnlyDisabledOnHosted(providerId)) {
+      const message = hostedLocalOnlyMessage(providerId);
+      return NextResponse.json({
+        status: "skipped",
+        skipped: true,
+        localOnly: true,
+        latencyMs: 0,
+        error: message,
+        warning: message,
+      });
+    }
     // #16929 (opt-in): a trusted endpoint tag with no provider adapter is answered
     // locally with 422 instead of dispatching a doomed test. The flag is read first so
     // the default path does no extra catalog read.

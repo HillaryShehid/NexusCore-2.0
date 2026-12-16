@@ -155,6 +155,8 @@ export async function loadHealthContext(
   const { normalizeBlockedProviderSet, isNoAuthProviderBlocked } =
     await import("@/shared/utils/noAuthProviders");
   const { NOAUTH_PROVIDERS } = await import("@/shared/constants/providers/noauth");
+  const { getHostedLocalOnlyBlockedKeys } =
+    await import("@omniroute/open-sse/config/localOnlyNoAuthProviders.ts");
 
   const { aliasToProviderId, providerIdToAlias } = buildAliasMaps();
   let resolvedSettings = settings;
@@ -168,6 +170,7 @@ export async function loadHealthContext(
   const blockedProviders = normalizeBlockedProviderSet(
     (resolvedSettings as Record<string, unknown>).blockedProviders
   );
+  for (const key of getHostedLocalOnlyBlockedKeys()) blockedProviders.add(key);
   const connections = await loadConnections();
   const activeAliases = new Set<string>();
   for (const conn of connections) {
