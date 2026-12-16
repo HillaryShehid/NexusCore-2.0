@@ -162,6 +162,18 @@ async function cleanup(): Promise<void> {
     } catch {
       /* proxy traffic metering never blocks shutdown; it reports its own persistence gaps */
     }
+    try {
+      const { flushDurableStateNow } = await import("@/server/nexus/durableState");
+      const flushed = await flushDurableStateNow();
+      if (flushed?.saved) {
+        console.log("[Shutdown] Durable OmniRoute state snapshot flushed.");
+      }
+    } catch (error) {
+      console.warn(
+        "[Shutdown] Durable OmniRoute state snapshot flush failed:",
+        (error as Error).message
+      );
+    }
     if (closeAuditDb()) {
       console.log("[Shutdown] MCP audit database checkpointed and closed.");
     }

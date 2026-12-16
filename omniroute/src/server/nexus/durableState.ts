@@ -134,6 +134,12 @@ export interface HydrateResult {
     | "no-snapshot"
     | "invalid-snapshot"
     | "load-failed";
+  /**
+   * True only when the boot outcome makes it safe to upload a new snapshot.
+   * A failed read or an unreadable durable copy must never be overwritten by
+   * an empty freshly-created local database.
+   */
+  syncAllowed: boolean;
   sourceId?: string;
   sha256?: string;
   rawBytes?: number;
@@ -148,6 +154,8 @@ export interface SqliteSnapshotAdapter {
 export interface StartSyncOptions {
   sqliteFile: string;
   captureSnapshot: () => Promise<Buffer>;
+  allowWrites?: boolean;
+  blockedReason?: string;
   env?: NodeJS.ProcessEnv;
   fetchImpl?: DurableStateFetch;
   logger?: DurableStateLogger;
@@ -306,9 +314,12 @@ async function hranaPipeline(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   (timer as unknown as { unref?: () => void }).unref?.();
-  let response: { ok: boolean; status: number; text(): Promise<string> };
+  let response: { ok: boolean; status: number; text(): Promise<string> } | null = null;
+  let text = "";
   try {
-    response = await fetchImpl(endpoint, {
+    // Keep the abort timer armed through the body read: a stalled response
+    // body must not hang boot hydration or leave the watcher permanently busy.
+    const fetched = await fetchImpl(endpoint, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${config.token}`,
@@ -318,13 +329,15 @@ async function hranaPipeline(
       body: JSON.stringify({ requests: [...requests, { type: "close" } as HranaCloseRequest] }),
       signal: controller.signal,
     });
+    response = fetched;
+    text = await fetched.text();
   } catch (error) {
     throw new Error(`Turso request failed: ${errorMessage(error)}`);
   } finally {
     clearTimeout(timer);
   }
 
-  const text = await response.text();
+  if (!response) throw new Error("Turso request failed: empty response.");
   if (!response.ok) {
     throw new Error(`Turso HTTP ${response.status}: ${text.slice(0, 200)}`);
   }
@@ -725,11 +738,16 @@ function writeRestoredSnapshot(sqliteFile: string, bytes: Buffer): void {
  */
 export async function hydrateAtBoot(options: HydrateOptions): Promise<HydrateResult> {
   const config = resolveDurableStateConfig(options.env);
-  if (!config) return { restored: false, reason: "not-configured" };
+  if (!config) return { restored: false, reason: "not-configured", syncAllowed: false };
   const logger = options.logger ?? defaultLogger;
   const inspection = await inspectLocalStore(options.sqliteFile);
   if (!inspection.empty) {
-    return { restored: false, reason: "local-store-has-data", detail: inspection.reason };
+    return {
+      restored: false,
+      reason: "local-store-has-data",
+      syncAllowed: true,
+      detail: inspection.reason,
+    };
   }
 
   let sawInvalid = false;
@@ -745,7 +763,7 @@ export async function hydrateAtBoot(options: HydrateOptions): Promise<HydrateRes
       }
       const message = errorMessage(error);
       logger.warn(`[NEXUS-STATE] Could not read the durable snapshot from Turso: ${message}`);
-      return { restored: false, reason: "load-failed", detail: message };
+      return { restored: false, reason: "load-failed", syncAllowed: false, detail: message };
     }
     if (!snapshot) continue;
     try {
@@ -761,13 +779,18 @@ export async function hydrateAtBoot(options: HydrateOptions): Promise<HydrateRes
     return {
       restored: true,
       reason: "restored",
+      syncAllowed: true,
       sourceId: snapshot.meta.id,
       sha256: snapshot.meta.sha256,
       rawBytes: snapshot.bytes.length,
       updatedAt: snapshot.meta.updatedAt,
     };
   }
-  return { restored: false, reason: sawInvalid ? "invalid-snapshot" : "no-snapshot" };
+  return {
+    restored: false,
+    reason: sawInvalid ? "invalid-snapshot" : "no-snapshot",
+    syncAllowed: !sawInvalid,
+  };
 }
 
 /**
@@ -819,6 +842,12 @@ export async function startDurableStateSync(
     return { enabled: false, stop() {}, async flushNow() { return null; } };
   }
   const logger = options.logger ?? defaultLogger;
+  if (options.allowWrites === false) {
+    logger.warn(
+      `[NEXUS-STATE] Durable sync disabled at boot (${options.blockedReason || "restore not safe"}); the existing durable snapshot was left untouched.`
+    );
+    return { enabled: false, stop() {}, async flushNow() { return null; } };
+  }
   const fetchImpl = resolveFetch(options.fetchImpl);
   const table = durableStateTableName(config);
   const env = options.env ?? process.env;
@@ -975,6 +1004,12 @@ export async function startDurableStateSync(
     },
     async flushNow() {
       if (stopped) return null;
+      // Let an in-flight snapshot finish first, then push the latest state.
+      const deadline = Date.now() + REQUEST_TIMEOUT_MS;
+      while (busy && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      if (stopped || busy) return null;
       return attempt(false);
     },
   };
@@ -999,4 +1034,12 @@ export async function startDurableStateSync(
   (timer as unknown as { unref?: () => void }).unref?.();
 
   return handle;
+}
+
+/**
+ * Push a final snapshot during graceful shutdown, before cleanup closes the
+ * live SQLite connection. No-op when durable sync is not running.
+ */
+export async function flushDurableStateNow(): Promise<SaveSnapshotResult | null> {
+  return activeSyncHandle ? activeSyncHandle.flushNow() : null;
 }

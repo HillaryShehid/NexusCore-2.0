@@ -93,14 +93,18 @@ service:
    (`src/server/nexus/durableState.ts`) checks the local store. If
    `storage.sqlite` is missing or has no operator data, it downloads the newest
    valid snapshot from the `omniroute_state` table and writes it to `DATA_DIR`
-   before the server starts. A non-empty local store is never overwritten.
+   before the server starts. A non-empty local store is never overwritten. If
+   the durable copy cannot be read or validated, the boot continues but the
+   sync watcher stays off for that instance, so a fresh empty database never
+   replaces a good snapshot during a transient Turso outage.
 2. **Snapshot on change.** While the gateway runs, a wrapper watcher checks
    SQLite change markers (`PRAGMA data_version` plus file/WAL stat) and saves a
    fresh consistent snapshot through SQLite's native backup path after writes
    settle. The snapshot is compressed with gzip (about 0.2 MB for a typical
    ~3.5 MB database), so Turso's free tier has plenty of room. The previous
    snapshot is kept as `id = 'previous'`; hydration falls back to it if the
-   newest row is corrupt or fails its SQLite integrity check.
+   newest row is corrupt or fails its SQLite integrity check. During graceful
+   shutdown the wrapper flushes one final snapshot before closing SQLite.
 3. **What is kept.** The snapshot is the full SQLite database: provider
    connections (including encrypted keys), provider nodes, combos, gateway API
    keys with their hashes, settings, and every other OmniRoute table. Because

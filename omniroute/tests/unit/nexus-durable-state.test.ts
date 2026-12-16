@@ -72,6 +72,7 @@ function decodeArg(arg: Row): unknown {
 async function startFakeTurso() {
   const store = new sqlite.DatabaseSync(":memory:");
   const stats = { requests: 0, writes: 0 };
+  let failReads = false;
   const server = http.createServer((req, res) => {
     if (req.method !== "POST" || !req.url?.endsWith("/v2/pipeline")) {
       res.statusCode = 404;
@@ -113,6 +114,13 @@ async function startFakeTurso() {
           want_rows?: boolean;
         };
         try {
+          if (failReads && /^\s*SELECT/i.test(String(stmt.sql || ""))) {
+            results.push({
+              type: "error",
+              error: { message: "simulated Turso outage", code: "SQLITE_ERROR" },
+            });
+            continue;
+          }
           const args = (stmt.args || []).map(decodeArg);
           const prepared = store.prepare(String(stmt.sql || ""));
           if (stmt.want_rows) {
@@ -154,6 +162,9 @@ async function startFakeTurso() {
     token: "test-token",
     store,
     stats,
+    setFailReads(value: boolean) {
+      failReads = value;
+    },
     async close() {
       await new Promise<void>((resolve) => server.close(() => resolve()));
       store.close();
@@ -336,6 +347,7 @@ test("hydrateAtBoot restores an empty boot directory with providers, combo, gate
   });
   assert.equal(result.restored, true);
   assert.equal(result.reason, "restored");
+  assert.equal(result.syncAllowed, true);
   assert.equal(result.sourceId, "current");
   assert.equal(result.rawBytes, source.bytes.length);
   assert.equal(fs.existsSync(`${sqliteFile}-wal`), false);
@@ -446,6 +458,7 @@ test("hydrateAtBoot leaves a non-empty local store untouched", async (t) => {
   });
   assert.equal(result.restored, false);
   assert.equal(result.reason, "local-store-has-data");
+  assert.equal(result.syncAllowed, true);
   assert.deepEqual(fs.readFileSync(local.file), local.bytes);
 });
 
@@ -508,6 +521,7 @@ test("hydrateAtBoot rejects corrupted snapshots and falls back to the previous s
   });
   assert.equal(failed.restored, false);
   assert.equal(failed.reason, "invalid-snapshot");
+  assert.equal(failed.syncAllowed, false);
   assert.equal(fs.existsSync(secondFile), false);
 });
 
@@ -522,7 +536,136 @@ test("hydrateAtBoot is a no-op when Turso variables are absent", async (t) => {
   });
   assert.equal(result.restored, false);
   assert.equal(result.reason, "not-configured");
+  assert.equal(result.syncAllowed, false);
   assert.equal(fs.existsSync(sqliteFile), false);
+});
+
+test("hydrateAtBoot load failure keeps durable rows intact and blocks sync writes", async (t) => {
+  const turso = await startFakeTurso();
+  t.after(() => turso.close());
+  const config = { url: turso.url, token: turso.token };
+  const source = await createSnapshotFile(seedOmniData);
+  t.after(() => fs.rmSync(source.dir, { recursive: true, force: true }));
+  await saveSnapshot(config, source.bytes);
+  const beforeRows = turso.store
+    .prepare(`SELECT id, sha256, size, updated_at FROM ${DURABLE_STATE_TABLE} ORDER BY id`)
+    .all();
+
+  // Simulate a transient Turso outage during boot hydration.
+  turso.setFailReads(true);
+  const bootDir = makeTempDir("omniroute-durable-loadfail-");
+  t.after(() => fs.rmSync(bootDir, { recursive: true, force: true }));
+  const sqliteFile = path.join(bootDir, "storage.sqlite");
+  const logs: string[] = [];
+  const logger = { info: (message: string) => logs.push(message), warn: (message: string) => logs.push(message) };
+  const result = await hydrateAtBoot({
+    sqliteFile,
+    env: { TURSO_DATABASE_URL: turso.url, TURSO_AUTH_TOKEN: turso.token },
+    logger,
+  });
+  assert.equal(result.restored, false);
+  assert.equal(result.reason, "load-failed");
+  assert.equal(result.syncAllowed, false);
+  assert.equal(fs.existsSync(sqliteFile), false);
+
+  const requestsBefore = turso.stats.requests;
+  const handle = await startDurableStateSync({
+    sqliteFile,
+    captureSnapshot: async () => source.bytes,
+    env: { TURSO_DATABASE_URL: turso.url, TURSO_AUTH_TOKEN: turso.token },
+    logger,
+    allowWrites: result.syncAllowed,
+    blockedReason: result.reason,
+    pollMs: 25,
+    quietMs: 0,
+    minSnapshotMs: 0,
+    maxDelayMs: 0,
+  });
+  t.after(() => handle.stop());
+  assert.equal(handle.enabled, false);
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  assert.equal(turso.stats.requests, requestsBefore, "blocked sync must not contact Turso");
+  assert.equal(await handle.flushNow(), null);
+  const afterRows = turso.store
+    .prepare(`SELECT id, sha256, size, updated_at FROM ${DURABLE_STATE_TABLE} ORDER BY id`)
+    .all();
+  assert.deepEqual(afterRows, beforeRows);
+  assert.ok(logs.some((line) => line.includes("Could not read the durable snapshot from Turso")));
+  assert.ok(logs.some((line) => line.includes("Durable sync disabled at boot")));
+});
+
+test("flushNow pushes pending changes immediately for graceful shutdown", async (t) => {
+  const turso = await startFakeTurso();
+  t.after(() => turso.close());
+  const config = { url: turso.url, token: turso.token };
+  const workDir = makeTempDir("omniroute-durable-flush-");
+  t.after(() => fs.rmSync(workDir, { recursive: true, force: true }));
+  const sqliteFile = path.join(workDir, "storage.sqlite");
+  const db = new sqlite.DatabaseSync(sqliteFile);
+  t.after(() => {
+    try {
+      db.close();
+    } catch {
+      // Already closed on some paths.
+    }
+  });
+  db.exec("PRAGMA journal_mode=WAL");
+  seedOmniData(db);
+
+  const handle = await startDurableStateSync({
+    sqliteFile,
+    captureSnapshot: () =>
+      snapshotDatabase({
+        async backup(destination: string) {
+          await sqlite.backup(db, destination);
+        },
+      }),
+    env: { TURSO_DATABASE_URL: turso.url, TURSO_AUTH_TOKEN: turso.token },
+    logger: { info() {}, warn() {} },
+    pollMs: 10_000,
+    quietMs: 60_000,
+    minSnapshotMs: 60_000,
+    maxDelayMs: 600_000,
+  });
+  t.after(() => handle.stop());
+  assert.equal(handle.enabled, true);
+
+  await waitFor(() => {
+    try {
+      const row = turso.store
+        .prepare(`SELECT COUNT(*) AS n FROM ${DURABLE_STATE_TABLE} WHERE id = 'current'`)
+        .get() as Row;
+      return Number(row.n) === 1;
+    } catch {
+      return false;
+    }
+  });
+
+  db.prepare("INSERT INTO key_value (namespace, key, value) VALUES (?, ?, ?)").run(
+    "settings",
+    "shutdownFlush",
+    "1"
+  );
+  const flushed = await handle.flushNow();
+  assert.equal(flushed?.saved, true);
+  const snapshot = await loadSnapshot(config);
+  assert.ok(snapshot);
+  const dir = makeTempDir("omniroute-durable-flush-read-");
+  try {
+    const file = path.join(dir, "check.sqlite");
+    fs.writeFileSync(file, snapshot.bytes);
+    const check = new sqlite.DatabaseSync(file);
+    try {
+      const row = check
+        .prepare("SELECT value FROM key_value WHERE namespace = 'settings' AND key = 'shutdownFlush'")
+        .get() as Row | undefined;
+      assert.equal(row?.value, "1");
+    } finally {
+      check.close();
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("startDurableStateSync snapshots writes after they settle and stays quiet while idle", async (t) => {

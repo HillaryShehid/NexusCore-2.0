@@ -557,6 +557,10 @@ export async function registerNodejs(): Promise<void> {
   // Render's free service disk is ephemeral. Restore that snapshot before ANY
   // startup step can open (or create) the local SQLite file on an empty
   // container. No-op unless TURSO_DATABASE_URL and TURSO_AUTH_TOKEN are set.
+  // If a configured restore could not be read or validated, snapshot sync is
+  // disabled for this boot so the good durable copy is never overwritten.
+  let durableSyncAllowed = true;
+  let durableSyncBlockedReason: string | undefined;
   if (process.env.OMNIROUTE_BUILDING !== "1") {
     try {
       const [{ resolveWritableDataDir }, { hydrateAtBoot }] = await Promise.all([
@@ -570,11 +574,15 @@ export async function registerNodejs(): Promise<void> {
           `[NEXUS-STATE] Restored OmniRoute state from durable Turso snapshot (${hydration.sourceId}, ${hydration.rawBytes} bytes, saved ${hydration.updatedAt}).`
         );
       } else if (hydration.reason === "invalid-snapshot" || hydration.reason === "load-failed") {
+        durableSyncAllowed = false;
+        durableSyncBlockedReason = hydration.reason;
         console.warn(
           `[NEXUS-STATE] Durable snapshot not restored: ${hydration.reason}${hydration.detail ? ` (${hydration.detail})` : ""}.`
         );
       }
     } catch (err: unknown) {
+      durableSyncAllowed = false;
+      durableSyncBlockedReason = "hydration-error";
       const msg = err instanceof Error ? err.message : String(err);
       console.warn("[NEXUS-STATE] Durable state hydration failed (non-fatal):", msg);
     }
@@ -1084,6 +1092,8 @@ export async function registerNodejs(): Promise<void> {
         await startDurableStateSync({
           sqliteFile: SQLITE_FILE,
           captureSnapshot: () => snapshotDatabase(getDbInstance()),
+          allowWrites: durableSyncAllowed,
+          blockedReason: durableSyncBlockedReason,
         });
       }
     } catch (err: unknown) {
