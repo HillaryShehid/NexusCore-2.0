@@ -42,6 +42,11 @@ Set these on the OmniRoute Render service:
 - `OMNIROUTE_BROWSER_POOL=on`, `WEB_COOKIE_USE_BROWSER=1` and
   `OMNIROUTE_BROWSER_POOL_IDLE_MS=15000`: keep the browser pool enabled and
   short-lived.
+- `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`: the same NexusCore Turso
+  database as the backend. Both must be set; with them OmniRoute keeps a
+  compressed SQLite snapshot in the `omniroute_state` table and restores it on
+  an empty boot. Leave both unset for local SQLite development, or set your
+  own Turso database in `omniroute/.env` to try the sync locally.
 
 The hosted image includes Playwright, Chromium and `chromium-headless-shell`.
 Headless browser launches use low-memory flags and the smaller headless shell;
@@ -78,22 +83,51 @@ are never returned by the Nexus API.
 ## SQLite data across Render restarts
 
 Render free web services use ephemeral disks. On every restart, redeploy, or
-idle spin-down, the OmniRoute container starts with an empty `storage.sqlite`
-unless its state is restored. Two paths keep data:
+idle spin-down, the OmniRoute container starts with an empty `/app/data`.
 
-1. **Persistent disk (needs a paid Render plan).** Add a Render disk mounted at
-   `/app/data` to the `nexus-route` service. `DATA_DIR` already points there.
-   This is the simplest reliable option.
-2. **Durable backup copy (free plan).** NexusCore's provider migration is
-   idempotent and can rebuild connections from the Nexus key pool after a
-   restart. For combos, settings and keys created only in OmniRoute, use
-   OmniRoute's own Settings → Database backup export/import, or wire the
-   backend export/import routes to a durable store.
+OmniRoute now keeps its state in NexusCore's durable Turso database when
+`TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` are set on the `nexus-route`
+service:
 
-The Render free plan cannot attach a disk. Adding the disk needs a plan change
-from the Render dashboard owner. On the free service, plan to click **Copy my
-providers in** again after a restart; combos, OmniRoute-created keys, settings
-and request logs are lost unless exported first.
+1. **Hydrate on boot.** Before OmniRoute opens SQLite, its startup hook
+   (`src/server/nexus/durableState.ts`) checks the local store. If
+   `storage.sqlite` is missing or has no operator data, it downloads the newest
+   valid snapshot from the `omniroute_state` table and writes it to `DATA_DIR`
+   before the server starts. A non-empty local store is never overwritten.
+2. **Snapshot on change.** While the gateway runs, a wrapper watcher checks
+   SQLite change markers (`PRAGMA data_version` plus file/WAL stat) and saves a
+   fresh consistent snapshot through SQLite's native backup path after writes
+   settle. The snapshot is compressed with gzip (about 0.2 MB for a typical
+   ~3.5 MB database), so Turso's free tier has plenty of room. The previous
+   snapshot is kept as `id = 'previous'`; hydration falls back to it if the
+   newest row is corrupt or fails its SQLite integrity check.
+3. **What is kept.** The snapshot is the full SQLite database: provider
+   connections (including encrypted keys), provider nodes, combos, gateway API
+   keys with their hashes, settings, and every other OmniRoute table. Because
+   the hash and the encrypted row are restored together, existing gateway keys
+   keep working after a restart or redeploy. `STORAGE_ENCRYPTION_KEY` must stay
+   the same across deploys so encrypted provider keys can still be read.
+
+Setup on Render:
+
+- Add `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` to the `nexus-route` service
+  with the same values as the backend. In the Render dashboard, changing an
+  environment variable redeploys the service; the snapshot already stored in
+  Turso is restored on that boot.
+- Set `OMNIROUTE_STATE_POLL_MS`, `OMNIROUTE_STATE_QUIET_MS`,
+  `OMNIROUTE_STATE_MIN_SNAPSHOT_MS` or `OMNIROUTE_STATE_MAX_DELAY_MS` only if
+  you need to tune the watcher (defaults: 3000 / 1500 / 15000 / 45000 ms).
+- Leave both `TURSO_*` variables unset for ordinary local development: the
+  local SQLite file works exactly as before and no network calls are made.
+  Setting your own Turso database in `omniroute/.env` enables the same
+  save/restore flow locally.
+- A paid Render persistent disk mounted at `/app/data` is still the simplest
+  option if the service ever moves to a paid plan, but the free plan no longer
+  loses providers, combos, gateway keys or settings on restart.
+
+Secrets stay out of Git: the Turso credentials live in Render environment
+variables, and snapshots (which contain encrypted provider keys and key hashes)
+are stored only in the private Turso database, never in the repository.
 
 ## Browser-backed no-auth providers
 

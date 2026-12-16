@@ -6,6 +6,7 @@
  * and emit spurious "not supported in Edge Runtime" warnings.
  */
 
+import path from "node:path";
 import { markServerReady, markServerStarting } from "@/lib/serverLifecycle";
 import { isBackgroundServicesDisabled } from "@/lib/env/backgroundServices";
 import { isStoreEdition } from "@/lib/env/storeEdition";
@@ -552,6 +553,33 @@ export async function registerNodejs(): Promise<void> {
   // of the generic "next-server" standalone server name.
   process.title = renameProcessTitle(process.title);
 
+  // Hosted NexusRoute keeps its data in the NexusCore Turso database because
+  // Render's free service disk is ephemeral. Restore that snapshot before ANY
+  // startup step can open (or create) the local SQLite file on an empty
+  // container. No-op unless TURSO_DATABASE_URL and TURSO_AUTH_TOKEN are set.
+  if (process.env.OMNIROUTE_BUILDING !== "1") {
+    try {
+      const [{ resolveWritableDataDir }, { hydrateAtBoot }] = await Promise.all([
+        import("@/lib/dataPaths"),
+        import("@/server/nexus/durableState"),
+      ]);
+      const sqliteFile = path.join(resolveWritableDataDir({}), "storage.sqlite");
+      const hydration = await hydrateAtBoot({ sqliteFile });
+      if (hydration.restored) {
+        console.log(
+          `[NEXUS-STATE] Restored OmniRoute state from durable Turso snapshot (${hydration.sourceId}, ${hydration.rawBytes} bytes, saved ${hydration.updatedAt}).`
+        );
+      } else if (hydration.reason === "invalid-snapshot" || hydration.reason === "load-failed") {
+        console.warn(
+          `[NEXUS-STATE] Durable snapshot not restored: ${hydration.reason}${hydration.detail ? ` (${hydration.detail})` : ""}.`
+        );
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn("[NEXUS-STATE] Durable state hydration failed (non-fatal):", msg);
+    }
+  }
+
   // Record event-loop stalls (silent multi-minute freezes otherwise leave no
   // trace): a 1s monotonic timer logs one line at resume past the threshold
   // with memory + in-flight counts, and the counter/maximum surface on the
@@ -1043,6 +1071,26 @@ export async function registerNodejs(): Promise<void> {
   await import("@/lib/webhooks/webhookQueue")
     .then(({ startWebhookDeliveryWorker }) => startWebhookDeliveryWorker())
     .catch(() => console.warn("[STARTUP] Webhook delivery worker failed to start"));
+
+  // Hosted NexusRoute: keep the durable Turso snapshot in sync with console
+  // changes (providers, combos, gateway keys, settings) so the next restart or
+  // redeploy restores them. No-op unless TURSO_DATABASE_URL and TURSO_AUTH_TOKEN
+  // are set, so local SQLite development keeps working unchanged.
+  if (process.env.OMNIROUTE_BUILDING !== "1") {
+    try {
+      const [{ SQLITE_FILE, getDbInstance }, { snapshotDatabase, startDurableStateSync }] =
+        await Promise.all([import("@/lib/db/core"), import("@/server/nexus/durableState")]);
+      if (SQLITE_FILE) {
+        await startDurableStateSync({
+          sqliteFile: SQLITE_FILE,
+          captureSnapshot: () => snapshotDatabase(getDbInstance()),
+        });
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn("[NEXUS-STATE] Could not start durable state sync (non-fatal):", msg);
+    }
+  }
 
   markServerReady();
 }
