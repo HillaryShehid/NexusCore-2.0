@@ -555,7 +555,7 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/home/node/.cache/ms-playwright
 USER root
 
 RUN if [ "$OMNIROUTE_HOSTED" = "true" ]; then \
-      apk add --no-cache fontconfig font-liberation font-opensans gtk+3.0 mesa mesa-glx \
+      apk add --no-cache fontconfig font-liberation font-opensans gtk-3 mesa mesa-glx \
         so:libnss3.so so:libnssutil3.so so:libsmime3.so so:libnspr4.so \
         so:libX11.so.6 so:libXcomposite.so.1 so:libXdamage.so.1 so:libXext.so.6 so:libXfixes.so.3 \
         so:libXrandr.so.2 so:libasound.so.2 so:libatk-1.0.so.0 so:libatk-bridge-2.0.so.0 so:libatspi.so.0 \
