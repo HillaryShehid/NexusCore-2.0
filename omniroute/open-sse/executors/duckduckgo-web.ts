@@ -329,6 +329,23 @@ function buildDuckDuckGoPayload(
   return payload;
 }
 
+function extractBrowserBackedErrorMessage(body: Buffer): string | null {
+  try {
+    const parsed = JSON.parse(body.toString("utf8")) as {
+      error?: string | { message?: unknown };
+    };
+    const error = parsed?.error;
+    if (typeof error === "string" && error.trim()) return error.trim();
+    if (error && typeof error === "object") {
+      const message = error.message;
+      return typeof message === "string" && message.trim() ? message.trim() : null;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 function normalizeDuckDuckGoError(status: number, body: string): string {
   const parsed = parseDuckDuckGoError(body);
   if (parsed) {
@@ -510,6 +527,13 @@ export class DuckDuckGoWebExecutor extends BaseExecutor {
         postSubmitWaitMs: 15000,
       });
       if (result.status > 0) {
+        // Keep the helper's own JSON error message (network timeout, blocked
+        // host, or anti-abuse detail) instead of reducing it to a generic
+        // "returned HTTP <status>" line while normalizing the body.
+        if (result.status >= 400) {
+          const message = extractBrowserBackedErrorMessage(result.body);
+          if (message) return errorResponse(result.status, message);
+        }
         // Wrap the captured body as a Response so processResponse
         // (already a streaming/non-streaming transformer) can be
         // reused unchanged.

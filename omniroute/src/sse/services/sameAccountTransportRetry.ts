@@ -63,6 +63,15 @@ export function isRetryablePreOutputTransportError(
   const text = String(errorText || "");
   const numericStatus = Number(status);
   if (NON_RETRYABLE_TRANSPORT_STATUSES.has(numericStatus)) return false;
+  // A host network path that cannot reach the provider (DNS/firewall/stalled
+  // egress) is not a transient connection reset; replaying immediately just
+  // doubles the wait and hides the clear timeout message.
+  if (
+    /Could not reach .*: the network request timed out/i.test(text) ||
+    /This server's network may block or throttle/i.test(text)
+  ) {
+    return false;
+  }
   if (/quota (threshold|exhausted)|credits exhausted/i.test(text)) return false;
   if (/invalid_request|prompt is too long|context.?length|unsupported model/i.test(text)) {
     return false;
