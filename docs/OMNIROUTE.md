@@ -98,9 +98,14 @@ the smaller headless shell. Cloudflare Playground loads a small same-origin
 endpoint and opens its chat WebSocket from page context instead of loading the
 full Playground app, which keeps the browser peak well inside 512 MB.
 
-DuckDuckGo remains dependent on its upstream anti-abuse checks. If DuckDuckGo
-rejects the hosted IP, the gateway returns its clear error message (for example
-an ERR_BN_LIMIT rate-limit message) instead of a raw browser/503 error.
+DuckDuckGo remains dependent on its upstream anti-abuse checks and on the
+host's network path to `duck.ai`. The fast HTTP attempt is bounded to 12 seconds
+and the whole browser-backed attempt to 75 seconds. Hosted mode does not start
+a Chromium pre-warm before the HTTP attempt, so a blocked or stalled network
+path does not leave an idle browser in RAM. If DuckDuckGo rejects the hosted IP
+or the request cannot reach it, the gateway returns a clear timeout or
+anti-abuse message (for example an ERR_BN_LIMIT rate-limit message) instead of
+a hang, a raw 503, or a browser launch error.
 
 ## Local-only no-auth providers
 

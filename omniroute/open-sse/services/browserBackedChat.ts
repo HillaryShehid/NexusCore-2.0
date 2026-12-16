@@ -28,6 +28,7 @@ import tlsClient from "../utils/tlsClient.ts";
 import { discardResponseBody } from "../executors/opencodeResponseBody.ts";
 import { sanitizeErrorMessage } from "../utils/error.ts";
 import { resolveHttpBackedChatFingerprint } from "./httpBackedChatFingerprint.ts";
+import { isHostedRuntime } from "../config/localOnlyNoAuthProviders.ts";
 import type {
   BrowserBackedChatRequest,
   BrowserBackedChatResult,
@@ -44,7 +45,13 @@ const COOKIE_CACHE_TTL_MS = 5 * 60 * 1000; // Cache fresh cookies for 5 minutes
 const COOKIE_POLL_INTERVAL_MS = 500; // Poll for cookies every 500ms
 const COOKIE_POLL_TIMEOUT_MS = 5000; // Max poll time for cookies
 const CIRCUIT_BASE_COOLDOWN_MS = 30_000; // 30s base cooldown
-const CIRCUIT_MAX_COOLDOWN_MS = 600_000; // 10 min max cooldown
+const CIRCUIT_MAX_COOLDOWN_MS = 600_000; // 10 min max
+// Bound each fast HTTP attempt and the whole fast-then-browser sequence. A
+// client-supplied request signal used to be the only timeout, so a host whose
+// egress to the provider stalled could leave a gateway request hanging until
+// the caller disconnected.
+const HTTP_BACKED_FAST_TIMEOUT_MS = 12_000;
+const TRY_BACKED_TOTAL_TIMEOUT_MS = 75_000;
 
 // Cookie cache — avoids repeated browser launches when cookies are still valid
 interface CachedCookies {
@@ -784,40 +791,159 @@ function isChallengeResponse(status: number): boolean {
  * Returns the first successful (2xx) response, or the last error.
  * Skips browser steps when OMNIROUTE_BROWSER_POOL=off.
  */
+function backedChatTimeoutResult(message: string): BrowserBackedChatResult {
+  return {
+    status: 504,
+    contentType: "application/json",
+    body: Buffer.from(
+      JSON.stringify({
+        error: {
+          message: sanitizeErrorMessage(message),
+          type: "timeout_error",
+        },
+      })
+    ),
+    isStealth: false,
+    timing: {
+      acquireContextMs: 0,
+      navigateMs: 0,
+      submitMs: 0,
+      captureResponseMs: 0,
+      totalMs: 0,
+    },
+  };
+}
+
+/** Error body from httpBackedChat for a thrown network failure, not a challenge. */
+function isHttpBackedTimeoutResult(result: BrowserBackedChatResult): boolean {
+  if (result.status !== 504) return false;
+  try {
+    const parsed = JSON.parse(result.body.toString("utf8")) as {
+      error?: { type?: unknown };
+    };
+    return parsed?.error?.type === "timeout_error";
+  } catch {
+    return false;
+  }
+}
+
+function isHttpBackedNetworkFailure(result: BrowserBackedChatResult): boolean {
+  if (result.status !== 502) return false;
+  try {
+    const parsed = JSON.parse(result.body.toString("utf8")) as {
+      error?: { type?: unknown; message?: unknown };
+    };
+    return (
+      parsed?.error?.type === "upstream_error" &&
+      /httpBackedChat failed/i.test(String(parsed?.error?.message || ""))
+    );
+  } catch {
+    return false;
+  }
+}
+
+function clearNetworkFailureResult(
+  req: BrowserBackedChatRequest,
+  result: BrowserBackedChatResult
+): BrowserBackedChatResult {
+  const domain = req.chatUrlMatchDomain;
+  let detail = "the network request failed";
+  try {
+    const parsed = JSON.parse(result.body.toString("utf8")) as {
+      error?: { message?: unknown };
+    };
+    const raw = String(parsed?.error?.message || "").replace(/^httpBackedChat failed:\s*/i, "");
+    if (raw) detail = raw;
+  } catch {
+    // Use the generic detail when the body is not JSON.
+  }
+  return {
+    ...result,
+    status: 502,
+    contentType: "application/json",
+    body: Buffer.from(
+      JSON.stringify({
+        error: {
+          message: sanitizeErrorMessage(
+            `Could not reach ${domain}: ${detail}. This server's network may block or throttle ${domain}.`
+          ),
+          type: "network_error",
+        },
+      })
+    ),
+  };
+}
+
 export async function tryBackedChat(
   req: BrowserBackedChatRequest
 ): Promise<BrowserBackedChatResult> {
-  const abortController = req.signal ? null : new AbortController();
-  const effectiveSignal = req.signal ?? abortController?.signal ?? null;
+  const domain = req.chatUrlMatchDomain;
+  const totalController = new AbortController();
+  let totalTimedOut = false;
+  const totalTimer = setTimeout(() => {
+    totalTimedOut = true;
+    totalController.abort();
+  }, TRY_BACKED_TOTAL_TIMEOUT_MS);
+  const effectiveSignal = req.signal
+    ? AbortSignal.any([req.signal, totalController.signal])
+    : totalController.signal;
 
-  if (abortController) {
-    setTimeout(() => abortController.abort(), 45000);
-  }
+  // Parallel browser warmup: start acquireBrowserContext while httpBackedChat is
+  // in flight so a challenge falls through faster. Hosted NexusRoute skips this:
+  // if the host's egress to the provider stalls, an idle Chromium would sit in
+  // RAM beside the gateway until the HTTP timeout fires. There, the pool launches
+  // only after the fast request actually returns a challenge.
+  const warmupPromise = isHostedRuntime() ? Promise.resolve(null) : startBrowserWarmup(req);
 
-  // Parallel browser warmup: start acquireBrowserContext while
-  // httpBackedChat is in flight. If httpBackedChat succeeds, the
-  // warmup context stays in the pool for the next request. If it
-  // fails with a challenge, the browser is already partially ready,
-  // saving ~2-3s on the cookie refresh path.
-  const warmupPromise = startBrowserWarmup(req);
+  const callHttp = async (
+    request: BrowserBackedChatRequest
+  ): Promise<BrowserBackedChatResult | null> => {
+    const fastController = new AbortController();
+    let fastTimedOut = false;
+    const fastTimer = setTimeout(() => {
+      fastTimedOut = true;
+      fastController.abort();
+    }, HTTP_BACKED_FAST_TIMEOUT_MS);
+    const fastSignal = AbortSignal.any([effectiveSignal, fastController.signal]);
+    try {
+      return await httpBackedChat({ ...request, signal: fastSignal });
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        if (fastTimedOut && !totalTimedOut && !req.signal?.aborted) {
+          return backedChatTimeoutResult(
+            `Could not reach ${domain} within ${Math.round(
+              HTTP_BACKED_FAST_TIMEOUT_MS / 1000
+            )}s: the network request timed out. This server may be blocked from reaching ${domain}, or ${domain} is slow or rate-limiting this server.`
+          );
+        }
+        throw err;
+      }
+      throw err;
+    } finally {
+      clearTimeout(fastTimer);
+    }
+  };
 
   try {
-    const fast = await httpBackedChat({ ...req, signal: effectiveSignal ?? undefined });
-    if (fast.status >= 200 && fast.status < 300) return fast;
-
-    if (!isChallengeResponse(fast.status)) return fast;
+    const fast = await callHttp(req);
+    if (fast && fast.status >= 200 && fast.status < 300) return fast;
+    if (fast && isHttpBackedTimeoutResult(fast)) return fast;
+    if (fast && isHttpBackedNetworkFailure(fast)) {
+      return clearNetworkFailureResult(req, fast);
+    }
+    if (!fast || !isChallengeResponse(fast.status)) return fast;
 
     let freshCookie: string | null = null;
     if (req.cookieDomain) {
       // Cookie cache check — skips browser launch on repeat challenges
       freshCookie = getCachedCookies(req.cookieDomain);
       if (freshCookie) {
-        const retry = await httpBackedChat({
-          ...req,
-          cookieString: freshCookie,
-          signal: effectiveSignal ?? undefined,
-        });
-        if (retry.status >= 200 && retry.status < 300) return retry;
+        const retry = await callHttp({ ...req, cookieString: freshCookie });
+        if (retry && retry.status >= 200 && retry.status < 300) return retry;
+        if (retry && isHttpBackedTimeoutResult(retry)) return retry;
+        if (retry && isHttpBackedNetworkFailure(retry)) {
+          return clearNetworkFailureResult(req, retry);
+        }
         // Cache is stale — fall through to fresh browser refresh
         freshCookie = null;
       }
@@ -833,46 +959,35 @@ export async function tryBackedChat(
         );
 
         if (freshCookie) {
-          const retry = await httpBackedChat({
-            ...req,
-            cookieString: freshCookie,
-            signal: effectiveSignal ?? undefined,
-          });
-          if (retry.status >= 200 && retry.status < 300) return retry;
+          const retry = await callHttp({ ...req, cookieString: freshCookie });
+          if (retry && retry.status >= 200 && retry.status < 300) return retry;
+          if (retry && isHttpBackedTimeoutResult(retry)) return retry;
+          if (retry && isHttpBackedNetworkFailure(retry)) {
+            return clearNetworkFailureResult(req, retry);
+          }
         }
       }
     }
 
     const slowReq = freshCookie
-      ? { ...req, cookieString: freshCookie, signal: effectiveSignal ?? undefined }
-      : { ...req, signal: effectiveSignal ?? undefined };
+      ? { ...req, cookieString: freshCookie, signal: effectiveSignal }
+      : { ...req, signal: effectiveSignal };
     const slow = await browserBackedChat(slowReq);
     if (slow.status >= 200 && slow.status < 300) return slow;
     return slow;
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") {
-      return {
-        status: 504,
-        contentType: "application/json",
-        body: Buffer.from(
-          JSON.stringify({
-            error: {
-              message: "tryBackedChat timed out",
-              type: "timeout_error",
-            },
-          })
-        ),
-        isStealth: false,
-        timing: {
-          acquireContextMs: 0,
-          navigateMs: 0,
-          submitMs: 0,
-          captureResponseMs: 0,
-          totalMs: 0,
-        },
-      };
+      return backedChatTimeoutResult(
+        totalTimedOut
+          ? `Could not finish the request to ${domain} within ${Math.round(
+              TRY_BACKED_TOTAL_TIMEOUT_MS / 1000
+            )}s. This server may be blocked from reaching ${domain}, or the provider is rate-limiting this server.`
+          : `The request to ${domain} was aborted before it finished.`
+      );
     }
     throw err;
+  } finally {
+    clearTimeout(totalTimer);
   }
 }
 

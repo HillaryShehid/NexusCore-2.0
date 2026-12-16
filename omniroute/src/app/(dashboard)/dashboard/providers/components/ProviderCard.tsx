@@ -395,7 +395,9 @@ const ProviderCard = forwardRef<ProviderCardHandle, ProviderCardProps>(function 
     router.push(`/dashboard/providers/${providerId}`);
   }, [router, providerId]);
   const connected = Number(stats.connected || 0);
-  const devinAgenticAuthenticated = useDevinAgenticAuthStatus(providerId === "devin-cli-agentic");
+  const devinAgenticAuthenticated = useDevinAgenticAuthStatus(
+    !localOnlyHosted && providerId === "devin-cli-agentic"
+  );
   const error = Number(stats.error || 0);
   const allDisabled = Boolean(stats.allDisabled);
   const isCompatible = isOpenAICompatibleProvider(providerId);
