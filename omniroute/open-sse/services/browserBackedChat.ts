@@ -469,7 +469,8 @@ export async function browserBackedChat(
  *   - claude-web:      POST to claude.ai API completion endpoint
  */
 export async function httpBackedChat(
-  req: BrowserBackedChatRequest
+  req: BrowserBackedChatRequest,
+  hooks?: { onResponseHeaders?: () => void }
 ): Promise<BrowserBackedChatResult> {
   if (httpOverride) return httpOverride(req);
   const t0 = Date.now();
@@ -552,6 +553,7 @@ export async function httpBackedChat(
       signal: signal ?? undefined,
       sessionScope: req.poolKey,
     });
+    hooks?.onResponseHeaders?.();
 
     const fetchMs = Date.now() - fetchStart;
 
@@ -900,16 +902,27 @@ export async function tryBackedChat(
   ): Promise<BrowserBackedChatResult | null> => {
     const fastController = new AbortController();
     let fastTimedOut = false;
+    let headersReceived = false;
     const fastTimer = setTimeout(() => {
       fastTimedOut = true;
       fastController.abort();
     }, HTTP_BACKED_FAST_TIMEOUT_MS);
+    // The fast bound covers connection and response headers only. Once headers
+    // arrive the timer is cleared so a valid streaming response can finish
+    // (the outer total timeout still bounds the body read).
+    const stopFastTimer = () => {
+      headersReceived = true;
+      clearTimeout(fastTimer);
+    };
     const fastSignal = AbortSignal.any([effectiveSignal, fastController.signal]);
     try {
-      return await httpBackedChat({ ...request, signal: fastSignal });
+      return await httpBackedChat(
+        { ...request, signal: fastSignal },
+        { onResponseHeaders: stopFastTimer }
+      );
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
-        if (fastTimedOut && !totalTimedOut && !req.signal?.aborted) {
+        if (fastTimedOut && !headersReceived && !totalTimedOut && !req.signal?.aborted) {
           return backedChatTimeoutResult(
             `Could not reach ${domain} within ${Math.round(
               HTTP_BACKED_FAST_TIMEOUT_MS / 1000

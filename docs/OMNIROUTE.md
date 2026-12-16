@@ -99,8 +99,9 @@ endpoint and opens its chat WebSocket from page context instead of loading the
 full Playground app, which keeps the browser peak well inside 512 MB.
 
 DuckDuckGo remains dependent on its upstream anti-abuse checks and on the
-host's network path to `duck.ai`. The fast HTTP attempt is bounded to 12 seconds
-and the whole browser-backed attempt to 75 seconds. Hosted mode does not start
+host's network path to `duck.ai`. The fast HTTP attempt waits at most 12 seconds
+for response headers, then lets a valid streaming body finish; the whole
+browser-backed attempt is bounded to 75 seconds. Hosted mode does not start
 a Chromium pre-warm before the HTTP attempt, so a blocked or stalled network
 path does not leave an idle browser in RAM. If DuckDuckGo rejects the hosted IP
 or the request cannot reach it, the gateway returns a clear timeout or
