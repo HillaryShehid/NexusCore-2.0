@@ -323,7 +323,7 @@ export function filterToOpenAIFormat(body, opts: FilterToOpenAIFormatOptions = {
   // Codex clients send a top-level `client_metadata` object; OpenAI rejects it
   // with 400 "Unknown parameter: 'client_metadata'" (9router#1157).
   delete body.client_metadata;
-  // OmniRoute's canonical top-level `effort` (#6241) is already folded onto
+  // NexusRoute's canonical top-level `effort` (#6241) is already folded onto
   // `reasoning_effort` / `reasoning.effort` by normalizeReasoningRequest; OpenAI
   // Chat Completions rejects the original key with 400 "Unknown parameter: 'effort'"
   // (#18912).

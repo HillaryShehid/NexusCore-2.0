@@ -3,7 +3,7 @@
  *
  * Extracted from handleComboChat's `handleSingleModelWithTimeout` closure (combo.ts).
  * A locally expired timer aborts that target and returns a typed 504 response so the Combo
- * can fall back without treating OmniRoute's own deadline as a provider-connection failure.
+ * can fall back without treating NexusRoute's own deadline as a provider-connection failure.
  * The per-model abort signal originates at the target (`target.modelAbortSignal`) and is combined
  * with the local timeout so hedge cancellation can remain linked through response validation.
  *
@@ -86,7 +86,7 @@ function createTargetBudget(opts: {
   };
 }
 
-/** Stable internal classification for OmniRoute's own combo per-target timer. */
+/** Stable internal classification for NexusRoute's own combo per-target timer. */
 export const COMBO_TARGET_TIMEOUT_CODE = "combo_target_timeout";
 
 /**
@@ -161,7 +161,7 @@ function ensureDiagnosticListener(): void {
 
 /** The synthetic 504 a combo sees when its per-target budget runs out. */
 function targetTimeoutResponse(modelStr: string): Response {
-  // HTTP 504 (not proprietary 524): this is OmniRoute's own per-target timer.
+  // HTTP 504 (not proprietary 524): this is NexusRoute's own per-target timer.
   // Typed as combo_target_timeout so request-scoped classification can keep the
   // connection eligible for fallback instead of treating it like Cloudflare 524
   // or a genuine upstream gateway timeout.

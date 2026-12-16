@@ -4,7 +4,7 @@
  * Keyless by default: POST https://api.keenable.ai/v1/search/public. With a
  * configured key the same body goes to POST /v1/search with an `X-API-Key`
  * header; the key only lifts the keyless per-IP rate limits. Every call names
- * OmniRoute in `X-Keenable-Title` (required on the keyless endpoint).
+ * NexusRoute in `X-Keenable-Title` (required on the keyless endpoint).
  *
  * Request: `query`, `max_results` (1-50), optional `site` (one domain) and
  * `published_after` (YYYY-MM-DD). Response: `results[]` with `title`, `url` and

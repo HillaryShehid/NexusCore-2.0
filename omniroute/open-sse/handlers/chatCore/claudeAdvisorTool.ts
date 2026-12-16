@@ -1,11 +1,11 @@
 /**
  * Anthropic's advisor server tool (`advisor_20260301`) carries its own `model`. Claude Code
- * fills it with the model name the client was configured with, which behind OmniRoute is an
+ * fills it with the model name the client was configured with, which behind NexusRoute is an
  * alias such as `claude-opus-5.5` or `claude/claude-opus-5-5`. Anthropic only accepts its own
  * ids (`claude-opus-5-5`) and rejects the whole request with a 400 otherwise.
  */
 
-/** Map an OmniRoute-style Claude model name to Anthropic's id; other names pass through. */
+/** Map an NexusRoute-style Claude model name to Anthropic's id; other names pass through. */
 export function normalizeAdvisorToolModel(model: string): string {
   const name = model.trim().replace(/^[^/]+\/(?=claude-)/, "");
   if (!name.startsWith("claude-")) return model;

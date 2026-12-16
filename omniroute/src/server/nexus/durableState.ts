@@ -3,7 +3,7 @@
  *
  * Render free web services have an ephemeral disk: every restart, redeploy or
  * idle spin-down starts with an empty DATA_DIR and therefore an empty
- * storage.sqlite. This module keeps a compressed copy of the OmniRoute SQLite
+ * storage.sqlite. This module keeps a compressed copy of the NexusRoute SQLite
  * snapshot in the NexusCore Turso database (table `omniroute_state`) and
  * restores it on boot when the local store is empty.
  *
@@ -43,7 +43,7 @@ const REQUIRED_SNAPSHOT_TABLES = [
 
 /**
  * Tables whose rows mean the local store already holds operator data. A fresh
- * OmniRoute schema created by a first boot has none of these rows, so it is
+ * NexusRoute schema created by a first boot has none of these rows, so it is
  * still treated as empty and hydrated from the durable snapshot.
  */
 const CONFIG_TABLES_WITH_USER_ROWS = [
@@ -445,7 +445,7 @@ export async function validateSnapshotSqlite(bytes: Buffer): Promise<void> {
 }
 
 /**
- * Inspect the local SQLite file before OmniRoute opens it. A missing file, an
+ * Inspect the local SQLite file before NexusRoute opens it. A missing file, an
  * empty file, a schema without rows, or an untouched first-boot schema counts
  * as empty and should be hydrated from the durable snapshot.
  */
@@ -734,7 +734,7 @@ function writeRestoredSnapshot(sqliteFile: string, bytes: Buffer): void {
 
 /**
  * Restore the newest valid durable snapshot when the local store has no
- * operator data. Runs before OmniRoute opens SQLite at boot.
+ * operator data. Runs before NexusRoute opens SQLite at boot.
  */
 export async function hydrateAtBoot(options: HydrateOptions): Promise<HydrateResult> {
   const config = resolveDurableStateConfig(options.env);
@@ -939,7 +939,7 @@ export async function startDurableStateSync(
       }
       if (result.saved) {
         logger.info(
-          `[NEXUS-STATE] Saved OmniRoute state snapshot (${result.meta.size} bytes, ${result.meta.format}).`
+          `[NEXUS-STATE] Saved NexusRoute state snapshot (${result.meta.size} bytes, ${result.meta.format}).`
         );
       }
       return result;

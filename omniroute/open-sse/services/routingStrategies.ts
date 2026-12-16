@@ -1,7 +1,7 @@
 /**
  * Deterministic routing strategies (M2 — RIC-740, D3 可审计路由).
  *
- * The OmniRoute differentiator vs NotDiamond/Martian "predict 黑盒路线": every
+ * The NexusRoute differentiator vs NotDiamond/Martian "predict 黑盒路线": every
  * routing decision is a deterministic, explainable rule — never a learned model.
  * This module is the strategy engine for the self-hosted gateway entry
  * (`selfHostedEntry.ts`, RIC-738): it turns a declarative `strategy:` config

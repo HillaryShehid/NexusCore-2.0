@@ -70,7 +70,7 @@ function resolveParallelMode(params: ParallelSearchParams): string {
 }
 
 /**
- * Map an OmniRoute `time_range` onto Parallel's `source_policy.after_date`
+ * Map an NexusRoute `time_range` onto Parallel's `source_policy.after_date`
  * (YYYY-MM-DD, UTC). Parallel filters by calendar day, so "hour" uses the
  * previous day. Month/year subtraction clamps to the target month's last day
  * (Mar 31 − 1 month = Feb 28/29).

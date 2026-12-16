@@ -8,7 +8,7 @@
  * treated as secrets.
  * https://developers.google.com/identity/protocols/oauth2/native-app
  *
- * OmniRoute embeds them so users who do not configure `.env` still get a
+ * NexusRoute embeds them so users who do not configure `.env` still get a
  * working OAuth flow out of the box. The literals, however, trip pattern
  * scanners (AIza..., GOCSPX-..., ...googleusercontent.com) and produce
  * noisy false-positive alerts on every release.

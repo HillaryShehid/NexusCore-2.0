@@ -1,6 +1,6 @@
 // Visible-thinking guard for the `redact-thinking-*` Anthropic beta.
 //
-// OmniRoute adds `redact-thinking-2026-02-12` for opaque Claude clients and for
+// NexusRoute adds `redact-thinking-2026-02-12` for opaque Claude clients and for
 // clients that negotiated `interleaved-thinking-2025-05-14` (selectBetaFlags),
 // and the static API-key beta set includes it too. With that beta active,
 // Anthropic returns thinking blocks with an empty `thinking` string (signature
@@ -13,7 +13,7 @@
 // (or a CC-compatible connection explicitly opted in via requestDefaults).
 //
 // Claude OAuth exception: `redact-thinking-2026-02-12` is part of the Claude Code
-// OAuth wire fingerprint (open-sse/config/anthropicHeaders.ts). OmniRoute leaves
+// OAuth wire fingerprint (open-sse/config/anthropicHeaders.ts). NexusRoute leaves
 // it untouched on OAuth requests unless the operator opts in with the default-off
 // CLAUDE_OAUTH_SUMMARIZED_THINKING_UNREDACTED feature flag.
 
@@ -71,7 +71,7 @@ export function clientNegotiatedRedactThinking(clientBeta: string | null | undef
   return clientBeta.split(",").some(isRedactThinkingToken);
 }
 
-/** True when OmniRoute must not add/keep a redact-thinking beta on its own. */
+/** True when NexusRoute must not add/keep a redact-thinking beta on its own. */
 export function shouldSuppressRedactThinking(
   body: unknown,
   clientBeta?: string | null,

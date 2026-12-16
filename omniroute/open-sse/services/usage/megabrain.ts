@@ -75,7 +75,7 @@ export async function getMegabrainUsage(token: string | null | undefined, connec
     headers: {
       Authorization: `Bearer ${token}`,
       Accept: "application/json",
-      "X-KILOCODE-EDITORNAME": "OmniRoute",
+      "X-KILOCODE-EDITORNAME": "NexusRoute",
     },
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   };

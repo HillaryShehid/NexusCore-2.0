@@ -303,7 +303,7 @@ export function unprefixedModelId(modelId: string): string {
   return modelId.trim().split("/").at(-1) || modelId.trim();
 }
 
-/** Map OmniRoute's public Flash id to the opaque id used by chat.z.ai's wire API. */
+/** Map NexusRoute's public Flash id to the opaque id used by chat.z.ai's wire API. */
 export function zaiUpstreamModelId(modelId: string): string {
   const unprefixed = unprefixedModelId(modelId);
   return unprefixed.toLowerCase() === "glm-5.3-flash" ? "x-preview-l" : unprefixed;

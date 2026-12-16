@@ -158,7 +158,7 @@ async function fetchJsonWithTimeout(fetchImpl: FetchLike, url: string): Promise<
     const response = await fetchImpl(url, {
       headers: {
         Accept: "application/json",
-        "User-Agent": "OmniRoute-AntigravityVersion/1.0",
+        "User-Agent": "NexusRoute-AntigravityVersion/1.0",
       },
       // Both feeds answer directly; a redirect would take the lookup off the pinned hosts.
       redirect: "error",

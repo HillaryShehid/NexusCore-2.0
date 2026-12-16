@@ -31,13 +31,13 @@ interface OmniRouteLockupProps {
   className?: string;
 }
 
-/** Full "Keak OmniRoute" lockup; white-label operators get their own name/logo instead. */
+/** Full "Keak NexusRoute" lockup; white-label operators get their own name/logo instead. */
 export function OmniRouteLockup({ name, logoSrc, className }: OmniRouteLockupProps) {
   if (name || logoSrc) {
     return (
       <span
         role="img"
-        aria-label={name || "OmniRoute"}
+        aria-label={name || "NexusRoute"}
         className={cn("inline-flex items-center gap-2", className)}
       >
         {logoSrc ? (
@@ -54,7 +54,7 @@ export function OmniRouteLockup({ name, logoSrc, className }: OmniRouteLockupPro
       </span>
     );
   }
-  // NexusCore face: the vendored OmniRoute engine ships under the NexusRoute
+  // NexusCore face: the vendored NexusRoute engine ships under the NexusRoute
   // name and a calm teal node mark instead of the upstream lockup.
   return (
     <span

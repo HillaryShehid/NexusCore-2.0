@@ -1,7 +1,7 @@
 /**
  * Semantic Cache Configuration
  *
- * Configurable options for OmniRoute's dual-layer semantic caching system.
+ * Configurable options for NexusRoute's dual-layer semantic caching system.
  * Supports environment variable overrides via OMNIROUTE_SEMANTIC_CACHE_*.
  *
  * @module config/semanticCacheConfig

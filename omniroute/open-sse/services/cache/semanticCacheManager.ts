@@ -1,7 +1,7 @@
 /**
  * Semantic Cache Manager
  *
- * Orchestrates OmniRoute's dual-layer caching architecture:
+ * Orchestrates NexusRoute's dual-layer caching architecture:
  *   - Layer 1: Deterministic SHA-256 direct-hash lookup (0-latency exact replay)
  *   - Layer 2: Vector embedding similarity search (cosine threshold fuzzy match)
  *

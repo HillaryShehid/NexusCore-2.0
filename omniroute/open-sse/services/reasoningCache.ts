@@ -217,7 +217,7 @@ export function cacheReasoningByKey(
 ): void {
   if (!isReasoningReplayEnabled() || !key || !reasoning) return;
   // ponytail: never store the internal replay placeholder — models echo it
-  // and it poisons the cache (upstream echo loop, OmniRoute #9573).
+  // and it poisons the cache (upstream echo loop, NexusRoute #9573).
   if (isInternalReasoningPlaceholder(reasoning)) return;
 
   if (reasoning.length > MAX_ENTRY_BYTES) {

@@ -14,9 +14,9 @@ export const dynamic = "force-dynamic";
  *
  * NexusCore's backend verifies the owner's Nexus session, then redirects the
  * browser here with a short-lived HMAC token. This route checks that token
- * against NEXUS_OMNIROUTE_SSO_SECRET and mints the normal OmniRoute dashboard
+ * against NEXUS_OMNIROUTE_SSO_SECRET and mints the normal NexusRoute dashboard
  * session cookie. Without a valid Nexus token, the request falls back to the
- * regular OmniRoute login page.
+ * regular NexusRoute login page.
  */
 function safeNextPath(raw: string | null): string {
   if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return "/dashboard";

@@ -11,7 +11,7 @@
  * without paging through eleven unrelated handlers to find one.
  *
  * Grouped by surface rather than one-file-per-handler: these six all speak to
- * OmniRoute's own management API and all share the fetch → audit → JSON shape,
+ * NexusRoute's own management API and all share the fetch → audit → JSON shape,
  * so a sixth file would have been a near-copy. That also matches how
  * `advancedTools.ts` already holds sixteen handlers.
  *

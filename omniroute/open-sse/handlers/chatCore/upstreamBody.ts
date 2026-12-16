@@ -407,7 +407,7 @@ type PrepareUpstreamBodyOptions = {
   rawBody?: Body;
   modelRequestDefaultsOutputLimit?: number;
   modelRequestDefaultsById?: ReadonlyMap<string, ModelRequestDefaults>;
-  /** Authenticated OmniRoute key ID, never an inbound identity hint. */
+  /** Authenticated NexusRoute key ID, never an inbound identity hint. */
   cachePrincipalId?: string | null;
   /** Incoming client request — read for the x-omniroute-effort header (#13448). */
   clientRawRequest?: { headers?: unknown; body?: unknown } | undefined;
@@ -586,7 +586,7 @@ function normalizeAttemptBody(opts: PrepareUpstreamBodyOptions): Body {
   bodyToSend = stripGpt5ReasoningWhenTools(bodyToSend, provider, modelToCall, targetFormat, log);
 
   // All models, including universal/context-handoff summary models, pass through
-  // this shared pre-executor boundary. Remove OmniRoute-only routing markers here
+  // this shared pre-executor boundary. Remove NexusRoute-only routing markers here
   // so custom executors that serialize their own request bodies cannot leak them.
   // keepExecutorMarkers: `_native*Passthrough` is read by the executor further down
   // (codex.ts/xai.ts) and deleted there; applyFingerprint() strips it at

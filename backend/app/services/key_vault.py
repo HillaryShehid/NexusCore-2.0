@@ -214,6 +214,9 @@ def _shape(raw: Any) -> dict[str, Any]:
         # Phase 1 pools stored "fast"/"smart" by default; move them to the
         # new task-aware default on first read.
         mode = "task"
+    imports = raw.get("nexusroute_imports")
+    combos = raw.get("nexusroute_combos")
+    provider_ids = raw.get("nexusroute_provider_ids")
     return {
         "mode": mode,
         "routing_v2": True,
@@ -222,6 +225,20 @@ def _shape(raw: Any) -> dict[str, Any]:
         "keyless_providers": _normalize_provider_list(raw.get("keyless_providers")),
         "keyless_disabled": _normalize_provider_list(raw.get("keyless_disabled")),
         "combos": _normalize_combos(raw.get("combos")),
+        "nexusroute_imports": [
+            dict(item) for item in imports if isinstance(item, dict)
+        ]
+        if isinstance(imports, list)
+        else [],
+        "nexusroute_combos": [
+            dict(item) for item in combos if isinstance(item, dict)
+        ]
+        if isinstance(combos, list)
+        else [],
+        "nexusroute_provider_ids": _normalize_provider_list(provider_ids),
+        "nexusroute_pulled_at": raw.get("nexusroute_pulled_at")
+        if isinstance(raw.get("nexusroute_pulled_at"), str)
+        else None,
     }
 
 

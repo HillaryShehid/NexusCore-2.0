@@ -237,7 +237,7 @@ function setForwardedHeader(headers: Record<string, string>, name: string, value
 /**
  * Attribution kill-switch: OMNIROUTE_FORWARD_ATTRIBUTION=0 keeps the
  * registry/operator app identity and never forwards client x-session-id /
- * x-title / http-referer. Default on: a harness behind OmniRoute keeps its app
+ * x-title / http-referer. Default on: a harness behind NexusRoute keeps its app
  * attribution upstream (OpenRouter publisher gates key on it), matching the
  * falsy-off motif of OPENCODE_SYNTHESIZE_CLI_HEADERS.
  */
@@ -530,7 +530,7 @@ function applyV2FreeTierSessionHeaders(headers: Record<string, string>, session:
 }
 
 /**
- * Build outbound headers for OmniRoute's BACKGROUND calls to opencode.ai —
+ * Build outbound headers for NexusRoute's BACKGROUND calls to opencode.ai —
  * model-catalog discovery (autoSync/autoFetchModels), quota checks, and any
  * other non-chat fetch. These calls previously went out on the bare runtime
  * fetch (User-Agent "Bun fetch") with no `x-opencode-session`, which is exactly

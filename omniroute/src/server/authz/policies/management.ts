@@ -76,7 +76,7 @@ export const managementPolicy: RoutePolicy = {
     const path = ctx.classification.normalizedPath;
 
     // NexusCore backend service handoff. The Nexus backend verifies the Nexus
-    // session before calling the OmniRoute management API server-side. A
+    // session before calling the NexusRoute management API server-side. A
     // short-lived HMAC header signed with the shared SSO secret is accepted
     // here, before loopback/origin checks, and never honoured from a URL.
     const nexusSso = ctx.request.headers?.get?.(originNexusSsoHeader());

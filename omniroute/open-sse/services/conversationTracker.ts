@@ -13,7 +13,7 @@
  * `a b c′ … h i′ i j k`. A whole-history hash (the original approach) breaks
  * on any such edit and never reconnects.
  *
- * Every OmniRoute conversation is a single straight line — it never forks.
+ * Every NexusRoute conversation is a single straight line — it never forks.
  * When a turn diverges from what's already on file (`c` became `c'`), that
  * diverging history becomes its OWN independent conversation, with its own
  * id, built fresh from this request's full turn list — not a branch grafted
@@ -230,7 +230,7 @@ function extractToolNames(body: JsonRecord | null | undefined): string[] {
 // Deliberately excludes any message text — both the system prompt (real
 // coding-agent CLIs like Claude Code/opencode regenerate it every request
 // with live context: timestamp, cwd, git status...) AND, discovered live on
-// a real OmniRoute deployment running OpenClaw, the first non-system turn
+// a real NexusRoute deployment running OpenClaw, the first non-system turn
 // too: OpenClaw's sliding context window drops/summarizes the EARLIEST
 // turns as a session grows, so `firstNonSystemText` never stays stable
 // across requests either — anchoring identity to either one mints a brand
@@ -601,7 +601,7 @@ function reconnectToCandidates(
     // request's turn at that position diverges from what's on file (a real
     // OpenClaw cache-aware-context edit: turn `c` became `c'`). As of the
     // 2026-08-06 redesign, an edited/duplicated turn no longer forks a
-    // branch inside this conversation's own chain — every OmniRoute
+    // branch inside this conversation's own chain — every NexusRoute
     // conversation is now a single straight line, never a tree. The
     // diverging history becomes its own independent conversation instead
     // (built fresh by resolveConversationId from this request's full turn list) — distinct

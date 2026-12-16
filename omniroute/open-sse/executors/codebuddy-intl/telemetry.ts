@@ -6,7 +6,7 @@ import { CODEBUDDY_INTL_CLI } from "./cliProfile.ts";
  * Synthetic CodeBuddy telemetry, generated locally from the REAL execution and
  * sent to the captured endpoints.
  *
- * "Synthetic" here means OmniRoute builds the report events and spans itself
+ * "Synthetic" here means NexusRoute builds the report events and spans itself
  * (instead of the CLI's own instrumentation). It does NOT mean fake values: the
  * ids come from the request context, the timings from the actual stream, the
  * tokens from the upstream usage block and the bytes from the real buffers.
@@ -58,7 +58,7 @@ export interface ReportBatch {
   featureModule: "cli_local";
   /**
    * Only ever the account's OWN machine id, when the connection carries one.
-   * OmniRoute never synthesises one: a fabricated `omniroute-<platform>-<arch>`
+   * NexusRoute never synthesises one: a fabricated `omniroute-<platform>-<arch>`
    * both identifies the proxy as the client and leaks the host it runs on.
    */
   machineId?: string;

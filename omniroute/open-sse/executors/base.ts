@@ -279,12 +279,12 @@ export type CountTokensInput = {
 import { readNestedThinkingBudget, clampNestedThinkingBudget } from "../utils/thinkingBudget.ts";
 
 /**
- * Strip the OmniRoute provider prefix from tool model fields (e.g.
+ * Strip the NexusRoute provider prefix from tool model fields (e.g.
  * `cc/claude-opus-4-8` → `claude-opus-4-8`). Versioned built-in tool types carry
  * an 8-digit date suffix (`advisor_20260301`, `bash_20250124`); non-versioned
  * server tools (Task/subagent, web_search) carry the same prefixed model. The
  * real Claude CLI sends a bare model id there, never a prefixed one, so a leaked
- * OmniRoute prefix makes Anthropic reject the request.
+ * NexusRoute prefix makes Anthropic reject the request.
  *
  * Two mechanisms, applied to any tool with a string `model`:
  * 1. Versioned built-in types (`type` matches `_\d{8}$`): strip the last path
@@ -1159,7 +1159,7 @@ export class BaseExecutor {
             for (const t of tb.tools as Array<Record<string, unknown>>) {
               delete t.cache_control;
             }
-            // Also strip OmniRoute provider prefix from versioned built-in tool
+            // Also strip NexusRoute provider prefix from versioned built-in tool
             // model fields (e.g. cc/claude-opus-4-8 → claude-opus-4-8).
             stripVersionedToolModelPrefix(tb.tools);
           }
@@ -1302,7 +1302,7 @@ export class BaseExecutor {
           // For any Claude OAuth request, ignore client-supplied metadata.user_id /
           // X-Claude-Code-Session-Id and synthesize per-account: the CC device_id from
           // ~/.claude.json is shared across every account on one machine, which lets
-          // Anthropic correlate accounts behind one OmniRoute.
+          // Anthropic correlate accounts behind one NexusRoute.
           const cloakIdentity = isClaudeCodeClient || hasClaudeOAuthToken;
           const upstreamUserId = cloakIdentity ? null : parseUpstreamMetadataUserId(tb);
           if (upstreamUserId) {

@@ -39,7 +39,7 @@ export function normalizeDecisionBaseUrl(value: unknown): string | undefined {
 }
 
 /**
- * True when a URL points at this OmniRoute (loopback + the server port): a decision call
+ * True when a URL points at this NexusRoute (loopback + the server port): a decision call
  * there would re-enter the gateway and route again (#15641 `isSelfGatewayBaseUrl`).
  */
 export function isSelfGatewayUrl(baseUrl: string): boolean {

@@ -8,7 +8,7 @@
 //   ones (e.g. `"id": ""`). Explicit `false` and `null` both opt out; `true` on a
 //   schema with optional properties is rejected with a 400.
 //
-// Rule: routing through OmniRoute must give the same result as calling the target
+// Rule: routing through NexusRoute must give the same result as calling the target
 // directly with the source format's own semantics.
 
 type ToolLike = Record<string, unknown> | null | undefined;

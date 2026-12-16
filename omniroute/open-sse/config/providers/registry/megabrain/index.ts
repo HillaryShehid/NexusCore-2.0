@@ -17,7 +17,7 @@ export const megabrainProvider: RegistryEntry = {
   // plan (session and weekly limits); without it the gateway bills them as raw API use
   // from the credit balance.
   headers: {
-    "X-KILOCODE-EDITORNAME": "OmniRoute",
+    "X-KILOCODE-EDITORNAME": "NexusRoute",
     "X-KILOCODE-FEATURE": "omniroute",
   },
   oauth: {

@@ -17,7 +17,7 @@
  *
  * This is a local safeguard, NOT a hard spending ceiling: GitHub reporting
  * delays, the polling interval, in-flight/concurrent requests and usage made
- * outside OmniRoute can all push consumption past the limit.
+ * outside NexusRoute can all push consumption past the limit.
  *
  * Pure — no network, no DB, no Node-only imports — so the API validator, the
  * routing policy and the dashboard edit form can all share it.

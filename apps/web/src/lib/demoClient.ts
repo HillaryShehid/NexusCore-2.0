@@ -90,6 +90,7 @@ let demoFoundation: DemoBusinessFoundation = seedDemoBusinessFoundation()
 let installGuardAttached = false
 let demoKeylessEnabled = new Set<string>(['pollinations'])
 let demoCatalogLastChecked: string | null = null
+let demoNexusRoutePulled = false
 const demoUsageReset = new Set<string>()
 let demoEndpointKeys: RouterApiKey[] = seedDemoApiKeys()
 let demoCustomCombos: Record<string, RouterComboStep[]> = {}
@@ -100,6 +101,7 @@ export function resetDemoState(): void {
   demoFoundation = seedDemoBusinessFoundation()
   demoKeylessEnabled = new Set<string>(['pollinations'])
   demoCatalogLastChecked = null
+  demoNexusRoutePulled = false
   demoUsageReset.clear()
   demoEndpointKeys = seedDemoApiKeys()
   demoCustomCombos = {}
@@ -1092,7 +1094,51 @@ function demoRequestsPayload(query: URLSearchParams): RouterRequests {
   }
 }
 
-function demoCatalogProvider(seed: (typeof DEMO_CATALOG_PROVIDERS)[number]) {
+const DEMO_NEXUSROUTE_PROVIDERS = [
+  {
+    id: 'cloudflare-playground',
+    name: 'Cloudflare AI Playground',
+    tier: 'keyless' as const,
+    tier_label: 'Keyless',
+    keyless: true,
+    key_url: null,
+    good_for: 'Free Cloudflare Playground models (cfp/*) with no account or API key.',
+    models: ['cfp/glm-5.2', 'cfp/kimi-k2.7-code', 'cfp/deepseek-v4-pro', 'cfp/gpt-oss-120b'],
+    free_note: 'Free, no key. Anonymous browser session; rate limits apply per IP.',
+    base_url: 'https://playground.ai.cloudflare.com',
+    source: 'nexusroute',
+  },
+  {
+    id: 'veoaifree-web',
+    name: 'Veo AI Free',
+    tier: 'keyless' as const,
+    tier_label: 'Keyless',
+    keyless: true,
+    key_url: null,
+    good_for: 'Free video generation with VEO 3.1 and Seedance.',
+    models: ['veo-3.1', 'seedance'],
+    free_note: 'Free, no key. Six requests per hour per IP.',
+    base_url: 'https://veoaifree.com',
+    source: 'nexusroute',
+  },
+  {
+    id: 'bilibili-index-translate',
+    name: 'Bilibili Index Translate',
+    tier: 'keyless' as const,
+    tier_label: 'Keyless',
+    keyless: true,
+    key_url: null,
+    good_for: 'Free translation and language tasks from Bilibili Index.',
+    models: ['bilibili-index-translate'],
+    free_note: 'Free, no key. Shared public endpoint.',
+    base_url: 'https://index-translate.bilibili.com',
+    source: 'nexusroute',
+  },
+]
+
+function demoCatalogProvider(
+  seed: (typeof DEMO_CATALOG_PROVIDERS)[number] & { source?: string },
+) {
   const matching = state.keys.filter(
     (key) => !key.custom && key.provider === seed.id,
   )
@@ -1131,7 +1177,7 @@ function demoCatalogProvider(seed: (typeof DEMO_CATALOG_PROVIDERS)[number]) {
       last_error: key.last_error,
     })),
     last_error: lastError,
-    source: 'curated',
+    source: seed.source ?? 'curated',
     limits: demoLimitsFor(seed.id),
     usage: demoUsageFor(seed.id),
     health: {
@@ -1161,7 +1207,7 @@ function demoCatalogSyncState() {
       ? '094a1aa1c0b2c54a4c4e3065948b3d4e9c1d0165'
       : null,
     source_tag: demoCatalogLastChecked ? 'v3.8.53' : null,
-    source_release_name: demoCatalogLastChecked ? 'OmniRoute v3.8.53' : null,
+    source_release_name: demoCatalogLastChecked ? 'NexusRoute v3.8.53' : null,
     source_repo: 'cheaper-inference/OmniRoute',
     source_repo_url: 'https://github.com/cheaper-inference/OmniRoute',
     pending: [],
@@ -1176,7 +1222,10 @@ function demoCatalogSyncState() {
 }
 
 function routerProviderCatalog() {
-  const providers = DEMO_CATALOG_PROVIDERS.map(demoCatalogProvider)
+  const seeds = demoNexusRoutePulled
+    ? [...DEMO_CATALOG_PROVIDERS, ...DEMO_NEXUSROUTE_PROVIDERS]
+    : DEMO_CATALOG_PROVIDERS
+  const providers = seeds.map(demoCatalogProvider)
   const groups = (['keyless', 'free', 'paid'] as const).map((tier) => ({
     id: tier,
     title:
@@ -1200,6 +1249,13 @@ function routerProviderCatalog() {
     usage_day: todayKey(),
     compression: demoCompressionSummary(),
     sync: demoCatalogSyncState(),
+    nexusroute: {
+      pulled_at: demoNexusRoutePulled ? nowIso() : null,
+      combos: demoNexusRoutePulled
+        ? [{ id: 'combo_free', name: 'Free stack', models: ['cfp/glm-5.2', 'pollinations/openai'], strategy: 'fallback' }]
+        : [],
+      imported: demoNexusRoutePulled ? 4 : 0,
+    },
     can_manage: true,
     notice:
       'Provider metadata derived from OmniRoute, Copyright (c) 2026 diegosouzapw, used under the MIT License.',
@@ -3609,17 +3665,28 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
         expires_in: 300,
       }
     }
-    if (id === 'omniroute' && sub === 'migrate' && method === 'POST') {
+    if (id === 'nexusroute' && sub === 'pull' && method === 'POST') {
+      demoNexusRoutePulled = true
+      ;['cloudflare-playground', 'veoaifree-web', 'bilibili-index-translate', 'aihorde'].forEach(
+        (providerId) => demoKeylessEnabled.add(providerId),
+      )
       return {
-        migrated: 3,
+        pulled: 4,
+        keys_added: 2,
+        combos: 1,
         skipped: 0,
         failed: 0,
+        pulled_at: nowIso(),
         results: [
-          { source: 'OpenRouter free', status: 'migrated', detail: 'Added to NexusRoute' },
-          { source: 'Pollinations (keyless)', status: 'migrated', detail: 'Added to NexusRoute' },
-          { source: 'Google Gemini', status: 'migrated', detail: 'Added to NexusRoute' },
+          { source: 'Cloudflare AI Playground', status: 'migrated', detail: 'Pulled into Nexus' },
+          { source: 'Veo AI Free', status: 'migrated', detail: 'Pulled into Nexus' },
+          { source: 'Bilibili Index Translate', status: 'migrated', detail: 'Pulled into Nexus' },
+          { source: 'AI Horde', status: 'migrated', detail: 'Pulled into Nexus' },
         ],
       }
+    }
+    if (id === 'omniroute' && sub === 'migrate' && method === 'POST') {
+      fail('Pushing Nexus keys into NexusRoute is disabled. Use Pull from NexusRoute instead.')
     }
     if (id === 'api-keys' && !sub && method === 'GET') {
       return clone(demoEndpointKeys)

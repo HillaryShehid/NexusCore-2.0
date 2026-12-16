@@ -1,7 +1,7 @@
 {
   "common": {
     "error": "Virhe: {message}",
-    "serverOffline": "OmniRoute-palvelin on offline. Käynnistä komennolla: omniroute serve",
+    "serverOffline": "NexusRoute-palvelin on offline. Käynnistä komennolla: omniroute serve",
     "authRequired": "Todennus vaaditaan. Aseta OMNIROUTE_API_KEY tai suorita: omniroute setup",
     "rateLimited": "Pyyntöraja ylitetty. Yritä uudelleen {seconds}s kuluttua.",
     "timeout": "Pyyntö aikakatkaistiin {ms}ms jälkeen.",
@@ -14,10 +14,10 @@
     "jsonOpt": "Tulosta JSON-muodossa",
     "yesOpt": "Ohita vahvistuspyyntö",
     "positiveIntegerRequired": "Rajan on oltava positiivinen kokonaisluku.",
-    "starHint": "★ OmniRoute on ilmainen. Jos se auttoi, tähti auttaa muita löytämään sen: {url}"
+    "starHint": "★ NexusRoute on ilmainen. Jos se auttoi, tähti auttaa muita löytämään sen: {url}"
   },
   "setup": {
-    "title": "OmniRoute-asennus",
+    "title": "NexusRoute-asennus",
     "passwordPrompt": "Ylläpitäjän salasana",
     "providerPrompt": "Oletuspalveluntarjoaja (jätä tyhjäksi ohittaaksesi)",
     "done": "Asennus valmis",
@@ -32,7 +32,7 @@
     "opencode": "Asenna ja määritä mukana toimitettu @omniroute/opencode-plugin OpenCodea varten"
   },
   "doctor": {
-    "title": "OmniRoute Doctor",
+    "title": "NexusRoute Doctor",
     "dbOk": "Tietokanta: OK ({path})",
     "dbMissing": "Tietokantaa ei ole alustettu — suorita `omniroute setup`",
     "portOk": "Portti {port}: käytettävissä",
@@ -84,7 +84,7 @@
       "providerOpt": "Suodata palveluntarjoajan nimen mukaan",
       "header": "Tunnus     Palveluntarjoaja Nimi                     Vanhenemisen tila Testin tila   Jäähyaika päättyy",
       "noData": "Palveluntarjoajayhteyksien tietoja ei ole saatavilla.",
-      "requiresServer": "providers status edellyttää, että OmniRoute-palvelin on käynnissä."
+      "requiresServer": "providers status edellyttää, että NexusRoute-palvelin on käynnissä."
     }
   },
   "keys": {
@@ -92,8 +92,8 @@
     "addDescription": "Lisää tai päivitä palveluntarjoajan API-avain",
     "listDescription": "Luettele kaikki määritetyt API-avaimet",
     "removeDescription": "Poista palveluntarjoajan API-avain",
-    "regenerateDescription": "Luo OmniRoute-API-avain uudelleen",
-    "revokeDescription": "Kumoa OmniRoute-API-avain",
+    "regenerateDescription": "Luo NexusRoute-API-avain uudelleen",
+    "revokeDescription": "Kumoa NexusRoute-API-avain",
     "revealDescription": "Näytä peittämätön API-avaimen arvo",
     "usageDescription": "Näytä API-avaimen viimeaikainen käyttö",
     "usageLimitOpt": "Viimeisimpien pyyntöjen määrä",
@@ -258,8 +258,8 @@
     }
   },
   "serve": {
-    "description": "Käynnistä OmniRoute-palvelin (oletustoiminto)",
-    "starting": "Käynnistetään OmniRoute-palvelin portissa {port}...",
+    "description": "Käynnistä NexusRoute-palvelin (oletustoiminto)",
+    "starting": "Käynnistetään NexusRoute-palvelin portissa {port}...",
     "ready": "Valmis osoitteessa http://localhost:{port}",
     "stopping": "Pysäytetään palvelinta (PID {pid})...",
     "stopped": "Palvelin pysäytetty.",
@@ -279,7 +279,7 @@
   },
   "backup": {
     "title": "Varmuuskopiointi",
-    "description": "Luo OmniRoute-tiedoista varmuuskopio",
+    "description": "Luo NexusRoute-tiedoista varmuuskopio",
     "creating": "Luodaan varmuuskopiota...",
     "done": "Varmuuskopio tallennettu polkuun {path}",
     "noFiles": "Ei varmuuskopioitavia tiedostoja (tietokantaa ei ole alustettu)",
@@ -291,7 +291,7 @@
     "noBackups": "Varmuuskopioita ei löytynyt.",
     "notFound": "Varmuuskopiota ei löytynyt: {name}",
     "confirmRestore": "Korvataanko nykyiset tiedot varmuuskopiolla ajankohdalta {ts}?",
-    "createDescription": "Luo varmuuskopio OmniRoute-tiedoista",
+    "createDescription": "Luo varmuuskopio NexusRoute-tiedoista",
     "nameOpt": "Mukautettu varmuuskopion nimi",
     "cloudOpt": "Lataa varmuuskopio pilvitallennustilaan",
     "encryptOpt": "Salaa varmuuskopio AES-256-GCM-salauksella",
@@ -336,7 +336,7 @@
     "clearFailed": "Välimuistin tyhjentäminen epäonnistui."
   },
   "redis": {
-    "description": "Käynnistä paikallinen Redis-säiliö yhdellä napsautuksella (Podman tai Docker) OmniRoute-välimuistia ja kiintiöiden seurantaa varten"
+    "description": "Käynnistä paikallinen Redis-säiliö yhdellä napsautuksella (Podman tai Docker) NexusRoute-välimuistia ja kiintiöiden seurantaa varten"
   },
   "test": {
     "description": "Testaa yhteys palveluntarjoajaan",
@@ -434,7 +434,7 @@
     }
   },
   "policy": {
-    "description": "Hallinnoi OmniRoute-valtuutuskäytäntöjä",
+    "description": "Hallinnoi NexusRoute-valtuutuskäytäntöjä",
     "list": {
       "description": "Luettele käytännöt",
       "kind": "Suodata tyypin mukaan (allow|deny|rate-limit|cost-cap)",
@@ -471,7 +471,7 @@
     }
   },
   "compression": {
-    "description": "Määritä OmniRoute-pakkausputken asetukset ja tarkastele sitä",
+    "description": "Määritä NexusRoute-pakkausputken asetukset ja tarkastele sitä",
     "status": {
       "description": "Näytä pakkauksen nykyinen tila ja asetukset"
     },
@@ -525,18 +525,18 @@
     "confirmRotate": "Vaihdetaanko tunnelin {type} URL-osoite? (uusi URL-osoite luodaan)"
   },
   "stop": {
-    "description": "Pysäytä OmniRoute-palvelin",
+    "description": "Pysäytä NexusRoute-palvelin",
     "stopping": "Pysäytetään palvelinta (PID {pid})...",
     "stopped": "Palvelin pysäytetty.",
     "notRunning": "Palvelin ei ole käynnissä.",
     "portFallback": "PID-tiedostoa ei löytynyt, yritetään pysäyttää portin perusteella..."
   },
   "restart": {
-    "description": "Käynnistä OmniRoute-palvelin uudelleen",
-    "restarting": "Käynnistetään OmniRoute-palvelinta uudelleen..."
+    "description": "Käynnistä NexusRoute-palvelin uudelleen",
+    "restarting": "Käynnistetään NexusRoute-palvelinta uudelleen..."
   },
   "dashboard": {
-    "description": "Avaa OmniRoute-hallintapaneeli selaimessa",
+    "description": "Avaa NexusRoute-hallintapaneeli selaimessa",
     "opening": "Avataan hallintapaneeli osoitteessa {url}",
     "urlOnly": "Tulosta hallintapaneelin URL-osoite avaamatta selainta",
     "tui": "Avaa interaktiivinen TUI-hallintapaneeli (päätelaitteen käyttöliittymä, 7 välilehteä)"
@@ -576,7 +576,7 @@
     }
   },
   "skills": {
-    "description": "Hallinnoi OmniRoute-taitoja (sandbox, builtin, custom, hybrid, skillssh)",
+    "description": "Hallinnoi NexusRoute-taitoja (sandbox, builtin, custom, hybrid, skillssh)",
     "list": {
       "description": "Luettele asennetut taidot",
       "type": "Suodata tyypin perusteella (sandbox|custom|builtin|hybrid|skillssh)",
@@ -807,7 +807,7 @@
     }
   },
   "webhooks": {
-    "description": "Hallitse OmniRoute-webhookeja",
+    "description": "Hallitse NexusRoute-webhookeja",
     "events": {
       "description": "Listaa kaikki käytettävissä olevat webhook-tapahtumatyypit"
     },
@@ -839,14 +839,14 @@
     }
   },
   "program": {
-    "description": "OmniRoute — Älykäs AI-reititin automaattisella fallbackilla",
+    "description": "NexusRoute — Älykäs AI-reititin automaattisella fallbackilla",
     "version": "Tulosta versio ja poistu",
     "output": "Tulostusmuoto (table, json, jsonl, csv)",
     "quiet": "Piilota epäolennaiset tulosteet",
     "no_color": "Poista väritulostus käytöstä",
     "timeout": "HTTP-pyyntöjen aikakatkaisu millisekunteina",
-    "api_key": "API-avain OmniRoute-palvelimelle",
-    "base_url": "OmniRoute-palvelimen perus-URL",
+    "api_key": "API-avain NexusRoute-palvelimelle",
+    "base_url": "NexusRoute-palvelimen perus-URL",
     "context": "Palvelimen konteksti/profiili tälle komennolle",
     "lang": "Aseta CLI-näyttökieli (ohittaa OMNIROUTE_LANG)"
   },
@@ -1122,7 +1122,7 @@
     }
   },
   "openapi": {
-    "description": "Käytä ja testaa OmniRoute OpenAPI -määritystä",
+    "description": "Käytä ja testaa NexusRoute OpenAPI -määritystä",
     "dump": {
       "description": "Tulosta OpenAPI-määritys vakiotulosteeseen tai tiedostoon",
       "format": "Tulostusmuoto: yaml|json (oletus: yaml)",
@@ -1192,7 +1192,7 @@
     }
   },
   "open": {
-    "description": "Avaa tietty OmniRoute-hallintapaneelin sivu selaimessa",
+    "description": "Avaa tietty NexusRoute-hallintapaneelin sivu selaimessa",
     "url": "Tulosta vain URL, älä avaa selainta"
   },
   "telemetry": {
@@ -1209,7 +1209,7 @@
     }
   },
   "sync": {
-    "description": "Synkronoi määritykset OmniRoute-instanssien välillä",
+    "description": "Synkronoi määritykset NexusRoute-instanssien välillä",
     "push": {
       "description": "Lähetä määritykset pilveen tai etäinstanssiin"
     },
@@ -1238,7 +1238,7 @@
   },
   "config": {
     "connection": {
-      "allowContainerWriteOpt": "Kirjoita asetus vaikka OmniRoute toimii säilössä ja kohdetta ei ole asennettu isännästä",
+      "allowContainerWriteOpt": "Kirjoita asetus vaikka NexusRoute toimii säilössä ja kohdetta ei ole asennettu isännästä",
       "unknownTool": "Tuntematon työkalu: {tool}. Tuettu: {tools}.",
       "unreadable": "Ei voitu lukea {path}: {reason}. Mitään ei muutettu. Korjaa tiedosto tai muokkaa sitä käsin.",
       "failed": "Asiakaskokoonpanoa ei voitu päivittää: {reason}"
@@ -1247,11 +1247,11 @@
       "description": "Hallitse palvelinkonteksteja/profiileja (add, use, list, show, remove, rename, export, import)"
     },
     "disconnect": {
-      "description": "Osoita asiakas takaisin omalle palveluntarjoajalle ilman OmniRoute suorittamista (Claude Code, Codex)",
-      "alreadyDisconnected": "{tool} ei ole yhdistetty OmniRoute. Ei mitään muutettavaa.",
-      "done": "{tool} irrotettu OmniRoute:stä. Päivitetty: {files}",
-      "noBaseline": "Varmuuskopiota ennen OmniRoute ei löytynyt, joten OmniRoute asetukset poistettiin mieluummin kuin palautettiin.",
-      "direct": "{tool} käyttää nyt suoraan omaa kirjautumis- tai palveluntarjoajaavaimesi. Sen pyynnöt ohittavat OmniRoute:n budjetit, keskeiset käytännöt ja pyyntölokit, ja ne laskutetaan palveluntarjoajaltasi.",
+      "description": "Osoita asiakas takaisin omalle palveluntarjoajalle ilman NexusRoute suorittamista (Claude Code, Codex)",
+      "alreadyDisconnected": "{tool} ei ole yhdistetty NexusRoute. Ei mitään muutettavaa.",
+      "done": "{tool} irrotettu NexusRoute:stä. Päivitetty: {files}",
+      "noBaseline": "Varmuuskopiota ennen NexusRoute ei löytynyt, joten NexusRoute asetukset poistettiin mieluummin kuin palautettiin.",
+      "direct": "{tool} käyttää nyt suoraan omaa kirjautumis- tai palveluntarjoajaavaimesi. Sen pyynnöt ohittavat NexusRoute:n budjetit, keskeiset käytännöt ja pyyntölokit, ja ne laskutetaan palveluntarjoajaltasi.",
       "reconnectHint": "Vaihda takaisin suorittamalla: omniroute config reconnect {tool}"
     },
     "lang": {
@@ -1268,12 +1268,12 @@
       "envHint": "Vinkki: voit myös asettaa ympäristössäsi muuttujan OMNIROUTE_LANG={code}."
     },
     "reconnect": {
-      "description": "Osoita asiakas takaisin OmniRoute asetuksilla, jotka on tallennettu sen ollessa yhteydessä (toimii OmniRoute pysäytettynä)",
-      "alreadyConnected": "{tool} on jo yhdistetty OmniRoute:hen. Ei mitään muutettavaa.",
-      "noSnapshot": "OmniRoute :hen yhdistetyn {tool} varmuuskopiota ei löytynyt. Yhdistä se uudelleen kojelaudasta (CLI Code) tai käyttämällä: omniroute config set {toolId}",
-      "done": "Yhdistetty {tool} uudelleen OmniRoute :hen {createdAt}:hen tallennetuilla asetuksilla. Päivitetty: {files}",
-      "missingKey": "{tool} lle ei löytynyt tallennettua OmniRoute avainta. Aseta OPENAI_API_KEY OmniRoute API -näppäimeen ennen sen käyttöä.",
-      "startHint": "Käynnistä OmniRoute ennen asiakkaan käyttöä: sen pyynnöt epäonnistuvat, kunnes yhdyskäytävä on tavoitettavissa."
+      "description": "Osoita asiakas takaisin NexusRoute asetuksilla, jotka on tallennettu sen ollessa yhteydessä (toimii NexusRoute pysäytettynä)",
+      "alreadyConnected": "{tool} on jo yhdistetty NexusRoute:hen. Ei mitään muutettavaa.",
+      "noSnapshot": "NexusRoute :hen yhdistetyn {tool} varmuuskopiota ei löytynyt. Yhdistä se uudelleen kojelaudasta (CLI Code) tai käyttämällä: omniroute config set {toolId}",
+      "done": "Yhdistetty {tool} uudelleen NexusRoute :hen {createdAt}:hen tallennetuilla asetuksilla. Päivitetty: {files}",
+      "missingKey": "{tool} lle ei löytynyt tallennettua NexusRoute avainta. Aseta OPENAI_API_KEY NexusRoute API -näppäimeen ennen sen käyttöä.",
+      "startHint": "Käynnistä NexusRoute ennen asiakkaan käyttöä: sen pyynnöt epäonnistuvat, kunnes yhdyskäytävä on tavoitettavissa."
     }
   },
   "completion": {
@@ -1290,7 +1290,7 @@
     "filter": "Suodata tason mukaan (error,warn,info) — pilkuilla eroteltuina",
     "lines": "Haettavien rivien määrä",
     "timeout": "Yhteyden aikakatkaisu millisekunteina",
-    "baseUrl": "OmniRoute API:n perus-URL-osoite",
+    "baseUrl": "NexusRoute API:n perus-URL-osoite",
     "requestId": "Suodata pyynnön tunnuksen mukaan",
     "apiKey": "Suodata API-avaimen mukaan",
     "combo": "Suodata yhdistelmän nimen mukaan",
@@ -1306,7 +1306,7 @@
     "description": "Hallitse ilmaisinalueen kuvaketta",
     "show": "Näytä ilmaisinalueen kuvake (jos palvelin on käynnissä valitsimella --tray)",
     "hide": "Piilota ilmaisinalueen kuvake",
-    "quit": "Sulje OmniRoute ilmaisinalueen kautta"
+    "quit": "Sulje NexusRoute ilmaisinalueen kautta"
   },
   "autostart": {
     "description": "Hallitse OmniRouten automaattista käynnistystä järjestelmän käynnistyessä (Linux: käyttäjän systemd-palvelu)",
@@ -1351,7 +1351,7 @@
   "launch": {
     "description": "Käynnistä OmniRouteen kohdistettu tekoälykoodaustyökalu: omniroute launch <tool> (Claude Code, kun työkalua ei ole määritetty)",
     "token": "Tunnus, joka Claude-asiakasohjelman tulee lähettää (ANTHROPIC_AUTH_TOKEN)",
-    "notRunning": "OmniRoute ei ole tavoitettavissa portissa {port}. Käynnistä se komennolla 'omniroute serve'.",
+    "notRunning": "NexusRoute ei ole tavoitettavissa portissa {port}. Käynnistä se komennolla 'omniroute serve'.",
     "notFound": "'claude'-CLI:tä ei löytynyt PATH-ympäristömuuttujasta.",
     "toolsHelp": "Käynnistä koodaustyökalu (käynnistää yhdyskäytävän automaattisesti, malliluettelo liitetyiltä palveluntarjoajilta): omniroute launch <tool> [valinnat] [-- toolArgs...] omniroute launch --list luettelo käynnistettävät työkalut omniroute launch <tool> --help asetukset työkalun käynnistykselle (--model, --all-models asetukset edellä olevan työkalun kanssa, aloita koodi , ...) (poistettu käytöstä).",
     "gatewayDescription": "Tarkasta tai ohjaa yhdyskäytävää, jonka omniroute-käynnistys aloitti"
@@ -1363,7 +1363,7 @@
     "description": "Luo ~/.claude/profiles Claude Code -profiilit OmniRouten malliluettelosta"
   },
   "connect": {
-    "description": "Yhdistä OmniRoute-etäpalvelimeen ja siirry etätilaan"
+    "description": "Yhdistä NexusRoute-etäpalvelimeen ja siirry etätilaan"
   },
   "tokens": {
     "description": "Hallitse rajattuja CLI-käyttötunnuksia (etätila)"
@@ -1388,7 +1388,7 @@
     "errUnknown": "tuntematon paketti: {name}",
     "errNoIndex": "paketti-indeksiä ei löytynyt; anna --source <dir>, joka sisältää paketin sisällön (työpöytäsovelluspaketit sisältävät sen sovelluksen vieressä)",
     "installed": "paketti \"{name}\" on asennettu ja tarkistettu hakemistossa {dir}",
-    "restartHint": "käynnistä OmniRoute-palvelin (tai työpöytäsovellus) uudelleen, jotta ajoympäristö ottaa paketin käyttöön",
+    "restartHint": "käynnistä NexusRoute-palvelin (tai työpöytäsovellus) uudelleen, jotta ajoympäristö ottaa paketin käyttöön",
     "removed": "paketti \"{name}\" poistettu",
     "notInstalled": "pakettia \"{name}\" ei ollut asennettu",
     "verifyOk": "kaikki asennetut paketit tarkistettu",
@@ -1396,7 +1396,7 @@
     "noneInstalled": "valinnaisia paketteja ei ole asennettu"
   },
   "uninstall": {
-    "description": "Poista OmniRoute: pysäytä PM2 -prosessi ja poista yleinen npm-paketti",
+    "description": "Poista NexusRoute: pysäytä PM2 -prosessi ja poista yleinen npm-paketti",
     "full": "Tyhjennä myös tietohakemisto sen jälkeen, kun olet kopioinut asiakkaan asetusten varmuuskopiot siitä",
     "yes": "Tyhjennä tietohakemisto --full :lla kysymättä",
     "needsYes": "--full poistaa {dataDir}. Suorita komento uudelleen --yes :llä vahvistaaksesi.",

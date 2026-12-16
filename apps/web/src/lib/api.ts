@@ -690,6 +690,11 @@ export type RouterProviderCatalog = {
   usage_day?: string | null
   compression?: CompressionSummary | null
   sync: OmniRouteSyncState
+  nexusroute?: {
+    pulled_at: string | null
+    combos: Array<{ id: string; name: string; models: string[]; strategy: string }>
+    imported: number
+  }
   notice: string
   rule: string
   source: Record<string, unknown>
@@ -2369,19 +2374,6 @@ export type OmniRouteBridgeStatus = {
   error: string | null
 }
 
-export type OmniRouteMigrationResult = {
-  source: string
-  status: 'migrated' | 'skipped' | 'failed'
-  detail: string
-}
-
-export type OmniRouteMigration = {
-  migrated: number
-  skipped: number
-  failed: number
-  results: OmniRouteMigrationResult[]
-}
-
 export function getOmniRouteBridgeStatus(): Promise<OmniRouteBridgeStatus> {
   return request<OmniRouteBridgeStatus>('/api/router/omniroute/status')
 }
@@ -2394,8 +2386,18 @@ export function launchOmniRouteConsole(next = '/dashboard'): Promise<{ url: stri
   })
 }
 
-export function migrateProvidersToOmniRoute(): Promise<OmniRouteMigration> {
-  return request<OmniRouteMigration>('/api/router/omniroute/migrate', {
+export type NexusRoutePull = {
+  pulled: number
+  keys_added: number
+  combos: number
+  skipped: number
+  failed: number
+  results: Array<{ source: string; status: string; detail: string }>
+  pulled_at: string | null
+}
+
+export function pullNexusRouteProviders(): Promise<NexusRoutePull> {
+  return request<NexusRoutePull>('/api/router/nexusroute/pull', {
     method: 'POST',
   })
 }

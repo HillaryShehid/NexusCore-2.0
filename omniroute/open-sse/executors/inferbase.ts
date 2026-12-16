@@ -27,7 +27,7 @@ export class InferbaseExecutor extends BaseExecutor {
    */
   override async execute(input: ExecuteInput) {
     if (input.model !== INFERBASE_AUTO_MODEL) {
-      return errorResponse(400, "Inferbase supports only the auto routing model in OmniRoute.");
+      return errorResponse(400, "Inferbase supports only the auto routing model in NexusRoute.");
     }
 
     const result = await super.execute(input);

@@ -5,6 +5,7 @@ import {
   deleteRouterProviderKey,
   enableRouterProvider,
   getRouterCatalog,
+  pullNexusRouteProviders,
   removeRouterProvider,
   resetRouterProviderUsage,
   testRouterProvider,
@@ -173,6 +174,9 @@ export default function RouterProviderCatalog({
   const [actionError, setActionError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [keyBusy, setKeyBusy] = useState<string | null>(null)
+  const [pulling, setPulling] = useState(false)
+  const [pullNotice, setPullNotice] = useState<string | null>(null)
+  const [pullError, setPullError] = useState<string | null>(null)
   const [usageOverrides, setUsageOverrides] = useState<Record<string, RouterProviderUsage>>({})
 
   useEffect(() => {
@@ -228,6 +232,7 @@ export default function RouterProviderCatalog({
         provider.tier_label,
         provider.good_for,
         provider.free_note,
+        provider.source === 'nexusroute' ? 'nexusroute' : '',
         ...provider.models,
       ]
         .join(' ')
@@ -283,6 +288,27 @@ export default function RouterProviderCatalog({
   async function refreshAfterAction() {
     await reload(true)
     await onPoolChanged?.()
+  }
+
+  async function handlePullFromNexusRoute() {
+    setPullError(null)
+    setPullNotice(null)
+    setPulling(true)
+    try {
+      const result = await pullNexusRouteProviders()
+      setPullNotice(
+        `Pulled ${result.pulled} ${result.pulled === 1 ? 'provider' : 'providers'}` +
+          (result.keys_added ? ` and ${result.keys_added} ${result.keys_added === 1 ? 'key' : 'keys'}` : '') +
+          (result.combos ? ` plus ${result.combos} ${result.combos === 1 ? 'combo' : 'combos'}` : '') +
+          ' from NexusRoute.',
+      )
+      await reload(false)
+      await onPoolChanged?.()
+    } catch (cause) {
+      setPullError(errorMessage(cause, 'Could not pull providers from NexusRoute.'))
+    } finally {
+      setPulling(false)
+    }
   }
 
   function setProviderFeedback(providerId: string, next: Feedback) {
@@ -446,10 +472,31 @@ export default function RouterProviderCatalog({
             Search the list, open a card, and add one key. Keyless providers need no key.
           </p>
         </div>
-        <span className="router-count">
-          {filteredProviders.length} of {total}
-        </span>
+        <div className="router-head-actions">
+          <span className="router-count">
+            {filteredProviders.length} of {total}
+          </span>
+          <button
+            className="router-primary-button router-pull-button"
+            disabled={pulling}
+            onClick={() => void handlePullFromNexusRoute()}
+            type="button"
+          >
+            {pulling ? 'Pulling…' : 'Pull from NexusRoute'}
+          </button>
+        </div>
       </div>
+
+      {pullError && (
+        <p className="router-inline-error" role="alert">
+          {pullError}
+        </p>
+      )}
+      {pullNotice && (
+        <p className="router-inline-notice" role="status">
+          {pullNotice}
+        </p>
+      )}
 
       <label className="router-search">
         <span className="visually-hidden">Search providers</span>
@@ -512,7 +559,12 @@ export default function RouterProviderCatalog({
                             {stateText(provider, busy)}
                           </span>
                         </div>
-                        <h4>{provider.name}</h4>
+                        <h4>
+                          {provider.name}
+                          {provider.source === 'nexusroute' && (
+                            <span className="router-source-badge">From NexusRoute</span>
+                          )}
+                        </h4>
                         <p>{provider.good_for}</p>
                         {!isSelected && cardFeedback && (
                           <span
@@ -563,7 +615,9 @@ export default function RouterProviderCatalog({
                       <BrandMark name={selected.name} slug={selected.id} size={20} />
                     </span>
                     <div>
-                      <p className="router-kicker">Provider</p>
+                      <p className="router-kicker">
+                        Provider{selected.source === 'nexusroute' ? ' · From NexusRoute' : ''}
+                      </p>
                       <h3>{selected.name}</h3>
                     </div>
                   </div>
@@ -675,7 +729,7 @@ export default function RouterProviderCatalog({
                       ))}
                     </ul>
                     <p className="router-muted">
-                      NexusRoute rotates through these keys when one hits a rate limit or fails.
+                      Nexus rotates through these keys when one hits a rate limit or fails.
                       Add another key below any time.
                     </p>
                   </div>
@@ -687,7 +741,7 @@ export default function RouterProviderCatalog({
                       <h4>Connect</h4>
                     </div>
                     <p className="router-muted">
-                      No API key and no account. Connect once and NexusRoute can use it.
+                      No API key and no account. Connect once and Nexus can use it.
                     </p>
                     {selectedState !== 'Connected' ? (
                       <button

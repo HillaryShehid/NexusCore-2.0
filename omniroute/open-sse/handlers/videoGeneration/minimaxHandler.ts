@@ -52,7 +52,7 @@ type VideoResult =
   | { success: false; status: number; error: string };
 
 /**
- * Normalize MiniMax v1 task states to OmniRoute's lifecycle vocabulary.
+ * Normalize MiniMax v1 task states to NexusRoute's lifecycle vocabulary.
  * Unknown/missing states are treated as still pending so polling continues until timeout.
  */
 export function normalizeMinimaxTaskStatus(status: unknown): MinimaxTaskStatus {
@@ -70,7 +70,7 @@ export function normalizeMinimaxTaskStatus(status: unknown): MinimaxTaskStatus {
 }
 
 /**
- * Validate an OmniRoute video request and map it to the MiniMax v1 create body.
+ * Validate an NexusRoute video request and map it to the MiniMax v1 create body.
  * Optional fields are forwarded only when the caller supplied them, so MiniMax applies
  * its own per-model defaults (duration 6 s, 768P/720P) otherwise.
  * @testonly exported for unit tests.

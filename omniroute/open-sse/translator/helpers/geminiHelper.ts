@@ -348,7 +348,7 @@ export function convertOpenAIContentToParts(content: unknown): JsonRecord[] {
           fileObj?.url ||
           docObj?.url;
         // Gemini 3 supports per-media-part resolution up to ULTRA_HIGH. OpenAI
-        // Chat Completions has no standard equivalent, so OmniRoute accepts the
+        // Chat Completions has no standard equivalent, so NexusRoute accepts the
         // provider extension on either the content part or nested image_url.
         // This is deliberately separate from OpenAI's `detail` field: mapping
         // detail=high implicitly would change tokenization for every existing

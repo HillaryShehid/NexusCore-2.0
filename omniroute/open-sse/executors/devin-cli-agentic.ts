@@ -137,7 +137,7 @@ export function buildDevinChildEnv(
   // boundary stays an explicit operator choice.
   if (!home) {
     throw new DevinAgenticBridgeError(
-      "Devin agentic bridge is not configured: set DEVIN_AGENTIC_HOME to an absolute path inside the bridge sandbox (a .sandbox directory segment) and restart OmniRoute",
+      "Devin agentic bridge is not configured: set DEVIN_AGENTIC_HOME to an absolute path inside the bridge sandbox (a .sandbox directory segment) and restart NexusRoute",
       DEVIN_BRIDGE_NOT_CONFIGURED_CODE,
       503
     );

@@ -1,7 +1,7 @@
 /**
  * Self-hosted unified OpenAI-compatible entry (D4 — 接入即用).
  *
- * Exposes OmniRoute's existing /v1/chat/completions route as a self-hosted
+ * Exposes NexusRoute's existing /v1/chat/completions route as a self-hosted
  * gateway: one OpenAI-compatible contract in, auto-route to the runtime-selected
  * provider, standard OpenAI error shape out.
  *

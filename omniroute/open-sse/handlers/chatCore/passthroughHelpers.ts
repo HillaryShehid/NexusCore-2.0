@@ -287,11 +287,11 @@ export function isAnthropicThinkingSignatureError({
  *   the latest assistant message cannot be modified. These blocks must
  *   remain as they were in the original response.
  *
- * This fires when the thinking/redacted_thinking block OmniRoute replayed
+ * This fires when the thinking/redacted_thinking block NexusRoute replayed
  * for the latest turn is not a faithful copy of what Anthropic actually
  * produced for it — most commonly because the upstream stream for that turn
  * was cut short (e.g. a `content_filter` stop mid-stream, #17324) before a
- * complete, replayable signed block could be captured, so the block OmniRoute
+ * complete, replayable signed block could be captured, so the block NexusRoute
  * has on file (or the client resent) no longer matches. Unlike
  * {@link isAnthropicThinkingSignatureError}, stripping HISTORICAL thinking
  * cannot help here — the rejected block is in the message the error names,
@@ -337,7 +337,7 @@ function hasNoSafeThinkingRecovery(content: unknown[]): boolean {
  * touched: a block this store restored is dropped (forgotten); any other
  * thinking block left in that message — never restored by this store, so
  * either sent by the client or produced by a filtered/truncated upstream
- * turn OmniRoute could not capture faithfully — is dropped outright, since
+ * turn NexusRoute could not capture faithfully — is dropped outright, since
  * it cannot be resent regardless of how it became unreplayable. A `tool_use`
  * left in the same message stays without a precursor thinking block: that is
  * a valid Anthropic request shape (#17324/#17344 — re-injecting the
@@ -413,7 +413,7 @@ export function stripLatestAssistantThinkingForModifiedRecovery<T>(body: T): T {
  * more `user[tool_result]` turns, every paired assistant `tool_use` turn in that
  * still-open cycle keeps its thinking blocks. A trailing unresolved assistant
  * `tool_use` turn is protected as well. The one exception inside that cycle is a
- * block OmniRoute itself restored from claudeThinkingStore (the client never sent
+ * block NexusRoute itself restored from claudeThinkingStore (the client never sent
  * it): it is dropped and forgotten, so a rejected restored signature is still
  * recoverable. Manual thinking is disabled if that leaves the final tool turn bare.
  *

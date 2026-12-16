@@ -134,7 +134,7 @@ export function codexFingerprintModeRequiresSeed(mode: CodexFingerprintMode): bo
  * - an existing valid seed is ALWAYS carried forward (even when the new mode
  *   is `off` — it stays dormant, ready if convergence is re-enabled later);
  * - otherwise a fresh seed is created only when the mode requires one
- *   (device/session/full; the OmniRoute default is session).
+ *   (device/session/full; the NexusRoute default is session).
  *
  * Returns the (possibly new) providerSpecificData, or undefined when there is
  * nothing to store. Pre-seed connections keep their legacy connection-id
@@ -331,7 +331,7 @@ export function resolveCodexTurnStateEcho(
 
 /**
  * One identity object for every carrier in one upstream turn.
- * accountKey may be the OmniRoute connection id; it is never sent upstream.
+ * accountKey may be the NexusRoute connection id; it is never sent upstream.
  */
 export function createCodexClientIdentity(
   clientSessionId: string | null,
@@ -457,7 +457,7 @@ export function resolveCodexFingerprintIdentity(input: {
 /**
  * True when the inbound request carries a native Codex identity header or a
  * valid client session alias. Used to gate session-scoped identity convergence
- * so OmniRoute never fabricates a session envelope for a client with no identity.
+ * so NexusRoute never fabricates a session envelope for a client with no identity.
  */
 export function hasCodexIdentityHeaders(
   headers?: Headers | Record<string, unknown> | null
@@ -477,7 +477,7 @@ export function hasCodexIdentityHeaders(
 function getClientBodySessionId(body: unknown): string | null {
   if (!body || typeof body !== "object" || Array.isArray(body)) return null;
   const record = body as Record<string, unknown>;
-  // OmniRoute's synthesized authenticated-session key is not a session the client presented.
+  // NexusRoute's synthesized authenticated-session key is not a session the client presented.
   const promptCacheKey = isSynthesizedSessionPromptCacheKey(record.prompt_cache_key)
     ? null
     : record.prompt_cache_key;

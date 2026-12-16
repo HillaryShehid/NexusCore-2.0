@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
  *
  * The app-server is a locally-running `codex app-server` process reachable over a
  * single WebSocket speaking JSON-RPC 2.0. It self-manages OpenAI auth + model
- * routing; the ONLY credential OmniRoute presents is the capability token, sent as
+ * routing; the ONLY credential NexusRoute presents is the capability token, sent as
  * `Authorization: Bearer <hex>` on the WS handshake.
  */
 export interface CodexAppServerConfig {
@@ -18,7 +18,7 @@ export interface CodexAppServerConfig {
   /**
    * Optional codex approval policy override (AskForApproval). Defaults to "never"
    * in the executor so codex runs non-interactively and never blocks the turn on
-   * its own approval — the harness that consumes OmniRoute owns execution policy.
+   * its own approval — the harness that consumes NexusRoute owns execution policy.
    */
   approvalPolicy?: string;
   /**

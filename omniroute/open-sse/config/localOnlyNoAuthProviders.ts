@@ -1,8 +1,8 @@
 /**
- * No-auth providers that only work on a local OmniRoute install.
+ * No-auth providers that only work on a local NexusRoute install.
  *
  * Each of these providers drives a CLI program or reads a local sign-in
- * profile on the machine running OmniRoute. A hosted container has no such
+ * profile on the machine running NexusRoute. A hosted container has no such
  * program or account, so on hosted deployments they stay disabled, out of
  * the model catalog, out of batch tests, and out of health/error summaries.
  * Local installs are unaffected.
@@ -82,7 +82,7 @@ export function localOnlyProviderName(key: string | null | undefined): string {
 }
 
 export function hostedLocalOnlyMessage(key: string | null | undefined): string {
-  return `${localOnlyProviderName(key)} is local-only. It needs a CLI program and signed-in account on your own computer, so it is disabled on hosted NexusRoute. Add it in a local OmniRoute install instead.`;
+  return `${localOnlyProviderName(key)} is local-only. It needs a CLI program and signed-in account on your own computer, so it is disabled on hosted NexusRoute. Add it in a local NexusRoute install instead.`;
 }
 
 /** Id and alias keys for every local-only provider (used to force-block them hosted). */

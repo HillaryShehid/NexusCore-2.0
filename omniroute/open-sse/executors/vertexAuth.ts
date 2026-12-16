@@ -318,7 +318,7 @@ function adcRegion(configuredRegion: unknown): string {
 }
 
 /**
- * ADC lends the OmniRoute host's own Google Cloud identity to a dashboard connection, so it is
+ * ADC lends the NexusRoute host's own Google Cloud identity to a dashboard connection, so it is
  * opt-in: an operator must enable it on the server before any connection can use it.
  */
 export function isVertexAdcEnabled(env: NodeJS.ProcessEnv = process.env): boolean {

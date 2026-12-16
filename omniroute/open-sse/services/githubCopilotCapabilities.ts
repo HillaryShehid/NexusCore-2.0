@@ -22,7 +22,7 @@
  *
  * ## Policy status
  *
- * OmniRoute routes requests through `api.githubcopilot.com`, the same endpoint
+ * NexusRoute routes requests through `api.githubcopilot.com`, the same endpoint
  * used by the official GitHub Copilot CLI and VS Code extension. GitHub has not
  * published this endpoint as a general third-party inference API. Accordingly
  * every connection is classified `policyStatus: "ambiguous"` and the UI must
@@ -35,7 +35,7 @@
  * automatic model selection (Free / Student). When at least one model has the
  * flag set, the account may use explicit model selection (paid plans).
  *
- * For auto-only accounts, OmniRoute presents the catalog's `auto` model
+ * For auto-only accounts, NexusRoute presents the catalog's `auto` model
  * (`COPILOT_AUTO_MODEL_ID`). The github executor resolves it per request
  * through Copilot's own `/auto` endpoint (see executors/github/autoModel.ts),
  * so GitHub picks the concrete model; do not promise a specific model to the
@@ -73,7 +73,7 @@ export type CopilotModelSelectionMode = "auto" | "explicit";
 export type CopilotQuotaState =
   "unknown" | "available" | "low" | "exhausted" | "temporarily_unavailable";
 
-/** Policy classification for the Copilot inference endpoint used by OmniRoute. */
+/** Policy classification for the Copilot inference endpoint used by NexusRoute. */
 export type CopilotPolicyStatus = "ambiguous" | "caution" | "ok" | "unknown";
 
 /**
@@ -295,7 +295,7 @@ export async function discoverCopilotCapabilities(
     copilotToken,
     fetchImpl = fetch,
     apiVersion = "2022-11-28",
-    userAgent = "OmniRoute/1.0 github-copilot-capabilities",
+    userAgent = "NexusRoute/1.0 github-copilot-capabilities",
   } = options;
 
   const base: CopilotCapabilityRecord = {

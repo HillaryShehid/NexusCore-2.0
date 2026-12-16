@@ -141,7 +141,7 @@ export function evaluateAvalancheRisk(ctx: AvalancheEvaluationContext): Avalanch
       shouldSuppressFallback: true,
       suggestedCooldownMs: 0,
       promptTokens,
-      explanation: `[OmniRoute Anti-Avalanche] Context length exceeded for ${label}. Cascading fallback across same-model accounts suppressed.`,
+      explanation: `[NexusRoute Anti-Avalanche] Context length exceeded for ${label}. Cascading fallback across same-model accounts suppressed.`,
     };
   }
 
@@ -153,7 +153,7 @@ export function evaluateAvalancheRisk(ctx: AvalancheEvaluationContext): Avalanch
       shouldSuppressFallback: true,
       suggestedCooldownMs: settings.burstCooldownMs,
       promptTokens,
-      explanation: `[OmniRoute Anti-Avalanche] Token rate limit (TPM/token count) hit for ${label}. Cascading fallback suppressed across remaining keys to protect pool.`,
+      explanation: `[NexusRoute Anti-Avalanche] Token rate limit (TPM/token count) hit for ${label}. Cascading fallback suppressed across remaining keys to protect pool.`,
     };
   }
 
@@ -176,7 +176,7 @@ export function formatAntiAvalancheMessage(
   reason: string,
   originalError?: string
 ): string {
-  const base = `[OmniRoute Anti-Avalanche] Request to ${provider}/${model} (~${promptTokens.toLocaleString()} tokens) triggered a payload-induced rate limit (${reason}). Cascading fallback across remaining credentials was suppressed to preserve pool availability.`;
+  const base = `[NexusRoute Anti-Avalanche] Request to ${provider}/${model} (~${promptTokens.toLocaleString()} tokens) triggered a payload-induced rate limit (${reason}). Cascading fallback across remaining credentials was suppressed to preserve pool availability.`;
   const suggestion =
     provider === "gemini"
       ? ` Tip: Large context requests (>50k tokens) with deep agent history should be routed to 'agy/*' (Antigravity OAuth) which has higher burst token limits, or wait 60s for the TPM sliding window to reset.`

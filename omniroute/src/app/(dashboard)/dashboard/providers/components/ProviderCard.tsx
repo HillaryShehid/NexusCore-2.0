@@ -424,7 +424,7 @@ const ProviderCard = forwardRef<ProviderCardHandle, ProviderCardProps>(function 
       title={providerText(
         t,
         "kimiOfficialSupporterTooltip",
-        "Kimi (Moonshot AI) is OmniRoute's founding Open Source Friend"
+        "Kimi (Moonshot AI) is NexusRoute's founding Open Source Friend"
       )}
     >
       {providerText(t, "kimiOfficialSupporterBadge", "Founding Friend")}
@@ -442,7 +442,7 @@ const ProviderCard = forwardRef<ProviderCardHandle, ProviderCardProps>(function 
       title={providerText(
         t,
         "cheaperInferenceSupporterTooltip",
-        "Cheaper Inference backs OmniRoute as an Open Source Friend"
+        "Cheaper Inference backs NexusRoute as an Open Source Friend"
       )}
     >
       {providerText(t, "cheaperInferenceSupporterBadge", "Open Source Friend")}

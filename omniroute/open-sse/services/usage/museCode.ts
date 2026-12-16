@@ -3,7 +3,7 @@
 Meta does not expose a user-facing usage/balance API for Muse Code. The
 inference key mint (`api.meta.ai/muse-code/key`) returns subscription metadata
 (`subsTierName`, `subsTierId`, `isSubsActive`, `hasPaymentMethod`) but no
-remaining-quota or balance endpoint. OmniRoute therefore cannot fetch a live
+remaining-quota or balance endpoint. NexusRoute therefore cannot fetch a live
 token/USD balance for Muse Code.
 
 This fetcher:
@@ -15,7 +15,7 @@ This fetcher:
   so the quota page can show *something* meaningful.
 
 No network call is made: the persisted subscription metadata from
-`providerSpecificData` is all OmniRoute has. This is intentional — do not
+`providerSpecificData` is all NexusRoute has. This is intentional — do not
 invent a fetch to `api.meta.ai` unless Meta publishes a usage endpoint.
 */
 
@@ -24,7 +24,7 @@ import { toRecord } from "./scalars.ts";
 /** Muse Code usage fetcher.
  *
  * Meta's Muse Code API has no public usage/balance endpoint. The only
- * subscription data OmniRoute holds is what was returned at key-mint time and
+ * subscription data NexusRoute holds is what was returned at key-mint time and
  * persisted in `providerSpecificData` (subsTierName, subsTierId,
  * isSubsActive, hasPaymentMethod). Return that as a flat "unknown usage"
  * response so the quota page shows tier info without fabricating numbers.

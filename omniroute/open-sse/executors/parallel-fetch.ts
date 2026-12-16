@@ -4,7 +4,7 @@
  * Fetches a URL through the Parallel Extract API (same key as parallel-search).
  * POST https://api.parallel.ai/v1/extract with an `x-api-key` header.
  *
- * Extract returns Markdown only, so other OmniRoute fetch formats are rejected
+ * Extract returns Markdown only, so other NexusRoute fetch formats are rejected
  * with 400 before any network call. Content is capped at 100,000 characters.
  *
  * Extract reports a failure of the TARGET page (e.g. the site answered 403 to

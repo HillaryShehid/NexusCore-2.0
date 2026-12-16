@@ -3,7 +3,7 @@
  *
  * Extracted byte-identically from handleChatCore. Captures the client's own tool names BEFORE the
  * web-search / web-fetch fallback preparers inject synthetic tools, so the owner-provenance merge
- * (mergeInjectedFallbackOwnerNames) can tell tools the client already declared from tools OmniRoute
+ * (mergeInjectedFallbackOwnerNames) can tell tools the client already declared from tools NexusRoute
  * added. Without this, a client function named `omniroute_web_search` (colliding with the fallback
  * tool name) would be marked server-owned even though the client owns it.
  */

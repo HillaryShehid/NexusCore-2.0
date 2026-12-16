@@ -20,9 +20,22 @@ from app.services.nexus_router import get_key_pool
 class FakePool:
     def __init__(self, entries):
         self._raw = entries
+        self.imported = None
 
     def _entries(self):
         return {"keys": self._raw}, list(self._raw)
+
+    def import_nexusroute(self, payload):
+        self.imported = payload
+        return {
+            "pulled": len(payload.get("noauth") or []) + len(payload.get("connections") or []),
+            "keys_added": len(payload.get("connections") or []),
+            "combos": len(payload.get("combos") or []),
+            "skipped": 0,
+            "failed": 0,
+            "results": [],
+            "pulled_at": "2026-12-16T12:00:00+00:00",
+        }
 
 
 def owner():
@@ -94,83 +107,50 @@ async def test_launch_endpoint_returns_signed_link(monkeypatch):
 
 
 @pytest.mark.anyio
-async def test_migrate_endpoint_creates_connections_and_models(monkeypatch):
+async def test_pull_endpoint_imports_nexusroute_export(monkeypatch):
     monkeypatch.setenv("OMNIROUTE_PUBLIC_URL", "https://nexus-route.onrender.com")
     monkeypatch.setenv("NEXUS_OMNIROUTE_SSO_SECRET", "unit-secret")
-    pool = FakePool(
-        [
-            {
-                "provider": "custom",
-                "label": "OpenRouter free",
-                "api_key": "sk-or-secret-value",
-                "custom": True,
-                "base_url": "https://openrouter.ai/api/v1",
-                "models": [
-                    "nvidia/nemotron-3.5-super-vl:free",
-                    "meta/muse-ember-1.1:free",
-                ],
-                "selected_model": "nvidia/nemotron-3.5-super-vl:free",
-            },
-            {
-                "provider": "gemini",
-                "label": "Gemini",
-                "api_key": "gm-secret-value",
-                "custom": False,
-            },
-        ]
-    )
+    pool = FakePool([])
     calls = []
-    connection_ids = []
 
     async def fake_request(method, path, *, json_body=None, params=None, auth=True, timeout=25.0):
-        calls.append((method, path, json_body))
-        if method == "GET" and path == "/api/providers":
-            return 200, {"connections": [], "total": 0}
-        if method == "GET" and path == "/api/provider-nodes":
-            return 200, {"nodes": []}
-        if method == "POST" and path == "/api/provider-nodes":
-            return 201, {"node": {"id": "openai-compatible-pollinations-keyless"}}
-        if method == "POST" and path == "/api/providers":
-            conn_id = f"conn-{len(connection_ids) + 1}"
-            connection_ids.append(conn_id)
-            return 201, {"connection": {"id": conn_id}}
-        if method == "PATCH" and path.startswith("/api/providers/"):
-            return 200, {"connection": {"id": path.rsplit("/", 1)[-1]}}
-        if method == "POST" and path == "/api/provider-models":
-            return 200, {"model": json_body}
+        calls.append((method, path))
+        if method == "GET" and path == "/api/nexus/export":
+            return 200, {
+                "connections": [
+                    {"provider": "gemini", "name": "Gemini", "apiKey": "gm-secret-value", "baseUrl": "", "models": []}
+                ],
+                "nodes": [],
+                "combos": [{"id": "c1", "name": "Free stack", "models": ["cfp/glm-5.2"], "strategy": "fallback"}],
+                "noauth": [
+                    {"id": "cloudflare-playground", "name": "Cloudflare AI Playground", "serviceKinds": ["llm"]}
+                ],
+            }
         return 404, {"error": "unexpected"}
 
     monkeypatch.setattr(bridge, "_request", fake_request)
     app.dependency_overrides[get_current_user] = owner
     app.dependency_overrides[get_key_pool] = lambda: pool
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        response = await client.post("/api/router/omniroute/migrate")
+        response = await client.post("/api/router/nexusroute/pull")
 
     assert response.status_code == 200
     body = response.json()
-    assert body["migrated"] == 3
-    assert body["failed"] == 0
-    assert "sk-or-secret-value" not in response.text
+    assert body["pulled"] == 2
+    assert body["keys_added"] == 1
+    assert body["combos"] == 1
+    assert calls == [("GET", "/api/nexus/export")]
+    assert pool.imported is not None
+    assert pool.imported["noauth"][0]["id"] == "cloudflare-playground"
     assert "gm-secret-value" not in response.text
 
-    creates = [body for method, path, body in calls if method == "POST" and path == "/api/providers"]
-    providers = [item["provider"] for item in creates]
-    assert providers == ["openrouter", "gemini", "openai-compatible-pollinations-keyless"]
-    openrouter = creates[0]
-    assert openrouter["apiKey"] == "sk-or-secret-value"
-    assert openrouter["defaultModel"] == "nvidia/nemotron-3.5-super-vl:free"
-    assert creates[1]["apiKey"] == "gm-secret-value"
-    assert creates[2]["allowNoCredential"] is True
-    assert "apiKey" not in creates[2]
 
-    models = [
-        (body["provider"], body["modelId"])
-        for method, path, body in calls
-        if method == "POST" and path == "/api/provider-models"
-    ]
-    assert ("openrouter", "nvidia/nemotron-3.5-super-vl:free") in models
-    assert ("openrouter", "meta/muse-ember-1.1:free") in models
-    assert ("openai-compatible-pollinations-keyless", "openai") in models
+@pytest.mark.anyio
+async def test_migrate_push_endpoint_is_retired(monkeypatch):
+    app.dependency_overrides[get_current_user] = owner
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/api/router/omniroute/migrate")
+    assert response.status_code == 410
 
 
 @pytest.mark.anyio

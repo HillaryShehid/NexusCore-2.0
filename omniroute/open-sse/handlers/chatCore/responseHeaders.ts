@@ -70,7 +70,7 @@ export function resolveForwardedHeaderBudget(env?: string): number {
 
 /**
  * Keep upstream-derived headers comfortably below common reverse-proxy response-header limits.
- * This budget includes each header name, separator, value, and trailing CRLF. OmniRoute's own
+ * This budget includes each header name, separator, value, and trailing CRLF. NexusRoute's own
  * response metadata and framework/security headers are added separately.
  * Override with `OMNIROUTE_FORWARDING_HEADER_BUDGET_BYTES`.
  */
@@ -174,7 +174,7 @@ function getForwardingPriority(headerName: string): number {
  * `x-middleware-next`, `x-middleware-override-headers`,
  * `x-middleware-set-cookie`, and the `x-middleware-request-*` family.
  *
- * If OmniRoute re-emits those headers from an App Router route handler, Next
+ * If NexusRoute re-emits those headers from an App Router route handler, Next
  * 16's `app-route` runtime
  * interprets `x-middleware-rewrite` as a `NextResponse.rewrite()` call and
  * throws `NextResponse.rewrite() was used in a app route handler` — turning a

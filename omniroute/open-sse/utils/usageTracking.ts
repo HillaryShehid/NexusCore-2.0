@@ -823,7 +823,7 @@ export function carryEstimatedUsageMarker<T>(source: unknown, rebuilt: T): T {
 
 /**
  * True when token usage was estimated locally instead of reported by the provider: either
- * the usage still carries `estimated: true` (OmniRoute's own estimateUsage fallback) or
+ * the usage still carries `estimated: true` (NexusRoute's own estimateUsage fallback) or
  * extraction kept the internal marker. Observability only — billing does not read it.
  */
 export function isEstimatedUsage(usage: unknown): boolean {

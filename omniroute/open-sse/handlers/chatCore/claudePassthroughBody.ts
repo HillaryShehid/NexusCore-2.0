@@ -143,7 +143,7 @@ export function buildClaudePassthroughBody({
     stripClaudeRejectedTopLevelFields(translatedBody, clientHeaders);
   }
   if (provider === "claude" || provider === "anthropic") {
-    // Claude Code names the advisor tool's model with the OmniRoute alias (claude-opus-5.5).
+    // Claude Code names the advisor tool's model with the NexusRoute alias (claude-opus-5.5).
     normalizeAdvisorToolModels(translatedBody);
   }
 

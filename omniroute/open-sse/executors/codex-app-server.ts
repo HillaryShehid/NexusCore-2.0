@@ -380,7 +380,7 @@ export class CodexAppServerExecutor extends BaseExecutor {
         if (terminated) return;
         const threadResult = (await client.request("thread/start", {
           cwd: config.cwd,
-          // OmniRoute is a router: the HARNESS that consumes OmniRoute owns tool
+          // NexusRoute is a router: the HARNESS that consumes NexusRoute owns tool
           // execution and policy. codex must therefore NEVER block a turn waiting
           // on its own interactive approval (approvalPolicy "never"). Its own
           // sandbox defaults to "workspace-write" (hardened after the #11205
@@ -404,14 +404,14 @@ export class CodexAppServerExecutor extends BaseExecutor {
         const threadId = appServerThreadId(threadResult);
 
         // OUTBOUND codex tool call → harness. codex asks us to execute a harness
-        // tool via the `item/tool/call` ServerRequest. OmniRoute is a STATELESS
+        // tool via the `item/tool/call` ServerRequest. NexusRoute is a STATELESS
         // ROUTER and CANNOT execute the harness's tool (the tool body lives in the
         // harness downstream). So we PASS IT THROUGH: emit tool_call_* AdapterEvents
         // (the bridge renders a Responses function_call / custom_tool_call /
         // tool_search_call), settle the app-server request with a benign
         // DynamicToolCallResponse so codex does not hang, and COMPLETE the turn.
         // The harness runs the tool and replays the result in a fresh /v1/responses
-        // request (the stateless-full-history contract every OmniRoute provider uses).
+        // request (the stateless-full-history contract every NexusRoute provider uses).
         client.onToolCall((_id, params, api) => {
           if (terminated) return;
           const toolParams = (

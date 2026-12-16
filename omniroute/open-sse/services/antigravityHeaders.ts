@@ -12,7 +12,7 @@ import {
 //
 // Live comparison (same Google account, same host, 2026-08-25): 9Router
 // (this exact metadata shape, including a Linux platform enum) succeeded
-// against loadCodeAssist/onboardUser; OmniRoute (ideType as the bare string
+// against loadCodeAssist/onboardUser; NexusRoute (ideType as the bare string
 // "ANTIGRAVITY", no platform/pluginType) got 403 on both from the identical
 // account. Sending an incomplete client identity reads to Google's backend
 // as untrusted and gets rejected.
@@ -58,7 +58,7 @@ export const ANTIGRAVITY_IDE_APP_VERSION = "2.9.0";
 
 // Antigravity presents the native macOS desktop client fingerprint on the IDE path:
 // the upstream backend expects the Mac build, so the OS/arch token is pinned to
-// darwin/arm64 regardless of the host OmniRoute happens to run on (#8098). The IDE /
+// darwin/arm64 regardless of the host NexusRoute happens to run on (#8098). The IDE /
 // CLI / IDE-Node User-Agent split (#8013) is preserved — only the platform token is fixed.
 //
 // The IDE does not talk to Cloud Code itself: it spawns the same Go binary as the CLI in

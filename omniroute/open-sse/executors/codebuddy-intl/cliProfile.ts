@@ -40,7 +40,7 @@ export const CODEBUDDY_INTL_SERVICE_NAME = `CodeBuddy-CLI-${CODEBUDDY_INTL_CLI.v
  *
  * The os/arch/runtime values are the ONLY ones the gateway does not require to
  * be a fixed literal: the captured CLI happens to be a Windows x64 node build,
- * but hardcoding that here would make every OmniRoute deployment claim to be
+ * but hardcoding that here would make every NexusRoute deployment claim to be
  * that host. They are derived from the running process instead, which is both
  * truthful and keeps the shape the gateway expects. `x-stainless-lang` and
  * `x-stainless-package-version` stay pinned: they identify the SDK, not the host.

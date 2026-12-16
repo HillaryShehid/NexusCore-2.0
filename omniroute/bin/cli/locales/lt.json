@@ -1,7 +1,7 @@
 {
   "common": {
     "error": "Klaida: {message}",
-    "serverOffline": "OmniRoute serveris nepasiekiamas. Paleiskite jį naudodami komandą: omniroute serve",
+    "serverOffline": "NexusRoute serveris nepasiekiamas. Paleiskite jį naudodami komandą: omniroute serve",
     "authRequired": "Reikalingas autentifikavimas. Nustatykite OMNIROUTE_API_KEY arba vykdykite komandą: omniroute setup",
     "rateLimited": "Viršytas užklausų dažnio limitas. Bandykite dar kartą po {seconds} sek.",
     "timeout": "Baigėsi užklausai skirtas laikas po {ms} ms.",
@@ -14,10 +14,10 @@
     "jsonOpt": "Išvesti JSON formatu",
     "yesOpt": "Praleisti patvirtinimo užklausą",
     "positiveIntegerRequired": "Riba turi būti teigiamas sveikasis skaičius.",
-    "starHint": "★ OmniRoute nemokama. Jei tai padėjo, žvaigždė padeda kitiems ją rasti: {url}"
+    "starHint": "★ NexusRoute nemokama. Jei tai padėjo, žvaigždė padeda kitiems ją rasti: {url}"
   },
   "setup": {
-    "title": "OmniRoute sąranka",
+    "title": "NexusRoute sąranka",
     "passwordPrompt": "Administratoriaus slaptažodis",
     "providerPrompt": "Numatytasis teikėjas (palikite tuščią, kad praleistumėte)",
     "done": "Sąranka baigta",
@@ -32,7 +32,7 @@
     "opencode": "Įdiegti ir sukonfigūruoti pridėtą @omniroute/opencode-plugin, skirtą OpenCode"
   },
   "doctor": {
-    "title": "OmniRoute diagnostika",
+    "title": "NexusRoute diagnostika",
     "dbOk": "Duomenų bazė: veikia ({path})",
     "dbMissing": "Duomenų bazė: neinicijuota — vykdykite `omniroute setup`",
     "portOk": "Prievadas {port}: pasiekiamas",
@@ -84,7 +84,7 @@
       "providerOpt": "Filtruoti pagal teikėjo pavadinimą",
       "header": "ID         Teikėjas       Pavadinimas              Galiojimo būsena  Testo būsena  Laukimas iki",
       "noData": "Nėra teikėjų ryšių duomenų.",
-      "requiresServer": "Norint naudoti providers status, turi veikti OmniRoute serveris."
+      "requiresServer": "Norint naudoti providers status, turi veikti NexusRoute serveris."
     }
   },
   "keys": {
@@ -92,8 +92,8 @@
     "addDescription": "Pridėti arba atnaujinti teikėjo API raktą",
     "listDescription": "Rodyti visus sukonfigūruotus API raktus",
     "removeDescription": "Pašalinti teikėjo API raktą",
-    "regenerateDescription": "Iš naujo sugeneruoti OmniRoute API raktą",
-    "revokeDescription": "Atšaukti OmniRoute API raktą",
+    "regenerateDescription": "Iš naujo sugeneruoti NexusRoute API raktą",
+    "revokeDescription": "Atšaukti NexusRoute API raktą",
     "revealDescription": "Parodyti neužmaskuotą API rakto reikšmę",
     "usageDescription": "Rodyti naujausią API rakto naudojimo statistiką",
     "usageLimitOpt": "Naujausių užklausų skaičius",
@@ -239,7 +239,7 @@
     "noCombo": "Atitinkamas derinys nerastas. Sukonfigūruokite jį naudodami: omniroute combo create"
   },
   "chat": {
-    "description": "Siųsti vienkartinę pokalbio užklausą į OmniRoute",
+    "description": "Siųsti vienkartinę pokalbio užklausą į NexusRoute",
     "file": "Skaityti užklausą iš failo",
     "stdin": "Skaityti užklausą iš stdin",
     "system": "Sistemos užklausa",
@@ -258,8 +258,8 @@
     }
   },
   "serve": {
-    "description": "Paleisti OmniRoute serverį (numatytasis veiksmas)",
-    "starting": "Paleidžiamas OmniRoute serveris per prievadą {port}...",
+    "description": "Paleisti NexusRoute serverį (numatytasis veiksmas)",
+    "starting": "Paleidžiamas NexusRoute serveris per prievadą {port}...",
     "ready": "Pasiekiama adresu http://localhost:{port}",
     "stopping": "Stabdomas serveris (PID {pid})...",
     "stopped": "Serveris sustabdytas.",
@@ -279,7 +279,7 @@
   },
   "backup": {
     "title": "Atsarginė kopija",
-    "description": "Sukurti OmniRoute duomenų atsarginę kopiją",
+    "description": "Sukurti NexusRoute duomenų atsarginę kopiją",
     "creating": "Kuriama atsarginė kopija...",
     "done": "Atsarginė kopija išsaugota adresu {path}",
     "noFiles": "Nėra failų, kurių atsarginę kopiją būtų galima sukurti (duomenų bazė neinicijuota)",
@@ -291,7 +291,7 @@
     "noBackups": "Atsarginių kopijų nerasta.",
     "notFound": "Atsarginė kopija nerasta: {name}",
     "confirmRestore": "Perrašyti dabartinius duomenis atsargine kopija, sukurta {ts}?",
-    "createDescription": "Sukurti OmniRoute duomenų atsarginę kopiją",
+    "createDescription": "Sukurti NexusRoute duomenų atsarginę kopiją",
     "nameOpt": "Pasirinktinis atsarginės kopijos pavadinimas",
     "cloudOpt": "Įkelti atsarginę kopiją į debesijos saugyklą",
     "encryptOpt": "Užšifruoti atsarginę kopiją naudojant AES-256-GCM",
@@ -336,7 +336,7 @@
     "clearFailed": "Nepavyko išvalyti podėlio."
   },
   "redis": {
-    "description": "Vienu spustelėjimu paleisti vietinį Redis konteinerį (Podman arba Docker), skirtą OmniRoute podėliui ir kvotų stebėjimui"
+    "description": "Vienu spustelėjimu paleisti vietinį Redis konteinerį (Podman arba Docker), skirtą NexusRoute podėliui ir kvotų stebėjimui"
   },
   "test": {
     "description": "Išbandyti ryšį su paslaugų teikėju",
@@ -434,7 +434,7 @@
     }
   },
   "policy": {
-    "description": "Tvarkyti OmniRoute autorizavimo strategijas",
+    "description": "Tvarkyti NexusRoute autorizavimo strategijas",
     "list": {
       "description": "Išvardyti strategijas",
       "kind": "Filtruoti pagal tipą (allow|deny|rate-limit|cost-cap)",
@@ -471,7 +471,7 @@
     }
   },
   "compression": {
-    "description": "Konfigūruoti ir tikrinti OmniRoute glaudinimo konvejerį",
+    "description": "Konfigūruoti ir tikrinti NexusRoute glaudinimo konvejerį",
     "status": {
       "description": "Rodyti dabartinę glaudinimo būseną ir nuostatas"
     },
@@ -525,18 +525,18 @@
     "confirmRotate": "Pakeisti tunelio {type} URL? (bus sugeneruotas naujas URL)"
   },
   "stop": {
-    "description": "Sustabdyti OmniRoute serverį",
+    "description": "Sustabdyti NexusRoute serverį",
     "stopping": "Serveris stabdomas (PID {pid})...",
     "stopped": "Serveris sustabdytas.",
     "notRunning": "Nė vienas serveris neveikia.",
     "portFallback": "PID failas nerastas, bandoma sustabdyti pagal prievadą..."
   },
   "restart": {
-    "description": "Paleisti OmniRoute serverį iš naujo",
-    "restarting": "OmniRoute serveris paleidžiamas iš naujo..."
+    "description": "Paleisti NexusRoute serverį iš naujo",
+    "restarting": "NexusRoute serveris paleidžiamas iš naujo..."
   },
   "dashboard": {
-    "description": "Atidaryti OmniRoute valdymo skydą naršyklėje",
+    "description": "Atidaryti NexusRoute valdymo skydą naršyklėje",
     "opening": "Valdymo skydas atidaromas adresu {url}",
     "urlOnly": "Parodyti valdymo skydo URL neatidarant naršyklės",
     "tui": "Atidaryti interaktyvų TUI valdymo skydą (terminalo sąsaja, 7 kortelės)"
@@ -576,7 +576,7 @@
     }
   },
   "skills": {
-    "description": "Tvarkyti OmniRoute įgūdžius (sandbox, builtin, custom, hybrid, skillssh)",
+    "description": "Tvarkyti NexusRoute įgūdžius (sandbox, builtin, custom, hybrid, skillssh)",
     "list": {
       "description": "Rodyti įdiegtus įgūdžius",
       "type": "Filtruoti pagal tipą (sandbox|custom|builtin|hybrid|skillssh)",
@@ -649,7 +649,7 @@
     }
   },
   "memory": {
-    "description": "Tvarkyti OmniRoute pokalbių atmintį (FTS5 + vektorinė paieška)",
+    "description": "Tvarkyti NexusRoute pokalbių atmintį (FTS5 + vektorinė paieška)",
     "search": {
       "description": "Ieškoti atminties įrašų pagal semantinę užklausą",
       "type": "Filtruoti pagal atminties tipą (user|feedback|project|reference)",
@@ -807,7 +807,7 @@
     }
   },
   "webhooks": {
-    "description": "Tvarkyti OmniRoute žiniatinklio atgalinius iškvietimus",
+    "description": "Tvarkyti NexusRoute žiniatinklio atgalinius iškvietimus",
     "events": {
       "description": "Rodyti visų galimų žiniatinklio atgalinių iškvietimų įvykių tipų sąrašą"
     },
@@ -839,14 +839,14 @@
     }
   },
   "program": {
-    "description": "OmniRoute — išmanusis DI maršruto parinktuvas su automatiniu atsarginiu perjungimu",
+    "description": "NexusRoute — išmanusis DI maršruto parinktuvas su automatiniu atsarginiu perjungimu",
     "version": "Parodyti versiją ir išeiti",
     "output": "Išvesties formatas (table, json, jsonl, csv)",
     "quiet": "Nerodyti neesminės išvesties",
     "no_color": "Išjungti spalvotą išvestį",
     "timeout": "HTTP užklausos skirtasis laikas milisekundėmis",
-    "api_key": "OmniRoute serverio API raktas",
-    "base_url": "OmniRoute serverio bazinis URL",
+    "api_key": "NexusRoute serverio API raktas",
+    "base_url": "NexusRoute serverio bazinis URL",
     "context": "Šiai komandai naudotinas serverio kontekstas / profilis",
     "lang": "Nustatyti CLI rodymo kalbą (nepaisyti OMNIROUTE_LANG)"
   },
@@ -1122,7 +1122,7 @@
     }
   },
   "openapi": {
-    "description": "Pasiekti ir išbandyti OmniRoute OpenAPI specifikaciją",
+    "description": "Pasiekti ir išbandyti NexusRoute OpenAPI specifikaciją",
     "dump": {
       "description": "Išvesti OpenAPI specifikaciją į stdout arba failą",
       "format": "Išvesties formatas: yaml|json (numatyta: yaml)",
@@ -1192,7 +1192,7 @@
     }
   },
   "open": {
-    "description": "Naršyklėje atidaryti konkretų OmniRoute skydelio puslapį",
+    "description": "Naršyklėje atidaryti konkretų NexusRoute skydelio puslapį",
     "url": "Tik išvesti URL, neatidaryti naršyklės"
   },
   "telemetry": {
@@ -1209,7 +1209,7 @@
     }
   },
   "sync": {
-    "description": "Sinchronizuoti konfigūraciją tarp OmniRoute egzempliorių",
+    "description": "Sinchronizuoti konfigūraciją tarp NexusRoute egzempliorių",
     "push": {
       "description": "Nusiųsti konfigūraciją į debesiją arba nuotolinį egzempliorių"
     },
@@ -1238,7 +1238,7 @@
   },
   "config": {
     "connection": {
-      "allowContainerWriteOpt": "Rašykite konfigūraciją net kai OmniRoute veikia konteineryje ir taikinys nėra prijungtas iš pagrindinio kompiuterio",
+      "allowContainerWriteOpt": "Rašykite konfigūraciją net kai NexusRoute veikia konteineryje ir taikinys nėra prijungtas iš pagrindinio kompiuterio",
       "unknownTool": "Nežinomas įrankis: {tool}. Palaikoma: {tools}.",
       "unreadable": "Nepavyko perskaityti {path}: {reason}. Niekas nepasikeitė. Pataisykite failą arba redaguokite jį ranka.",
       "failed": "Nepavyko atnaujinti kliento konfigūracijos: {reason}"
@@ -1247,11 +1247,11 @@
       "description": "Tvarkyti serverio kontekstus / profilius (pridėti, naudoti, išvardyti, rodyti, pašalinti, pervardyti, eksportuoti, importuoti)"
     },
     "disconnect": {
-      "description": "Nukreipkite klientą atgal į savo paslaugų teikėją be OmniRoute (Claude Code, Codex)",
-      "alreadyDisconnected": "{tool} nėra prijungtas prie OmniRoute. Nieko keisti.",
-      "done": "Atjungtas {tool} nuo OmniRoute. Atnaujinta: {files}",
-      "noBaseline": "Atsarginė kopija iš prieš OmniRoute nebuvo rasta, todėl OmniRoute nustatymai buvo pašalinti, o ne atkurti.",
-      "direct": "{tool} dabar tiesiogiai naudoja jūsų prisijungimo arba teikėjo raktą. Jos užklausos praleidžia OmniRoute biudžetus, pagrindines strategijas ir užklausų žurnalus, o apmokestinamos jūsų teikėjo paskyra.",
+      "description": "Nukreipkite klientą atgal į savo paslaugų teikėją be NexusRoute (Claude Code, Codex)",
+      "alreadyDisconnected": "{tool} nėra prijungtas prie NexusRoute. Nieko keisti.",
+      "done": "Atjungtas {tool} nuo NexusRoute. Atnaujinta: {files}",
+      "noBaseline": "Atsarginė kopija iš prieš NexusRoute nebuvo rasta, todėl NexusRoute nustatymai buvo pašalinti, o ne atkurti.",
+      "direct": "{tool} dabar tiesiogiai naudoja jūsų prisijungimo arba teikėjo raktą. Jos užklausos praleidžia NexusRoute biudžetus, pagrindines strategijas ir užklausų žurnalus, o apmokestinamos jūsų teikėjo paskyra.",
       "reconnectHint": "Norėdami perjungti atgal, paleiskite: omniroute config reconnect {tool}"
     },
     "lang": {
@@ -1268,11 +1268,11 @@
       "envHint": "Patarimas: savo aplinkoje taip pat galite nustatyti OMNIROUTE_LANG={code}."
     },
     "reconnect": {
-      "description": "Nukreipkite klientą atgal į OmniRoute su nustatymais, kurie buvo išsaugoti, kai jis buvo prijungtas (veikia, kai OmniRoute sustabdytas)",
-      "alreadyConnected": "{tool} jau prijungtas prie OmniRoute. Nieko keisti.",
-      "noSnapshot": "Nerasta su OmniRoute prijungto {tool} atsarginės kopijos. Dar kartą prijunkite jį iš prietaisų skydelio (CLI kodas) arba naudodami: omniroute config set {toolId}",
-      "done": "Iš naujo prijungtas {tool} prie OmniRoute su {createdAt} išsaugotais nustatymais. Atnaujinta: {files}",
-      "startHint": "Paleiskite OmniRoute prieš naudodami klientą: jo užklausos nepavyksta, kol pasiekiamas šliuzas."
+      "description": "Nukreipkite klientą atgal į NexusRoute su nustatymais, kurie buvo išsaugoti, kai jis buvo prijungtas (veikia, kai NexusRoute sustabdytas)",
+      "alreadyConnected": "{tool} jau prijungtas prie NexusRoute. Nieko keisti.",
+      "noSnapshot": "Nerasta su NexusRoute prijungto {tool} atsarginės kopijos. Dar kartą prijunkite jį iš prietaisų skydelio (CLI kodas) arba naudodami: omniroute config set {toolId}",
+      "done": "Iš naujo prijungtas {tool} prie NexusRoute su {createdAt} išsaugotais nustatymais. Atnaujinta: {files}",
+      "startHint": "Paleiskite NexusRoute prieš naudodami klientą: jo užklausos nepavyksta, kol pasiekiamas šliuzas."
     }
   },
   "completion": {
@@ -1289,7 +1289,7 @@
     "filter": "Filtruoti pagal lygį (error,warn,info) — reikšmės atskiriamos kableliais",
     "lines": "Gaunamų eilučių skaičius",
     "timeout": "Ryšio skirtasis laikas, ms",
-    "baseUrl": "OmniRoute API bazinis URL",
+    "baseUrl": "NexusRoute API bazinis URL",
     "requestId": "Filtruoti pagal užklausos ID",
     "apiKey": "Filtruoti pagal API raktą",
     "combo": "Filtruoti pagal derinio pavadinimą",
@@ -1305,10 +1305,10 @@
     "description": "Valdyti sistemos dėklo piktogramą",
     "show": "Rodyti dėklo piktogramą (jei serveris veikia su --tray)",
     "hide": "Slėpti dėklo piktogramą",
-    "quit": "Išjungti OmniRoute per sistemos dėklą"
+    "quit": "Išjungti NexusRoute per sistemos dėklą"
   },
   "autostart": {
-    "description": "Valdyti automatinį OmniRoute paleidimą įkrovos metu (Linux: systemd naudotojo paslauga)",
+    "description": "Valdyti automatinį NexusRoute paleidimą įkrovos metu (Linux: systemd naudotojo paslauga)",
     "enable": "Įjungti automatinį paleidimą įkrovos metu",
     "disable": "Išjungti automatinį paleidimą įkrovos metu",
     "toggle": "Perjungti automatinį paleidimą įkrovos metu",
@@ -1348,21 +1348,21 @@
     "scaffold": "Sukurti naujo papildinio pradinį šabloną"
   },
   "launch": {
-    "description": "Paleiskite DI programavimo įrankį, nukreiptą į OmniRoute: omniroute launch <tool> (Claude Code, kai įrankis nenurodytas)",
+    "description": "Paleiskite DI programavimo įrankį, nukreiptą į NexusRoute: omniroute launch <tool> (Claude Code, kai įrankis nenurodytas)",
     "token": "Atpažinimo ženklas, kurį turi siųsti Claude klientas (ANTHROPIC_AUTH_TOKEN)",
-    "notRunning": "OmniRoute nepasiekiamas per {port}. Paleiskite jį naudodami „omniroute serve“.",
+    "notRunning": "NexusRoute nepasiekiamas per {port}. Paleiskite jį naudodami „omniroute serve“.",
     "notFound": "„claude“ CLI nerastas PATH.",
     "toolsHelp": "Paleiskite kodavimo įrankį (automatiškai paleidžia šliuzą, modelių sąrašą iš jūsų prijungtų teikėjų): omniroute paleisti <tool> [parinktys] [-- toolArgs...] omniroute paleisti --list sąrašą paleidžiami įrankiai omniroute paleisti <tool> --help parinktys įrankio paleidimui (--model, --all-models parinktys su aukščiau esančiu Clauds įrankiu, paleisti ...) (nebenaudojama).",
     "gatewayDescription": "Patikrinkite arba valdykite šliuzą, kai prasidėjo „Omniroute“ paleidimas"
   },
   "run": {
-    "description": "Paleisti palaikomą CLI taikinį per OmniRoute"
+    "description": "Paleisti palaikomą CLI taikinį per NexusRoute"
   },
   "setupClaude": {
-    "description": "Sugeneruoti ~/.claude/profiles Claude Code profilius iš OmniRoute modelių katalogo"
+    "description": "Sugeneruoti ~/.claude/profiles Claude Code profilius iš NexusRoute modelių katalogo"
   },
   "connect": {
-    "description": "Prisijungti prie nuotolinio OmniRoute serverio ir įjungti nuotolinį režimą"
+    "description": "Prisijungti prie nuotolinio NexusRoute serverio ir įjungti nuotolinį režimą"
   },
   "tokens": {
     "description": "Tvarkyti ribotos apimties CLI prieigos prieigos raktus (nuotolinis režimas)"
@@ -1371,10 +1371,10 @@
     "description": "Pasirinkti teikėją ir modelį iš aktyvaus serverio bei sukonfigūruoti palaikomą vietinę CLI"
   },
   "launchCodex": {
-    "description": "Paleisti Codex CLI, nukreiptą į OmniRoute (vietiniame arba nuotoliniame VPS)"
+    "description": "Paleisti Codex CLI, nukreiptą į NexusRoute (vietiniame arba nuotoliniame VPS)"
   },
   "setupCodex": {
-    "description": "Sugeneruoti ~/.codex profilio failus iš tiesioginio OmniRoute modelių katalogo"
+    "description": "Sugeneruoti ~/.codex profilio failus iš tiesioginio NexusRoute modelių katalogo"
   },
   "packs": {
     "description": "Tvarkyti pasirinktinius vykdymo aplinkos paketus (ML / naršyklės automatizavimas)",
@@ -1387,7 +1387,7 @@
     "errUnknown": "nežinomas paketas: {name}",
     "errNoIndex": "paketų indeksas nerastas; nurodykite --source <dir>, kuriame yra paketo turinys (darbalaukio programos rinkiniuose jis pateikiamas šalia programos)",
     "installed": "paketas „{name}“ įdiegtas ir patikrintas kataloge {dir}",
-    "restartHint": "paleiskite OmniRoute serverį (arba darbalaukio programą) iš naujo, kad vykdymo aplinka aptiktų paketą",
+    "restartHint": "paleiskite NexusRoute serverį (arba darbalaukio programą) iš naujo, kad vykdymo aplinka aptiktų paketą",
     "removed": "paketas „{name}“ pašalintas",
     "notInstalled": "paketas „{name}“ nebuvo įdiegtas",
     "verifyOk": "visi įdiegti paketai patikrinti",
@@ -1395,7 +1395,7 @@
     "noneInstalled": "neįdiegtas nė vienas pasirinktinis paketas"
   },
   "uninstall": {
-    "description": "Pašalinkite OmniRoute: sustabdykite PM2 procesą ir pašalinkite visuotinį npm paketą",
+    "description": "Pašalinkite NexusRoute: sustabdykite PM2 procesą ir pašalinkite visuotinį npm paketą",
     "full": "Taip pat ištrinkite duomenų katalogą, nukopijavę iš jo kliento konfigūracijos atsargines kopijas",
     "yes": "Neklausdami ištrinkite duomenų katalogą naudodami --full",
     "needsYes": "--full ištrina {dataDir}. Paleiskite komandą dar kartą naudodami --yes, kad patvirtintumėte.",

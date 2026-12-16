@@ -36,7 +36,7 @@ export type EmptyTurnSummary = {
  * Draft / system-echo blocks a model can emit instead of an answer:
  * `<summary>…</summary>`, `<analysis>…</analysis>`, `<system-reminder>…</system-reminder>`.
  *
- * OmniRoute already treats exactly these constructs as system echoes that must
+ * NexusRoute already treats exactly these constructs as system echoes that must
  * not reach the client (see `directivePreambleStripper.ts`), so a turn whose
  * ENTIRE content is such markup carries no answer — the downstream consumer
  * strips the tags and is left with an empty turn (#17461).

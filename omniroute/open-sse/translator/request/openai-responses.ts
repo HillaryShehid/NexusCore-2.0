@@ -347,7 +347,7 @@ export function openaiResponsesToOpenAIRequest(
 
   // background: true requests a deferred Responses API run (the upstream
   // returns 202 with response_id and the client polls GET /responses/<id>).
-  // OmniRoute is a forward proxy that streams responses synchronously —
+  // NexusRoute is a forward proxy that streams responses synchronously —
   // implementing the queue/poll contract would require persistence and a
   // separate retrieval surface. Degrade: log a marker when true was
   // actually requested (operators can observe clients that should be
@@ -705,7 +705,7 @@ export function openaiResponsesToOpenAIRequest(
 
     // Skip Responses-only search metadata. tool_search_call/tool_search_result
     // are Codex's dynamic tool-discovery items; web_search_call is emitted by
-    // OmniRoute's web-search fallback alongside function_call_output, which
+    // NexusRoute's web-search fallback alongside function_call_output, which
     // already carries the result for Chat Completions. image_generation_call is
     // the image the model made on an earlier turn (a base64 result the client
     // replays). Replayed metadata has no lossless Chat representation and must

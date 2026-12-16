@@ -30,9 +30,9 @@ export type OpencodeServerStatus = {
   url: string;
   running: boolean;
   version: string | null;
-  /** PID of the server this OmniRoute process started (null when started elsewhere). */
+  /** PID of the server this NexusRoute process started (null when started elsewhere). */
   pid: number | null;
-  /** True when this OmniRoute process started the server and can therefore stop it. */
+  /** True when this NexusRoute process started the server and can therefore stop it. */
   managed: boolean;
 };
 

@@ -215,7 +215,7 @@ function filterPlainText(text: string, config: McpAccessibilityConfig): string {
     // have shrunk via noise removal / collapse above.
     const omitted = out.length - head.length;
     out =
-      `${head}\n\n... [truncated ${omitted} chars by OmniRoute MCP filter. ` +
+      `${head}\n\n... [truncated ${omitted} chars by NexusRoute MCP filter. ` +
       `${MCP_TEXT_TRUNCATION_HINT}`;
   }
   return out;

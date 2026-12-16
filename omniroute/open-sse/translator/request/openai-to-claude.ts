@@ -639,7 +639,7 @@ export function openaiToClaudeRequest(
 /**
  * KEA-6323: DigitalOcean's native Messages endpoint documents `cache_control` on content blocks,
  * so a breakpoint the client put on a user text part travels with it. Other targets keep the
- * long-standing behavior (OmniRoute re-derives the markers in prepareClaudeRequest).
+ * long-standing behavior (NexusRoute re-derives the markers in prepareClaudeRequest).
  */
 function userTextCacheMarker(
   part: { cache_control?: unknown },

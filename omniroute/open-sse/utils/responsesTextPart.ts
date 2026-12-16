@@ -1,6 +1,6 @@
 /**
  * Wire identity of a Responses-API `output_text` content part. Strict Responses clients
- * correlate `response.output_text.delta` events by these fields, so a delta OmniRoute
+ * correlate `response.output_text.delta` events by these fields, so a delta NexusRoute
  * synthesizes later (a held-back tail, a recovery suffix) must reuse the identity of the
  * upstream part it extends instead of inventing one (#20257).
  */

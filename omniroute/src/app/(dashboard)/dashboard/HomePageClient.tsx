@@ -166,21 +166,21 @@ export default function HomePageClient({ machineId }: HomePageClientProps) {
     if (platform === "darwin") {
       return {
         label: t("downloadDmg"),
-        url: `https://github.com/cheaper-inference/OmniRoute/releases/download/v${cleanLatest}/OmniRoute-${cleanLatest}.dmg`,
+        url: `https://github.com/cheaper-inference/OmniRoute/releases/download/v${cleanLatest}/NexusRoute-${cleanLatest}.dmg`,
         desc: t("downloadDmgDescription", { version: runningVersion }),
       };
     }
     if (platform === "win32") {
       return {
         label: t("downloadExe"),
-        url: `https://github.com/cheaper-inference/OmniRoute/releases/download/v${cleanLatest}/OmniRoute.Setup.${cleanLatest}.exe`,
+        url: `https://github.com/cheaper-inference/OmniRoute/releases/download/v${cleanLatest}/NexusRoute.Setup.${cleanLatest}.exe`,
         desc: t("downloadExeDescription", { version: runningVersion }),
       };
     }
     if (platform === "linux") {
       return {
         label: t("downloadAppImage"),
-        url: `https://github.com/cheaper-inference/OmniRoute/releases/download/v${cleanLatest}/OmniRoute-${cleanLatest}.AppImage`,
+        url: `https://github.com/cheaper-inference/OmniRoute/releases/download/v${cleanLatest}/NexusRoute-${cleanLatest}.AppImage`,
         desc: t("downloadAppImageDescription", { version: runningVersion }),
       };
     }

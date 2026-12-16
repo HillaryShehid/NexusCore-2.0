@@ -29,7 +29,7 @@ const getSmeltConfigPath = (): string =>
 const getSmeltDir = () => path.dirname(getSmeltConfigPath());
 
 /**
- * Check if the config file contains OmniRoute settings.
+ * Check if the config file contains NexusRoute settings.
  */
 const hasOmniRouteConfig = (settings: Record<string, unknown> | null): boolean => {
   if (!settings) return false;
@@ -93,7 +93,7 @@ export async function GET(request: Request) {
   }
 }
 
-// POST — write OmniRoute settings to Smelt config.json
+// POST — write NexusRoute settings to Smelt config.json
 export async function POST(request: Request) {
   const authError = await requireCliToolsAuth(request);
   if (authError) return authError;
@@ -135,7 +135,7 @@ export async function POST(request: Request) {
     const existing: Record<string, unknown> =
       (await readExistingConfig(configPath, parseJsonObject)) ?? {};
 
-    // Merge OmniRoute settings (smelt uses OpenAI-compatible config)
+    // Merge NexusRoute settings (smelt uses OpenAI-compatible config)
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
     const updated: Record<string, unknown> = {
       ...existing,
@@ -166,7 +166,7 @@ export async function POST(request: Request) {
   }
 }
 
-// DELETE — remove OmniRoute settings from Smelt config
+// DELETE — remove NexusRoute settings from Smelt config
 export async function DELETE(request: Request) {
   const authError = await requireCliToolsAuth(request);
   if (authError) return authError;
@@ -194,7 +194,7 @@ export async function DELETE(request: Request) {
       throw err;
     }
 
-    // Remove OmniRoute-managed fields
+    // Remove NexusRoute-managed fields
     delete existing.baseUrl;
     delete existing.apiKey;
     delete existing.model;
@@ -213,7 +213,7 @@ export async function DELETE(request: Request) {
       /* non-critical */
     }
 
-    return NextResponse.json({ success: true, message: "Smelt OmniRoute settings removed" });
+    return NextResponse.json({ success: true, message: "Smelt NexusRoute settings removed" });
   } catch (err) {
     return NextResponse.json({ error: { message: sanitizeErrorMessage(err) } }, { status: 500 });
   }

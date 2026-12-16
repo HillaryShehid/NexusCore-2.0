@@ -1,7 +1,7 @@
 {
   "common": {
     "error": "Kesalahan: {message}",
-    "serverOffline": "Server OmniRoute sedang offline. Mulai dengan: omniroute serve",
+    "serverOffline": "Server NexusRoute sedang offline. Mulai dengan: omniroute serve",
     "authRequired": "Autentikasi diperlukan. Setel OMNIROUTE_API_KEY atau jalankan: omniroute setup",
     "rateLimited": "Batas permintaan terlampaui. Coba lagi dalam {seconds}d.",
     "timeout": "Permintaan habis waktu setelah {ms}ms.",
@@ -14,10 +14,10 @@
     "jsonOpt": "Keluaran sebagai JSON",
     "yesOpt": "Lewati konfirmasi",
     "positiveIntegerRequired": "Batas harus berupa bilangan bulat positif.",
-    "starHint": "★ OmniRoute gratis. Jika membantu, bintang membantu orang lain menemukannya: {url}"
+    "starHint": "★ NexusRoute gratis. Jika membantu, bintang membantu orang lain menemukannya: {url}"
   },
   "setup": {
-    "title": "Penyiapan OmniRoute",
+    "title": "Penyiapan NexusRoute",
     "passwordPrompt": "Kata sandi admin",
     "providerPrompt": "Penyedia default (biarkan kosong untuk melewati)",
     "done": "Penyiapan selesai",
@@ -32,7 +32,7 @@
     "opencode": "Instal dan konfigurasikan @omniroute/opencode-plugin bawaan untuk OpenCode"
   },
   "doctor": {
-    "title": "Diagnostik OmniRoute",
+    "title": "Diagnostik NexusRoute",
     "dbOk": "Basis data: OK ({path})",
     "dbMissing": "Basis data: belum diinisialisasi — jalankan `omniroute setup`",
     "portOk": "Port {port}: tersedia",
@@ -84,7 +84,7 @@
       "providerOpt": "Filter berdasarkan nama penyedia",
       "header": "ID         Penyedia       Nama                     Status Kedaluwarsa  Status Pengujian  Masa Tunggu Hingga",
       "noData": "Tidak ada data koneksi penyedia yang tersedia.",
-      "requiresServer": "providers status mengharuskan server OmniRoute berjalan."
+      "requiresServer": "providers status mengharuskan server NexusRoute berjalan."
     }
   },
   "keys": {
@@ -92,8 +92,8 @@
     "addDescription": "Tambahkan atau perbarui kunci API untuk penyedia",
     "listDescription": "Cantumkan semua kunci API yang dikonfigurasi",
     "removeDescription": "Hapus kunci API untuk penyedia",
-    "regenerateDescription": "Buat ulang kunci API OmniRoute",
-    "revokeDescription": "Cabut kunci API OmniRoute",
+    "regenerateDescription": "Buat ulang kunci API NexusRoute",
+    "revokeDescription": "Cabut kunci API NexusRoute",
     "revealDescription": "Tampilkan nilai kunci API tanpa penyamaran",
     "usageDescription": "Tampilkan penggunaan terbaru untuk kunci API",
     "usageLimitOpt": "Jumlah permintaan terbaru",
@@ -239,7 +239,7 @@
     "noCombo": "Tidak ditemukan combo yang cocok. Konfigurasikan dengan: omniroute combo create"
   },
   "chat": {
-    "description": "Kirim prompt chat sekali jalan ke OmniRoute",
+    "description": "Kirim prompt chat sekali jalan ke NexusRoute",
     "file": "Baca prompt dari file",
     "stdin": "Baca prompt dari stdin",
     "system": "Prompt sistem",
@@ -258,8 +258,8 @@
     }
   },
   "serve": {
-    "description": "Mulai server OmniRoute (tindakan default)",
-    "starting": "Memulai server OmniRoute pada port {port}...",
+    "description": "Mulai server NexusRoute (tindakan default)",
+    "starting": "Memulai server NexusRoute pada port {port}...",
     "ready": "Siap di http://localhost:{port}",
     "stopping": "Menghentikan server (PID {pid})...",
     "stopped": "Server dihentikan.",
@@ -279,7 +279,7 @@
   },
   "backup": {
     "title": "Cadangan",
-    "description": "Buat cadangan data OmniRoute",
+    "description": "Buat cadangan data NexusRoute",
     "creating": "Membuat cadangan...",
     "done": "Cadangan disimpan ke {path}",
     "noFiles": "Tidak ada file untuk dicadangkan (basis data belum diinisialisasi)",
@@ -291,7 +291,7 @@
     "noBackups": "Tidak ditemukan cadangan.",
     "notFound": "Cadangan tidak ditemukan: {name}",
     "confirmRestore": "Timpa data saat ini dengan cadangan dari {ts}?",
-    "createDescription": "Buat cadangan data OmniRoute",
+    "createDescription": "Buat cadangan data NexusRoute",
     "nameOpt": "Nama cadangan khusus",
     "cloudOpt": "Unggah cadangan ke penyimpanan cloud",
     "encryptOpt": "Enkripsi cadangan dengan AES-256-GCM",
@@ -336,7 +336,7 @@
     "clearFailed": "Gagal membersihkan cache."
   },
   "redis": {
-    "description": "Luncurkan kontainer Redis lokal dengan satu klik (Podman atau Docker) untuk caching dan pelacakan kuota OmniRoute"
+    "description": "Luncurkan kontainer Redis lokal dengan satu klik (Podman atau Docker) untuk caching dan pelacakan kuota NexusRoute"
   },
   "test": {
     "description": "Uji koneksi penyedia",
@@ -434,7 +434,7 @@
     }
   },
   "policy": {
-    "description": "Kelola kebijakan otorisasi OmniRoute",
+    "description": "Kelola kebijakan otorisasi NexusRoute",
     "list": {
       "description": "Cantumkan kebijakan",
       "kind": "Filter berdasarkan jenis (allow|deny|rate-limit|cost-cap)",
@@ -471,7 +471,7 @@
     }
   },
   "compression": {
-    "description": "Konfigurasikan dan periksa pipeline kompresi OmniRoute",
+    "description": "Konfigurasikan dan periksa pipeline kompresi NexusRoute",
     "status": {
       "description": "Tampilkan status dan pengaturan kompresi saat ini"
     },
@@ -525,18 +525,18 @@
     "confirmRotate": "Rotasi terowongan {type}? (URL baru akan dibuat)"
   },
   "stop": {
-    "description": "Hentikan server OmniRoute",
+    "description": "Hentikan server NexusRoute",
     "stopping": "Menghentikan server (PID {pid})...",
     "stopped": "Server dihentikan.",
     "notRunning": "Tidak ada server yang berjalan.",
     "portFallback": "File PID tidak ditemukan, mencoba penghentian berbasis port..."
   },
   "restart": {
-    "description": "Mulai ulang server OmniRoute",
-    "restarting": "Memulai ulang server OmniRoute..."
+    "description": "Mulai ulang server NexusRoute",
+    "restarting": "Memulai ulang server NexusRoute..."
   },
   "dashboard": {
-    "description": "Buka dasbor OmniRoute di browser",
+    "description": "Buka dasbor NexusRoute di browser",
     "opening": "Membuka dasbor di {url}",
     "urlOnly": "Cetak URL dasbor tanpa membuka browser",
     "tui": "Buka dasbor TUI interaktif (UI terminal, 7 tab)"
@@ -576,7 +576,7 @@
     }
   },
   "skills": {
-    "description": "Kelola skill OmniRoute (sandbox, builtin, custom, hybrid, skillssh)",
+    "description": "Kelola skill NexusRoute (sandbox, builtin, custom, hybrid, skillssh)",
     "list": {
       "description": "Cantumkan skill yang terinstal",
       "type": "Filter berdasarkan jenis (sandbox|custom|builtin|hybrid|skillssh)",
@@ -649,7 +649,7 @@
     }
   },
   "memory": {
-    "description": "Kelola memori percakapan OmniRoute (FTS5 + vector)",
+    "description": "Kelola memori percakapan NexusRoute (FTS5 + vector)",
     "search": {
       "description": "Cari entri memori berdasarkan kueri semantik",
       "type": "Filter berdasarkan jenis memori (user|feedback|project|reference)",
@@ -807,7 +807,7 @@
     }
   },
   "webhooks": {
-    "description": "Kelola webhook OmniRoute",
+    "description": "Kelola webhook NexusRoute",
     "events": {
       "description": "Cantumkan semua jenis peristiwa webhook yang tersedia"
     },
@@ -839,14 +839,14 @@
     }
   },
   "program": {
-    "description": "OmniRoute — Router AI Cerdas dengan Fallback Otomatis",
+    "description": "NexusRoute — Router AI Cerdas dengan Fallback Otomatis",
     "version": "Cetak versi dan keluar",
     "output": "Format keluaran (table, json, jsonl, csv)",
     "quiet": "Sembunyikan output yang tidak penting",
     "no_color": "Nonaktifkan output berwarna",
     "timeout": "Batas waktu permintaan HTTP dalam milidetik",
-    "api_key": "Kunci API untuk server OmniRoute",
-    "base_url": "URL dasar server OmniRoute",
+    "api_key": "Kunci API untuk server NexusRoute",
+    "base_url": "URL dasar server NexusRoute",
     "context": "Konteks/profil server untuk perintah ini",
     "lang": "Atur bahasa tampilan CLI (menggantikan OMNIROUTE_LANG)"
   },
@@ -1122,7 +1122,7 @@
     }
   },
   "openapi": {
-    "description": "Akses dan uji spesifikasi OpenAPI OmniRoute",
+    "description": "Akses dan uji spesifikasi OpenAPI NexusRoute",
     "dump": {
       "description": "Ekspor spesifikasi OpenAPI ke stdout atau file",
       "format": "Format keluaran: yaml|json (default: yaml)",
@@ -1192,7 +1192,7 @@
     }
   },
   "open": {
-    "description": "Buka halaman dasbor OmniRoute tertentu di browser",
+    "description": "Buka halaman dasbor NexusRoute tertentu di browser",
     "url": "Hanya cetak URL, jangan buka browser"
   },
   "telemetry": {
@@ -1209,7 +1209,7 @@
     }
   },
   "sync": {
-    "description": "Sinkronkan konfigurasi antarinstans OmniRoute",
+    "description": "Sinkronkan konfigurasi antarinstans NexusRoute",
     "push": {
       "description": "Kirim konfigurasi ke cloud atau instans jarak jauh"
     },
@@ -1238,7 +1238,7 @@
   },
   "config": {
     "connection": {
-      "allowContainerWriteOpt": "Tulis konfigurasi bahkan ketika OmniRoute berjalan dalam sebuah wadah dan target tidak dipasang dari Host",
+      "allowContainerWriteOpt": "Tulis konfigurasi bahkan ketika NexusRoute berjalan dalam sebuah wadah dan target tidak dipasang dari Host",
       "unknownTool": "Alat tidak diketahui: {tool}. Didukung: {tools}.",
       "unreadable": "Tidak dapat membaca {path}: {reason}. Tidak ada yang berubah. Perbaiki file atau edit dengan tangan.",
       "failed": "Tidak dapat memperbarui konfigurasi klien: {reason}"
@@ -1247,11 +1247,11 @@
       "description": "Kelola konteks/profil server (add, use, list, show, remove, rename, export, import)"
     },
     "disconnect": {
-      "description": "Arahkan klien kembali ke penyedianya sendiri tanpa menjalankan OmniRoute (Claude Code, Codex)",
-      "alreadyDisconnected": "{tool} tidak terhubung ke OmniRoute. Tidak ada yang perlu diubah.",
-      "done": "Memutuskan {tool} dari OmniRoute. Diperbarui: {files}",
-      "noBaseline": "Tidak ada cadangan dari sebelum OmniRoute ditemukan, sehingga pengaturan OmniRoute dihapus daripada dipulihkan.",
-      "direct": "{tool} sekarang menggunakan kunci masuk atau penyedia Anda sendiri secara langsung. Permintaannya melewati anggaran OmniRoute, kebijakan utama, dan log permintaan, dan ditagihkan ke akun penyedia Anda.",
+      "description": "Arahkan klien kembali ke penyedianya sendiri tanpa menjalankan NexusRoute (Claude Code, Codex)",
+      "alreadyDisconnected": "{tool} tidak terhubung ke NexusRoute. Tidak ada yang perlu diubah.",
+      "done": "Memutuskan {tool} dari NexusRoute. Diperbarui: {files}",
+      "noBaseline": "Tidak ada cadangan dari sebelum NexusRoute ditemukan, sehingga pengaturan NexusRoute dihapus daripada dipulihkan.",
+      "direct": "{tool} sekarang menggunakan kunci masuk atau penyedia Anda sendiri secara langsung. Permintaannya melewati anggaran NexusRoute, kebijakan utama, dan log permintaan, dan ditagihkan ke akun penyedia Anda.",
       "reconnectHint": "Untuk beralih kembali, jalankan: omniroute config reconnect {tool}"
     },
     "lang": {
@@ -1268,12 +1268,12 @@
       "envHint": "Kiat: Anda juga dapat mengatur OMNIROUTE_LANG={code} di lingkungan Anda."
     },
     "reconnect": {
-      "description": "Arahkan klien kembali ke OmniRoute dengan pengaturan disimpan saat terhubung (berfungsi dengan OmniRoute berhenti)",
-      "alreadyConnected": "{tool} sudah terhubung ke OmniRoute. Tidak ada yang perlu diubah.",
-      "noSnapshot": "Tidak ditemukan cadangan {tool} yang terhubung ke OmniRoute. Hubungkan lagi dari dashboard (CLI Code) atau dengan: omniroute config set {toolId}",
-      "done": "Menyambungkan kembali {tool} ke OmniRoute dengan pengaturan disimpan di {createdAt}. Diperbarui: {files}",
-      "missingKey": "Tidak ada kunci OmniRoute tersimpan yang ditemukan untuk {tool}. Setel OPENAI_API_KEY ke kunci API OmniRoute sebelum menggunakannya.",
-      "startHint": "Mulai OmniRoute sebelum menggunakan klien: permintaannya gagal hingga gateway dapat dijangkau."
+      "description": "Arahkan klien kembali ke NexusRoute dengan pengaturan disimpan saat terhubung (berfungsi dengan NexusRoute berhenti)",
+      "alreadyConnected": "{tool} sudah terhubung ke NexusRoute. Tidak ada yang perlu diubah.",
+      "noSnapshot": "Tidak ditemukan cadangan {tool} yang terhubung ke NexusRoute. Hubungkan lagi dari dashboard (CLI Code) atau dengan: omniroute config set {toolId}",
+      "done": "Menyambungkan kembali {tool} ke NexusRoute dengan pengaturan disimpan di {createdAt}. Diperbarui: {files}",
+      "missingKey": "Tidak ada kunci NexusRoute tersimpan yang ditemukan untuk {tool}. Setel OPENAI_API_KEY ke kunci API NexusRoute sebelum menggunakannya.",
+      "startHint": "Mulai NexusRoute sebelum menggunakan klien: permintaannya gagal hingga gateway dapat dijangkau."
     }
   },
   "completion": {
@@ -1290,7 +1290,7 @@
     "filter": "Filter berdasarkan level (error,warn,info) — dipisahkan koma",
     "lines": "Jumlah baris yang akan diambil",
     "timeout": "Batas waktu koneksi dalam milidetik",
-    "baseUrl": "URL dasar API OmniRoute",
+    "baseUrl": "URL dasar API NexusRoute",
     "requestId": "Filter berdasarkan ID permintaan",
     "apiKey": "Filter berdasarkan kunci API",
     "combo": "Filter berdasarkan nama kombinasi",
@@ -1306,10 +1306,10 @@
     "description": "Kontrol ikon baki sistem",
     "show": "Tampilkan ikon baki (jika server berjalan dengan --tray)",
     "hide": "Sembunyikan ikon baki",
-    "quit": "Keluar dari OmniRoute melalui baki"
+    "quit": "Keluar dari NexusRoute melalui baki"
   },
   "autostart": {
-    "description": "Kelola mulai otomatis OmniRoute saat boot (Linux: layanan pengguna systemd)",
+    "description": "Kelola mulai otomatis NexusRoute saat boot (Linux: layanan pengguna systemd)",
     "enable": "Aktifkan mulai otomatis saat boot",
     "disable": "Nonaktifkan mulai otomatis saat boot",
     "toggle": "Alihkan mulai otomatis saat boot",
@@ -1349,21 +1349,21 @@
     "scaffold": "Buat kerangka boilerplate plugin baru"
   },
   "launch": {
-    "description": "Luncurkan alat pemrograman AI yang diarahkan ke OmniRoute: omniroute launch <tool> (Claude Code jika tidak ada alat yang disebutkan)",
+    "description": "Luncurkan alat pemrograman AI yang diarahkan ke NexusRoute: omniroute launch <tool> (Claude Code jika tidak ada alat yang disebutkan)",
     "token": "Token yang harus dikirim oleh klien Claude (ANTHROPIC_AUTH_TOKEN)",
-    "notRunning": "OmniRoute tidak dapat dijangkau di {port}. Jalankan dengan 'omniroute serve'.",
+    "notRunning": "NexusRoute tidak dapat dijangkau di {port}. Jalankan dengan 'omniroute serve'.",
     "notFound": "CLI 'claude' tidak ditemukan di PATH.",
     "toolsHelp": "Luncurkan alat pengkodean (memulai gateway secara otomatis, daftar model dari penyedia Anda yang terhubung): peluncuran omniroute <tool> [pilihan] [-- toolArgs...] peluncuran omniroute daftar --list alat yang dapat diluncurkan peluncuran omniroute <tool> --help opsi untuk peluncuran alat (--model, --all-models, ...) Tanpa nama alat, peluncuran dimulai Claude Code dengan opsi di atas (tidak digunakan lagi).",
     "gatewayDescription": "Periksa atau kendalikan gateway tempat peluncuran omniroute dimulai"
   },
   "run": {
-    "description": "Luncurkan target CLI yang didukung melalui OmniRoute"
+    "description": "Luncurkan target CLI yang didukung melalui NexusRoute"
   },
   "setupClaude": {
-    "description": "Buat profil Claude Code di ~/.claude/profiles dari katalog model OmniRoute"
+    "description": "Buat profil Claude Code di ~/.claude/profiles dari katalog model NexusRoute"
   },
   "connect": {
-    "description": "Hubungkan ke server OmniRoute jarak jauh dan masuk ke mode jarak jauh"
+    "description": "Hubungkan ke server NexusRoute jarak jauh dan masuk ke mode jarak jauh"
   },
   "tokens": {
     "description": "Kelola token akses CLI tercakup (mode jarak jauh)"
@@ -1372,10 +1372,10 @@
     "description": "Pilih penyedia+model dari server aktif dan konfigurasikan CLI lokal yang didukung"
   },
   "launchCodex": {
-    "description": "Luncurkan Codex CLI yang diarahkan ke OmniRoute (VPS lokal atau jarak jauh)"
+    "description": "Luncurkan Codex CLI yang diarahkan ke NexusRoute (VPS lokal atau jarak jauh)"
   },
   "setupCodex": {
-    "description": "Buat file profil ~/.codex dari katalog model langsung OmniRoute"
+    "description": "Buat file profil ~/.codex dari katalog model langsung NexusRoute"
   },
   "packs": {
     "description": "Kelola paket runtime opsional (ML / otomatisasi browser)",
@@ -1388,7 +1388,7 @@
     "errUnknown": "paket tidak dikenal: {name}",
     "errNoIndex": "indeks paket tidak ditemukan; berikan --source <dir> yang berisi payload paket (bundel desktop menyertakannya di samping aplikasi)",
     "installed": "paket \"{name}\" telah diinstal dan diverifikasi di {dir}",
-    "restartHint": "mulai ulang server OmniRoute (atau aplikasi desktop) agar runtime memuat paket tersebut",
+    "restartHint": "mulai ulang server NexusRoute (atau aplikasi desktop) agar runtime memuat paket tersebut",
     "removed": "paket \"{name}\" dihapus",
     "notInstalled": "paket \"{name}\" belum diinstal",
     "verifyOk": "semua paket yang diinstal telah diverifikasi",
@@ -1396,7 +1396,7 @@
     "noneInstalled": "tidak ada paket opsional yang diinstal"
   },
   "uninstall": {
-    "description": "Copot pemasangan OmniRoute: hentikan proses PM2 dan hapus paket npm global",
+    "description": "Copot pemasangan NexusRoute: hentikan proses PM2 dan hapus paket npm global",
     "full": "Hapus juga direktori data, setelah menyalin cadangan konfigurasi klien darinya",
     "yes": "Hapus direktori data dengan --full tanpa bertanya",
     "needsYes": "--full menghapus {dataDir}. Jalankan kembali perintah dengan --yes untuk mengonfirmasi.",

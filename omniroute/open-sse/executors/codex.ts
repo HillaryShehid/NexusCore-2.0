@@ -412,7 +412,7 @@ export function isCodexResponsesWebSocketRequired(_model: string, credentials: u
   // transport — even per-connection codexTransport=websocket falls back to the
   // HTTP Responses SSE endpoint.
   if (!isCodexWsGloballyEnabled()) return false;
-  // OmniRoute is an HTTP→SSE gateway — WebSocket transport is unnecessary and
+  // NexusRoute is an HTTP→SSE gateway — WebSocket transport is unnecessary and
   // breaks when upstream requests go through an HTTP proxy (403 on WS upgrade).
   // Default to the standard HTTP Responses SSE endpoint for all Codex models.
   // Users who need WebSocket can opt in via the provider codexTransport setting.
@@ -1316,7 +1316,7 @@ export class CodexExecutor extends BaseExecutor {
     const fromHeaders = getCodexClientSessionId(clientHeaders);
     if (fromHeaders) return fromHeaders;
     const record = body && typeof body === "object" ? (body as Record<string, unknown>) : null;
-    // OmniRoute's synthesized authenticated-session key is not the client's session:
+    // NexusRoute's synthesized authenticated-session key is not the client's session:
     // only a client-presented session may become the upstream session_id (#21317).
     if (isSynthesizedSessionPromptCacheKey(record?.prompt_cache_key)) return null;
     const cacheKey = normalizeCodexSessionId(record?.prompt_cache_key);
@@ -1497,7 +1497,7 @@ export class CodexExecutor extends BaseExecutor {
 
     // Passthrough forwards the client's own `instructions` (or their absence): native Codex
     // 0.166+ sends none and the backend accepts that, so injecting a placeholder made
-    // OmniRoute's wire differ from the same client talking to Codex directly.
+    // NexusRoute's wire differ from the same client talking to Codex directly.
     // Translated clients (OpenCode, SDKs) are not Codex CLI: never give them the Codex CLI
     // persona (whose approval/sandbox rules tell the model to work around constraints). The
     // Chat Completions translator still puts the client system prompt in `instructions`.
@@ -1599,7 +1599,7 @@ export class CodexExecutor extends BaseExecutor {
     }
 
     // Delete session_id and conversation_id from the body.
-    // These are often injected by OmniRoute's fallback logic for store=true,
+    // These are often injected by NexusRoute's fallback logic for store=true,
     // but the upstream Codex API strictly rejects them as unsupported parameters.
     delete body.session_id;
     delete body.conversation_id;
@@ -1648,7 +1648,7 @@ export class CodexExecutor extends BaseExecutor {
       // must survive this allowlist filter or upstream rejects with "X-OpenAI-Internal-
       // Codex-Responses-Lite requires `parallel_tool_calls` to be false."
       "parallel_tool_calls",
-      // Internal markers used by OmniRoute pipeline
+      // Internal markers used by NexusRoute pipeline
       "_omnirouteResponsesStore",
     ]);
 

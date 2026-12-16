@@ -2,7 +2,7 @@
 // inherit, which hosts count as local, and which URLs may be forwarded to it.
 // Kept apart from the executor so the rules are small and unit-testable.
 
-// The spawned `opencode serve` must not inherit OmniRoute's own environment:
+// The spawned `opencode serve` must not inherit NexusRoute's own environment:
 // JWT_SECRET, API_KEY_SECRET, STORAGE_ENCRYPTION_KEY and every provider key would
 // otherwise be readable by (and logged from) a child that never needs them. Only
 // what a CLI needs to run, reach its own upstream and find its own config/auth is

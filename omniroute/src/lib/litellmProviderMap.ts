@@ -1,5 +1,5 @@
 /**
- * LiteLLM `litellm_provider` bucket → OmniRoute pricing aliases, shared by the LiteLLM
+ * LiteLLM `litellm_provider` bucket → NexusRoute pricing aliases, shared by the LiteLLM
  * sync (writes) and the pricing layers (reads).
  */
 

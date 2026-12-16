@@ -92,10 +92,10 @@ class Settings(BaseSettings):
 
 
 class GatewaySettings(BaseSettings):
-    """OmniRoute gateway configuration.
+    """NexusRoute gateway configuration.
 
-    OmniRoute's own variable names are canonical so a single .env can serve both
-    NexusCore and the OmniRoute project. The earlier NEXUSCORE_LLM_* names keep
+    NexusRoute's own variable names are canonical so a single .env can serve both
+    NexusCore and the NexusRoute project. The earlier NEXUSCORE_LLM_* names keep
     working as a fallback so existing local configs do not break.
     """
 

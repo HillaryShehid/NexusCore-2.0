@@ -3,7 +3,7 @@
  *
  * Upstream `/models` responses often omit endpoint/modality metadata. In that
  * case, specialty models can otherwise be imported as chat models simply
- * because "chat" is OmniRoute's historical default. Keep the exceptional
+ * because "chat" is NexusRoute's historical default. Keep the exceptional
  * provider knowledge here so discovery, import, and catalog projection agree.
  */
 
@@ -175,7 +175,7 @@ export function declaresOnlyNonChatEndpoints(supportedEndpoints: unknown): boole
 
 /**
  * True when the provider's own policy excludes the model from every endpoint
- * OmniRoute serves (OpenRouter's Batch-API-only `:batch` variants). Unlike a
+ * NexusRoute serves (OpenRouter's Batch-API-only `:batch` variants). Unlike a
  * provider-policy media decision (an OpenAI image, video or embedding model),
  * such a model must not be imported on any surface.
  */

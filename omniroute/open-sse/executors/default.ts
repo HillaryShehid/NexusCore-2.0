@@ -1091,7 +1091,7 @@ export class DefaultExecutor extends BaseExecutor {
     // Meta's Muse Code subscription gate 403s a request that declares a
     // function tool under an exact coding-agent name (read_file, bash, ...)
     // regardless of the client's identity. Rename those declarations to
-    // OmniRoute-prefixed wire aliases and publish the ledger on _toolNameMap
+    // NexusRoute-prefixed wire aliases and publish the ledger on _toolNameMap
     // so the response path restores the client's declared names.
     if (this.provider === "muse-code") {
       const aliases = sanitizeMuseCodeToolNames(withDefaults);

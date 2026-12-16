@@ -72,7 +72,7 @@ export async function uploadLeonardoInitImage(
     form.append(key, String(value));
   }
   form.append("file", new Blob([new Uint8Array(image.bytes)], { type: image.mime }), "init");
-  // Send the multipart body pre-encoded: a FormData body handed to OmniRoute's patched
+  // Send the multipart body pre-encoded: a FormData body handed to NexusRoute's patched
   // fetch reached S3 as HTTP 412, while the same form as bytes plus its boundary header is
   // accepted (204).
   const encoded = new Response(form);

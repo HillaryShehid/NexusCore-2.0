@@ -105,7 +105,7 @@ type OcrSuccessRecorder = (result: {
 
 /**
  * Record a delivered OCR result (best-effort) and build its 200 response with
- * OmniRoute meta headers. An unknown cost (null) omits the response-cost header.
+ * NexusRoute meta headers. An unknown cost (null) omits the response-cost header.
  */
 async function buildOcrSuccessResponse({
   parsed,

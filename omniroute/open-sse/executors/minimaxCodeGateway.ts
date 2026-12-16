@@ -4,8 +4,8 @@
  * The MiniMax Code desktop app talks to a managed subscription gateway
  * (`agent.minimax.io`) that speaks the Anthropic Messages contract: it accepts
  * a `tools` array and answers with `tool_use` blocks. That is the native
- * function-calling shape OmniRoute's OpenAI surface needs — the model asks for
- * a tool, OmniRoute hands the call to the client, the client executes it
+ * function-calling shape NexusRoute's OpenAI surface needs — the model asks for
+ * a tool, NexusRoute hands the call to the client, the client executes it
  * locally and sends the result back.
  *
  * Credentials stay in the local MiniMax Code profile (`~/.minimax`). The access
@@ -329,7 +329,7 @@ function resolveMaxTokens(body: JsonRecord): number {
   return DEFAULT_MAX_TOKENS;
 }
 
-/** Convert an Anthropic Messages response into the pieces OmniRoute needs. */
+/** Convert an Anthropic Messages response into the pieces NexusRoute needs. */
 export function parseGatewayResult(doc: JsonRecord): GatewayResult {
   const content = Array.isArray(doc.content) ? doc.content : [];
   let text = "";
@@ -556,9 +556,9 @@ export async function readAuthProfile(path: string): Promise<MinimaxAuthProfile 
  * Agent features") even though the credential itself is fresh. The CLI writes
  * both files on its own refresh, so the gateway has to do the same.
  *
- * `auth-state.json` is the CLI's private format. OmniRoute emulates the two
+ * `auth-state.json` is the CLI's private format. NexusRoute emulates the two
  * fields it knows (generation, expiry) and writes the status the CLI expects.
- * If MiniMax extends that format, this writer has to follow it — OmniRoute is
+ * If MiniMax extends that format, this writer has to follow it — NexusRoute is
  * a second writer of a credential store owned by another application.
  */
 /**

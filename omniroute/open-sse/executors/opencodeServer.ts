@@ -54,9 +54,9 @@ import {
 //
 // This executor therefore owns the whole translation (OpenAI chat/Responses in,
 // opencode session/parts out) and runs IN-PROCESS: there is no sidecar proxy and
-// no extra network hop between OmniRoute and the opencode server.
+// no extra network hop between NexusRoute and the opencode server.
 //
-// Credentials never reach OmniRoute. The server holds the opencode credential
+// Credentials never reach NexusRoute. The server holds the opencode credential
 // and is the only thing that talks to the upstream (https://opencode.ai/inference),
 // so connections of this provider need no api key at all.
 //

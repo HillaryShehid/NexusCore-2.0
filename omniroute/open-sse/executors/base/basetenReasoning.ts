@@ -72,7 +72,7 @@ function withEnableThinking(raw: unknown): unknown {
 }
 
 /**
- * Map OmniRoute's reasoning-effort carriers onto Baseten's contract for the
+ * Map NexusRoute's reasoning-effort carriers onto Baseten's contract for the
  * models listed above. Other providers and unlisted Baseten slugs are returned
  * unchanged. Idempotent, so it is safe on both the DefaultExecutor transform
  * and the final provider sanitizer.

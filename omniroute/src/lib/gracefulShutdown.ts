@@ -166,11 +166,11 @@ async function cleanup(): Promise<void> {
       const { flushDurableStateNow } = await import("@/server/nexus/durableState");
       const flushed = await flushDurableStateNow();
       if (flushed?.saved) {
-        console.log("[Shutdown] Durable OmniRoute state snapshot flushed.");
+        console.log("[Shutdown] Durable NexusRoute state snapshot flushed.");
       }
     } catch (error) {
       console.warn(
-        "[Shutdown] Durable OmniRoute state snapshot flush failed:",
+        "[Shutdown] Durable NexusRoute state snapshot flush failed:",
         (error as Error).message
       );
     }

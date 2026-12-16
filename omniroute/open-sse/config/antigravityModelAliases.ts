@@ -118,7 +118,7 @@ export const ANTIGRAVITY_QUOTA_VISIBLE_NON_CHAT_MODEL_IDS: ReadonlySet<string> =
 
 // Client-side Orchestrator modes and their executor worker: listed inside `:fetchAvailableModels`
 // (and `agentModelSorts` for the planner modes) with `thinkingLevel: 100`, but they are native
-// client workflows rather than single chat models OmniRoute can route to.
+// client workflows rather than single chat models NexusRoute can route to.
 export const ANTIGRAVITY_CLIENT_ONLY_MODEL_IDS: ReadonlySet<string> = new Set([
   "gemini-pro-orchestrator",
   "gemini-pro-orchestrator-neon",

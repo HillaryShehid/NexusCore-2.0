@@ -3,7 +3,7 @@
  *
  *   - `systemone`: POST `{base}/v1/systemone` with `{model, state, questions}` and an
  *     `answers.route` choice back (TypeSafe System One contract, also served by
- *     OmniRoute's own `/v1/systemone`).
+ *     NexusRoute's own `/v1/systemone`).
  *   - `openai-chat`: any OpenAI-compatible chat-completions endpoint. The question is
  *     serialized into a strict JSON prompt and `choices[0].message.content` is parsed back
  *     (#15641 adapters: `OPENAI_DECISION_SYSTEM_PROMPT`, `extractJsonObject`,

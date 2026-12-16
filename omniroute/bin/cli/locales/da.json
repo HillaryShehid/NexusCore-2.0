@@ -1,7 +1,7 @@
 {
   "common": {
     "error": "Fejl: {message}",
-    "serverOffline": "OmniRoute-serveren er offline. Start med: omniroute serve",
+    "serverOffline": "NexusRoute-serveren er offline. Start med: omniroute serve",
     "authRequired": "Godkendelse kræves. Sæt OMNIROUTE_API_KEY eller kør: omniroute setup",
     "rateLimited": "Anmodningsgrænse overskredet. Prøv igen om {seconds}s.",
     "timeout": "Anmodningen timed ud efter {ms}ms.",
@@ -14,10 +14,10 @@
     "jsonOpt": "Output som JSON",
     "yesOpt": "Spring bekræftelse over",
     "positiveIntegerRequired": "Grænse skal være et positivt heltal.",
-    "starHint": "★ OmniRoute er gratis. Hvis det hjalp, hjælper en stjerne andre med at finde den: {url}"
+    "starHint": "★ NexusRoute er gratis. Hvis det hjalp, hjælper en stjerne andre med at finde den: {url}"
   },
   "setup": {
-    "title": "Opsætning af OmniRoute",
+    "title": "Opsætning af NexusRoute",
     "passwordPrompt": "Administratoradgangskode",
     "providerPrompt": "Standardudbyder (lad feltet være tomt for at springe over)",
     "done": "Opsætning fuldført",
@@ -32,7 +32,7 @@
     "opencode": "Installer og konfigurer det medfølgende @omniroute/opencode-plugin til OpenCode"
   },
   "doctor": {
-    "title": "OmniRoute-diagnosticering",
+    "title": "NexusRoute-diagnosticering",
     "dbOk": "Database: OK ({path})",
     "dbMissing": "Database: ikke initialiseret — kør `omniroute setup`",
     "portOk": "Port {port}: tilgængelig",
@@ -84,7 +84,7 @@
       "providerOpt": "Filtrer efter udbydernavn",
       "header": "ID         Udbyder        Navn                     Udløbsstatus  Teststatus  Nedkøling indtil",
       "noData": "Ingen data om udbyderforbindelser tilgængelige.",
-      "requiresServer": "providers status kræver, at OmniRoute-serveren kører."
+      "requiresServer": "providers status kræver, at NexusRoute-serveren kører."
     }
   },
   "keys": {
@@ -92,8 +92,8 @@
     "addDescription": "Tilføj eller opdater en API-nøgle for en udbyder",
     "listDescription": "Vis alle konfigurerede API-nøgler",
     "removeDescription": "Fjern en API-nøgle for en udbyder",
-    "regenerateDescription": "Generér en OmniRoute API-nøgle igen",
-    "revokeDescription": "Tilbagekald en OmniRoute API-nøgle",
+    "regenerateDescription": "Generér en NexusRoute API-nøgle igen",
+    "revokeDescription": "Tilbagekald en NexusRoute API-nøgle",
     "revealDescription": "Vis den umaskerede API-nøgleværdi",
     "usageDescription": "Vis seneste brug af en API-nøgle",
     "usageLimitOpt": "Antal seneste anmodninger",
@@ -239,7 +239,7 @@
     "noCombo": "Ingen matchende kombination fundet. Konfigurer en med: omniroute combo create"
   },
   "chat": {
-    "description": "Send en enkeltstående chatprompt til OmniRoute",
+    "description": "Send en enkeltstående chatprompt til NexusRoute",
     "file": "Læs prompt fra fil",
     "stdin": "Læs prompt fra stdin",
     "system": "Systemprompt",
@@ -258,8 +258,8 @@
     }
   },
   "serve": {
-    "description": "Start OmniRoute-serveren (standardhandling)",
-    "starting": "Starter OmniRoute-serveren på port {port}...",
+    "description": "Start NexusRoute-serveren (standardhandling)",
+    "starting": "Starter NexusRoute-serveren på port {port}...",
     "ready": "Klar på http://localhost:{port}",
     "stopping": "Stopper serveren (PID {pid})...",
     "stopped": "Serveren er stoppet.",
@@ -279,7 +279,7 @@
   },
   "backup": {
     "title": "Sikkerhedskopi",
-    "description": "Opret en sikkerhedskopi af OmniRoute-data",
+    "description": "Opret en sikkerhedskopi af NexusRoute-data",
     "creating": "Opretter sikkerhedskopi...",
     "done": "Sikkerhedskopien blev gemt i {path}",
     "noFiles": "Ingen filer at sikkerhedskopiere (databasen er ikke initialiseret)",
@@ -291,7 +291,7 @@
     "noBackups": "Ingen sikkerhedskopier fundet.",
     "notFound": "Sikkerhedskopien blev ikke fundet: {name}",
     "confirmRestore": "Overskriv aktuelle data med sikkerhedskopien fra {ts}?",
-    "createDescription": "Opret en sikkerhedskopi af OmniRoute-data",
+    "createDescription": "Opret en sikkerhedskopi af NexusRoute-data",
     "nameOpt": "Brugerdefineret navn på sikkerhedskopi",
     "cloudOpt": "Upload sikkerhedskopi til cloudlager",
     "encryptOpt": "Kryptér sikkerhedskopi med AES-256-GCM",
@@ -336,7 +336,7 @@
     "clearFailed": "Cachen kunne ikke ryddes."
   },
   "redis": {
-    "description": "Start en lokal Redis-container med ét klik (Podman eller Docker) til OmniRoute-caching og kvoteovervågning"
+    "description": "Start en lokal Redis-container med ét klik (Podman eller Docker) til NexusRoute-caching og kvoteovervågning"
   },
   "test": {
     "description": "Test en udbyderforbindelse",
@@ -434,7 +434,7 @@
     }
   },
   "policy": {
-    "description": "Administrer OmniRoute-godkendelsespolitikker",
+    "description": "Administrer NexusRoute-godkendelsespolitikker",
     "list": {
       "description": "Vis politikker",
       "kind": "Filtrer efter type (allow|deny|rate-limit|cost-cap)",
@@ -471,7 +471,7 @@
     }
   },
   "compression": {
-    "description": "Konfigurer og inspicer OmniRoute-komprimeringspipelinen",
+    "description": "Konfigurer og inspicer NexusRoute-komprimeringspipelinen",
     "status": {
       "description": "Vis aktuel komprimeringsstatus og indstillinger"
     },
@@ -525,18 +525,18 @@
     "confirmRotate": "Skift URL for tunnel {type}? (en ny URL bliver genereret)"
   },
   "stop": {
-    "description": "Stop OmniRoute-serveren",
+    "description": "Stop NexusRoute-serveren",
     "stopping": "Stopper serveren (PID {pid})...",
     "stopped": "Serveren er stoppet.",
     "notRunning": "Der kører ingen server.",
     "portFallback": "Ingen PID-fil fundet, forsøger portbaseret stop..."
   },
   "restart": {
-    "description": "Genstart OmniRoute-serveren",
-    "restarting": "Genstarter OmniRoute-serveren..."
+    "description": "Genstart NexusRoute-serveren",
+    "restarting": "Genstarter NexusRoute-serveren..."
   },
   "dashboard": {
-    "description": "Åbn OmniRoute-dashboardet i en browser",
+    "description": "Åbn NexusRoute-dashboardet i en browser",
     "opening": "Åbner dashboardet på {url}",
     "urlOnly": "Udskriv dashboardets URL uden at åbne browseren",
     "tui": "Åbn interaktivt TUI-dashboard (terminalbrugerflade, 7 faner)"
@@ -576,7 +576,7 @@
     }
   },
   "skills": {
-    "description": "Administrer OmniRoute-færdigheder (sandbox, builtin, custom, hybrid, skillssh)",
+    "description": "Administrer NexusRoute-færdigheder (sandbox, builtin, custom, hybrid, skillssh)",
     "list": {
       "description": "Vis installerede færdigheder",
       "type": "Filtrer efter type (sandbox|custom|builtin|hybrid|skillssh)",
@@ -649,7 +649,7 @@
     }
   },
   "memory": {
-    "description": "Administrer OmniRoute-samtalehukommelse (FTS5 + vector)",
+    "description": "Administrer NexusRoute-samtalehukommelse (FTS5 + vector)",
     "search": {
       "description": "Søg i hukommelsesposter med en semantisk forespørgsel",
       "type": "Filtrer efter hukommelsestype (user|feedback|project|reference)",
@@ -807,7 +807,7 @@
     }
   },
   "webhooks": {
-    "description": "Administrer OmniRoute-webhooks",
+    "description": "Administrer NexusRoute-webhooks",
     "events": {
       "description": "Vis alle tilgængelige webhook-hændelsestyper"
     },
@@ -839,14 +839,14 @@
     }
   },
   "program": {
-    "description": "OmniRoute — Smart AI-router med automatisk fallback",
+    "description": "NexusRoute — Smart AI-router med automatisk fallback",
     "version": "Vis version og afslut",
     "output": "Outputformat (table, json, jsonl, csv)",
     "quiet": "Undertryk ikke-essentielt output",
     "no_color": "Deaktiver farvet output",
     "timeout": "HTTP-anmodnings timeout i millisekunder",
-    "api_key": "API-nøgle til OmniRoute-serveren",
-    "base_url": "OmniRoute-serverens basis-URL",
+    "api_key": "API-nøgle til NexusRoute-serveren",
+    "base_url": "NexusRoute-serverens basis-URL",
     "context": "Server-kontekst/profil til denne kommando",
     "lang": "Angiv CLI-visningssprog (tilsidesætter OMNIROUTE_LANG)"
   },
@@ -1122,7 +1122,7 @@
     }
   },
   "openapi": {
-    "description": "Tilgå og test OmniRoute OpenAPI-specifikationen",
+    "description": "Tilgå og test NexusRoute OpenAPI-specifikationen",
     "dump": {
       "description": "Udskriv OpenAPI-specifikationen til stdout eller en fil",
       "format": "Outputformat: yaml|json (standard: yaml)",
@@ -1192,7 +1192,7 @@
     }
   },
   "open": {
-    "description": "Åbn en bestemt OmniRoute-dashboardside i browseren",
+    "description": "Åbn en bestemt NexusRoute-dashboardside i browseren",
     "url": "Udskriv kun URL, åbn ikke browseren"
   },
   "telemetry": {
@@ -1209,7 +1209,7 @@
     }
   },
   "sync": {
-    "description": "Synkroniser konfiguration mellem OmniRoute-instanser",
+    "description": "Synkroniser konfiguration mellem NexusRoute-instanser",
     "push": {
       "description": "Send konfiguration til cloud eller fjerninstans"
     },
@@ -1238,7 +1238,7 @@
   },
   "config": {
     "connection": {
-      "allowContainerWriteOpt": "Skriv konfigurationen, selvom OmniRoute kører i en container, og målet ikke er monteret fra værten",
+      "allowContainerWriteOpt": "Skriv konfigurationen, selvom NexusRoute kører i en container, og målet ikke er monteret fra værten",
       "unknownTool": "Ukendt værktøj: {tool}. Understøttet: {tools}.",
       "unreadable": "Kunne ikke læse {path}: {reason}. Intet blev ændret. Ret filen eller rediger den manuelt.",
       "failed": "Kunde ikke opdatere klientkonfigurationen: {reason}"
@@ -1247,11 +1247,11 @@
       "description": "Administrer serverkontekster/-profiler (tilføj, brug, vis liste, vis, fjern, omdøb, eksportér, importér)"
     },
     "disconnect": {
-      "description": "Ret en klient tilbage til sin egen udbyder uden at OmniRoute kører (Claude Code, Codex)",
-      "alreadyDisconnected": "{tool} er ikke forbundet til OmniRoute. Intet at ændre.",
-      "done": "Frakoblet {tool} fra OmniRoute. Opdateret: {files}",
-      "noBaseline": "Ingen backup fra før OmniRoute blev fundet, så OmniRoute -indstillingerne blev fjernet i stedet for at blive gendannet.",
-      "direct": "{tool} bruger nu din egen login- eller udbydernøgle direkte. Dens anmodninger springer over OmniRoute budgetter, nøglepolitikker og anmodningslogfiler og faktureres til din udbyderkonto.",
+      "description": "Ret en klient tilbage til sin egen udbyder uden at NexusRoute kører (Claude Code, Codex)",
+      "alreadyDisconnected": "{tool} er ikke forbundet til NexusRoute. Intet at ændre.",
+      "done": "Frakoblet {tool} fra NexusRoute. Opdateret: {files}",
+      "noBaseline": "Ingen backup fra før NexusRoute blev fundet, så NexusRoute -indstillingerne blev fjernet i stedet for at blive gendannet.",
+      "direct": "{tool} bruger nu din egen login- eller udbydernøgle direkte. Dens anmodninger springer over NexusRoute budgetter, nøglepolitikker og anmodningslogfiler og faktureres til din udbyderkonto.",
       "reconnectHint": "For at skifte tilbage, kør: omniroute config reconnect {tool}"
     },
     "lang": {
@@ -1268,12 +1268,12 @@
       "envHint": "Tip: Du kan også indstille OMNIROUTE_LANG={code} i dit miljø."
     },
     "reconnect": {
-      "description": "Ret en klient tilbage til OmniRoute med indstillingerne gemt, mens den var tilsluttet (fungerer med OmniRoute stoppet)",
-      "alreadyConnected": "{tool} er allerede forbundet til OmniRoute. Intet at ændre.",
-      "noSnapshot": "Der blev ikke fundet nogen backup af {tool} forbundet til OmniRoute. Tilslut den igen fra dashboardet (CLI Code) eller med: omniroute config set {toolId}",
-      "done": "Gentilsluttede {tool} til OmniRoute med indstillingerne gemt på {createdAt}. Opdateret: {files}",
-      "missingKey": "Der blev ikke fundet nogen gemt OmniRoute nøgle til {tool}. Indstil OPENAI_API_KEY til din OmniRoute API nøgle, før du bruger den.",
-      "startHint": "Start OmniRoute før du bruger klienten: dens anmodninger mislykkes, indtil gatewayen er tilgængelig."
+      "description": "Ret en klient tilbage til NexusRoute med indstillingerne gemt, mens den var tilsluttet (fungerer med NexusRoute stoppet)",
+      "alreadyConnected": "{tool} er allerede forbundet til NexusRoute. Intet at ændre.",
+      "noSnapshot": "Der blev ikke fundet nogen backup af {tool} forbundet til NexusRoute. Tilslut den igen fra dashboardet (CLI Code) eller med: omniroute config set {toolId}",
+      "done": "Gentilsluttede {tool} til NexusRoute med indstillingerne gemt på {createdAt}. Opdateret: {files}",
+      "missingKey": "Der blev ikke fundet nogen gemt NexusRoute nøgle til {tool}. Indstil OPENAI_API_KEY til din NexusRoute API nøgle, før du bruger den.",
+      "startHint": "Start NexusRoute før du bruger klienten: dens anmodninger mislykkes, indtil gatewayen er tilgængelig."
     }
   },
   "completion": {
@@ -1290,7 +1290,7 @@
     "filter": "Filtrér efter niveau (error,warn,info) — kommasepareret",
     "lines": "Antal linjer, der skal hentes",
     "timeout": "Timeout for forbindelse i ms",
-    "baseUrl": "Basis-URL til OmniRoute API",
+    "baseUrl": "Basis-URL til NexusRoute API",
     "requestId": "Filtrér efter anmodnings-id",
     "apiKey": "Filtrér efter API-nøgle",
     "combo": "Filtrér efter kombinationsnavn",
@@ -1306,10 +1306,10 @@
     "description": "Administrer ikonet i systembakken",
     "show": "Vis ikonet i systembakken (hvis serveren kører med --tray)",
     "hide": "Skjul ikonet i systembakken",
-    "quit": "Afslut OmniRoute via systembakken"
+    "quit": "Afslut NexusRoute via systembakken"
   },
   "autostart": {
-    "description": "Administrer automatisk start af OmniRoute ved opstart (Linux: systemd-brugertjeneste)",
+    "description": "Administrer automatisk start af NexusRoute ved opstart (Linux: systemd-brugertjeneste)",
     "enable": "Aktivér automatisk start ved opstart",
     "disable": "Deaktivér automatisk start ved opstart",
     "toggle": "Slå automatisk start ved opstart til eller fra",
@@ -1349,21 +1349,21 @@
     "scaffold": "Opret en skabelon til et nyt plugin"
   },
   "launch": {
-    "description": "Start et AI-kodningsværktøj rettet mod OmniRoute: omniroute launch <tool> (Claude Code, når intet værktøj er angivet)",
+    "description": "Start et AI-kodningsværktøj rettet mod NexusRoute: omniroute launch <tool> (Claude Code, når intet værktøj er angivet)",
     "token": "Token, som Claude-klienten skal sende (ANTHROPIC_AUTH_TOKEN)",
-    "notRunning": "OmniRoute kan ikke nås på {port}. Start den med 'omniroute serve'.",
+    "notRunning": "NexusRoute kan ikke nås på {port}. Start den med 'omniroute serve'.",
     "notFound": "'claude'-CLI'en blev ikke fundet i PATH.",
     "toolsHelp": "Start et kodningsværktøj (starter automatisk gatewayen, modelliste fra dine tilsluttede udbydere): omniroute launch <tool> [options] [-- toolArgs...] omniroute launch --list list launchable tools omniroute launch <tool> --help muligheder for en værktøjsstart (--model, --all-models, ...) Uden et værktøjskode med lanceringen starter ovenstående (Claudedeprec).",
     "gatewayDescription": "Undersøg eller kontroller den gateway, som omniroute-lanceringen startede"
   },
   "run": {
-    "description": "Start et understøttet CLI-mål via OmniRoute"
+    "description": "Start et understøttet CLI-mål via NexusRoute"
   },
   "setupClaude": {
     "description": "Generér Claude Code-profiler i ~/.claude/profiles ud fra OmniRoutes modelkatalog"
   },
   "connect": {
-    "description": "Opret forbindelse til en ekstern OmniRoute-server, og skift til ekstern tilstand"
+    "description": "Opret forbindelse til en ekstern NexusRoute-server, og skift til ekstern tilstand"
   },
   "tokens": {
     "description": "Administrer afgrænsede CLI-adgangstokens (ekstern tilstand)"
@@ -1372,7 +1372,7 @@
     "description": "Vælg en udbyder og model fra den aktive server, og konfigurer en understøttet lokal CLI"
   },
   "launchCodex": {
-    "description": "Start Codex CLI med forbindelse til OmniRoute (lokalt eller på en ekstern VPS)"
+    "description": "Start Codex CLI med forbindelse til NexusRoute (lokalt eller på en ekstern VPS)"
   },
   "setupCodex": {
     "description": "Generér profilfiler i ~/.codex ud fra OmniRoutes aktive modelkatalog"
@@ -1388,7 +1388,7 @@
     "errUnknown": "ukendt pakke: {name}",
     "errNoIndex": "pakkeindekset blev ikke fundet; angiv --source <dir> med pakkedataene (desktop-pakker indeholder det ved siden af appen)",
     "installed": "pakken \"{name}\" er installeret og kontrolleret i {dir}",
-    "restartHint": "genstart OmniRoute-serveren (eller desktopappen), så runtime-miljøet registrerer pakken",
+    "restartHint": "genstart NexusRoute-serveren (eller desktopappen), så runtime-miljøet registrerer pakken",
     "removed": "pakken \"{name}\" er fjernet",
     "notInstalled": "pakken \"{name}\" var ikke installeret",
     "verifyOk": "alle installerede pakker er verificeret",
@@ -1396,7 +1396,7 @@
     "noneInstalled": "ingen valgfrie pakker er installeret"
   },
   "uninstall": {
-    "description": "Afinstaller OmniRoute: stop PM2 -processen og fjern den globale npm-pakke",
+    "description": "Afinstaller NexusRoute: stop PM2 -processen og fjern den globale npm-pakke",
     "full": "Slet også databiblioteket efter kopiering af klientkonfigurationssikkerhedskopierne ud af det",
     "yes": "Slet databiblioteket med --full uden at spørge",
     "needsYes": "--full sletter {dataDir}. Kør kommandoen igen med --yes for at bekræfte.",

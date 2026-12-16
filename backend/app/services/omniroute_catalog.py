@@ -1,4 +1,4 @@
-"""Curated hosted-provider catalog and OmniRoute update review.
+"""Curated hosted-provider catalog and NexusRoute update review.
 
 This module is the single source of truth for the provider catalog shown on
 NexusRoute. It is built on the server, not in the browser. Every keyed provider
@@ -15,11 +15,11 @@ plain API key or with no key at all. Excluded on purpose:
 * local installs (Ollama, LM Studio, localhost, loopback models);
 * multi-field / enterprise consoles and non-OpenAI wire formats.
 
-OmniRoute's provider metadata is used as a reference, not copied blindly. The
-curated list below is reviewed by hand. Syncing reads OmniRoute's provider files
+NexusRoute's provider metadata is used as a reference, not copied blindly. The
+curated list below is reviewed by hand. Syncing reads NexusRoute's provider files
 and latest release from GitHub, saves a diff for review, and applies chosen
 changes to a small overlay file. The curated constants are never overwritten.
-OmniRoute is MIT licensed; see the notice below.
+NexusRoute is MIT licensed; see the notice below.
 """
 
 from __future__ import annotations
@@ -127,7 +127,7 @@ SYNC_DOC_FILES = (
 )
 GITHUB_HEADERS = {
     "Accept": "application/vnd.github+json",
-    "User-Agent": "NexusCore-OmniRoute-Sync",
+    "User-Agent": "NexusCore-NexusRoute-Sync",
 }
 
 _STATE_LOCK = threading.RLock()
@@ -172,7 +172,7 @@ def _entry(
     return item
 
 
-# Curated from OmniRoute's provider constants, registry files and documentation
+# Curated from NexusRoute's provider constants, registry files and documentation
 # (pinned baseline commit recorded above). Every URL was checked live.
 BASE_PROVIDERS: list[dict[str, Any]] = [
     # ------------------------------------------------------------ keyless
@@ -889,7 +889,7 @@ def _clean_url(url: str) -> str:
 
 
 def _key_url_from_hint(text: str) -> str | None:
-    """Find the key-page URL inside OmniRoute's plain text auth hint."""
+    """Find the key-page URL inside NexusRoute's plain text auth hint."""
     for raw in _URL_RE.findall(text or ""):
         url = _clean_url(raw)
         lower = url.lower()
@@ -917,7 +917,7 @@ def _base_url_from_hint(text: str) -> str | None:
 
 
 def parse_provider_ts(text: str) -> list[dict[str, Any]]:
-    """Parse OmniRoute's pure-data provider objects without executing TS."""
+    """Parse NexusRoute's pure-data provider objects without executing TS."""
     parsed: list[dict[str, Any]] = []
     for chunk in _CHUNK_START.split(text or "")[1:]:
         provider_id = _string_field(chunk, "id")
@@ -989,7 +989,7 @@ def _looks_unhosted(item: dict[str, Any]) -> bool:
 
 
 def _eligible_new_provider(item: dict[str, Any]) -> bool:
-    """Apply the hosted-only rule to one OmniRoute provider record."""
+    """Apply the hosted-only rule to one NexusRoute provider record."""
     if item.get("is_local_cli") or item.get("browser_backed"):
         return False
     if item.get("deprecated") or item.get("subscription_risk"):
@@ -1062,7 +1062,7 @@ def _http_json(getter: Callable[..., Any], url: str, *, timeout: float) -> Any:
 
 
 def _http_text(getter: Callable[..., Any], url: str, *, timeout: float) -> tuple[int, str]:
-    response = getter(url, headers={"User-Agent": "NexusCore-OmniRoute-Sync"}, timeout=timeout)
+    response = getter(url, headers={"User-Agent": "NexusCore-NexusRoute-Sync"}, timeout=timeout)
     status = int(getattr(response, "status_code", 0) or 0)
     text = getattr(response, "text", "") or ""
     return status, text
@@ -1076,7 +1076,7 @@ def sync_omniroute_catalog(
     now: datetime | str | None = None,
     repo: str = OMNIROUTE_REPO,
 ) -> dict[str, Any]:
-    """Check OmniRoute on GitHub and save a review-only diff.
+    """Check NexusRoute on GitHub and save a review-only diff.
 
     The base curated catalog is never changed here. Applying is a separate
     explicit action that writes to the overlay in the sync state file.
@@ -1093,10 +1093,10 @@ def sync_omniroute_catalog(
         raise
     except httpx.HTTPError as exc:
         raise CatalogSyncError(
-            f"Could not reach GitHub to check OmniRoute ({exc.__class__.__name__})."
+            f"Could not reach GitHub to check NexusRoute ({exc.__class__.__name__})."
         ) from exc
     if not isinstance(commit_data, dict) or not commit_data.get("sha"):
-        raise CatalogSyncError("GitHub did not return the OmniRoute main commit.")
+        raise CatalogSyncError("GitHub did not return the NexusRoute main commit.")
     commit_sha = str(commit_data["sha"])
 
     errors: list[str] = []
@@ -1140,7 +1140,7 @@ def sync_omniroute_catalog(
 
     if not parsed_by_id:
         raise CatalogSyncError(
-            "OmniRoute provider files could not be read. " + " ".join(errors[:3])
+            "NexusRoute provider files could not be read. " + " ".join(errors[:3])
         ).with_traceback(None)
 
     docs: dict[str, Any] = {}
@@ -1182,7 +1182,7 @@ def sync_omniroute_catalog(
                                 "kind": "free_tier_changed",
                                 "summary": (
                                     f"{current.get('name') or provider_id} changed from "
-                                    f"{tier} to {candidate_tier} in OmniRoute."
+                                    f"{tier} to {candidate_tier} in NexusRoute."
                                 ),
                                 "current": {"tier": tier},
                                 "candidate": {
@@ -1202,7 +1202,7 @@ def sync_omniroute_catalog(
                             "name": display_name,
                             "kind": "base_url_changed",
                             "summary": (
-                                f"{display_name} has a new API base URL in OmniRoute."
+                                f"{display_name} has a new API base URL in NexusRoute."
                             ),
                             "current": {"base_url": current.get("base_url")},
                             "candidate": {"base_url": omni_base},
@@ -1236,7 +1236,7 @@ def sync_omniroute_catalog(
                             "name": display_name,
                             "kind": "models_changed",
                             "summary": (
-                                f"{display_name} has an updated model list in OmniRoute "
+                                f"{display_name} has an updated model list in NexusRoute "
                                 f"({len(current_models)} → {len(omni_models)} models)."
                             ),
                             "current": {
@@ -1270,7 +1270,7 @@ def sync_omniroute_catalog(
                             "name": display_name,
                             "kind": "free_limits_changed",
                             "summary": (
-                                f"{display_name} free-tier limits changed in OmniRoute: "
+                                f"{display_name} free-tier limits changed in NexusRoute: "
                                 + ", ".join(limit_bits)
                                 + "."
                             ),
@@ -1288,7 +1288,7 @@ def sync_omniroute_catalog(
                             "kind": "key_url_changed",
                             "summary": (
                                 f"{current.get('name') or provider_id} has a new key page "
-                                "in OmniRoute."
+                                "in NexusRoute."
                             ),
                             "current": {"key_url": current.get("key_url")},
                             "candidate": {"key_url": omni_key_url},
@@ -1304,7 +1304,7 @@ def sync_omniroute_catalog(
                             "kind": "name_changed",
                             "summary": (
                                 f"{current.get('name') or provider_id} is named "
-                                f"“{omni_name}” in OmniRoute."
+                                f"“{omni_name}” in NexusRoute."
                             ),
                             "current": {"name": current.get("name")},
                             "candidate": {"name": omni_name},
@@ -1334,7 +1334,7 @@ def sync_omniroute_catalog(
                 "fast_model": models[0] if models else "",
                 "smart_model": models[0] if models else "",
                 "good_for": item.get("free_note")
-                or "New provider listed by OmniRoute. Review the key page before applying.",
+                or "New provider listed by NexusRoute. Review the key page before applying.",
                 "free_note": item.get("free_note") or "",
                 "free_limits": _clean_free_limits(item.get("free_limits")),
                 "source": "omniroute-sync",
@@ -1342,7 +1342,7 @@ def sync_omniroute_catalog(
             problems = _candidate_problems(candidate)
             applyable = not problems
             summary = (
-                f"New provider in OmniRoute: {item.get('name') or item['id']} "
+                f"New provider in NexusRoute: {item.get('name') or item['id']} "
                 f"({'keyless' if keyless else tier})."
             )
             if problems:
@@ -1394,7 +1394,7 @@ def apply_omniroute_updates(
             known = {str(item.get("id")) for item in pending}
             missing = sorted(wanted - known)
             if missing:
-                raise ValueError(f"No pending OmniRoute update for: {', '.join(missing)}.")
+                raise ValueError(f"No pending NexusRoute update for: {', '.join(missing)}.")
             selected = [
                 item
                 for item in pending
@@ -1407,7 +1407,7 @@ def apply_omniroute_updates(
             ]
             if not_ready and not selected:
                 raise ValueError(
-                    "That OmniRoute update needs manual review before it can be applied."
+                    "That NexusRoute update needs manual review before it can be applied."
                 )
         else:
             selected = [item for item in pending if item.get("applyable")]
@@ -1529,7 +1529,7 @@ def apply_omniroute_updates(
 
         if ids is not None and not applied_now:
             raise ValueError(
-                "That OmniRoute update needs manual review before it can be applied."
+                "That NexusRoute update needs manual review before it can be applied."
             )
 
         catalog_problems = validate_catalog(_merge_catalog_overlay(overlay))

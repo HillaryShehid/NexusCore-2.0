@@ -13,7 +13,7 @@
  *      change while later turns are appended;
  *   3. a random UUID only when there is nothing to key on.
  *
- * Every hashed id is salted with the tenant key (connection id, else API key), so two OmniRoute
+ * Every hashed id is salted with the tenant key (connection id, else API key), so two NexusRoute
  * connections sending the same opening never present the same upstream session. The raw client
  * session and tenant key only ever feed the hash; neither is logged nor sent upstream unhashed
  * (a client-supplied UUID is the one exception — it already is a session id of the CLI's shape).

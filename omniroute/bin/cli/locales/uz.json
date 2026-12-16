@@ -1,7 +1,7 @@
 {
   "common": {
     "error": "Xato: {message}",
-    "serverOffline": "OmniRoute serveri oflayn. Uni quyidagi buyruq bilan ishga tushiring: omniroute serve",
+    "serverOffline": "NexusRoute serveri oflayn. Uni quyidagi buyruq bilan ishga tushiring: omniroute serve",
     "authRequired": "Autentifikatsiya talab qilinadi. OMNIROUTE_API_KEY ni sozlang yoki quyidagi buyruqni bajaring: omniroute setup",
     "rateLimited": "So‘rovlar tezligi chegarasidan oshib ketildi. {seconds}s dan keyin qayta urinib ko‘ring.",
     "timeout": "So‘rov {ms}ms dan so‘ng vaqt tugashi sababli bekor qilindi.",
@@ -14,10 +14,10 @@
     "jsonOpt": "JSON formatida chiqarish",
     "yesOpt": "Tasdiqlash so‘rovini o‘tkazib yuborish",
     "positiveIntegerRequired": "Limit musbat butun son boʻlishi kerak.",
-    "starHint": "★ OmniRoute bepul. Agar u yordam bergan bo'lsa, yulduz boshqalarga uni topishga yordam beradi: {url}"
+    "starHint": "★ NexusRoute bepul. Agar u yordam bergan bo'lsa, yulduz boshqalarga uni topishga yordam beradi: {url}"
   },
   "setup": {
-    "title": "OmniRoute sozlamalari",
+    "title": "NexusRoute sozlamalari",
     "passwordPrompt": "Administrator paroli",
     "providerPrompt": "Standart provayder (o‘tkazib yuborish uchun bo‘sh qoldiring)",
     "done": "Sozlash yakunlandi",
@@ -32,7 +32,7 @@
     "opencode": "OpenCode uchun birga taqdim etilgan @omniroute/opencode-plugin ni o‘rnatish va sozlash"
   },
   "doctor": {
-    "title": "OmniRoute diagnostikasi",
+    "title": "NexusRoute diagnostikasi",
     "dbOk": "Ma’lumotlar bazasi: OK ({path})",
     "dbMissing": "Ma’lumotlar bazasi ishga tushirilmagan — `omniroute setup` buyrug‘ini bajaring",
     "portOk": "{port}-port: mavjud",
@@ -84,7 +84,7 @@
       "providerOpt": "Provayder nomi bo‘yicha filtrlash",
       "header": "ID         Provayder      Nomi                     Muddat Holati  Sinov holati  Kutish muddati",
       "noData": "Provayder ulanishlari haqidagi ma’lumotlar mavjud emas.",
-      "requiresServer": "providers status buyrug‘i OmniRoute serveri ishlab turishini talab qiladi."
+      "requiresServer": "providers status buyrug‘i NexusRoute serveri ishlab turishini talab qiladi."
     }
   },
   "keys": {
@@ -92,8 +92,8 @@
     "addDescription": "Provayder uchun API kalitini qo‘shish yoki yangilash",
     "listDescription": "Barcha sozlangan API kalitlarini ro‘yxatlash",
     "removeDescription": "Provayder uchun API kalitini olib tashlash",
-    "regenerateDescription": "OmniRoute API kalitini qayta yaratish",
-    "revokeDescription": "OmniRoute API kalitini bekor qilish",
+    "regenerateDescription": "NexusRoute API kalitini qayta yaratish",
+    "revokeDescription": "NexusRoute API kalitini bekor qilish",
     "revealDescription": "Niqoblanmagan API kaliti qiymatini ko‘rsatish",
     "usageDescription": "API kalitidan yaqindagi foydalanish ma’lumotlarini ko‘rsatish",
     "usageLimitOpt": "Yaqindagi so‘rovlar soni",
@@ -239,7 +239,7 @@
     "noCombo": "Mos kombinatsiya topilmadi. Uni quyidagi buyruq bilan sozlang: omniroute combo create"
   },
   "chat": {
-    "description": "OmniRoute’ga bir martalik chat so‘rovini yuborish",
+    "description": "NexusRoute’ga bir martalik chat so‘rovini yuborish",
     "file": "So‘rov matnini fayldan o‘qish",
     "stdin": "So‘rov matnini stdin oqimidan o‘qish",
     "system": "Tizim so‘rovi",
@@ -258,8 +258,8 @@
     }
   },
   "serve": {
-    "description": "OmniRoute serverini ishga tushirish (standart amal)",
-    "starting": "OmniRoute serveri {port}-portda ishga tushirilmoqda...",
+    "description": "NexusRoute serverini ishga tushirish (standart amal)",
+    "starting": "NexusRoute serveri {port}-portda ishga tushirilmoqda...",
     "ready": "http://localhost:{port} manzilida tayyor",
     "stopping": "Server to‘xtatilmoqda (PID {pid})...",
     "stopped": "Server to‘xtatildi.",
@@ -279,7 +279,7 @@
   },
   "backup": {
     "title": "Zaxira nusxasi",
-    "description": "OmniRoute ma’lumotlarining zaxira nusxasini yaratish",
+    "description": "NexusRoute ma’lumotlarining zaxira nusxasini yaratish",
     "creating": "Zaxira nusxasi yaratilmoqda...",
     "done": "Zaxira nusxasi {path} manziliga saqlandi",
     "noFiles": "Zaxiralash uchun fayllar yo‘q (ma’lumotlar bazasi ishga tayyorlanmagan)",
@@ -291,7 +291,7 @@
     "noBackups": "Zaxira nusxalari topilmadi.",
     "notFound": "Zaxira nusxasi topilmadi: {name}",
     "confirmRestore": "Joriy ma’lumotlar {ts} sanasidagi zaxira nusxasi bilan almashtirilsinmi?",
-    "createDescription": "OmniRoute ma’lumotlarining zaxira nusxasini yaratish",
+    "createDescription": "NexusRoute ma’lumotlarining zaxira nusxasini yaratish",
     "nameOpt": "Zaxira nusxasi uchun maxsus nom",
     "cloudOpt": "Zaxira nusxasini bulutli xotiraga yuklash",
     "encryptOpt": "Zaxira nusxasini AES-256-GCM bilan shifrlash",
@@ -336,7 +336,7 @@
     "clearFailed": "Keshni tozalab boʻlmadi."
   },
   "redis": {
-    "description": "OmniRoute keshlashi va kvota kuzatuvi uchun bir bosishda mahalliy Redis konteynerini (Podman yoki Docker) ishga tushirish"
+    "description": "NexusRoute keshlashi va kvota kuzatuvi uchun bir bosishda mahalliy Redis konteynerini (Podman yoki Docker) ishga tushirish"
   },
   "test": {
     "description": "Provayderga ulanishni sinash",
@@ -434,7 +434,7 @@
     }
   },
   "policy": {
-    "description": "OmniRoute avtorizatsiya siyosatlarini boshqarish",
+    "description": "NexusRoute avtorizatsiya siyosatlarini boshqarish",
     "list": {
       "description": "Siyosatlarni roʻyxatlash",
       "kind": "Tur boʻyicha filtrlash (allow|deny|rate-limit|cost-cap)",
@@ -471,7 +471,7 @@
     }
   },
   "compression": {
-    "description": "OmniRoute siqish konveyerini sozlash va tekshirish",
+    "description": "NexusRoute siqish konveyerini sozlash va tekshirish",
     "status": {
       "description": "Joriy siqish holati va sozlamalarini ko‘rsatish"
     },
@@ -525,18 +525,18 @@
     "confirmRotate": "{type} tunneli yangilansinmi? (yangi URL yaratiladi)"
   },
   "stop": {
-    "description": "OmniRoute serverini to‘xtatish",
+    "description": "NexusRoute serverini to‘xtatish",
     "stopping": "Server to‘xtatilmoqda (PID {pid})...",
     "stopped": "Server to‘xtatildi.",
     "notRunning": "Hech qanday server ishlamayapti.",
     "portFallback": "PID fayli topilmadi, port asosida to‘xtatishga urinilmoqda..."
   },
   "restart": {
-    "description": "OmniRoute serverini qayta ishga tushirish",
-    "restarting": "OmniRoute serveri qayta ishga tushirilmoqda..."
+    "description": "NexusRoute serverini qayta ishga tushirish",
+    "restarting": "NexusRoute serveri qayta ishga tushirilmoqda..."
   },
   "dashboard": {
-    "description": "OmniRoute boshqaruv panelini brauzerda ochish",
+    "description": "NexusRoute boshqaruv panelini brauzerda ochish",
     "opening": "Boshqaruv paneli {url} manzilida ochilmoqda",
     "urlOnly": "Brauzerni ochmasdan boshqaruv paneli URL manzilini chiqarish",
     "tui": "Interaktiv TUI boshqaruv panelini ochish (terminal interfeysi, 7 ta ichki oyna)"
@@ -576,7 +576,7 @@
     }
   },
   "skills": {
-    "description": "OmniRoute koʻnikmalarini boshqarish (sandbox, builtin, custom, hybrid, skillssh)",
+    "description": "NexusRoute koʻnikmalarini boshqarish (sandbox, builtin, custom, hybrid, skillssh)",
     "list": {
       "description": "Oʻrnatilgan koʻnikmalarni roʻyxatlash",
       "type": "Tur boʻyicha filtrlash (sandbox|custom|builtin|hybrid|skillssh)",
@@ -649,7 +649,7 @@
     }
   },
   "memory": {
-    "description": "OmniRoute suhbat xotirasini boshqarish (FTS5 + vector)",
+    "description": "NexusRoute suhbat xotirasini boshqarish (FTS5 + vector)",
     "search": {
       "description": "Semantik so‘rov orqali xotira yozuvlarini qidirish",
       "type": "Xotira turi bo‘yicha filtrlash (user|feedback|project|reference)",
@@ -807,7 +807,7 @@
     }
   },
   "webhooks": {
-    "description": "OmniRoute vebhuklarini boshqarish",
+    "description": "NexusRoute vebhuklarini boshqarish",
     "events": {
       "description": "Barcha mavjud vebhuk hodisasi turlarini ro‘yxatlash"
     },
@@ -839,14 +839,14 @@
     }
   },
   "program": {
-    "description": "OmniRoute — avtomatik zaxira yo‘naltirishga ega aqlli AI routeri",
+    "description": "NexusRoute — avtomatik zaxira yo‘naltirishga ega aqlli AI routeri",
     "version": "Versiyani ko‘rsatish va chiqish",
     "output": "Chiqish formati (table, json, jsonl, csv)",
     "quiet": "Muhim bo‘lmagan chiqishni yashirish",
     "no_color": "Rangli chiqishni o‘chirish",
     "timeout": "HTTP so‘rovi uchun kutish vaqti, millisekundlarda",
-    "api_key": "OmniRoute serveri uchun API kaliti",
-    "base_url": "OmniRoute serverining asosiy URL manzili",
+    "api_key": "NexusRoute serveri uchun API kaliti",
+    "base_url": "NexusRoute serverining asosiy URL manzili",
     "context": "Ushbu buyruq uchun ishlatiladigan server konteksti/profili",
     "lang": "CLI interfeysi tilini belgilash (OMNIROUTE_LANG qiymatini bekor qiladi)"
   },
@@ -1122,7 +1122,7 @@
     }
   },
   "openapi": {
-    "description": "OmniRoute OpenAPI spetsifikatsiyasiga kirish va uni sinash",
+    "description": "NexusRoute OpenAPI spetsifikatsiyasiga kirish va uni sinash",
     "dump": {
       "description": "OpenAPI spetsifikatsiyasini stdout yoki faylga chiqarish",
       "format": "Chiqish formati: yaml|json (standart: yaml)",
@@ -1192,7 +1192,7 @@
     }
   },
   "open": {
-    "description": "Brauzerda muayyan OmniRoute boshqaruv paneli sahifasini ochish",
+    "description": "Brauzerda muayyan NexusRoute boshqaruv paneli sahifasini ochish",
     "url": "Faqat URL ni chiqarish, brauzerni ochmaslik"
   },
   "telemetry": {
@@ -1209,7 +1209,7 @@
     }
   },
   "sync": {
-    "description": "OmniRoute nusxalari oʻrtasida konfiguratsiyani sinxronlash",
+    "description": "NexusRoute nusxalari oʻrtasida konfiguratsiyani sinxronlash",
     "push": {
       "description": "Konfiguratsiyani bulutga yoki masofaviy nusxaga yuborish"
     },
@@ -1238,7 +1238,7 @@
   },
   "config": {
     "connection": {
-      "allowContainerWriteOpt": "OmniRoute konteynerda ishlayotgan va maqsad hostdan o'rnatilmagan bo'lsa ham konfiguratsiyani yozing",
+      "allowContainerWriteOpt": "NexusRoute konteynerda ishlayotgan va maqsad hostdan o'rnatilmagan bo'lsa ham konfiguratsiyani yozing",
       "unknownTool": "Noma'lum vosita: {tool}. Qo'llab-quvvatlanadi: {tools}.",
       "unreadable": "{path} ni o'qib bo'lmadi: {reason}. Hech narsa o'zgarmadi. Faylni tuzating yoki qo'lda tahrirlang.",
       "failed": "Mijoz konfiguratsiyasini yangilab bo'lmadi: {reason}"
@@ -1247,11 +1247,11 @@
       "description": "Server kontekstlari/profillarini boshqarish (qo‘shish, foydalanish, ro‘yxatni ko‘rish, ko‘rsatish, olib tashlash, nomini o‘zgartirish, eksport qilish, import qilish)"
     },
     "disconnect": {
-      "description": "Mijozni OmniRoute ishlamasdan o'z provayderiga qaytaring (Klod kodi, Codex)",
-      "alreadyDisconnected": "{tool} OmniRoute ga ulanmagan. Hech narsa o'zgartirilmaydi.",
-      "done": "{tool} OmniRoute dan uzildi. Yangilangan: {files}",
-      "noBaseline": "OmniRoute dan oldingi zaxira nusxasi topilmadi, shuning uchun OmniRoute sozlamalari qayta tiklanmasdan o'chirildi.",
-      "direct": "{tool} endi shaxsiy kirish yoki provayder kalitingizdan bevosita foydalanadi. Uning soʻrovlari OmniRoute byudjetlari, asosiy siyosatlari va soʻrovlar jurnallarini oʻtkazib yuboradi va sizning provayder hisobingizga toʻlanadi.",
+      "description": "Mijozni NexusRoute ishlamasdan o'z provayderiga qaytaring (Klod kodi, Codex)",
+      "alreadyDisconnected": "{tool} NexusRoute ga ulanmagan. Hech narsa o'zgartirilmaydi.",
+      "done": "{tool} NexusRoute dan uzildi. Yangilangan: {files}",
+      "noBaseline": "NexusRoute dan oldingi zaxira nusxasi topilmadi, shuning uchun NexusRoute sozlamalari qayta tiklanmasdan o'chirildi.",
+      "direct": "{tool} endi shaxsiy kirish yoki provayder kalitingizdan bevosita foydalanadi. Uning soʻrovlari NexusRoute byudjetlari, asosiy siyosatlari va soʻrovlar jurnallarini oʻtkazib yuboradi va sizning provayder hisobingizga toʻlanadi.",
       "reconnectHint": "Orqaga oʻtish uchun ishga tushiring: omniroute config reconnect {tool}"
     },
     "lang": {
@@ -1268,12 +1268,12 @@
       "envHint": "Maslahat: muhitda OMNIROUTE_LANG={code} qiymatini ham o‘rnatishingiz mumkin."
     },
     "reconnect": {
-      "description": "Mijozni ulanganda saqlangan sozlamalar bilan OmniRoute ga yo'naltiring ( OmniRoute to'xtatilganda ishlaydi)",
-      "alreadyConnected": "{tool} allaqachon OmniRoute ga ulangan. Hech narsa o'zgartirilmaydi.",
-      "noSnapshot": "OmniRoute ga ulangan {tool} ning zaxira nusxasi topilmadi. Uni asboblar panelidan (CLI kodi) qayta ulang yoki: omniroute config set {toolId}",
-      "done": "{createdAt} da saqlangan sozlamalar bilan {tool} OmniRoute ga qayta ulandi. Yangilangan: {files}",
-      "missingKey": "{tool} uchun saqlangan OmniRoute kaliti topilmadi. Foydalanishdan oldin OPENAI_API_KEY OmniRoute API kalitiga sozlang.",
-      "startHint": "Mijozdan foydalanishdan oldin OmniRoute ishga tushiring: shlyuzga kirish imkoni bo'lmaguncha uning so'rovlari bajarilmaydi."
+      "description": "Mijozni ulanganda saqlangan sozlamalar bilan NexusRoute ga yo'naltiring ( NexusRoute to'xtatilganda ishlaydi)",
+      "alreadyConnected": "{tool} allaqachon NexusRoute ga ulangan. Hech narsa o'zgartirilmaydi.",
+      "noSnapshot": "NexusRoute ga ulangan {tool} ning zaxira nusxasi topilmadi. Uni asboblar panelidan (CLI kodi) qayta ulang yoki: omniroute config set {toolId}",
+      "done": "{createdAt} da saqlangan sozlamalar bilan {tool} NexusRoute ga qayta ulandi. Yangilangan: {files}",
+      "missingKey": "{tool} uchun saqlangan NexusRoute kaliti topilmadi. Foydalanishdan oldin OPENAI_API_KEY NexusRoute API kalitiga sozlang.",
+      "startHint": "Mijozdan foydalanishdan oldin NexusRoute ishga tushiring: shlyuzga kirish imkoni bo'lmaguncha uning so'rovlari bajarilmaydi."
     }
   },
   "completion": {
@@ -1290,7 +1290,7 @@
     "filter": "Daraja bo‘yicha filtrlash (error,warn,info) — vergul bilan ajratilgan",
     "lines": "Olinadigan qatorlar soni",
     "timeout": "Ulanishning kutish vaqti, ms da",
-    "baseUrl": "OmniRoute API asosiy URL manzili",
+    "baseUrl": "NexusRoute API asosiy URL manzili",
     "requestId": "So‘rov IDsi bo‘yicha filtrlash",
     "apiKey": "API kaliti bo‘yicha filtrlash",
     "combo": "Kombo nomi bo‘yicha filtrlash",
@@ -1306,10 +1306,10 @@
     "description": "Tizim treyi belgisini boshqarish",
     "show": "Trey belgisini ko‘rsatish (agar server --tray bilan ishlayotgan bo‘lsa)",
     "hide": "Trey belgisini yashirish",
-    "quit": "OmniRoute’dan trey orqali chiqish"
+    "quit": "NexusRoute’dan trey orqali chiqish"
   },
   "autostart": {
-    "description": "OmniRoute’ning tizim yuklanishidagi avtomatik ishga tushishini boshqarish (Linux: systemd foydalanuvchi xizmati)",
+    "description": "NexusRoute’ning tizim yuklanishidagi avtomatik ishga tushishini boshqarish (Linux: systemd foydalanuvchi xizmati)",
     "enable": "Tizim yuklanishida avtomatik ishga tushishni yoqish",
     "disable": "Tizim yuklanishida avtomatik ishga tushishni o‘chirish",
     "toggle": "Tizim yuklanishida avtomatik ishga tushishni almashtirish",
@@ -1349,21 +1349,21 @@
     "scaffold": "Yangi plagin uchun boshlang‘ich shablon yaratish"
   },
   "launch": {
-    "description": "OmniRoute’ga yoʻnaltirilgan AI kodlash vositasini ishga tushiring: omniroute launch <tool> (vosita nomi koʻrsatilmasa, Claude Code)",
+    "description": "NexusRoute’ga yoʻnaltirilgan AI kodlash vositasini ishga tushiring: omniroute launch <tool> (vosita nomi koʻrsatilmasa, Claude Code)",
     "token": "Claude mijozi yuborishi kerak bo‘lgan token (ANTHROPIC_AUTH_TOKEN)",
-    "notRunning": "OmniRoute’ga {port} portida ulanib bo‘lmadi. Uni 'omniroute serve' bilan ishga tushiring.",
+    "notRunning": "NexusRoute’ga {port} portida ulanib bo‘lmadi. Uni 'omniroute serve' bilan ishga tushiring.",
     "notFound": "'claude' CLI PATH ichidan topilmadi.",
     "toolsHelp": "Kodlash vositasini ishga tushiring (shlyuzni avtomatik ishga tushiradi, bog'langan provayderlaringizdan modellar ro'yxati):\n  omniroute launch <tool> [variantlar] [-- toolArgs...]\n  omniroute launch --list ro'yxati ishga tushiriladigan asboblar\n  asbobni ishga tushirish uchun omniroute launch <tool> --help opsiyalari (--model, --all-models, ...)\n\nAsbob nomisiz ishga tushirish yuqoridagi variantlar bilan Klod kodini ishga tushiradi (eskirgan).",
     "gatewayDescription": "Omniroute ishga tushirilgan shlyuzni tekshiring yoki boshqaring"
   },
   "run": {
-    "description": "OmniRoute orqali qoʻllab-quvvatlanadigan CLI nishonini ishga tushirish"
+    "description": "NexusRoute orqali qoʻllab-quvvatlanadigan CLI nishonini ishga tushirish"
   },
   "setupClaude": {
-    "description": "OmniRoute modellar katalogidan ~/.claude/profiles uchun Claude Code profillarini yaratish"
+    "description": "NexusRoute modellar katalogidan ~/.claude/profiles uchun Claude Code profillarini yaratish"
   },
   "connect": {
-    "description": "Masofaviy OmniRoute serveriga ulanish va masofaviy rejimga oʻtish"
+    "description": "Masofaviy NexusRoute serveriga ulanish va masofaviy rejimga oʻtish"
   },
   "tokens": {
     "description": "Muayyan doiradagi CLI kirish tokenlarini boshqarish (masofaviy rejim)"
@@ -1372,10 +1372,10 @@
     "description": "Faol serverdan provayder va modelni tanlash hamda qoʻllab-quvvatlanadigan mahalliy CLI vositasini sozlash"
   },
   "launchCodex": {
-    "description": "OmniRoute manziliga yoʻnaltirilgan Codex CLI vositasini ishga tushirish (mahalliy yoki masofaviy VPS)"
+    "description": "NexusRoute manziliga yoʻnaltirilgan Codex CLI vositasini ishga tushirish (mahalliy yoki masofaviy VPS)"
   },
   "setupCodex": {
-    "description": "OmniRoute jonli modellar katalogidan ~/.codex profil fayllarini yaratish"
+    "description": "NexusRoute jonli modellar katalogidan ~/.codex profil fayllarini yaratish"
   },
   "packs": {
     "description": "Ixtiyoriy bajarilish paketlarini boshqarish (ML / brauzerni avtomatlashtirish)",
@@ -1388,7 +1388,7 @@
     "errUnknown": "nomaʼlum paket: {name}",
     "errNoIndex": "paket indeksi topilmadi; paket tarkibi saqlanadigan katalogni --source <dir> orqali koʻrsating (u ish stoli toʻplamlarida ilova yonida joylashadi)",
     "installed": "\"{name}\" paketi oʻrnatildi va {dir} manzilida tekshirildi",
-    "restartHint": "bajarilish muhiti paketni aniqlashi uchun OmniRoute serverini (yoki ish stoli ilovasini) qayta ishga tushiring",
+    "restartHint": "bajarilish muhiti paketni aniqlashi uchun NexusRoute serverini (yoki ish stoli ilovasini) qayta ishga tushiring",
     "removed": "\"{name}\" paketi olib tashlandi",
     "notInstalled": "\"{name}\" paketi oʻrnatilmagan",
     "verifyOk": "barcha oʻrnatilgan paketlar tekshiruvdan oʻtdi",
@@ -1396,7 +1396,7 @@
     "noneInstalled": "hech qanday ixtiyoriy paket oʻrnatilmagan"
   },
   "uninstall": {
-    "description": "OmniRoute o'chirish: PM2 jarayonini to'xtating va global npm paketini olib tashlang",
+    "description": "NexusRoute o'chirish: PM2 jarayonini to'xtating va global npm paketini olib tashlang",
     "full": "Bundan tashqari, mijoz konfiguratsiyasining zaxira nusxalarini nusxalashdan so'ng, ma'lumotlar katalogini o'chirib tashlang",
     "yes": "So'ramasdan --full bilan ma'lumotlar katalogini o'chirib tashlang",
     "needsYes": "--full {dataDir} ni o'chiradi. Tasdiqlash uchun buyruqni --yes bilan yana ishga tushiring.",

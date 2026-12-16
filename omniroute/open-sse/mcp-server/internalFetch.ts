@@ -1,5 +1,5 @@
 /**
- * The single server-to-server hop from an MCP tool to OmniRoute's own HTTP API.
+ * The single server-to-server hop from an MCP tool to NexusRoute's own HTTP API.
  *
  * #15159 M-06 — this used to exist as three copies:
  *
@@ -77,7 +77,7 @@ export async function omniRouteFetch(path: string, options: RequestInit = {}): P
 
   if (!response.ok) {
     // S-02 (#15159): sanitize HERE rather than relying on every consumer to do it.
-    // The body is whatever OmniRoute's own API (and whatever IT forwarded from a
+    // The body is whatever NexusRoute's own API (and whatever IT forwarded from a
     // provider) put in it — credentials, internal paths and stack frames included.
     // Every current caller routes through toSafeMcpErrorMessage, so nothing leaks
     // today, but that guarantee was spread across ~16 call sites: one new site
@@ -86,7 +86,7 @@ export async function omniRouteFetch(path: string, options: RequestInit = {}): P
     // convention. The status is generated here, not upstream, so it always survives.
     const rawText = await response.text().catch(() => "Unknown error");
     const errorText = sanitizeErrorMessage(rawText) || "Unknown error";
-    throw new Error(`OmniRoute API error [${response.status}]: ${errorText}`);
+    throw new Error(`NexusRoute API error [${response.status}]: ${errorText}`);
   }
 
   return response.json();

@@ -42,7 +42,7 @@ const KNOWN_ENDPOINT_SUFFIXES = /\/(?:chat\/completions|chat|responses)$/;
  * The Decisions URL for an `openai` connection. A connection without a base URL uses
  * api.openai.com; one with a base URL (the same field the chat executor honours) must be an
  * absolute http(s) URL without credentials, query or fragment and must not point at this
- * OmniRoute. Returns null when the configured base URL is not usable (fail closed: the key is
+ * NexusRoute. Returns null when the configured base URL is not usable (fail closed: the key is
  * never sent to a URL the validation refused).
  */
 export function resolveOpenAiDecisionsUrl(providerSpecificData: unknown): string | null {

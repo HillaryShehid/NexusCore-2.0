@@ -74,7 +74,7 @@ export function normalizeArrayContentCompletion(completion: JsonRecord): void {
 export function normalizeArrayContentDelta(delta: JsonRecord): boolean {
   // Cloudflare Workers AI sometimes streams a digit as a JSON number (`"content": 7`). Keep it as
   // the text it stands for: a non-string content is not counted as text further down the
-  // pipeline, so the digit would be dropped (OmniRoute#16554).
+  // pipeline, so the digit would be dropped (NexusRoute#16554).
   if (typeof delta.content === "number") {
     if (!Number.isFinite(delta.content)) return false;
     delta.content = String(delta.content);

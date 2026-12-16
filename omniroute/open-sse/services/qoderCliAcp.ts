@@ -113,7 +113,7 @@ class QoderAcpProcess {
     const { command, useShell } = await resolveQoderCliInvocation(this.options.command);
     const env = buildQoderCliEnv(this.options.token);
 
-    // `--tools ""` applies to every ACP session the process creates: OmniRoute only
+    // `--tools ""` applies to every ACP session the process creates: NexusRoute only
     // wants plain LM replies, never file-system access or command execution.
     const args = ["--acp", "--tools", "", "--config-dir", this.options.configDir];
     const child = spawn(command, args, {

@@ -16,5 +16,5 @@ export const KEENABLE_API_BASE = "https://api.keenable.ai";
 /** Header Keenable uses to attribute a request to the calling app. */
 export const KEENABLE_TITLE_HEADER = "X-Keenable-Title";
 
-/** The value OmniRoute sends on every Keenable call, keyless or keyed. */
-export const KEENABLE_APP_TITLE = "OmniRoute";
+/** The value NexusRoute sends on every Keenable call, keyless or keyed. */
+export const KEENABLE_APP_TITLE = "NexusRoute";

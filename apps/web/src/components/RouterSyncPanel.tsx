@@ -116,12 +116,12 @@ export default function RouterSyncPanel({ catalog, onReload, onPoolChanged }: Pr
       const result = await syncOmniRouteCatalog()
       setNotice(
         result.pending_count
-          ? `OmniRoute checked: ${result.pending_count} update(s) need review.`
-          : 'OmniRoute checked: no new changes to review.',
+          ? `NexusRoute checked: ${result.pending_count} update(s) need review.`
+          : 'NexusRoute checked: no new changes to review.',
       )
       await onReload(true)
     } catch (cause) {
-      setActionError(errorMessage(cause, 'Could not check OmniRoute for updates.'))
+      setActionError(errorMessage(cause, 'Could not check NexusRoute for updates.'))
     } finally {
       setBusy(null)
     }
@@ -156,12 +156,12 @@ export default function RouterSyncPanel({ catalog, onReload, onPoolChanged }: Pr
     >
       <div className="router-section-head">
         <div>
-          <p className="router-kicker">OmniRoute sync</p>
+          <p className="router-kicker">NexusRoute sync</p>
           <h2 className="router-section-title" id="router-sync-title">
             Catalog check
           </h2>
           <p className="router-section-lede">
-            Compare the curated list with OmniRoute. Changes wait for review.
+            Compare the curated list with NexusRoute. Changes wait for review.
           </p>
         </div>
         {canManage && (
@@ -171,7 +171,7 @@ export default function RouterSyncPanel({ catalog, onReload, onPoolChanged }: Pr
             onClick={() => void handleSync()}
             type="button"
           >
-            {busy === 'sync' ? 'Checking…' : 'Check OmniRoute for updates'}
+            {busy === 'sync' ? 'Checking…' : 'Check NexusRoute for updates'}
           </button>
         )}
       </div>
@@ -198,7 +198,7 @@ export default function RouterSyncPanel({ catalog, onReload, onPoolChanged }: Pr
 
           {!canManage && (
             <p className="router-muted">
-              Only the owner can check OmniRoute for updates or apply changes.
+              Only the owner can check NexusRoute for updates or apply changes.
             </p>
           )}
 
@@ -212,7 +212,7 @@ export default function RouterSyncPanel({ catalog, onReload, onPoolChanged }: Pr
 
           {sync?.last_checked_at && pending.length === 0 && (
             <p className="router-inline-notice">
-              No differences between the curated catalog and OmniRoute at this commit.
+              No differences between the curated catalog and NexusRoute at this commit.
             </p>
           )}
 
@@ -298,7 +298,7 @@ export default function RouterSyncPanel({ catalog, onReload, onPoolChanged }: Pr
               rel="noopener noreferrer"
               target="_blank"
             >
-              OmniRoute on GitHub
+              Source on GitHub
             </a>
           </p>
         </>

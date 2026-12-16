@@ -83,7 +83,7 @@ function findImageModelConfig(providerId: string, modelId: string): ImageModelEn
 
 /** Convert an image catalog id to the provider's callable model id. */
 function resolveImageProviderModelId(providerId: string, modelId: string): string {
-  // Fal owns both the OmniRoute provider label and some native endpoint owners.
+  // Fal owns both the NexusRoute provider label and some native endpoint owners.
   // Retained native registry IDs must survive removal of the outer selection prefix.
   if (providerId === "fal-ai") {
     const native = findImageModelConfig(providerId, `fal-ai/${modelId}`);

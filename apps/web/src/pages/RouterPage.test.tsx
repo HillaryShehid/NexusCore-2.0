@@ -595,13 +595,16 @@ function installFetch(state: State) {
         expires_in: 300,
       })
     }
-    if (url.endsWith('/api/router/omniroute/migrate') && method === 'POST') {
+    if (url.endsWith('/api/router/nexusroute/pull') && method === 'POST') {
       return jsonResponse({
-        migrated: 1,
+        pulled: 2,
+        keys_added: 1,
+        combos: 1,
         skipped: 0,
         failed: 0,
+        pulled_at: '2026-12-16T12:00:00+00:00',
         results: [
-          { source: 'OpenRouter free', status: 'migrated', detail: 'Added to NexusRoute' },
+          { source: 'Cloudflare AI Playground', status: 'migrated', detail: 'Pulled into Nexus' },
         ],
       })
     }

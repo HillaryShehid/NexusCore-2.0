@@ -211,7 +211,7 @@ export class CodeBuddyIntlExecutor extends CodeBuddyBaseExecutor {
   /**
    * Run the turn and report it.
    *
-   * The telemetry is synthetic (OmniRoute builds the events) but really sent to
+   * The telemetry is synthetic (NexusRoute builds the events) but really sent to
    * `/v2/report` and `/v1/traces`, and it is OPT-IN
    * (`CODEBUDDY_TELEMETRY_ENABLED`, off by default). It is a SIDE
    * CHANNEL: `reportTurn()` never throws and is never awaited on the response
@@ -384,7 +384,7 @@ export class CodeBuddyIntlExecutor extends CodeBuddyBaseExecutor {
    * The purpose is always `conversation` here: this executor only dispatches the
    * main chat turn. The auxiliary purposes (`summary`, `prompt_suggestion`,
    * `conversation_topic`) are modelled in `context.ts` because the CLI sends
-   * them, but OmniRoute does not issue those calls yet — wiring them is a
+   * them, but NexusRoute does not issue those calls yet — wiring them is a
    * separate feature, not a side effect of this one.
    */
   private operationForBody(body: unknown, connectionId?: string | null): CodeBuddyOperationContext {

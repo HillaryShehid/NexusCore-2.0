@@ -735,7 +735,7 @@ async function resolveModelByProviderInference(modelId: string, extendedContext:
   }
   const nonOpenAIProviders = providers.filter((p) => p !== "openai");
 
-  // Bare model IDs from Codex CLI do not preserve OmniRoute's `cx/` prefix.
+  // Bare model IDs from Codex CLI do not preserve NexusRoute's `cx/` prefix.
   // Route overlapping models through Codex only for Codex-only installations;
   // when OpenAI is also active, preserve the historical OpenAI default below.
   // Models advertised only by an active synced Codex catalog still reach the

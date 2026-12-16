@@ -135,7 +135,7 @@ export default defineAdapter({
       providers: {
         [PROVIDER_ID]: {
           provider: {
-            name: "OmniRoute",
+            name: "NexusRoute",
             baseUrl,
             defaultModelId: modelId,
             protocol: "openai-chat",

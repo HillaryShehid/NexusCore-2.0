@@ -1,4 +1,4 @@
-/** Legacy OmniRoute IDs are explicit aliases; qualified publisher IDs are opaque. */
+/** Legacy NexusRoute IDs are explicit aliases; qualified publisher IDs are opaque. */
 const LEGACY_FAL_ENDPOINTS: Record<string, string> = {
   "flux-2-max": "fal-ai/flux-2-max",
   "flux-2-pro": "fal-ai/flux-2-pro",

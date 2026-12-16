@@ -14,7 +14,7 @@ import {
 } from "../../executors/codex/promptCacheKey.ts";
 
 // Pre-compiled set for O(1) internal control-header checks (hot path). These are
-// OmniRoute-only signals: forwarding them upstream would leak routing internals and,
+// NexusRoute-only signals: forwarding them upstream would leak routing internals and,
 // for `x-omniroute-no-log`, could be misread as a provider-side retention switch.
 const INTERNAL_CONTROL_HEADERS = new Set([
   "x-omniroute-lease-owner",

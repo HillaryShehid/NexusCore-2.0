@@ -263,7 +263,7 @@ export async function runChaosPanel(opts: {
  * Pull assistant text out of an OpenAI-style OR Anthropic-style Response body.
  * Clones the response first (body is single-consume; fusion.ts does the same),
  * then tries JSON first and falls back to SSE concat — content-type headers are
- * not reliable here because OmniRoute may force a streaming envelope internally.
+ * not reliable here because NexusRoute may force a streaming envelope internally.
  */
 async function extractText(res: Response): Promise<string> {
   // Include error status info when non-200, so the dispatch caller can log it.
@@ -316,7 +316,7 @@ function firstTextFromOpenAI(obj: unknown): string {
 /**
  * Concatenate assistant text out of an SSE byte stream.
  *
- * Supports BOTH wire formats OmniRoute may emit:
+ * Supports BOTH wire formats NexusRoute may emit:
  *   - OpenAI: `data: {"choices":[{"delta":{"content":"..."}}]}`
  *   - Anthropic: `data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"..."}}`
  *     (also accepts the older `delta:{"content":"..."}` proxy shape and a

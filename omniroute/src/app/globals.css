@@ -49,7 +49,7 @@
 }
 
 /* ── Token bridge → CI UI Kit ──────────────────────────────────────────────────────────
-   Every OmniRoute token keeps its NAME (hundreds of `var(--color-*)` and Tailwind utilities
+   Every NexusRoute token keeps its NAME (hundreds of `var(--color-*)` and Tailwind utilities
    depend on it) but now points to the kit token. The kit flips the `--ci-*` values itself via
    `data-theme="dark"` (set by themeStore next to the `.dark` class), so light and dark share
    this single block. Values are never hex here — see tests/unit/design-kit-bridge.test.ts. */
@@ -806,7 +806,7 @@ html[dir="rtl"] :where(.react-flow) {
 
 /* ──────────────────────────────────────────────────────────────────────────
    NexusRoute face — NexusCore shell palette (teal #5ff0d3 + violet accents).
-   Applied on top of the vendored OmniRoute dashboard without touching engine
+   Applied on top of the vendored NexusRoute dashboard without touching engine
    behaviour. Dark charcoal surfaces, restrained glow, sentence-case controls.
    ────────────────────────────────────────────────────────────────────────── */
 html.ci-theme,

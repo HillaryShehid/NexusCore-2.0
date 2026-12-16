@@ -230,7 +230,7 @@ export interface RegistryEntry {
    * model it serves (e.g. a single upstream backend), so an uncataloged model keeps it as a sourced
    * limit. Without it, a passthrough provider's default is treated as an unsourced placeholder for
    * models the registry does not list: the upstream may serve a far larger window than the generic
-   * default, so OmniRoute does not reject or compact a request on that number alone.
+   * default, so NexusRoute does not reject or compact a request on that number alone.
    */
   defaultContextLengthAuthoritative?: boolean;
   /** Maximum OpenAI-compatible function name length accepted by this provider. */
@@ -240,7 +240,7 @@ export interface RegistryEntry {
   /**
    * When true, the provider rejects non-streaming requests (HTTP 400).
    * resolveStreamFlag will keep streaming even when the client requests JSON;
-   * OmniRoute accumulates the stream and converts it to a JSON body for the client. (#2081)
+   * NexusRoute accumulates the stream and converts it to a JSON body for the client. (#2081)
    */
   forceStream?: boolean;
   /**

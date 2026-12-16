@@ -33,7 +33,7 @@ import { sanitizeErrorMessage } from "../utils/error.ts";
 
 /**
  * Loopback HTTP GET that MUST NOT use globalThis.fetch.
- * OmniRoute patches fetch with a proxy dispatcher (proxyFetch.ts); routing
+ * NexusRoute patches fetch with a proxy dispatcher (proxyFetch.ts); routing
  * 127.0.0.1 Chrome DevTools through that proxy yields PROXY_UNREACHABLE /
  * "Chrome DevTools did not become ready: fetch failed" while Chrome is fine.
  */
@@ -181,7 +181,7 @@ function resolveAdobeFireflyDataRoot(): string {
   const dataRoot =
     String(process.env.DATA_DIR || process.env.OMNIROUTE_DATA_DIR || "").trim() ||
     (process.env.LOCALAPPDATA
-      ? join(process.env.LOCALAPPDATA, "OmniRoute")
+      ? join(process.env.LOCALAPPDATA, "NexusRoute")
       : join(process.cwd(), ".data"));
   mkdirSync(dataRoot, { recursive: true });
   return dataRoot;

@@ -1,7 +1,7 @@
 {
   "common": {
     "error": "خطا: {message}",
-    "serverOffline": "سرور OmniRoute آفلاین است. با این دستور راه‌اندازی کنید: omniroute serve",
+    "serverOffline": "سرور NexusRoute آفلاین است. با این دستور راه‌اندازی کنید: omniroute serve",
     "authRequired": "احراز هویت لازم است. OMNIROUTE_API_KEY را تنظیم کنید یا اجرا کنید: omniroute setup",
     "rateLimited": "محدودیت درخواست رسیده است. پس از {seconds} ثانیه دوباره تلاش کنید.",
     "timeout": "درخواست پس از {ms}ms منقضی شد.",
@@ -14,10 +14,10 @@
     "jsonOpt": "خروجی به صورت JSON",
     "yesOpt": "رد کردن تأیید",
     "positiveIntegerRequired": "حد باید یک عدد صحیح مثبت باشد.",
-    "starHint": "★ OmniRoute رایگان است. اگر کمک کرد، یک ستاره به دیگران کمک می کند آن را پیدا کنند: {url}"
+    "starHint": "★ NexusRoute رایگان است. اگر کمک کرد، یک ستاره به دیگران کمک می کند آن را پیدا کنند: {url}"
   },
   "setup": {
-    "title": "راهاندازی OmniRoute",
+    "title": "راهاندازی NexusRoute",
     "passwordPrompt": "رمز عبور مدیر",
     "providerPrompt": "ارائهدهنده پیشفرض (برای رد کردن خالی بگذارید)",
     "done": "راهاندازی کامل شد",
@@ -32,7 +32,7 @@
     "opencode": "نصب و پیکربندی @omniroute/opencode-plugin همراه برای OpenCode"
   },
   "doctor": {
-    "title": "عیبیاب OmniRoute",
+    "title": "عیبیاب NexusRoute",
     "dbOk": "پایگاه داده: سالم ({path})",
     "dbMissing": "پایگاه داده: مقداردهی اولیه نشده است — `omniroute setup` را اجرا کنید",
     "portOk": "درگاه {port}: در دسترس",
@@ -84,7 +84,7 @@
       "providerOpt": "فیلتر بر اساس نام ارائهدهنده",
       "header": "شناسه     ارائهدهنده    نام                      وضعیت انقضا  وضعیت آزمون  پایان دورهٔ انتظار",
       "noData": "هیچ دادهای برای اتصال ارائهدهنده موجود نیست.",
-      "requiresServer": "برای providers status، سرور OmniRoute باید در حال اجرا باشد."
+      "requiresServer": "برای providers status، سرور NexusRoute باید در حال اجرا باشد."
     }
   },
   "keys": {
@@ -92,8 +92,8 @@
     "addDescription": "افزودن یا بهروزرسانی یک کلید API برای ارائهدهنده",
     "listDescription": "فهرست همهٔ کلیدهای API پیکربندیشده",
     "removeDescription": "حذف کلید API یک ارائهدهنده",
-    "regenerateDescription": "تولید مجدد یک کلید API متعلق به OmniRoute",
-    "revokeDescription": "لغو یک کلید API متعلق به OmniRoute",
+    "regenerateDescription": "تولید مجدد یک کلید API متعلق به NexusRoute",
+    "revokeDescription": "لغو یک کلید API متعلق به NexusRoute",
     "revealDescription": "نمایش مقدار پنهاننشدهٔ کلید API",
     "usageDescription": "نمایش استفادههای اخیر از یک کلید API",
     "usageLimitOpt": "تعداد درخواستهای اخیر",
@@ -239,7 +239,7 @@
     "noCombo": "هیچ ترکیب منطبقی پیدا نشد. یکی را با این دستور پیکربندی کن: omniroute combo create"
   },
   "chat": {
-    "description": "ارسال یک پرامپت گفتوگوی یکباره به OmniRoute",
+    "description": "ارسال یک پرامپت گفتوگوی یکباره به NexusRoute",
     "file": "خواندن پرامپت از فایل",
     "stdin": "خواندن پرامپت از stdin",
     "system": "پرامپت سیستم",
@@ -258,8 +258,8 @@
     }
   },
   "serve": {
-    "description": "راهاندازی سرور OmniRoute (عمل پیشفرض)",
-    "starting": "در حال راهاندازی سرور OmniRoute روی پورت {port}...",
+    "description": "راهاندازی سرور NexusRoute (عمل پیشفرض)",
+    "starting": "در حال راهاندازی سرور NexusRoute روی پورت {port}...",
     "ready": "در http://localhost:{port} آماده است",
     "stopping": "در حال توقف سرور (PID {pid})...",
     "stopped": "سرور متوقف شد.",
@@ -279,7 +279,7 @@
   },
   "backup": {
     "title": "پشتیبانگیری",
-    "description": "ایجاد نسخه پشتیبان از دادههای OmniRoute",
+    "description": "ایجاد نسخه پشتیبان از دادههای NexusRoute",
     "creating": "در حال ایجاد نسخه پشتیبان...",
     "done": "نسخه پشتیبان در {path} ذخیره شد",
     "noFiles": "فایلی برای پشتیبانگیری وجود ندارد (پایگاه داده راهاندازی نشده است)",
@@ -291,7 +291,7 @@
     "noBackups": "هیچ نسخهٔ پشتیبانی یافت نشد.",
     "notFound": "نسخهٔ پشتیبان یافت نشد: {name}",
     "confirmRestore": "دادههای فعلی با نسخهٔ پشتیبان مربوط به {ts} بازنویسی شوند؟",
-    "createDescription": "ایجاد نسخهٔ پشتیبان از دادههای OmniRoute",
+    "createDescription": "ایجاد نسخهٔ پشتیبان از دادههای NexusRoute",
     "nameOpt": "نام سفارشی نسخهٔ پشتیبان",
     "cloudOpt": "بارگذاری نسخهٔ پشتیبان در فضای ذخیرهسازی ابری",
     "encryptOpt": "رمزگذاری نسخهٔ پشتیبان با AES-256-GCM",
@@ -336,7 +336,7 @@
     "clearFailed": "پاکسازی حافظهٔ نهان ناموفق بود."
   },
   "redis": {
-    "description": "راه‌اندازی کانتینر Redis محلی با یک کلیک (Podman یا Docker) برای حافظه پنهان و ردیابی سهمیه OmniRoute"
+    "description": "راه‌اندازی کانتینر Redis محلی با یک کلیک (Podman یا Docker) برای حافظه پنهان و ردیابی سهمیه NexusRoute"
   },
   "test": {
     "description": "آزمایش اتصال به یک ارائهدهنده",
@@ -434,7 +434,7 @@
     }
   },
   "policy": {
-    "description": "مدیریت سیاستهای مجوزدهی OmniRoute",
+    "description": "مدیریت سیاستهای مجوزدهی NexusRoute",
     "list": {
       "description": "فهرستکردن سیاستها",
       "kind": "فیلتر بر اساس نوع (allow|deny|rate-limit|cost-cap)",
@@ -471,7 +471,7 @@
     }
   },
   "compression": {
-    "description": "پیکربندی و بررسی خط لوله فشردهسازی OmniRoute",
+    "description": "پیکربندی و بررسی خط لوله فشردهسازی NexusRoute",
     "status": {
       "description": "نمایش وضعیت و تنظیمات فعلی فشردهسازی"
     },
@@ -525,18 +525,18 @@
     "confirmRotate": "URL تونل {type} تغییر کند؟ (یک URL جدید ایجاد خواهد شد)"
   },
   "stop": {
-    "description": "توقف سرور OmniRoute",
+    "description": "توقف سرور NexusRoute",
     "stopping": "در حال توقف سرور (PID {pid})...",
     "stopped": "سرور متوقف شد.",
     "notRunning": "هیچ سروری در حال اجرا نیست.",
     "portFallback": "هیچ فایل PID یافت نشد؛ تلاش برای توقف بر اساس پورت..."
   },
   "restart": {
-    "description": "راهاندازی مجدد سرور OmniRoute",
-    "restarting": "در حال راهاندازی مجدد سرور OmniRoute..."
+    "description": "راهاندازی مجدد سرور NexusRoute",
+    "restarting": "در حال راهاندازی مجدد سرور NexusRoute..."
   },
   "dashboard": {
-    "description": "باز کردن داشبورد OmniRoute در مرورگر",
+    "description": "باز کردن داشبورد NexusRoute در مرورگر",
     "opening": "در حال باز کردن داشبورد در {url}",
     "urlOnly": "چاپ URL داشبورد بدون باز کردن مرورگر",
     "tui": "باز کردن داشبورد تعاملی TUI (رابط کاربری ترمینال، ۷ زبانه)"
@@ -576,7 +576,7 @@
     }
   },
   "skills": {
-    "description": "مدیریت مهارتهای OmniRoute (sandbox، builtin، custom، hybrid، skillssh)",
+    "description": "مدیریت مهارتهای NexusRoute (sandbox، builtin، custom، hybrid، skillssh)",
     "list": {
       "description": "فهرست مهارتهای نصبشده",
       "type": "فیلتر بر اساس نوع (sandbox|custom|builtin|hybrid|skillssh)",
@@ -649,7 +649,7 @@
     }
   },
   "memory": {
-    "description": "مدیریت حافظه مکالمهای OmniRoute ‏(FTS5 + vector)",
+    "description": "مدیریت حافظه مکالمهای NexusRoute ‏(FTS5 + vector)",
     "search": {
       "description": "جستوجوی ورودیهای حافظه با پرسوجوی معنایی",
       "type": "فیلتر بر اساس نوع حافظه (user|feedback|project|reference)",
@@ -807,7 +807,7 @@
     }
   },
   "webhooks": {
-    "description": "مدیریت وبهوکهای OmniRoute",
+    "description": "مدیریت وبهوکهای NexusRoute",
     "events": {
       "description": "فهرست همه انواع رویداد وبهوک موجود"
     },
@@ -839,14 +839,14 @@
     }
   },
   "program": {
-    "description": "OmniRoute — روتر هوشمند هوش مصنوعی با fallback خودکار",
+    "description": "NexusRoute — روتر هوشمند هوش مصنوعی با fallback خودکار",
     "version": "نمایش نسخه و خروج",
     "output": "فرمت خروجی (table, json, jsonl, csv)",
     "quiet": "حذف خروجی غیر ضروری",
     "no_color": "غیرفعال کردن خروجی رنگی",
     "timeout": "تایم‌اوت درخواست HTTP به میلی‌ثانیه",
-    "api_key": "کلید API برای سرور OmniRoute",
-    "base_url": "URL پایه سرور OmniRoute",
+    "api_key": "کلید API برای سرور NexusRoute",
+    "base_url": "URL پایه سرور NexusRoute",
     "context": "زمینه/پروفایل سرور برای این دستور",
     "lang": "تنظیم زبان نمایش CLI (OMNIROUTE_LANG را نادیده می‌گیرد)"
   },
@@ -1122,7 +1122,7 @@
     }
   },
   "openapi": {
-    "description": "دسترسی و آزمایش مشخصات OpenAPI مربوط به OmniRoute",
+    "description": "دسترسی و آزمایش مشخصات OpenAPI مربوط به NexusRoute",
     "dump": {
       "description": "تخلیه مشخصات OpenAPI در stdout یا فایل",
       "format": "قالب خروجی: yaml|json (پیشفرض: yaml)",
@@ -1192,7 +1192,7 @@
     }
   },
   "open": {
-    "description": "باز کردن یک صفحه مشخص از داشبورد OmniRoute در مرورگر",
+    "description": "باز کردن یک صفحه مشخص از داشبورد NexusRoute در مرورگر",
     "url": "فقط URL را نمایش بده، مرورگر را باز نکن"
   },
   "telemetry": {
@@ -1209,7 +1209,7 @@
     }
   },
   "sync": {
-    "description": "همگامسازی پیکربندی بین نمونههای OmniRoute",
+    "description": "همگامسازی پیکربندی بین نمونههای NexusRoute",
     "push": {
       "description": "ارسال پیکربندی به فضای ابری یا نمونه راهدور"
     },
@@ -1238,7 +1238,7 @@
   },
   "config": {
     "connection": {
-      "allowContainerWriteOpt": "حتی زمانی که OmniRoute در یک کانتینر اجرا می شود و هدف از میزبان نصب نشده است، پیکربندی را بنویسید",
+      "allowContainerWriteOpt": "حتی زمانی که NexusRoute در یک کانتینر اجرا می شود و هدف از میزبان نصب نشده است، پیکربندی را بنویسید",
       "unknownTool": "ابزار ناشناخته: {tool}. پشتیبانی شده: {tools}.",
       "unreadable": "{path}: {reason} خوانده نشد . چیزی تغییر نکرد. فایل را اصلاح کنید یا با دست ویرایش کنید.",
       "failed": "نمیتوان پیکربندی کلاینت را بهروزرسانی کرد: {reason}"
@@ -1247,11 +1247,11 @@
       "description": "مدیریت زمینهها/نمایههای سرور (افزودن، استفاده، فهرست، نمایش، حذف، تغییر نام، صدور، وارد کردن)"
     },
     "disconnect": {
-      "description": "یک کلاینت را بدون اجرای OmniRoute به سمت ارائهدهنده خود هدایت کنید (Claude Code, Codex)",
-      "alreadyDisconnected": "{tool} متصل به OmniRoute نیست . چیزی برای تغییر نیست.",
-      "done": "{tool} از OmniRoute قطع کرد . به روز شده: {files}",
-      "noBaseline": "هیچ نسخه پشتیبان از قبل از OmniRoute پیدا نشد، بنابراین تنظیمات OmniRoute به جای بازیابی حذف شدند.",
-      "direct": "{tool} اکنون مستقیماً از کلید ورود به سیستم یا ارائهدهنده شما استفاده میکند. درخواستهای آن از بودجه OmniRoute، خطمشیهای کلیدی و گزارشهای درخواست صرفنظر میکنند و به حساب ارائهدهنده شما ارسال میشوند.",
+      "description": "یک کلاینت را بدون اجرای NexusRoute به سمت ارائهدهنده خود هدایت کنید (Claude Code, Codex)",
+      "alreadyDisconnected": "{tool} متصل به NexusRoute نیست . چیزی برای تغییر نیست.",
+      "done": "{tool} از NexusRoute قطع کرد . به روز شده: {files}",
+      "noBaseline": "هیچ نسخه پشتیبان از قبل از NexusRoute پیدا نشد، بنابراین تنظیمات NexusRoute به جای بازیابی حذف شدند.",
+      "direct": "{tool} اکنون مستقیماً از کلید ورود به سیستم یا ارائهدهنده شما استفاده میکند. درخواستهای آن از بودجه NexusRoute، خطمشیهای کلیدی و گزارشهای درخواست صرفنظر میکنند و به حساب ارائهدهنده شما ارسال میشوند.",
       "reconnectHint": "برای برگشت به عقب، اجرا کنید: پیکربندی omniroute مجدداً {tool} وصل کنید"
     },
     "lang": {
@@ -1268,12 +1268,12 @@
       "envHint": "نکته: همچنین میتوانید OMNIROUTE_LANG={code} را در محیط خود تنظیم کنید."
     },
     "reconnect": {
-      "description": "یک کلاینت را با تنظیمات ذخیره شده در حین اتصال به OmniRoute برگردانید (با OmniRoute متوقف شده کار می کند)",
-      "alreadyConnected": "{tool} قبلاً به OmniRoute متصل است. چیزی برای تغییر نیست.",
-      "noSnapshot": "هیچ نسخه پشتیبان از {tool} متصل به OmniRoute یافت نشد. آن را دوباره از داشبورد ( کد CLI ) وصل کنید یا با: omniroute config set {toolId}",
-      "done": "با تنظیمات ذخیره شده در {createdAt}{tool} دوباره به OmniRoute وصل کرد. به روز شده: {files}",
-      "missingKey": "هیچ کلید OmniRoute ذخیره شده برای {tool} یافت نشد. قبل از استفاده، OPENAI_API_KEY روی کلید OmniRoute API خود تنظیم کنید.",
-      "startHint": "قبل از استفاده از سرویس گیرنده، OmniRoute شروع کنید: درخواست های آن تا زمانی که دروازه در دسترس نباشد شکست می خورد."
+      "description": "یک کلاینت را با تنظیمات ذخیره شده در حین اتصال به NexusRoute برگردانید (با NexusRoute متوقف شده کار می کند)",
+      "alreadyConnected": "{tool} قبلاً به NexusRoute متصل است. چیزی برای تغییر نیست.",
+      "noSnapshot": "هیچ نسخه پشتیبان از {tool} متصل به NexusRoute یافت نشد. آن را دوباره از داشبورد ( کد CLI ) وصل کنید یا با: omniroute config set {toolId}",
+      "done": "با تنظیمات ذخیره شده در {createdAt}{tool} دوباره به NexusRoute وصل کرد. به روز شده: {files}",
+      "missingKey": "هیچ کلید NexusRoute ذخیره شده برای {tool} یافت نشد. قبل از استفاده، OPENAI_API_KEY روی کلید NexusRoute API خود تنظیم کنید.",
+      "startHint": "قبل از استفاده از سرویس گیرنده، NexusRoute شروع کنید: درخواست های آن تا زمانی که دروازه در دسترس نباشد شکست می خورد."
     }
   },
   "completion": {
@@ -1290,7 +1290,7 @@
     "filter": "فیلتر بر اساس سطح (error,warn,info) — با جداکننده ویرگول",
     "lines": "تعداد خطوط برای دریافت",
     "timeout": "مهلت اتصال برحسب میلیثانیه",
-    "baseUrl": "نشانی پایه API OmniRoute",
+    "baseUrl": "نشانی پایه API NexusRoute",
     "requestId": "فیلتر بر اساس شناسه درخواست",
     "apiKey": "فیلتر بر اساس کلید API",
     "combo": "فیلتر بر اساس نام ترکیب",
@@ -1306,10 +1306,10 @@
     "description": "کنترل نماد سینی سیستم",
     "show": "نمایش نماد سینی (اگر سرور با --tray در حال اجرا است)",
     "hide": "پنهان کردن نماد سینی",
-    "quit": "خروج از OmniRoute از طریق سینی"
+    "quit": "خروج از NexusRoute از طریق سینی"
   },
   "autostart": {
-    "description": "مدیریت اجرای خودکار OmniRoute هنگام راهاندازی سیستم (Linux: سرویس کاربر systemd)",
+    "description": "مدیریت اجرای خودکار NexusRoute هنگام راهاندازی سیستم (Linux: سرویس کاربر systemd)",
     "enable": "فعالسازی اجرای خودکار هنگام راهاندازی سیستم",
     "disable": "غیرفعالسازی اجرای خودکار هنگام راهاندازی سیستم",
     "toggle": "تغییر وضعیت اجرای خودکار هنگام راهاندازی سیستم",
@@ -1349,21 +1349,21 @@
     "scaffold": "ایجاد ساختار اولیه یک افزونه جدید"
   },
   "launch": {
-    "description": "یک ابزار کدنویسی هوش مصنوعی را با اشاره به OmniRoute اجرا کنید: omniroute launch <tool> (اگر ابزاری نام برده نشود، Claude Code)",
+    "description": "یک ابزار کدنویسی هوش مصنوعی را با اشاره به NexusRoute اجرا کنید: omniroute launch <tool> (اگر ابزاری نام برده نشود، Claude Code)",
     "token": "توکنی که کلاینت Claude باید ارسال کند (ANTHROPIC_AUTH_TOKEN)",
-    "notRunning": "OmniRoute در {port} در دسترس نیست. آن را با 'omniroute serve' راهاندازی کنید.",
+    "notRunning": "NexusRoute در {port} در دسترس نیست. آن را با 'omniroute serve' راهاندازی کنید.",
     "notFound": "CLI مربوط به 'claude' در PATH یافت نشد.",
     "toolsHelp": "یک ابزار کدنویسی را راه اندازی کنید (درگاه را به طور خودکار راه اندازی می کند، لیست مدل ها را از ارائه دهندگان متصل خود): راه اندازی omniroute <tool> [گزینه ها] [-- toolArgs...] راه اندازی omniroute فهرست --list ابزار راه اندازی راه اندازی omniroute راه اندازی <tool> گزینه های --help برای راه اندازی ابزار (--model، --all-models، ...) بدون نام ابزار راه اندازی شده (گزینه های راه اندازی شده در بالا، Claudeprecat).",
     "gatewayDescription": "دروازه ای را که راه اندازی omniroute شروع کرده است، بازرسی یا کنترل کنید"
   },
   "run": {
-    "description": "اجرای یک مقصد CLI پشتیبانیشده از طریق OmniRoute"
+    "description": "اجرای یک مقصد CLI پشتیبانیشده از طریق NexusRoute"
   },
   "setupClaude": {
-    "description": "ایجاد پروفایلهای Claude Code در ~/.claude/profiles از کاتالوگ مدل OmniRoute"
+    "description": "ایجاد پروفایلهای Claude Code در ~/.claude/profiles از کاتالوگ مدل NexusRoute"
   },
   "connect": {
-    "description": "اتصال به یک سرور راه دور OmniRoute و ورود به حالت راه دور"
+    "description": "اتصال به یک سرور راه دور NexusRoute و ورود به حالت راه دور"
   },
   "tokens": {
     "description": "مدیریت توکنهای دسترسی CLI با دامنه مشخص (حالت راه دور)"
@@ -1372,10 +1372,10 @@
     "description": "انتخاب یک ارائهدهنده+مدل از سرور فعال و پیکربندی یک CLI محلی پشتیبانیشده"
   },
   "launchCodex": {
-    "description": "اجرای Codex CLI با اتصال به OmniRoute (محلی یا VPS راه دور)"
+    "description": "اجرای Codex CLI با اتصال به NexusRoute (محلی یا VPS راه دور)"
   },
   "setupCodex": {
-    "description": "ایجاد فایلهای پروفایل ~/.codex از کاتالوگ زنده مدل OmniRoute"
+    "description": "ایجاد فایلهای پروفایل ~/.codex از کاتالوگ زنده مدل NexusRoute"
   },
   "packs": {
     "description": "مدیریت بستههای اختیاری زمان اجرا (ML / خودکارسازی مرورگر)",
@@ -1388,7 +1388,7 @@
     "errUnknown": "بسته ناشناخته: {name}",
     "errNoIndex": "فهرست بستهها یافت نشد؛ --source <dir> را با پوشه حاوی محتوای بسته وارد کنید (بستههای دسکتاپ آن را در کنار برنامه شامل میشوند)",
     "installed": "بسته «{name}» در {dir} نصب و اعتبارسنجی شد",
-    "restartHint": "سرور OmniRoute (یا برنامه دسکتاپ) را دوباره راهاندازی کنید تا محیط اجرا بسته را شناسایی کند",
+    "restartHint": "سرور NexusRoute (یا برنامه دسکتاپ) را دوباره راهاندازی کنید تا محیط اجرا بسته را شناسایی کند",
     "removed": "بسته «{name}» حذف شد",
     "notInstalled": "بسته «{name}» نصب نشده بود",
     "verifyOk": "همه بستههای نصبشده تأیید شدند",
@@ -1396,7 +1396,7 @@
     "noneInstalled": "هیچ بسته اختیاریای نصب نشده است"
   },
   "uninstall": {
-    "description": "حذف OmniRoute: فرآیند PM2 را متوقف کنید و بسته جهانی npm را حذف کنید",
+    "description": "حذف NexusRoute: فرآیند PM2 را متوقف کنید و بسته جهانی npm را حذف کنید",
     "full": "همچنین پس از کپی کردن نسخه پشتیبان از پیکربندی کلاینت، دایرکتوری داده را پاک کنید",
     "yes": "دایرکتوری داده ها را با --full بدون درخواست پاک کنید",
     "needsYes": "--full {dataDir} را محو می کند . برای تایید دوباره دستور را با --yes اجرا کنید.",

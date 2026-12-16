@@ -16,7 +16,7 @@ import {
  *  - Side channel: never throws, never blocks the caller (fire-and-forget) and
  *    never logs payloads.
  *  - Opt-in: DISABLED unless the operator turns
- *    `CODEBUDDY_TELEMETRY_ENABLED` on. OmniRoute does not report on
+ *    `CODEBUDDY_TELEMETRY_ENABLED` on. NexusRoute does not report on
  *    anyone's behalf by default; the flag is a
  *    feature flag (DB override > env > definition default), not an env-only
  *    switch, so it can be flipped from the dashboard per install.

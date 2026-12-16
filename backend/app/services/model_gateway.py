@@ -471,7 +471,7 @@ class ModelGateway:
             raise ProviderError(
                 self._pool_hint(
                     f"Could not reach the model gateway at {self.base_url}. "
-                    "If you are using OmniRoute, check that it is running and that "
+                    "If you are using NexusRoute, check that it is running and that "
                     "NEXUSCORE_LLM_BASE_URL matches its address.",
                     pool_error,
                 )
@@ -791,7 +791,7 @@ class ModelGateway:
             raise ProviderError(
                 self._pool_hint(
                     f"Could not reach the model gateway at {self.base_url}. "
-                    "If you are using OmniRoute, check that it is running and that "
+                    "If you are using NexusRoute, check that it is running and that "
                     "NEXUSCORE_LLM_BASE_URL matches its address.",
                     pool_error,
                 )

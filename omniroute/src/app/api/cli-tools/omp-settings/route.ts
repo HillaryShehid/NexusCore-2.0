@@ -110,7 +110,7 @@ const routerModelId = (value: unknown): string | null =>
     ? value.slice(ROLE_PREFIX.length)
     : null;
 
-/** Official omp roles currently pointing at an OmniRoute model, as `{ role: modelId }`. */
+/** Official omp roles currently pointing at an NexusRoute model, as `{ role: modelId }`. */
 const getRouterRoles = (configYml: YamlMap): Partial<Record<OmpRoleId, string>> => {
   const roles: Partial<Record<OmpRoleId, string>> = {};
   for (const role of OMP_ROLE_IDS) {
@@ -122,7 +122,7 @@ const getRouterRoles = (configYml: YamlMap): Partial<Record<OmpRoleId, string>> 
 
 /**
  * Apply role assignments in place. A model id sets `modelRoles.<role>` to
- * `omniroute/<id>`; null/"" removes the role only when OmniRoute owns it — roles
+ * `omniroute/<id>`; null/"" removes the role only when NexusRoute owns it — roles
  * pointing at other providers and custom role keys are never touched.
  * Returns whether anything changed.
  */
@@ -151,7 +151,7 @@ const applyRoleAssignments = (
   return true;
 };
 
-/** Remove every OmniRoute-owned role value (any key, official or custom). */
+/** Remove every NexusRoute-owned role value (any key, official or custom). */
 const removeRouterRoles = (configYml: YamlMap): boolean => {
   if (!configYml.modelRoles) return false;
   const roles = Object.fromEntries(
@@ -253,7 +253,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: true,
       message:
-        "Oh My Pi settings applied! Run omp and all OmniRoute models appear under omniroute in /model.",
+        "Oh My Pi settings applied! Run omp and all NexusRoute models appear under omniroute in /model.",
       configPath: getOmpModelsYmlPath(),
       ...(configYml ? { modelRoles: getRouterRoles(configYml) } : {}),
     });
@@ -285,7 +285,7 @@ export async function DELETE(request: Request) {
       }
     }
 
-    // 2. Drop modelRoles values that point at OmniRoute; keep everything else
+    // 2. Drop modelRoles values that point at NexusRoute; keep everything else
     if (removeRouterRoles(configYml)) {
       await writeYml(getOmpConfigYmlPath(), configYml);
     }
@@ -295,7 +295,7 @@ export async function DELETE(request: Request) {
 
     return NextResponse.json({
       success: true,
-      message: "OmniRoute removed from Oh My Pi",
+      message: "NexusRoute removed from Oh My Pi",
     });
   } catch (error) {
     const refusal = configClobberRefusalResponse(error);

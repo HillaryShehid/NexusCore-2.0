@@ -47,7 +47,7 @@ export interface FunctionalGatewayMirrorsDeps {
   canonicalOwnerHasConnection(provider: string): boolean;
   /**
    * Opt-in refinements (CATALOG_MIRROR_REFINEMENTS_ENABLED). Off (default) keeps the
-   * historical selection exactly. On: never mirror combos or OmniRoute-synthesized
+   * historical selection exactly. On: never mirror combos or NexusRoute-synthesized
    * ids (`claude/…` discovery aliases, `no-think/…`), take the owner from `owned_by`,
    * never pick the owner itself as its gateway, and check gateway coverage against
    * the full original id the gateway will receive.
@@ -70,9 +70,9 @@ export function isFunctionalGatewayMirror(model: GatewayMirrorCatalogEntry): boo
 }
 
 /**
- * Refined mode: ids only OmniRoute itself can resolve. Combos (incl. built-in
- * `auto/*`) are resolved by OmniRoute, not by any provider, and a `claude/…`
- * discovery alias or a `no-think/…` variant only resolves through OmniRoute's own
+ * Refined mode: ids only NexusRoute itself can resolve. Combos (incl. built-in
+ * `auto/*`) are resolved by NexusRoute, not by any provider, and a `claude/…`
+ * discovery alias or a `no-think/…` variant only resolves through NexusRoute's own
  * prefix handling on the leading segment — behind a gateway prefix the upstream
  * gateway receives the synthetic id verbatim and rejects it.
  */

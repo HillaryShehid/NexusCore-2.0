@@ -498,7 +498,7 @@ export async function createRequestLogger(
         headers: maskSensitiveHeaders(headers),
         body: cloneBoundedForLog(body),
         // The actual `input` this request dispatched with, captured AFTER
-        // OmniRoute's own previous_response_id reconstruction (see
+        // NexusRoute's own previous_response_id reconstruction (see
         // src/sse/handlers/chat.ts) -- `body` above is deliberately the
         // pre-reconstruction raw client bytes (captureDeferredClientRawBody's
         // whole point) and is NOT what got sent for a continued turn.

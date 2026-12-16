@@ -1,5 +1,5 @@
 /**
- * Stop OmniRoute from hammering the Antigravity backend with a request it already refused.
+ * Stop NexusRoute from hammering the Antigravity backend with a request it already refused.
  *
  * Cloud Code answers some requests with `429 Resource has been exhausted (e.g. check
  * quota)` — no retry hint, no reason — whatever the account's quota: the refusal follows
@@ -37,7 +37,7 @@ const REFUSAL_STRIKE_WINDOW_MS = 60 * 60 * 1000;
 const REFUSAL_MEMORY_MAX_ENTRIES = 500;
 
 /** Marker the chat handler matches to tell a local replay refusal from an upstream 429. */
-export const ANTIGRAVITY_REFUSAL_REPLAY_MARKER = "OmniRoute is not resending it to Antigravity";
+export const ANTIGRAVITY_REFUSAL_REPLAY_MARKER = "NexusRoute is not resending it to Antigravity";
 export const ANTIGRAVITY_REQUEST_REFUSAL_CODE = "antigravity_request_refused";
 
 /** Providers served by AntigravityExecutor, which applies its own bounded 429 retry. */

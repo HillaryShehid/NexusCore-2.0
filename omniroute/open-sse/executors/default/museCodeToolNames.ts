@@ -20,7 +20,7 @@ export const MUSE_CODE_BLOCKED_TOOL_NAMES = new Set([
   "web_search",
 ]);
 
-// OmniRoute already declares its own helpers under this prefix and they pass
+// NexusRoute already declares its own helpers under this prefix and they pass
 // the gate (omniroute_read_file, omniroute_web_search are declared in
 // production traffic today), so aliases join that family.
 const MUSE_ALIAS_PREFIX = "omniroute_";
@@ -150,7 +150,7 @@ class MuseAliasLedger {
 }
 
 /**
- * Rename blocked Muse Code tool declarations to OmniRoute-prefixed wire
+ * Rename blocked Muse Code tool declarations to NexusRoute-prefixed wire
  * aliases. Mutates `body` in place (the executor owns the per-leg body) and
  * returns the alias ledger (wire -> original), or null when nothing was
  * blocked. Namespace groups keep their structure, with blocked leaf names

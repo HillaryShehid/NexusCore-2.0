@@ -17,7 +17,7 @@ import { getRuntimePorts } from "@/lib/runtime/ports";
 
 const { apiPort } = getRuntimePorts();
 
-/** True when `url` is this OmniRoute: a loopback host on the API port. */
+/** True when `url` is this NexusRoute: a loopback host on the API port. */
 function pointsAtThisOmniRoute(url: unknown): boolean {
   if (typeof url !== "string") return false;
   try {
@@ -31,11 +31,11 @@ function pointsAtThisOmniRoute(url: unknown): boolean {
   }
 }
 
-/** An OmniRoute-owned entry: "configured" when it points here, "other" when it points elsewhere. */
+/** An NexusRoute-owned entry: "configured" when it points here, "other" when it points elsewhere. */
 const entryStatus = (baseUrl: unknown) => (pointsAtThisOmniRoute(baseUrl) ? "configured" : "other");
 
 /**
- * Check if a tool has OmniRoute configured by reading its config file directly.
+ * Check if a tool has NexusRoute configured by reading its config file directly.
  * This replaces the expensive self-referential HTTP calls to /api/cli-tools/*-settings.
  *
  * @param toolId - CLI tool identifier (e.g. "claude", "codex", "cline")
@@ -100,7 +100,7 @@ export async function checkToolConfigStatus(
       return hasOmniRoute ? "configured" : "not_configured";
     }
 
-    // Pi keeps providers in models.json; both an OmniRoute-written entry and a
+    // Pi keeps providers in models.json; both an NexusRoute-written entry and a
     // hand-edited one that points at this instance count as configured.
     if (toolId === "pi") {
       const { config } = await readPiModelsJson();
@@ -124,7 +124,7 @@ export async function checkToolConfigStatus(
 
     const config = JSON.parse(content) as Record<string, unknown>;
 
-    // Each tool stores OmniRoute config differently
+    // Each tool stores NexusRoute config differently
     switch (toolId) {
       case "claude": {
         const baseUrl = (config?.env as Record<string, unknown> | undefined)?.ANTHROPIC_BASE_URL;
@@ -133,7 +133,7 @@ export async function checkToolConfigStatus(
       case "qwen":
         return hasOmniRouteQwenCodeConfig(config) ? "configured" : "not_configured";
       case "droid": {
-        // Same rule as the droid settings route: a `custom:OmniRoute-N` customModels entry.
+        // Same rule as the droid settings route: a `custom:NexusRoute-N` customModels entry.
         const models = Array.isArray(config.customModels) ? config.customModels : [];
         const entry = models.find(isOmniRouteCustomModel) as { baseUrl?: unknown } | undefined;
         return entry ? entryStatus(entry.baseUrl) : "not_configured";
@@ -145,7 +145,7 @@ export async function checkToolConfigStatus(
         return provider ? entryStatus(provider.baseUrl) : "not_configured";
       }
       case "cline":
-        // Same rule as the cline settings route: the openai provider on this OmniRoute.
+        // Same rule as the cline settings route: the openai provider on this NexusRoute.
         return (config.actModeApiProvider === "openai" ||
           config.planModeApiProvider === "openai") &&
           pointsAtThisOmniRoute(config.openAiBaseUrl)

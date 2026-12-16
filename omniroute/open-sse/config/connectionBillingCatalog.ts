@@ -109,7 +109,7 @@ export const CONNECTION_BILLING_CATALOG: readonly ConnectionBillingEntry[] = [
     overage: "hard-stop",
     reason:
       "Antigravity OAuth serves built-in plan quotas that stop serving once consumed; " +
-      "OmniRoute already tracks their reset windows (see antigravityCredits.ts).",
+      "NexusRoute already tracks their reset windows (see antigravityCredits.ts).",
   },
   {
     provider: "cursor",
@@ -118,7 +118,7 @@ export const CONNECTION_BILLING_CATALOG: readonly ConnectionBillingEntry[] = [
     overage: "unknown",
     reason:
       "Cursor Pro includes a request allowance, but usage-based pricing past the plan " +
-      "can be enabled per account and OmniRoute cannot observe that setting. Recorded " +
+      "can be enabled per account and NexusRoute cannot observe that setting. Recorded " +
       "as unknown overage so the strict grouping excludes it.",
   },
   {
@@ -147,7 +147,7 @@ export const CONNECTION_BILLING_CATALOG: readonly ConnectionBillingEntry[] = [
     overage: "unknown",
     reason:
       "Grok Build OAuth serves the Grok Build plan's included quota. Auto top-up can be " +
-      "enabled per account and OmniRoute cannot verify that setting for subscription routing. " +
+      "enabled per account and NexusRoute cannot verify that setting for subscription routing. " +
       "Recorded as unknown overage so the strict grouping excludes it.",
   },
   {
@@ -157,7 +157,7 @@ export const CONNECTION_BILLING_CATALOG: readonly ConnectionBillingEntry[] = [
     overage: "unknown",
     reason:
       "Kimi Code OAuth serves the Kimi Coding plan's included quota. Extra Usage can be " +
-      "enabled per account and OmniRoute cannot verify that setting for subscription routing. " +
+      "enabled per account and NexusRoute cannot verify that setting for subscription routing. " +
       "Recorded as unknown overage so the strict grouping excludes it.",
   },
 ];

@@ -174,7 +174,7 @@ function openSession(pat: string, ids: Setup) {
   // Keep the response available for archival if the caller disconnects during creation.
   return request(pat, "/sessions", resource, {
     method: "POST",
-    json: { agent: ids.agentId, environment_id: ids.environmentId, title: "OmniRoute ImageGen" },
+    json: { agent: ids.agentId, environment_id: ids.environmentId, title: "NexusRoute ImageGen" },
   });
 }
 

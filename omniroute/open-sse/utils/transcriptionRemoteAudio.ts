@@ -1,7 +1,7 @@
 /**
  * URL input for OpenAI-compatible speech transcription.
  *
- * Fetches caller-controlled URLs in OmniRoute, NEVER delegates the URL to the
+ * Fetches caller-controlled URLs in NexusRoute, NEVER delegates the URL to the
  * upstream STT provider. In particular, Telegram file URLs may embed a bot
  * token in their path; only audio bytes are sent upstream.
  */

@@ -61,7 +61,7 @@ const STRIP_RULES: StripRule[] = [
   // claude-opus-4 series: temperature is deprecated (Anthropic returns 400). #1748
   { match: /claude-opus-4/i, drop: ["temperature"] },
   // All Claude models: newer Claude Code clients send a top-level `diagnostics`
-  // telemetry object gated behind a beta OmniRoute does not advertise, so
+  // telemetry object gated behind a beta NexusRoute does not advertise, so
   // Anthropic 400s with "diagnostics: Extra inputs are not permitted".
   { match: /claude/i, drop: ["diagnostics"] },
   // GitHub Copilot GPT-5.4+ and GPT-6.x: temperature unsupported.
@@ -120,7 +120,7 @@ const STRIP_RULES: StripRule[] = [
   // independent live-endpoint reports hitting the same Ark endpoint for both
   // kimi-k2.5 and kimi-k2.7-code (NousResearch/hermes-agent#51773,
   // MoonshotAI/kimi-cli#1124), and by upstream decolua/9router#2460. Scoped to
-  // OmniRoute's actual volcengine Kimi id (not a broad /kimi/i regex) so it
+  // NexusRoute's actual volcengine Kimi id (not a broad /kimi/i regex) so it
   // never clamps an unrelated future Kimi listing whose Ark cap may differ.
   {
     provider: "volcengine",
@@ -141,7 +141,7 @@ const STRIP_RULES: StripRule[] = [
   { provider: "glm", match: /^glm-4\.6v$/i, clampToModelMaxOutput: true },
   // Azure gpt-4o-mini deployments cap completion tokens at 16384 and 400 on
   // anything larger: "max_tokens is too large: 32000. This model supports at
-  // most 16384 completion tokens". The 32000 used to come from OmniRoute's own
+  // most 16384 completion tokens". The 32000 used to come from NexusRoute's own
   // tool-calling floor (DEFAULT_MIN_TOKENS, applied by adjustMaxTokens); every
   // translator now honors an explicit client cap, but agentic clients still send
   // 32000+ themselves on their first turn. PROVIDER_MAX_TOKENS is not the right
@@ -156,7 +156,7 @@ const STRIP_RULES: StripRule[] = [
   // literal `null` ("Expected number, received null") instead of reading null as
   // "unset". The OpenAI SDKs serialise an unset optional as `null`, so an SDK
   // client that never touches temperature still puts `temperature: null` on the
-  // wire — and OmniRoute relays the caller's body verbatim, so the request 400s.
+  // wire — and NexusRoute relays the caller's body verbatim, so the request 400s.
   //
   // Field-by-field sweep against POST /v1/chat/completions, 2026-09-03:
   //   400 on null, every model:  seed, tools, tool_choice, response_format,

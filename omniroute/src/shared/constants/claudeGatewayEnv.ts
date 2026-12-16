@@ -1,9 +1,9 @@
 /**
- * The `env` keys in Claude Code's settings.json that point it at an OmniRoute gateway.
+ * The `env` keys in Claude Code's settings.json that point it at an NexusRoute gateway.
  *
  * The dashboard's Reset (src/app/api/cli-tools/claude-settings/route.ts) removes them, and
  * `omniroute config disconnect claude` / `config reconnect claude` (bin/cli/commands/
- * config-connection.mjs) swap them between the connected and the pre-OmniRoute settings.
+ * config-connection.mjs) swap them between the connected and the pre-NexusRoute settings.
  */
 export const CLAUDE_GATEWAY_ENV_KEYS: readonly string[] = Object.freeze([
   "ANTHROPIC_BASE_URL",

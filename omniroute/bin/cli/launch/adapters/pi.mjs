@@ -61,7 +61,7 @@ export default defineAdapter({
       {
         flag: "--api-key",
         action: "warn",
-        message: "--api-key replaces the OmniRoute session key and puts a key in argv",
+        message: "--api-key replaces the NexusRoute session key and puts a key in argv",
       },
     ],
   },

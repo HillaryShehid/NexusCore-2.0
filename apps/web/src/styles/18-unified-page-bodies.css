@@ -454,3 +454,308 @@
     transform: none;
   }
 }
+
+/* ---- consolidated section pages and forms ---- */
+/* ------------------------------------------------------------ section pages */
+
+.nx-app .section-page {
+  --nx-page-gap: clamp(16px, 2vw, 24px);
+}
+
+.nx-app .section-page > * + * {
+  margin-top: var(--nx-page-gap);
+}
+
+.nx-app .section-page .section-hero {
+  position: relative;
+  overflow: hidden;
+  padding: clamp(22px, 2.6vw, 32px);
+  border: 1px solid var(--line-soft);
+  border-radius: 20px;
+  background:
+    radial-gradient(70% 130% at 96% -10%, rgba(95, 240, 211, 0.1), transparent 62%),
+    linear-gradient(rgba(95, 240, 211, 0.026) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(95, 240, 211, 0.026) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent 55%),
+    rgba(9, 18, 22, 0.8);
+  background-size: auto, 30px 30px, 30px 30px, auto, auto;
+  box-shadow: var(--nx-shadow-panel);
+}
+
+.nx-app .section-icon {
+  display: inline-grid;
+  width: 30px;
+  height: 30px;
+  margin-bottom: 12px;
+  place-items: center;
+  border: 1px solid rgba(95, 240, 211, 0.22);
+  border-radius: 9px;
+  background: rgba(95, 240, 211, 0.06);
+  color: var(--teal);
+}
+
+.nx-app .section-page .section-title-row {
+  align-items: center;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.nx-app .section-page .section-heading {
+  max-width: 700px;
+  font-family: var(--font-display);
+  font-size: clamp(2.15rem, 3.2vw, 2.95rem);
+  font-weight: 600;
+  line-height: 1.02;
+  letter-spacing: -0.052em;
+}
+
+.nx-app .section-page .section-lede {
+  max-width: 660px;
+  margin-top: 12px;
+  color: var(--text-2);
+  font-size: 14.5px;
+  line-height: 1.65;
+}
+
+.nx-app .section-page .status-pill {
+  padding: 5px 10px;
+  border-color: rgba(95, 240, 211, 0.22);
+  border-radius: 999px;
+  background: rgba(95, 240, 211, 0.07);
+  color: var(--teal);
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.nx-app .section-page .panel,
+.nx-app .section-page .bg-panel,
+.nx-app .section-page .bg-card {
+  padding: clamp(16px, 1.7vw, 22px);
+  border: 1px solid var(--line-soft);
+  border-radius: 18px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.028), transparent 140px),
+    rgba(9, 18, 22, 0.82);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.04),
+    0 18px 42px -28px rgba(0, 0, 0, 0.9);
+}
+
+.nx-app .section-page .panel:hover,
+.nx-app .section-page .bg-panel:hover,
+.nx-app .section-page .bg-card:hover {
+  border-color: rgba(95, 240, 211, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 22px 48px -28px rgba(0, 0, 0, 0.94);
+  transform: none;
+}
+
+.nx-app .section-page .panel-head {
+  gap: 8px 14px;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.075);
+}
+
+.nx-app .section-page .panel-title {
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: clamp(1.05rem, 1.35vw, 1.22rem);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+}
+
+.nx-app .section-page .panel-tag {
+  padding: 4px 9px;
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--faint);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.nx-app .section-page .panel-note {
+  margin-top: 8px;
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+/* Summary cards match the bento tiles. */
+.nx-app .section-page .stat-row {
+  gap: clamp(10px, 1.2vw, 14px);
+}
+
+.nx-app .section-page .stat-card {
+  padding: clamp(14px, 1.5vw, 19px);
+  border-color: var(--line-soft);
+  border-radius: 16px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent 120px),
+    rgba(9, 18, 22, 0.82);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.04),
+    0 18px 42px -28px rgba(0, 0, 0, 0.9);
+}
+
+.nx-app .section-page .stat-card:hover {
+  border-color: rgba(95, 240, 211, 0.18);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 120px),
+    rgba(9, 18, 24, 0.88);
+  transform: translateY(-2px);
+}
+
+.nx-app .section-page .stat-label {
+  color: var(--text-2);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+
+.nx-app .section-page .stat-value {
+  margin-top: 10px;
+  color: #f4fbf9;
+  font-family: var(--font-display);
+  font-size: clamp(1.95rem, 2.8vw, 2.6rem);
+  font-weight: 600;
+  line-height: 0.95;
+  letter-spacing: -0.055em;
+}
+
+.nx-app .section-page .stat-foot {
+  margin-top: 7px;
+  color: var(--text-2);
+  font-size: 11.5px;
+}
+
+/* Forms: denser, squarer fields that match the rail and blueprint grid. */
+.nx-app .section-page .field {
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.nx-app .section-page .field input,
+.nx-app .section-page .field select,
+.nx-app .section-page .field textarea,
+.nx-app .section-page .thread-composer textarea {
+  min-height: 42px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: rgba(4, 10, 12, 0.72);
+  font-size: 13.5px;
+}
+
+.nx-app .section-page .field textarea {
+  min-height: 88px;
+}
+
+.nx-app .section-page .button {
+  min-height: 40px;
+  padding: 0 16px;
+  font-size: 12.5px;
+}
+
+.nx-app .section-page .data-table th {
+  padding-bottom: 10px;
+  font-size: 10px;
+  letter-spacing: 0.13em;
+}
+
+.nx-app .section-page .data-table td,
+.nx-app .section-page .data-table tbody th {
+  padding-top: 12px;
+  padding-bottom: 12px;
+  font-size: 13px;
+}
+
+/* ------------------------------------------------- editorial mastheads */
+
+/* Section pages open like a printed brief: a rule, a mono kicker and a
+   large display headline, not another rounded hero card. */
+.nx-app .section-page .section-hero {
+  position: relative;
+  padding: clamp(16px, 2vw, 24px) 0 clamp(22px, 2.6vw, 32px);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: linear-gradient(90deg, rgba(95, 240, 211, 0.055), transparent 58%);
+  box-shadow: none;
+}
+
+.nx-app .section-page .section-hero::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 46px;
+  height: 2px;
+  background: var(--teal);
+  content: "";
+}
+
+.nx-app .section-page .section-heading {
+  max-width: 18ch;
+  margin-top: 10px;
+  font-size: var(--type-display);
+  line-height: 0.94;
+  letter-spacing: -0.058em;
+}
+
+.nx-app .section-page .section-lede {
+  max-width: 62ch;
+  font-size: clamp(15px, 1.2vw, 16.5px);
+}
+
+.nx-app .section-page .panel,
+.nx-app .section-page .bg-panel,
+.nx-app .section-page .bg-card {
+  border-radius: 4px 20px 20px 20px;
+}
+
+.nx-app .section-page .panel:hover,
+.nx-app .section-page .bg-panel:hover {
+  border-color: rgba(95, 240, 211, 0.16);
+}
+
+.nx-app .section-page .data-table th {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.nx-app .section-page .data-table tbody tr {
+  transition: background 160ms ease;
+}
+
+.nx-app .section-page .data-table tbody tr:hover {
+  background: rgba(95, 240, 211, 0.035);
+}
+
+.nx-app .section-page input,
+.nx-app .section-page textarea,
+.nx-app .section-page select {
+  border-radius: 8px;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.nx-app .section-page input:focus,
+.nx-app .section-page textarea:focus,
+.nx-app .section-page select:focus {
+  border-color: rgba(95, 240, 211, 0.42);
+  box-shadow: 0 0 0 3px rgba(95, 240, 211, 0.08);
+}
+

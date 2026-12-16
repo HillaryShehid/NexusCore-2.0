@@ -3,10 +3,7 @@ import {
   ApiError,
   getOmniRouteBridgeStatus,
   launchOmniRouteConsole,
-  migrateProvidersToOmniRoute,
   type OmniRouteBridgeStatus,
-  type OmniRouteMigration,
-  type OmniRouteMigrationResult,
 } from '../lib/api'
 import Icon from './Icon'
 
@@ -39,22 +36,13 @@ async function copyText(value: string): Promise<boolean> {
   }
 }
 
-const RESULT_LABELS: Record<OmniRouteMigrationResult['status'], string> = {
-  migrated: 'Added',
-  skipped: 'Already there',
-  failed: 'Could not add',
-}
-
 export default function RouterOmniRoutePanel() {
   const [status, setStatus] = useState<OmniRouteBridgeStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [opening, setOpening] = useState(false)
-  const [migrating, setMigrating] = useState(false)
   const [copied, setCopied] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
-  const [migration, setMigration] = useState<OmniRouteMigration | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
 
   const loadStatus = useCallback(async (quiet = false) => {
     try {
@@ -75,7 +63,6 @@ export default function RouterOmniRoutePanel() {
 
   async function openConsole() {
     setActionError(null)
-    setNotice(null)
     setOpening(true)
     try {
       const { url } = await launchOmniRouteConsole('/dashboard')
@@ -83,30 +70,6 @@ export default function RouterOmniRoutePanel() {
     } catch (cause) {
       setActionError(errorMessage(cause, 'Could not open the NexusRoute console.'))
       setOpening(false)
-    }
-  }
-
-  async function importProviders() {
-    setActionError(null)
-    setNotice(null)
-    setMigrating(true)
-    try {
-      const result = await migrateProvidersToOmniRoute()
-      setMigration(result)
-      if (result.migrated > 0) {
-        setNotice(`Copied ${result.migrated} ${result.migrated === 1 ? 'provider' : 'providers'} into NexusRoute.`)
-      } else if (result.skipped > 0 && result.failed === 0) {
-        setNotice('Your providers are already in NexusRoute.')
-      } else if (result.failed > 0) {
-        setNotice('Some providers could not be copied. Check the list below.')
-      } else {
-        setNotice('No providers were found in the pool yet.')
-      }
-      await loadStatus(true)
-    } catch (cause) {
-      setActionError(errorMessage(cause, 'Could not copy the providers into NexusRoute.'))
-    } finally {
-      setMigrating(false)
     }
   }
 
@@ -133,12 +96,12 @@ export default function RouterOmniRoutePanel() {
     >
       <div className="router-section-head">
         <div>
-          <p className="router-kicker">Hosted OmniRoute engine</p>
+          <p className="router-kicker">Hosted NexusRoute engine</p>
           <h2 className="router-section-title" id="router-omniroute-title">
             NexusRoute console
           </h2>
           <p className="router-section-lede">
-            Every OmniRoute control runs here: providers and keys, combos and fallback order,
+            Every NexusRoute control runs here: providers and keys, combos and fallback order,
             routing mode, quotas, compression, request logs, stats and settings. The console opens
             with your Nexus login.
           </p>
@@ -210,7 +173,6 @@ export default function RouterOmniRoutePanel() {
             </p>
           )}
           {actionError && <p className="router-inline-error">{actionError}</p>}
-          {notice && <p className="router-inline-notice">{notice}</p>}
 
           <div className="router-omni-actions">
             <button
@@ -220,34 +182,18 @@ export default function RouterOmniRoutePanel() {
               type="button"
             >
               <Icon name="arrow-right" size={15} />
-              {opening ? 'Opening…' : 'Open OmniRoute console'}
-            </button>
-            <button
-              className="router-quiet-button"
-              disabled={migrating || !status?.configured}
-              onClick={() => void importProviders()}
-              type="button"
-            >
-              {migrating ? 'Copying providers…' : 'Copy my providers in'}
+              {opening ? 'Opening…' : 'Open NexusRoute console'}
             </button>
           </div>
-
-          {migration && migration.results.length > 0 && (
-            <ul className="router-omni-results" aria-label="Provider copy results">
-              {migration.results.map((item, index) => (
-                <li key={`${item.source}-${index}`}>
-                  <span>{item.source}</span>
-                  <span className={`is-${item.status}`}>{RESULT_LABELS[item.status]}</span>
-                  <small>{item.detail}</small>
-                </li>
-              ))}
-            </ul>
-          )}
+          <p className="router-muted">
+            Pulling is one-way: use “Pull from NexusRoute” in Providers to bring providers and
+            combos here. Nexus keys are never pushed into NexusRoute.
+          </p>
         </article>
 
         <article className="router-omni-card">
           <div className="router-endpoint-head">
-            <h3>OmniRoute gateway</h3>
+            <h3>NexusRoute gateway</h3>
             <button
               className="router-quiet-button"
               disabled={!status?.gateway_url}
@@ -262,7 +208,7 @@ export default function RouterOmniRoutePanel() {
           </code>
           <p className="router-muted">
             Point OpenAI-compatible apps at this base URL. Create and manage gateway keys inside
-            the OmniRoute console. The native NexusRoute endpoint above also keeps working.
+            the NexusRoute console. The native Nexus endpoint above also keeps working.
           </p>
           <dl className="router-endpoint-routes">
             <div>
@@ -279,7 +225,7 @@ export default function RouterOmniRoutePanel() {
             </div>
             <div>
               <dt>Routing</dt>
-              <dd>Combos, fallbacks and quotas from OmniRoute</dd>
+              <dd>Combos, fallbacks and quotas from NexusRoute</dd>
             </div>
           </dl>
         </article>

@@ -275,7 +275,7 @@ export async function fetchRemoteImage(
 }
 
 /**
- * Fetch an image from a URL that did NOT originate from an OmniRoute-controlled host: a
+ * Fetch an image from a URL that did NOT originate from an NexusRoute-controlled host: a
  * caller-supplied `image_url` / `image` body field (any of the request-body aliases,
  * `provider_options.*`, message parts) or a result URL echoed back by an upstream provider.
  *
@@ -327,7 +327,7 @@ function upstreamMediaPolicy(): RemoteMediaFetchOptions {
 
 /**
  * Download a result file whose URL came back in a provider's API response (a generated image,
- * song, speech clip or video). OmniRoute does not choose that host, so it gets the same policy
+ * song, speech clip or video). NexusRoute does not choose that host, so it gets the same policy
  * as a caller-supplied URL: HTTPS only, public addresses only at every redirect hop, at most
  * three redirects, a direct connection pinned to the address that was checked, and an explicit
  * byte cap and timeout from the caller. A proxied request stays on its proxy, so the download

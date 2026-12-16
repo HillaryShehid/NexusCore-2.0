@@ -6,7 +6,7 @@ import { isTransientRefreshError } from "../transientError.ts";
 
 /**
  * Muse Code has no refresh-token grant. CLIProxyAPI remints the inference key
- * from the durable `dca:` device token on 401 / missing API key. OmniRoute
+ * from the durable `dca:` device token on 401 / missing API key. NexusRoute
  * stores that DCA token as `refreshToken`.
  *
  * Mint-failure contract (#14138): a 401/403 means the OIDC token itself is dead

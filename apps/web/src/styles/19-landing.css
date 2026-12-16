@@ -765,3 +765,45 @@
     padding-bottom: clamp(64px, 8vh, 96px);
   }
 }
+
+/* ------------------------------------------------- editorial landing polish */
+
+.nx-landing-hero h1 {
+  text-shadow: 0 24px 80px rgba(0, 0, 0, 0.55);
+}
+
+.nx-landing-eyebrow {
+  font-family: var(--mono);
+  letter-spacing: 0.14em;
+}
+
+.nx-landing-facts {
+  font-family: var(--mono);
+}
+
+.nx-landing-card {
+  border-radius: 4px 22px 22px 22px;
+}
+
+.nx-landing-card::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 42px;
+  height: 2px;
+  background: var(--teal);
+  content: "";
+}
+
+.nx-landing-button-primary:hover {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 22px 44px -14px rgba(95, 240, 211, 0.72);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nx-landing-button,
+  .nx-landing-button svg {
+    transition: none;
+  }
+}

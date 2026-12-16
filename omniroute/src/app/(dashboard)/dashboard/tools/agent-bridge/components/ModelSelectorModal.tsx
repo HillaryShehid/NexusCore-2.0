@@ -21,7 +21,7 @@ interface ModelSelectorModalProps {
 }
 
 /**
- * Modal for picking an OmniRoute target model for model-mapping.
+ * Modal for picking an NexusRoute target model for model-mapping.
  */
 export function ModelSelectorModal({
   open,

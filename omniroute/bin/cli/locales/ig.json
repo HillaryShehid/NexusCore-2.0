@@ -1,7 +1,7 @@
 {
   "common": {
     "error": "Njehie: {message}",
-    "serverOffline": "Sava OmniRoute anọghị n'ịntanetị. Jiri nke a malite ya: omniroute serve",
+    "serverOffline": "Sava NexusRoute anọghị n'ịntanetị. Jiri nke a malite ya: omniroute serve",
     "authRequired": "Achọrọ njirimara. Tọọ OMNIROUTE_API_KEY ma ọ bụ mee: omniroute setup",
     "rateLimited": "Agafela oke arịrịọ. Nwaa ọzọ mgbe sekọnd {seconds} gachara.",
     "timeout": "Oge arịrịọ agwụla mgbe milisekọnd {ms} gachara.",
@@ -14,10 +14,10 @@
     "jsonOpt": "Wepụta dị ka JSON",
     "yesOpt": "Mafee ajụjụ nkwenye",
     "positiveIntegerRequired": "Oke ga-abụrịrị ọnụọgụ zuru ezu karịrị efu.",
-    "starHint": "★ OmniRoute bụ n'efu. Ọ bụrụ na o nyere aka, kpakpando na-enyere ndị ọzọ aka ịchọta ya: {url}"
+    "starHint": "★ NexusRoute bụ n'efu. Ọ bụrụ na o nyere aka, kpakpando na-enyere ndị ọzọ aka ịchọta ya: {url}"
   },
   "setup": {
-    "title": "Ntọala OmniRoute",
+    "title": "Ntọala NexusRoute",
     "passwordPrompt": "Okwuntughe onye nchịkwa",
     "providerPrompt": "Onye na-enye ọrụ ndabara (hapụ oghere ka ịwụfee)",
     "done": "Emechaala ntọala",
@@ -32,7 +32,7 @@
     "opencode": "Wụnye ma hazie @omniroute/opencode-plugin e jikọtara ọnụ maka OpenCode"
   },
   "doctor": {
-    "title": "Onye Nnyocha OmniRoute",
+    "title": "Onye Nnyocha NexusRoute",
     "dbOk": "Ebe nchekwa data: Ọ DỊ MMA ({path})",
     "dbMissing": "Ebe nchekwa data: ebidobeghị ya — mee `omniroute setup`",
     "portOk": "Ọdụ ụgbọ {port}: dị njikere",
@@ -84,7 +84,7 @@
       "providerOpt": "Jiri aha onye na-eweta nyochaa",
       "header": "ID         Onye na-eweta  Aha                      Ọnọdụ njedebe  Ọnọdụ ule  Oge nchere ruo",
       "noData": "Enweghị data njikọ onye na-eweta dị.",
-      "requiresServer": "providers status chọrọ ka sava OmniRoute na-arụ ọrụ."
+      "requiresServer": "providers status chọrọ ka sava NexusRoute na-arụ ọrụ."
     }
   },
   "keys": {
@@ -92,8 +92,8 @@
     "addDescription": "Tinye ma ọ bụ melite igodo API maka onye na-eweta",
     "listDescription": "Depụta igodo API niile ahaziri",
     "removeDescription": "Wepụ igodo API maka onye na-eweta",
-    "regenerateDescription": "Mepụta igodo API OmniRoute ọzọ",
-    "revokeDescription": "Kagbuo igodo API OmniRoute",
+    "regenerateDescription": "Mepụta igodo API NexusRoute ọzọ",
+    "revokeDescription": "Kagbuo igodo API NexusRoute",
     "revealDescription": "Gosi uru igodo API ezoghị ezo",
     "usageDescription": "Gosi ojiji API key n'oge na-adịbeghị anya",
     "usageLimitOpt": "Ọnụọgụ arịrịọ ndị e mere n'oge na-adịbeghị anya",
@@ -239,7 +239,7 @@
     "noCombo": "Ahụghị combo dabara adaba. Hazie otu site na: omniroute combo create"
   },
   "chat": {
-    "description": "Ziga otu prompt nkata na OmniRoute",
+    "description": "Ziga otu prompt nkata na NexusRoute",
     "file": "Gụọ prompt site na faịlụ",
     "stdin": "Gụọ prompt site na stdin",
     "system": "Prompt sistemụ",
@@ -258,8 +258,8 @@
     }
   },
   "serve": {
-    "description": "Bido sava OmniRoute (omume ndabara)",
-    "starting": "Na-amalite sava OmniRoute na port {port}...",
+    "description": "Bido sava NexusRoute (omume ndabara)",
+    "starting": "Na-amalite sava NexusRoute na port {port}...",
     "ready": "Adịla njikere na http://localhost:{port}",
     "stopping": "Na-akwụsị sava (PID {pid})...",
     "stopped": "Akwụsịla sava.",
@@ -279,7 +279,7 @@
   },
   "backup": {
     "title": "Ndabere",
-    "description": "Mepụta ndabere nke data OmniRoute",
+    "description": "Mepụta ndabere nke data NexusRoute",
     "creating": "Na-emepụta ndabere...",
     "done": "Echekwara ndabere na {path}",
     "noFiles": "Enweghị faịlụ a ga-etinye na ndabere (ebidobeghị ọdụ data)",
@@ -291,7 +291,7 @@
     "noBackups": "Ahụghị ndabere ọ bụla.",
     "notFound": "Ahụghị ndabere: {name}",
     "confirmRestore": "Jiri ndabere sitere na {ts} dochie data dị ugbu a?",
-    "createDescription": "Mepụta ndabere nke data OmniRoute",
+    "createDescription": "Mepụta ndabere nke data NexusRoute",
     "nameOpt": "Aha ndabere ahaziri iche",
     "cloudOpt": "Bulite ndabere na nchekwa igwe ojii",
     "encryptOpt": "Jiri AES-256-GCM zoo ndabere",
@@ -336,7 +336,7 @@
     "clearFailed": "Enweghị ike ihichapụ cache."
   },
   "redis": {
-    "description": "Jiri otu ọpịpị malite akpa Redis mpaghara (Podman ma ọ bụ Docker) maka nchekwa cache na nsuso oke nke OmniRoute"
+    "description": "Jiri otu ọpịpị malite akpa Redis mpaghara (Podman ma ọ bụ Docker) maka nchekwa cache na nsuso oke nke NexusRoute"
   },
   "test": {
     "description": "Nwalee njikọ onye na-eweta ọrụ",
@@ -434,7 +434,7 @@
     }
   },
   "policy": {
-    "description": "Jikwaa iwu ikike OmniRoute",
+    "description": "Jikwaa iwu ikike NexusRoute",
     "list": {
       "description": "Depụta iwu",
       "kind": "Jiri ụdị nyochaa (allow|deny|rate-limit|cost-cap)",
@@ -471,7 +471,7 @@
     }
   },
   "compression": {
-    "description": "Hazie ma nyochaa usoro mkpakọ nke OmniRoute",
+    "description": "Hazie ma nyochaa usoro mkpakọ nke NexusRoute",
     "status": {
       "description": "Gosi ọnọdụ na ntọala mkpakọ dị ugbu a"
     },
@@ -525,18 +525,18 @@
     "confirmRotate": "Gbanwee ọwara {type}? (a ga-emepụta URL ọhụrụ)"
   },
   "stop": {
-    "description": "Kwụsị sava OmniRoute",
+    "description": "Kwụsị sava NexusRoute",
     "stopping": "Na-akwụsị sava (PID {pid})...",
     "stopped": "Akwụsịla sava.",
     "notRunning": "Ọ dịghị sava na-arụ ọrụ.",
     "portFallback": "Ahụghị faịlụ PID, na-anwa ịkwụsị site na port..."
   },
   "restart": {
-    "description": "Malitegharịa sava OmniRoute",
-    "restarting": "A na-amalitegharịa sava OmniRoute..."
+    "description": "Malitegharịa sava NexusRoute",
+    "restarting": "A na-amalitegharịa sava NexusRoute..."
   },
   "dashboard": {
-    "description": "Mepee dashboard OmniRoute na ihe nchọgharị",
+    "description": "Mepee dashboard NexusRoute na ihe nchọgharị",
     "opening": "A na-emepe dashboard na {url}",
     "urlOnly": "Bipụta naanị URL dashboard n'emepeghị ihe nchọgharị",
     "tui": "Mepee dashboard TUI mmekọrịta (UI ọdụ, taabụ 7)"
@@ -576,7 +576,7 @@
     }
   },
   "skills": {
-    "description": "Jikwaa nkà OmniRoute (sandbox, builtin, custom, hybrid, skillssh)",
+    "description": "Jikwaa nkà NexusRoute (sandbox, builtin, custom, hybrid, skillssh)",
     "list": {
       "description": "Depụta nkà arụnyere",
       "type": "Nyochaa site n'ụdị (sandbox|custom|builtin|hybrid|skillssh)",
@@ -649,7 +649,7 @@
     }
   },
   "memory": {
-    "description": "Jikwaa ebe nchekwa mkparịta ụka OmniRoute (FTS5 + vector)",
+    "description": "Jikwaa ebe nchekwa mkparịta ụka NexusRoute (FTS5 + vector)",
     "search": {
       "description": "Chọọ ndenye ebe nchekwa site na ajụjụ dabere na nghọta",
       "type": "Nyochaa site n'ụdị ebe nchekwa (user|feedback|project|reference)",
@@ -807,7 +807,7 @@
     }
   },
   "webhooks": {
-    "description": "Jikwaa webhook OmniRoute",
+    "description": "Jikwaa webhook NexusRoute",
     "events": {
       "description": "Depụta ụdị event webhook niile dị"
     },
@@ -839,14 +839,14 @@
     }
   },
   "program": {
-    "description": "OmniRoute — Onye Nhazi Ụzọ AI Nwere Ọgụgụ Isi nke nwere Ndaghachi Akpaka",
+    "description": "NexusRoute — Onye Nhazi Ụzọ AI Nwere Ọgụgụ Isi nke nwere Ndaghachi Akpaka",
     "version": "Bipụta ụdị ma pụọ",
     "output": "Ụdị mmepụta (table, json, jsonl, csv)",
     "quiet": "Gbochie mmepụta ndị na-adịghị mkpa",
     "no_color": "Gbanyụọ mmepụta nwere agba",
     "timeout": "Oge nchere arịrịọ HTTP na milisekọnd",
-    "api_key": "Igodo API maka sava OmniRoute",
-    "base_url": "URL ntọala sava OmniRoute",
+    "api_key": "Igodo API maka sava NexusRoute",
+    "base_url": "URL ntọala sava NexusRoute",
     "context": "Ọnọdụ/profaịlụ sava a ga-eji maka iwu a",
     "lang": "Tọọ asụsụ ngosipụta CLI (na-akagbu OMNIROUTE_LANG)"
   },
@@ -1122,7 +1122,7 @@
     }
   },
   "openapi": {
-    "description": "Nweta ma nwalee nkọwapụta OmniRoute OpenAPI",
+    "description": "Nweta ma nwalee nkọwapụta NexusRoute OpenAPI",
     "dump": {
       "description": "Wụpụ nkọwapụta OpenAPI na stdout ma ọ bụ faịlụ",
       "format": "Ụdị mmepụta: yaml|json (ndabara: yaml)",
@@ -1192,7 +1192,7 @@
     }
   },
   "open": {
-    "description": "Mepee otu ibe dashboard OmniRoute akọwapụtara na browser",
+    "description": "Mepee otu ibe dashboard NexusRoute akọwapụtara na browser",
     "url": "Bipụta naanị URL, emeghela browser"
   },
   "telemetry": {
@@ -1209,7 +1209,7 @@
     }
   },
   "sync": {
-    "description": "Mekọrịta nhazi n'etiti instance OmniRoute",
+    "description": "Mekọrịta nhazi n'etiti instance NexusRoute",
     "push": {
       "description": "Ziga nhazi na cloud ma ọ bụ instance dị anya"
     },
@@ -1238,7 +1238,7 @@
   },
   "config": {
     "connection": {
-      "allowContainerWriteOpt": "Dee nhazi ahụ ọbụlagodi mgbe OmniRoute na-agba ọsọ n'ime akpa ma etinyeghị ebumnuche ya site na onye ọbịa",
+      "allowContainerWriteOpt": "Dee nhazi ahụ ọbụlagodi mgbe NexusRoute na-agba ọsọ n'ime akpa ma etinyeghị ebumnuche ya site na onye ọbịa",
       "unknownTool": "Ngwá ọrụ amaghi ama: {tool}. Akwadoro: {tools}.",
       "unreadable": "Enweghị ike ịgụ {path}: {reason}. Ọ dịghị ihe gbanwere. Dezie faịlụ ma ọ bụ jiri aka dezie ya.",
       "failed": "Enweghị ike imelite nhazi onye ahịa: {reason}"
@@ -1247,11 +1247,11 @@
       "description": "Jikwaa ọnọdụ/profaịlụ sava (tinye, jiri, depụta, gosi, wepụ, nyegharịa aha, bupụ, bubata)"
     },
     "disconnect": {
-      "description": "Tụghachi onye ahịa azụ na onye na-eweta ya na-enweghị OmniRoute na-agba ọsọ (Claude Code, Codex)",
-      "alreadyDisconnected": "ejikọtaghị {tool} na OmniRoute. Ọ nweghị ihe ga-agbanwe.",
-      "done": "Akwụpụrụ {tool} na OmniRoute. emelitere: {files}",
-      "noBaseline": "Enweghị nkwado ndabere na mpaghara tupu achọta OmniRoute, yabụ wepụrụ ntọala OmniRoute kama iweghachite ya.",
-      "direct": "{tool} na-eji igodo nbanye ma ọ bụ onye na-eweta gị ugbu a. Arịrịọ ya mafere mmefu ego OmniRoute, atumatu isi na ndekọ arịrịọ, a na-akwụkwa ya na akaụntụ onye na-eweta gị.",
+      "description": "Tụghachi onye ahịa azụ na onye na-eweta ya na-enweghị NexusRoute na-agba ọsọ (Claude Code, Codex)",
+      "alreadyDisconnected": "ejikọtaghị {tool} na NexusRoute. Ọ nweghị ihe ga-agbanwe.",
+      "done": "Akwụpụrụ {tool} na NexusRoute. emelitere: {files}",
+      "noBaseline": "Enweghị nkwado ndabere na mpaghara tupu achọta NexusRoute, yabụ wepụrụ ntọala NexusRoute kama iweghachite ya.",
+      "direct": "{tool} na-eji igodo nbanye ma ọ bụ onye na-eweta gị ugbu a. Arịrịọ ya mafere mmefu ego NexusRoute, atumatu isi na ndekọ arịrịọ, a na-akwụkwa ya na akaụntụ onye na-eweta gị.",
       "reconnectHint": "Ka ịgbanwee azụ, gbaa ọsọ: omniroute config reconnect {tool}"
     },
     "lang": {
@@ -1268,12 +1268,12 @@
       "envHint": "Ndụmọdụ: ị nwekwara ike ịtọ OMNIROUTE_LANG={code} na gburugburu gị."
     },
     "reconnect": {
-      "description": "Tụghachi onye ahịa azụ na OmniRoute yana ntọala echekwara mgbe ejikọrọ ya (na-arụ ọrụ na OmniRoute kwụsịrị)",
-      "alreadyConnected": "ejikọtala {tool} na OmniRoute. Ọ nweghị ihe ga-agbanwe.",
-      "noSnapshot": "Enweghị nkwado ndabere na {tool} ejikọrọ na OmniRoute ahụrụ. Jikọọ ya ọzọ na dashboard ( koodu CLI ) ma ọ bụ jiri: omniroute config set {toolId}",
-      "done": "Jikọọkwa {tool} na OmniRoute site na iji ntọala echekwara na {createdAt}. emelitere: {files}",
-      "missingKey": "Ọ nweghị igodo OmniRoute echekwara maka {tool}. Tọọ OPENAI_API_KEY na igodo API OmniRoute gị tupu iji ya.",
-      "startHint": "Malite OmniRoute tupu iji onye ahịa: arịrịọ ya daa ruo mgbe enwere ike iru ọnụ ụzọ ámá."
+      "description": "Tụghachi onye ahịa azụ na NexusRoute yana ntọala echekwara mgbe ejikọrọ ya (na-arụ ọrụ na NexusRoute kwụsịrị)",
+      "alreadyConnected": "ejikọtala {tool} na NexusRoute. Ọ nweghị ihe ga-agbanwe.",
+      "noSnapshot": "Enweghị nkwado ndabere na {tool} ejikọrọ na NexusRoute ahụrụ. Jikọọ ya ọzọ na dashboard ( koodu CLI ) ma ọ bụ jiri: omniroute config set {toolId}",
+      "done": "Jikọọkwa {tool} na NexusRoute site na iji ntọala echekwara na {createdAt}. emelitere: {files}",
+      "missingKey": "Ọ nweghị igodo NexusRoute echekwara maka {tool}. Tọọ OPENAI_API_KEY na igodo API NexusRoute gị tupu iji ya.",
+      "startHint": "Malite NexusRoute tupu iji onye ahịa: arịrịọ ya daa ruo mgbe enwere ike iru ọnụ ụzọ ámá."
     }
   },
   "completion": {
@@ -1290,7 +1290,7 @@
     "filter": "Họrọ site n'ọkwa (error,warn,info) — jiri rikọm kewaa ha",
     "lines": "Ọnụọgụ ahịrị a ga-eweta",
     "timeout": "Oge njikọ ga-akwụsị na ms",
-    "baseUrl": "URL ntọala OmniRoute API",
+    "baseUrl": "URL ntọala NexusRoute API",
     "requestId": "Họrọ site na ID arịrịọ",
     "apiKey": "Họrọ site na API key",
     "combo": "Jiri aha combo mee nzacha",
@@ -1306,10 +1306,10 @@
     "description": "Jikwaa akara ngosi dị na tray sistemụ",
     "show": "Gosi akara ngosi tray (ọ bụrụ na sava na-eji --tray arụ ọrụ)",
     "hide": "Zoo akara ngosi tray",
-    "quit": "Site na tray, kwụsị OmniRoute"
+    "quit": "Site na tray, kwụsị NexusRoute"
   },
   "autostart": {
-    "description": "Jikwaa mmalite akpaka nke OmniRoute mgbe sistemụ na-ebido (Linux: ọrụ onye ọrụ systemd)",
+    "description": "Jikwaa mmalite akpaka nke NexusRoute mgbe sistemụ na-ebido (Linux: ọrụ onye ọrụ systemd)",
     "enable": "Gbanye mmalite akpaka mgbe sistemụ na-ebido",
     "disable": "Gbanyụọ mmalite akpaka mgbe sistemụ na-ebido",
     "toggle": "Gbanwee ọnọdụ mmalite akpaka mgbe sistemụ na-ebido",
@@ -1349,21 +1349,21 @@
     "scaffold": "Mepụta usoro ntọala maka plugin ọhụrụ"
   },
   "launch": {
-    "description": "Bido ngwa ọrụ ide koodu AI nke edoziri ka ọ jiri OmniRoute: omniroute launch <tool> (Claude Code ma ọ bụrụ na akpọghị ngwa ọrụ ọ bụla aha)",
+    "description": "Bido ngwa ọrụ ide koodu AI nke edoziri ka ọ jiri NexusRoute: omniroute launch <tool> (Claude Code ma ọ bụrụ na akpọghị ngwa ọrụ ọ bụla aha)",
     "token": "Token onye ahịa Claude kwesịrị iziga (ANTHROPIC_AUTH_TOKEN)",
-    "notRunning": "Enweghị ike iru OmniRoute na {port}. Jiri 'omniroute serve' bido ya.",
+    "notRunning": "Enweghị ike iru NexusRoute na {port}. Jiri 'omniroute serve' bido ya.",
     "notFound": "Ahụghị CLI 'claude' na PATH.",
     "toolsHelp": "Ẹkedori ngwá ọrụ nzuzo (na-akpaghị aka na-amalite ọnụ ụzọ ámá, ndepụta ihe nlereanya sitere na ndị na-enye gị ejikọrọ): omniroute launch <tool> [nhọrọ] [-- toolArgs...] omniroute launch --list list launchable tools omniroute launch <tool> --help options for a tool launch (--model, --all-models, ...) Enweghị aha ngwá ọrụ, malite na nhọrọ dị n'elu claude).",
     "gatewayDescription": "Nyochaa ma ọ bụ jikwaa ọnụ ụzọ ámá nke mmalite ihe niile malitere"
   },
   "run": {
-    "description": "Jiri OmniRoute malite ebumnuche CLI a na-akwado"
+    "description": "Jiri NexusRoute malite ebumnuche CLI a na-akwado"
   },
   "setupClaude": {
-    "description": "Mepụta profaịlụ Claude Code na ~/.claude/profiles site na katalọgụ modelụ OmniRoute"
+    "description": "Mepụta profaịlụ Claude Code na ~/.claude/profiles site na katalọgụ modelụ NexusRoute"
   },
   "connect": {
-    "description": "Jikọọ na sava OmniRoute dị anya wee banye na ọnọdụ dị anya"
+    "description": "Jikọọ na sava NexusRoute dị anya wee banye na ọnọdụ dị anya"
   },
   "tokens": {
     "description": "Jikwaa token nnweta CLI nwere oke (ọnọdụ dị anya)"
@@ -1372,10 +1372,10 @@
     "description": "Họrọ provider+model site na sava na-arụ ọrụ ma hazie CLI mpaghara a na-akwado"
   },
   "launchCodex": {
-    "description": "Malite Codex CLI nke e duziri na OmniRoute (VPS mpaghara ma ọ bụ nke dị anya)"
+    "description": "Malite Codex CLI nke e duziri na NexusRoute (VPS mpaghara ma ọ bụ nke dị anya)"
   },
   "setupCodex": {
-    "description": "Mepụta faịlụ profaịlụ ~/.codex site na katalọgụ modelụ OmniRoute dị ndụ"
+    "description": "Mepụta faịlụ profaịlụ ~/.codex site na katalọgụ modelụ NexusRoute dị ndụ"
   },
   "packs": {
     "description": "Jikwaa ngwugwu runtime ndị nhọrọ (ML / akpaaka ihe nchọgharị)",
@@ -1388,7 +1388,7 @@
     "errUnknown": "ngwugwu amaghi: {name}",
     "errNoIndex": "ahụghị ndeksi ngwugwu; tinye --source <dir> nke nwere payload ngwugwu (ngwugwu desktop na-ebunye ya n'akụkụ app ahụ)",
     "installed": "arụnyere ma nyochaa ngwugwu \"{name}\" na {dir}",
-    "restartHint": "malitegharịa sava OmniRoute (ma ọ bụ app desktop) ka runtime wee mata ngwugwu ahụ",
+    "restartHint": "malitegharịa sava NexusRoute (ma ọ bụ app desktop) ka runtime wee mata ngwugwu ahụ",
     "removed": "ewepụla ngwugwu \"{name}\"",
     "notInstalled": "awụnyeghị ngwugwu \"{name}\"",
     "verifyOk": "a nyochachara ngwugwu niile arụnyere nke ọma",
@@ -1396,7 +1396,7 @@
     "noneInstalled": "ọ dịghị ngwugwu nhọrọ arụnyere"
   },
   "uninstall": {
-    "description": "Wepu OmniRoute: kwụsị usoro PM2 wee wepụ ngwugwu npm zuru ụwa ọnụ",
+    "description": "Wepu NexusRoute: kwụsị usoro PM2 wee wepụ ngwugwu npm zuru ụwa ọnụ",
     "full": "Ihichapụkwa ndekọ ndekọ data, mgbe i depụtasịrị nkwado ndabere nke ndị ahịa site na ya",
     "yes": "Jiri --full hichapụ ndekọ data na-ajụghị",
     "needsYes": "--full na-ehichapụ {dataDir}. Jiri --yes gbaa iwu ahụ ọzọ iji kwado.",

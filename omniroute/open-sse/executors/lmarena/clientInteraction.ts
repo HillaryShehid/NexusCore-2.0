@@ -285,7 +285,7 @@ export { PROGRAMMATIC_NONCE as ARENA_CLIENT_INTERACTION_NONCE };
  * Default-off feature flag: synthesise the programmatic `cx` blob when the operator
  * supplied none. Off (default) → the create-evaluation body carries no `cx` at all
  * unless `providerSpecificData.cx` is set, exactly as before #16895. The synthesised
- * value is an anti-automation signal OmniRoute would be fabricating, so sending it is
+ * value is an anti-automation signal NexusRoute would be fabricating, so sending it is
  * an explicit operator decision.
  */
 export const LMARENA_SYNTHESIZED_CX_FLAG = "LMARENA_SYNTHESIZED_CX_ENABLED";

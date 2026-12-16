@@ -113,7 +113,7 @@ export interface FreeTierContractAttempt {
  *      that gained a price; and
  *   3. **not deprecated** — `status !== "deprecated"` as a secondary guard.
  *
- * Signals are read synchronously from data OmniRoute already syncs — the live catalog via
+ * Signals are read synchronously from data NexusRoute already syncs — the live catalog via
  * the discovery writer (`syncedAvailableModels`) and cost/status via `models.dev`
  * (`modelsDevSync.ts`) — memoized on `getModelCatalogCacheVersion()`, which every catalog
  * write bumps. No per-request fetch, and no table to rot.

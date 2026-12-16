@@ -77,7 +77,7 @@ const readAuthFile = async () => {
   }
 };
 
-// ── Check if a base_url points to OmniRoute ──────────────────────────────
+// ── Check if a base_url points to NexusRoute ──────────────────────────────
 const isOmniRouteUrl = (baseUrl) => {
   if (!baseUrl) return false;
   const port = process.env.PORT || process.env.DASHBOARD_PORT;
@@ -89,7 +89,7 @@ const isOmniRouteUrl = (baseUrl) => {
   );
 };
 
-// ── Check if OmniRoute is configured ─────────────────────────────────────
+// ── Check if NexusRoute is configured ─────────────────────────────────────
 const hasOmniRouteConfig = (authFile) => {
   if (!authFile?.providers) return false;
   const provider = authFile.providers[PROVIDER_NAME];
@@ -116,7 +116,7 @@ export async function GET(request: Request) {
     const authFile = await readAuthFile();
     const provider = authFile?.providers?.[PROVIDER_NAME];
 
-    // Detect if lmstudio is already configured for a non-OmniRoute endpoint
+    // Detect if lmstudio is already configured for a non-NexusRoute endpoint
     let lmstudioConflict = false;
     if (provider && !isOmniRouteUrl(provider.base_url)) {
       lmstudioConflict = true;
@@ -149,11 +149,11 @@ function parseLettaAuthFile(raw: string): { version: number; providers: Record<s
   return parsed as { version: number; providers: Record<string, any> };
 }
 
-// ── POST - Apply OmniRoute as LM Studio provider + switch to local mode ──
+// ── POST - Apply NexusRoute as LM Studio provider + switch to local mode ──
 /**
  * Steps 1-2 of POST: read the existing Letta auth.json, refuse to clobber a real
  * LM Studio configuration unless `overwrite` is set (409 with conflict info), and back
- * up a non-OmniRoute provider before it is overwritten. Extracted to keep POST under
+ * up a non-NexusRoute provider before it is overwritten. Extracted to keep POST under
  * the complexity gate.
  */
 async function prepareLettaAuthFile(
@@ -223,7 +223,7 @@ export async function POST(request: Request) {
     const settings: Record<string, any> =
       (await readExistingConfig(settingsPath, parseJsonObject)) ?? {};
 
-    // ── 1-2. Read auth.json, guard non-OmniRoute conflicts, back up before overwrite ──
+    // ── 1-2. Read auth.json, guard non-NexusRoute conflicts, back up before overwrite ──
     const prepared = await prepareLettaAuthFile(overwrite);
     if ("conflictResponse" in prepared) {
       return prepared.conflictResponse;
@@ -259,7 +259,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
-      message: "Settings applied. Restart Letta CLI, then use /model to select a OmniRoute model.",
+      message: "Settings applied. Restart Letta CLI, then use /model to select a NexusRoute model.",
       needsRestart: true,
     });
   } catch (error) {
@@ -269,7 +269,7 @@ export async function POST(request: Request) {
   }
 }
 
-// ── DELETE - Remove OmniRoute configuration ──────────────────────────────
+// ── DELETE - Remove NexusRoute configuration ──────────────────────────────
 export async function DELETE(request: Request) {
   const authError = await requireCliToolsAuth(request);
   if (authError) return authError;
@@ -328,8 +328,8 @@ export async function DELETE(request: Request) {
     }
 
     const message = restored
-      ? "OmniRoute config removed. Your original LM Studio provider has been restored. Restart Letta CLI to take effect."
-      : "OmniRoute config removed. Restart Letta CLI to take effect.";
+      ? "NexusRoute config removed. Your original LM Studio provider has been restored. Restart Letta CLI to take effect."
+      : "NexusRoute config removed. Restart Letta CLI to take effect.";
 
     return NextResponse.json({
       success: true,

@@ -98,7 +98,7 @@ export const FREE_TIER_TOS: Record<string, TosVerdict> = {
   ai21: "avoid",
   iflytek: "avoid",
   coze: "avoid",
-  // GitHub Copilot: OmniRoute uses api.githubcopilot.com endpoints that are not
+  // GitHub Copilot: NexusRoute uses api.githubcopilot.com endpoints that are not
   // published as a general third-party inference API. Personal use via a self-hosted
   // proxy is neither expressly permitted nor expressly forbidden in GitHub's terms
   // (GitHub Terms for Additional Products and Features — GitHub Copilot section,

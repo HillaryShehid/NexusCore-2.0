@@ -56,8 +56,22 @@
   --sp-8: 32px;
   --sp-10: 40px;
   --sp-12: 48px;
-  --radius-card: 16px;
+  --radius-card: 18px;
   --radius-control: 10px;
+  --nx-rail-w: 252px;
+  --nx-cmd-h: 64px;
+  --nx-dock-space: 0px;
+  --nx-overview-orb-size: 204px;
+  --nx-surface: rgba(9, 18, 22, 0.82);
+  --nx-surface-strong: rgba(7, 15, 18, 0.97);
+  --nx-shadow-panel:
+    inset 0 1px 0 rgba(255, 255, 255, 0.055),
+    0 22px 50px -26px rgba(0, 0, 0, 0.92),
+    0 2px 8px rgba(0, 0, 0, 0.35);
+  --nx-shadow-float:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 36px 88px -26px rgba(0, 0, 0, 0.96),
+    0 8px 22px rgba(0, 0, 0, 0.5);
 
   /* Type scale. */
   --type-caption: 12px;
@@ -68,8 +82,13 @@
   --type-section: 24px;
 
   --font-sans: "Inter", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Space Grotesk", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --sans: var(--font-sans);
-  --mono: var(--font-sans);
+  --mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, Consolas, monospace;
+  --type-display: clamp(2.75rem, 5.2vw, 4.75rem);
+  --type-h1: clamp(2.25rem, 4vw, 3.5rem);
+  --type-h2: clamp(1.5rem, 2.2vw, 2.05rem);
+  --type-h3: 1.125rem;
   font-family: var(--font-sans);
   color: var(--text);
   background: var(--bg);
@@ -163,5 +182,33 @@ a {
 
 ::-webkit-scrollbar-thumb:hover {
   background: #2e434b;
+}
+
+
+/* ------------------------------------------------------------ editorial type */
+
+.nx-app h1,
+.nx-app h2,
+.nx-app h3 {
+  text-wrap: balance;
+}
+
+.nx-app .nx-kicker,
+.nx-app .router-kicker,
+.nx-app .nx-tile-label,
+.nx-app .nx-rail-label,
+.nx-app .nx-breadcrumb {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.nx-app a:focus-visible,
+.nx-app button:focus-visible,
+.nx-app input:focus-visible,
+.nx-app textarea:focus-visible,
+.nx-app select:focus-visible,
+.nx-app [role="button"]:focus-visible {
+  outline: 2px solid rgba(95, 240, 211, 0.72);
+  outline-offset: 2px;
 }
 

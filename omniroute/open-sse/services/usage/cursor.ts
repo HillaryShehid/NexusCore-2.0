@@ -35,8 +35,8 @@ const REAUTH_HINT = "Use Cursor Login (PKCE) or re-import the connection from Cu
 
 /**
  * One row of Cursor's per-model usage for the current billing cycle.
- * `costUsd` is the amount Cursor billed (`totalCents / 100`), not an OmniRoute estimate —
- * it is display-only and never feeds OmniRoute cost accounting.
+ * `costUsd` is the amount Cursor billed (`totalCents / 100`), not an NexusRoute estimate —
+ * it is display-only and never feeds NexusRoute cost accounting.
  */
 export type CursorModelUsageRow = {
   model: string;

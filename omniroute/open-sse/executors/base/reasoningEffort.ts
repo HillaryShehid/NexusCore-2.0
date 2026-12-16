@@ -170,7 +170,7 @@ function withNvidiaGlm52TemplateKwargs(
 }
 
 /**
- * Map OmniRoute's reasoning-effort inputs onto the binary thinking switch exposed by
+ * Map NexusRoute's reasoning-effort inputs onto the binary thinking switch exposed by
  * NVIDIA's hosted GLM-5.2 chat template. This runs before DefaultExecutor's unsupported
  * parameter stripping so a nested `reasoning.effort` is not discarded first, and is also
  * reused by the final provider sanitizer for non-default execution paths.
@@ -218,8 +218,8 @@ export function supportsMaxEffortForProvider(provider: string, model: string): b
 }
 
 // ── Effort carrier helpers (#7044) ────────────────────────────────────────────
-// OmniRoute carries the requested effort on up to four shapes:
-//   1. top-level `reasoning_effort`        — OpenAI / OmniRoute-internal
+// NexusRoute carries the requested effort on up to four shapes:
+//   1. top-level `reasoning_effort`        — OpenAI / NexusRoute-internal
 //   2. top-level `reasoningEffort`         — camel-case alias of (1), sent by
 //      some clients; folded into `reasoning_effort` (canonical wins on
 //      conflict) and stripped before dispatch to OpenAI-shape upstreams
@@ -826,7 +826,7 @@ export function sanitizeReasoningEffortForProvider(
   }
 
   // Providers and model families whose top reasoning tier is `max` natively
-  // (or whose gateways expect `max` rather than OmniRoute's internal `xhigh`):
+  // (or whose gateways expect `max` rather than NexusRoute's internal `xhigh`):
   //   - Ollama Cloud (`ollama-cloud` / `ollamacloud`)
   //   - OpenCode Go (`opencode-go` / `opencode-zen` / `opencode`)
   //   - GLM 5.1+ / 6.0+ (Z.AI / Zhipu GLM-5.1, GLM-5.2, GLM-5.3, GLM-5.4...)
@@ -847,7 +847,7 @@ export function sanitizeReasoningEffortForProvider(
       isOpencodeGoProvider(provider) ||
       MAX_TIER_REASONING_MODEL_PATTERN.test(modelStr));
 
-  // When OmniRoute has already learned this provider+model's accepted set and
+  // When NexusRoute has already learned this provider+model's accepted set and
   // it lacks `max` (e.g. a custom OpenAI-compatible host serving deepseek-v4-*
   // with a {..., high, xhigh} menu), the static rewrite would 400 forever:
   // skip it and let the learned set decide (port of decolua/9router#3939).
@@ -867,7 +867,7 @@ export function sanitizeReasoningEffortForProvider(
 
   // Native DeepSeek (api.deepseek.com) — V4 Pro and Flash use the native
   // {low, high, max} vocabulary, while other model ids retain the {high, max}
-  // floor. OmniRoute's internal top tier xhigh maps to DeepSeek's literal max,
+  // floor. NexusRoute's internal top tier xhigh maps to DeepSeek's literal max,
   // while compatibility-only medium maps to high. `none` is already the OpenAI
   // no-thinking carrier and passes through unchanged.
   if (provider === "deepseek") {
@@ -937,7 +937,7 @@ export function sanitizeReasoningEffortForProvider(
   const supportsMax = supportsMaxEffortForProvider(provider, modelStr);
 
   // ── xhigh handling ──────────────────────────────────────────────────────
-  // xhigh is OmniRoute-internal. Map it to the best effort the model accepts.
+  // xhigh is NexusRoute-internal. Map it to the best effort the model accepts.
   if (effortStr === "xhigh") {
     if (supportsXHigh) return working; // model accepts xhigh natively
     if (supportsMax) {

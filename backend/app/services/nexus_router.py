@@ -786,8 +786,24 @@ class NexusRouter:
     def _catalog_provider(self, provider: str) -> dict[str, Any] | None:
         return omniroute_catalog.get_catalog_provider(provider, self.catalog_file)
 
+    def _nexusroute_imports(self, state: Mapping[str, Any] | None = None) -> list[dict[str, Any]]:
+        if state is None:
+            try:
+                state = self._read()
+            except RouterError:
+                return []
+        raw = state.get("nexusroute_imports") if isinstance(state, Mapping) else None
+        if not isinstance(raw, list):
+            return []
+        return [dict(item) for item in raw if isinstance(item, Mapping) and item.get("id")]
+
     def _provider_config(self, provider: str) -> dict[str, Any] | None:
         entry = self._catalog_provider(provider)
+        if entry is None:
+            for item in self._nexusroute_imports():
+                if str(item.get("id") or "") == provider:
+                    entry = item
+                    break
         base = PROVIDER_CONFIGS.get(provider)
         if base is not None:
             merged: dict[str, Any] = dict(base)
@@ -1869,10 +1885,244 @@ class NexusRouter:
             ),
         }
 
+    def import_nexusroute(self, payload: Mapping[str, Any]) -> dict[str, Any]:
+        """One-way import of NexusRoute providers, keys and combos into this pool."""
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        connections = [item for item in payload.get("connections") or [] if isinstance(item, Mapping)]
+        nodes = [item for item in payload.get("nodes") or [] if isinstance(item, Mapping)]
+        noauth = [item for item in payload.get("noauth") or [] if isinstance(item, Mapping)]
+        combos = [item for item in payload.get("combos") or [] if isinstance(item, Mapping)]
+        keyless_defaults: dict[str, dict[str, Any]] = {
+            "cloudflare-playground": {
+                "base_url": "https://playground.ai.cloudflare.com",
+                "models": ["cfp/glm-5.2", "cfp/kimi-k2.7-code", "cfp/deepseek-v4-pro", "cfp/gpt-oss-120b"],
+            },
+            "veoaifree-web": {
+                "base_url": "https://veoaifree.com",
+                "models": ["veo-3.1", "seedance"],
+            },
+            "bilibili-index-translate": {
+                "base_url": "https://index-translate.bilibili.com",
+                "models": ["bilibili-index-translate"],
+            },
+            "aihorde": {
+                "base_url": "https://oai.aihorde.net/v1",
+                "models": ["koboldcpp/Apertus-v1.5-8B", "Qwen/Qwen3.8-Flash-Next"],
+            },
+        }
+
+        records: dict[str, dict[str, Any]] = {}
+        keys_added = 0
+        skipped = 0
+        results: list[dict[str, Any]] = []
+
+        def add_record(provider_id: str, **fields: Any) -> dict[str, Any]:
+            existing = records.get(provider_id)
+            if existing is not None:
+                for key, value in fields.items():
+                    if value not in (None, "", []) and not existing.get(key):
+                        existing[key] = value
+                return existing
+            record = {
+                "id": provider_id,
+                "name": provider_id,
+                "tier": "keyless",
+                "keyless": True,
+                "key_url": None,
+                "base_url": "",
+                "models": [],
+                "fast_model": "",
+                "smart_model": "",
+                "good_for": "",
+                "free_note": "",
+                "source": "nexusroute",
+            }
+            record.update({key: value for key, value in fields.items() if value is not None})
+            records[provider_id] = record
+            return record
+
+        for item in noauth:
+            provider_id = str(item.get("id") or "").strip().lower()
+            if not provider_id:
+                continue
+            kinds = [str(kind) for kind in item.get("serviceKinds") or []]
+            defaults = keyless_defaults.get(provider_id, {})
+            add_record(
+                provider_id,
+                name=str(item.get("name") or provider_id),
+                tier="keyless",
+                keyless=True,
+                base_url=str(item.get("baseUrl") or defaults.get("base_url") or ""),
+                models=list(defaults.get("models") or []),
+                fast_model=(defaults.get("models") or [""])[0],
+                smart_model=(defaults.get("models") or [""])[0],
+                good_for=str(item.get("freeNote") or item.get("authHint") or ""),
+                free_note=str(item.get("freeNote") or ""),
+                service_kinds=kinds,
+                website=str(item.get("website") or ""),
+                alias=str(item.get("alias") or ""),
+            )
+
+        for conn in connections:
+            provider_id = str(conn.get("provider") or "").strip().lower()
+            if not provider_id:
+                continue
+            api_key = str(conn.get("apiKey") or "").strip()
+            base_url = str(conn.get("baseUrl") or "").strip()
+            if not base_url:
+                for node in nodes:
+                    if str(node.get("id") or "") == provider_id or str(node.get("prefix") or "") == provider_id:
+                        base_url = str(node.get("baseUrl") or "")
+                        break
+            models = [str(model).strip() for model in conn.get("models") or [] if str(model).strip()]
+            record = add_record(
+                provider_id,
+                name=str(conn.get("name") or provider_id),
+                tier="free" if api_key else "keyless",
+                keyless=not bool(api_key),
+                base_url=base_url,
+                models=models,
+                fast_model=models[0] if models else "",
+                smart_model=models[0] if models else "",
+                good_for="Pulled from NexusRoute.",
+                free_note="Pulled from NexusRoute.",
+            )
+            if api_key:
+                record["keyless"] = False
+                record["tier"] = "free"
+            results.append(
+                {
+                    "source": str(conn.get("name") or provider_id),
+                    "status": "migrated",
+                    "detail": "Pulled into Nexus",
+                }
+            )
+
+        with self._lock:
+            state = self._read()
+            existing_keys = {
+                (str(entry.get("provider") or ""), str(entry.get("api_key") or ""))
+                for entry in state["keys"]
+            }
+            keyless = list(state.get("keyless_providers") or [])
+            disabled = list(state.get("keyless_disabled") or [])
+            for conn in connections:
+                provider_id = str(conn.get("provider") or "").strip().lower()
+                api_key = str(conn.get("apiKey") or "").strip()
+                if not provider_id or not api_key:
+                    continue
+                if (provider_id, api_key) in existing_keys:
+                    skipped += 1
+                    continue
+                base_url = str(conn.get("baseUrl") or "").strip()
+                models = [str(model).strip() for model in conn.get("models") or [] if str(model).strip()]
+                entry: dict[str, Any] = {
+                    "id": f"key_nr_{int(time.time() * 1000)}_{len(state['keys'])}",
+                    "label": str(conn.get("name") or provider_id)[:60],
+                    "provider": provider_id,
+                    "api_key": api_key,
+                    "requests": 0,
+                    "tokens": 0,
+                    "cooldown_until": 0.0,
+                    "status": "active",
+                    "last_latency_ms": 0,
+                    "last_error": None,
+                    "source": "nexusroute",
+                }
+                if base_url:
+                    entry["base_url"] = base_url
+                if models:
+                    entry["models"] = models
+                    entry["selected_model"] = models[0]
+                state["keys"].append(entry)
+                existing_keys.add((provider_id, api_key))
+                keys_added += 1
+
+            for provider_id, record in records.items():
+                if record.get("keyless"):
+                    if provider_id not in keyless:
+                        keyless.append(provider_id)
+                    disabled = [item for item in disabled if item != provider_id]
+            state["keyless_providers"] = keyless
+            state["keyless_disabled"] = disabled
+            merged_imports = {
+                str(item.get("id")): dict(item)
+                for item in state.get("nexusroute_imports") or []
+                if isinstance(item, Mapping) and item.get("id")
+            }
+            for provider_id, record in records.items():
+                merged_imports[provider_id] = record
+            state["nexusroute_imports"] = list(merged_imports.values())
+            pulled_ids = set(state.get("nexusroute_provider_ids") or [])
+            pulled_ids.update(records.keys())
+            state["nexusroute_provider_ids"] = sorted(pulled_ids)
+
+            normalized_combos: list[dict[str, Any]] = []
+            task_combos = dict(state.get("combos") or {})
+            for index, combo in enumerate(combos):
+                name = str(combo.get("name") or f"Combo {index + 1}")
+                display_models: list[str] = []
+                chain: list[dict[str, str]] = []
+                for raw_model in combo.get("models") or []:
+                    if isinstance(raw_model, Mapping):
+                        provider_id = str(raw_model.get("provider") or "").strip().lower()
+                        model_id = str(
+                            raw_model.get("model") or raw_model.get("modelId") or ""
+                        ).strip()
+                    else:
+                        value = str(raw_model or "").strip()
+                        if "/" in value:
+                            provider_id, model_id = value.split("/", 1)
+                            provider_id = provider_id.strip().lower()
+                            model_id = model_id.strip()
+                        else:
+                            provider_id, model_id = "", value
+                    if not model_id:
+                        continue
+                    display_models.append(
+                        f"{provider_id}/{model_id}" if provider_id else model_id
+                    )
+                    if provider_id and len(chain) < 20:
+                        chain.append({"provider": provider_id, "model": model_id})
+                normalized_combos.append(
+                    {
+                        "id": str(combo.get("id") or ""),
+                        "name": name,
+                        "models": display_models,
+                        "strategy": str(combo.get("strategy") or ""),
+                    }
+                )
+                task_id = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or f"combo_{index + 1}"
+                if chain and task_id not in task_combos:
+                    task_combos[task_id] = chain
+            state["nexusroute_combos"] = normalized_combos
+            state["combos"] = task_combos
+            state["nexusroute_pulled_at"] = now
+            self._write(state)
+
+        return {
+            "pulled": len(records),
+            "keys_added": keys_added,
+            "combos": len(combos),
+            "skipped": skipped,
+            "failed": 0,
+            "results": results,
+            "pulled_at": now,
+        }
+
     def get_provider_catalog(self) -> dict[str, Any]:
         state, entries = self._entries()
         self._ensure_quota_cache()
         providers = omniroute_catalog.effective_catalog(self.catalog_file)
+        known_ids = {str(item.get("id") or "") for item in providers}
+        pulled_ids = {str(item) for item in state.get("nexusroute_provider_ids") or []}
+        for index, item in enumerate(providers):
+            if str(item.get("id") or "") in pulled_ids:
+                providers[index] = {**item, "source": "nexusroute"}
+        for item in self._nexusroute_imports(state):
+            if str(item.get("id") or "") not in known_ids:
+                providers.append(item)
+                known_ids.add(str(item.get("id") or ""))
         groups: list[dict[str, Any]] = []
         counts: dict[str, int] = {}
         flat: list[dict[str, Any]] = []
@@ -1892,6 +2142,11 @@ class NexusRouter:
             counts[tier] = len(rows)
             flat.extend(rows)
         counts["total"] = len(flat)
+        nexusroute_meta = {
+            "pulled_at": state.get("nexusroute_pulled_at"),
+            "combos": state.get("nexusroute_combos") or [],
+            "imported": len(self._nexusroute_imports(state)),
+        }
         sync_state = omniroute_catalog.read_sync_state(self.catalog_file)
         return {
             "groups": groups,
@@ -1901,6 +2156,7 @@ class NexusRouter:
             "usage_day": self._quota_day,
             "compression": self._compression_summary(),
             "sync": omniroute_catalog.public_sync_state(sync_state),
+            "nexusroute": nexusroute_meta,
             "notice": omniroute_catalog.MIT_NOTICE,
             "rule": omniroute_catalog.HOSTED_ONLY_RULE,
             "source": {

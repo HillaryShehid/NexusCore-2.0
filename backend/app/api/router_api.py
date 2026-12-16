@@ -582,11 +582,11 @@ def router_stats(pool: NexusRouter = Depends(get_key_pool)) -> RouterStats:
 def _require_catalog_owner(
     user: AuthUser = Depends(get_current_user),
 ) -> AuthUser:
-    """Only the owner may run or apply shared OmniRoute catalog updates."""
+    """Only the owner may run or apply shared NexusRoute catalog updates."""
     if not (user.is_admin or user.local):
         raise HTTPException(
             status_code=403,
-            detail="Only the owner can check OmniRoute for updates or apply catalog changes.",
+            detail="Only the owner can check NexusRoute for updates or apply catalog changes.",
         )
     return user
 
@@ -1036,7 +1036,7 @@ def router_image(
     return Response(content=result["image_bytes"], media_type=result["mime_type"])
 
 
-# --- Hosted OmniRoute (NexusRoute) bridge ------------------------------------
+# --- Hosted NexusRoute (NexusRoute) bridge ------------------------------------
 
 
 class OmniRouteLaunchIn(BaseModel):
@@ -1068,6 +1068,16 @@ class OmniRouteMigrateOut(BaseModel):
     results: list[dict[str, Any]] = []
 
 
+class NexusRoutePullOut(BaseModel):
+    pulled: int
+    keys_added: int
+    combos: int
+    skipped: int
+    failed: int
+    results: list[dict[str, Any]] = []
+    pulled_at: str | None = None
+
+
 @router.get("/omniroute/status", response_model=OmniRouteStatusOut)
 async def omniroute_status(
     user: AuthUser = Depends(get_current_user),
@@ -1084,7 +1094,7 @@ def omniroute_launch(
     payload: OmniRouteLaunchIn | None = None,
     user: AuthUser = Depends(get_current_user),
 ) -> OmniRouteLaunchOut:
-    """Return a short-lived, signed handoff link into the OmniRoute console."""
+    """Return a short-lived, signed handoff link into the NexusRoute console."""
     from app.services import omniroute_bridge
 
     try:
@@ -1094,15 +1104,24 @@ def omniroute_launch(
     return OmniRouteLaunchOut(url=url)
 
 
-@router.post("/omniroute/migrate", response_model=OmniRouteMigrateOut)
-async def omniroute_migrate(
+@router.post("/nexusroute/pull", response_model=NexusRoutePullOut)
+async def nexusroute_pull(
     pool: NexusRouter = Depends(get_key_pool),
-) -> OmniRouteMigrateOut:
-    """Copy the signed-in account's existing provider pool into OmniRoute."""
+) -> NexusRoutePullOut:
+    """Pull the owner's NexusRoute providers, keys and combos into Nexus (one-way)."""
     from app.services import omniroute_bridge
 
     try:
-        result = await omniroute_bridge.migrate_pool(pool)
+        result = await omniroute_bridge.pull_into_pool(pool)
     except omniroute_bridge.OmniRouteBridgeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    return OmniRouteMigrateOut(**result)
+    return NexusRoutePullOut(**result)
+
+
+@router.post("/omniroute/migrate", response_model=OmniRouteMigrateOut)
+async def omniroute_migrate() -> OmniRouteMigrateOut:
+    """Retired push path: Nexus keys are never pushed into NexusRoute."""
+    raise HTTPException(
+        status_code=410,
+        detail="Pushing Nexus keys into NexusRoute is disabled. Use Pull from NexusRoute instead.",
+    )

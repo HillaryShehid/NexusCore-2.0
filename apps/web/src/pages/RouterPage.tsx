@@ -91,7 +91,7 @@ const STRATEGY_OPTIONS: RoutingStrategyOption[] = [
 
 const ROUTER_SECTIONS: Array<{ id: string; label: string; icon: IconName }> = [
   { id: 'router-overview', label: 'Overview', icon: 'overview' },
-  { id: 'router-omniroute', label: 'OmniRoute console', icon: 'server' },
+  { id: 'router-omniroute', label: 'NexusRoute console', icon: 'server' },
   { id: 'router-endpoint', label: 'Endpoint', icon: 'globe' },
   { id: 'router-providers', label: 'Providers', icon: 'server' },
   { id: 'router-requests', label: 'Requests', icon: 'hash' },
@@ -99,7 +99,7 @@ const ROUTER_SECTIONS: Array<{ id: string; label: string; icon: IconName }> = [
   { id: 'router-models', label: 'Models by task', icon: 'route' },
   { id: 'router-quotas', label: 'Quotas', icon: 'trophy' },
   { id: 'router-compression', label: 'Compression', icon: 'blocks' },
-  { id: 'router-sync', label: 'OmniRoute sync', icon: 'globe' },
+  { id: 'router-sync', label: 'NexusRoute sync', icon: 'globe' },
 ]
 
 const statusStyles: Record<KeyStatus, string> = {

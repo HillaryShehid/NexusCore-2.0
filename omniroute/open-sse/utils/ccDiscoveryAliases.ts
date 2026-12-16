@@ -4,7 +4,7 @@
  * Claude Code's gateway model discovery only lists models whose id begins with
  * `claude` or `anthropic` — any other provider prefix (`kimi/…`, `gemini-cli/…`,
  * combo names, etc.) is invisible to it even when the underlying model is fully
- * routable through OmniRoute. To make every enabled model reachable from Claude
+ * routable through NexusRoute. To make every enabled model reachable from Claude
  * Code without renaming anything in the real catalog, this module synthesizes a
  * mirror entry for each eligible model:
  *
@@ -60,7 +60,7 @@ interface CcDiscoveryCatalogEntry {
 /**
  * True for an entry synthesized by {@link appendCcDiscoveryAliases}. Later catalog
  * passes use it to avoid re-mirroring a mirror: the alias only resolves through
- * OmniRoute's own `claude/` strip, so no upstream provider can route it.
+ * NexusRoute's own `claude/` strip, so no upstream provider can route it.
  */
 export function isCcDiscoveryAlias(model: CcDiscoveryCatalogEntry): boolean {
   return model?.[CC_DISCOVERY_ALIAS] === true;
@@ -149,7 +149,7 @@ export function appendCcDiscoveryAliases<T extends CcDiscoveryCatalogEntry>(
       // root must stay the full name verbatim — only real provider-qualified ids get
       // the "/" stripped down to the bare model name.
       root: isCombo ? id : bareModelName(id),
-      display_name: `${label} (OmniRoute)`,
+      display_name: `${label} (NexusRoute)`,
       [CC_DISCOVERY_ALIAS]: true,
     } as T);
   }

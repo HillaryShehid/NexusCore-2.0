@@ -15,7 +15,7 @@ const STATIC_RECOVERY_HINTS: Readonly<Record<string, ComboRecoveryHint>> = {
   max_attempts_exceeded: {
     action: "try-auto",
     next_step:
-      "Every candidate in this combo failed. Switch to model: auto to let OmniRoute pick a working provider, or pick a different combo.",
+      "Every candidate in this combo failed. Switch to model: auto to let NexusRoute pick a working provider, or pick a different combo.",
   },
   all_accounts_inactive: {
     action: "switch-combo",
@@ -74,7 +74,7 @@ export function buildRecoveryHint(
       return {
         action: "try-auto",
         next_step:
-          "Every model in this combo failed. Switch to model: auto to let OmniRoute pick a working provider, or wait a few seconds for rate limits to recover.",
+          "Every model in this combo failed. Switch to model: auto to let NexusRoute pick a working provider, or wait a few seconds for rate limits to recover.",
         ...(typeof retryAfterSeconds === "number" && retryAfterSeconds > 0
           ? { retry_after_seconds: retryAfterSeconds }
           : {}),

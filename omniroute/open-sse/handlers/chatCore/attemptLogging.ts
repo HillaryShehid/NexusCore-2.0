@@ -239,7 +239,7 @@ export function applyVideoBridgeLogRedaction(
 
 /**
  * Extract the OpenAI Responses API response id this attempt produced, so it
- * can be indexed for OmniRoute-native `previous_response_id` continuation
+ * can be indexed for NexusRoute-native `previous_response_id` continuation
  * (see src/lib/db/responsesContinuationStore.ts). Only meaningful when the
  * client actually used the Responses endpoint -- a Chat Completions
  * `chatcmpl-*` id must never be mistaken for a Responses response id.
@@ -672,7 +672,7 @@ export function persistAttemptLogs(args: PersistAttemptLogsArgs, ctx: PersistAtt
   // nothing was published — the row stores NULL (no wait), never throws.
   const addedWait = readAddedWait();
   // First-upstream-dispatch stamp for queue_wait_ms: how long this execution
-  // waited inside OmniRoute (scheduling, translation, parking) before the
+  // waited inside NexusRoute (scheduling, translation, parking) before the
   // first byte left for the provider. Null when nothing was dispatched
   // (rejected before egress) — mirrors the addedWait late-read above.
   const upstreamDispatchedAt = readUpstreamDispatchedAt();

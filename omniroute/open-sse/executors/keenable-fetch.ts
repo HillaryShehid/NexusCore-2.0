@@ -5,11 +5,11 @@
  * keenable-search).
  *   keyless: GET https://api.keenable.ai/v1/fetch/public?url=<url>
  *   keyed:   GET https://api.keenable.ai/v1/fetch?url=<url> with `X-API-Key`
- * Both carry `X-Keenable-Title: OmniRoute`. The key only lifts the keyless
+ * Both carry `X-Keenable-Title: NexusRoute`. The key only lifts the keyless
  * per-IP rate limits. Response: `{ url, title, content, description }` with
  * `content` as Markdown.
  *
- * Markdown only, so other OmniRoute fetch formats are rejected with 400 before
+ * Markdown only, so other NexusRoute fetch formats are rejected with 400 before
  * any network call. Content is capped at 100,000 characters.
  *
  * The key only ever goes to the fixed Keenable host and redirects are refused.

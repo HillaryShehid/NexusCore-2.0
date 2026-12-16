@@ -85,7 +85,7 @@ function recordGrokUpstreamStatus(status: number): void {
 }
 
 // ─── Model mappings ─────────────────────────────────────────────────────────
-// Grok Web exposes UI modes, not stable public model IDs. Keep OmniRoute model
+// Grok Web exposes UI modes, not stable public model IDs. Keep NexusRoute model
 // IDs mapped directly to Grok's modeId field.
 
 interface GrokModelInfo {

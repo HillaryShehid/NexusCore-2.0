@@ -551,3 +551,311 @@ body.nx-keyboard-open .nexus-panel-page .nx-messages {
   }
 }
 
+/* ---- consolidated responsive rules ---- */
+/* ------------------------------------------------------------ responsive */
+
+@media (max-width: 1279px) {
+  .nx-breadcrumb {
+    display: none;
+  }
+}
+
+@media (max-width: 1180px) {
+  :root {
+    --nx-overview-orb-size: 176px;
+  }
+
+  .nx-tile-value-hero {
+    font-size: clamp(2.8rem, 5vw, 4rem);
+  }
+}
+
+@media (max-width: 1023px) {
+  :root {
+    --nx-cmd-h: 62px;
+    --nx-dock-space: 66px;
+    --nx-overview-orb-size: 156px;
+  }
+
+  .nx-app::before {
+    background:
+      radial-gradient(52% 40% at 88% -8%, rgba(95, 240, 211, 0.085), transparent 70%),
+      linear-gradient(rgba(95, 240, 211, 0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(95, 240, 211, 0.035) 1px, transparent 1px);
+    background-size: auto, 42px 42px, 42px 42px;
+    -webkit-mask-image: radial-gradient(ellipse 95% 55% at 50% 0%, #000 0%, rgba(0, 0, 0, 0.45) 55%, transparent 86%);
+    mask-image: radial-gradient(ellipse 95% 55% at 50% 0%, #000 0%, rgba(0, 0, 0, 0.45) 55%, transparent 86%);
+  }
+
+  .nx-page {
+    padding: 20px 18px calc(var(--nx-tab-h) + var(--nx-dock-space) + 24px);
+  }
+
+  .nx-page-chat {
+    height: calc(100vh - var(--nx-cmd-h) - var(--nx-tab-h) - var(--nx-dock-space));
+    height: calc(100dvh - var(--nx-cmd-h) - var(--nx-tab-h) - var(--nx-dock-space));
+    padding: 0;
+  }
+
+  .nx-command {
+    padding: 10px 14px;
+    gap: 8px;
+  }
+
+  .nx-tabbar {
+    border-top-color: var(--line);
+    background: rgba(5, 11, 14, 0.93);
+  }
+
+  .nx-tab {
+    position: relative;
+    border-radius: 12px;
+    font-size: 10px;
+    letter-spacing: 0.03em;
+  }
+
+  .nx-tab-active {
+    background: rgba(95, 240, 211, 0.09);
+    color: var(--teal);
+  }
+
+  .nx-tab-active::after {
+    position: absolute;
+    top: 2px;
+    left: 50%;
+    width: 18px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--teal);
+    box-shadow: 0 0 8px rgba(95, 240, 211, 0.6);
+    content: "";
+    transform: translateX(-50%);
+  }
+
+  .nx-dock {
+    right: 0;
+    bottom: calc(var(--nx-tab-h) + 8px);
+    left: 0;
+    width: min(calc(100% - 16px), 440px);
+    max-width: none;
+    min-height: 54px;
+    margin-inline: auto;
+    padding: 8px 10px;
+    border-radius: 15px;
+  }
+
+  .nx-dock-orb {
+    width: 34px;
+    height: 34px;
+  }
+
+  .nx-dock-go {
+    width: 22px;
+    height: 22px;
+  }
+
+  /* The floating assistant has its own orb and composer; keep the dock out of
+     its way while it is open. */
+  body.nx-assistant-open .nx-dock {
+    display: none;
+  }
+
+  .nx-footer {
+    padding-bottom: 8px;
+  }
+}
+
+@media (max-width: 1023px) and (max-height: 520px) {
+  :root {
+    --nx-dock-space: 0px;
+  }
+
+  .nx-dock {
+    display: none;
+  }
+
+  .nx-chat-hero {
+    display: none;
+  }
+
+  .nx-chat-page {
+    gap: 0;
+    padding: 8px 10px 6px;
+  }
+}
+
+@media (max-width: 900px) {
+  .nx-bento-head {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .nx-bento-side {
+    width: 100%;
+    flex-direction: column;
+  }
+
+  .nx-overview-core-stage {
+    padding: 10px 12px;
+  }
+
+  .nx-bento-actions {
+    justify-content: flex-start;
+  }
+
+  .router-product-layout,
+  .router-provider-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .nx-app .section-page .section-hero {
+    padding: 20px 18px;
+    border-radius: 18px;
+  }
+
+  .nx-app .section-page .section-heading {
+    font-size: clamp(1.95rem, 9vw, 2.45rem);
+  }
+
+  .nx-app .section-page .section-lede {
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  .nx-app .section-page .panel,
+  .nx-app .section-page .bg-panel,
+  .nx-app .section-page .bg-card {
+    padding: 16px 15px;
+    border-radius: 16px;
+  }
+
+  .nx-app .section-page .stat-card {
+    padding: 14px;
+    border-radius: 14px;
+  }
+
+  .nx-app .section-page .stat-value {
+    font-size: clamp(1.75rem, 7.6vw, 2.3rem);
+  }
+
+  .nx-tile {
+    padding: 15px;
+    border-radius: 16px;
+  }
+
+  .nx-page-title {
+    font-size: clamp(2rem, 9.4vw, 2.6rem);
+  }
+
+  .nx-page-lede {
+    font-size: 13.5px;
+  }
+
+  .nx-chat-title {
+    font-size: clamp(1.85rem, 7.4vw, 2.45rem);
+  }
+
+  .nx-chat-sub {
+    display: none;
+  }
+
+  .nx-chat-page .nexus-panel-page {
+    border-radius: 20px;
+  }
+
+  .nx-dock-detail {
+    font-size: 11px;
+  }
+
+  .nx-dock-name {
+    font-size: 9px;
+  }
+
+  .nx-dock-state {
+    font-size: 8.5px;
+  }
+}
+
+@media (max-width: 540px) {
+  :root {
+    --nx-overview-orb-size: 132px;
+  }
+
+  .nx-page {
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+
+  .nx-page-chat {
+    padding-right: 0;
+    padding-left: 0;
+  }
+
+  .nx-tile-value {
+    font-size: clamp(2.2rem, 10.5vw, 2.9rem);
+  }
+
+  .nx-tile-value-hero {
+    font-size: clamp(2.7rem, 14vw, 3.8rem);
+  }
+
+  .nx-core-stage-meta {
+    display: none;
+  }
+
+  .nx-core-stage-slot-label {
+    font-size: 7.5px;
+  }
+
+  .nx-dock {
+    bottom: calc(var(--nx-tab-h) + 8px);
+    gap: 8px;
+    width: min(calc(100% - 16px), 420px);
+    padding: 7px 9px;
+  }
+
+  .nx-dock-orb {
+    width: 32px;
+    height: 32px;
+  }
+
+  .nx-dock-detail {
+    font-size: 10.5px;
+  }
+
+  .nx-dock-go {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+/* Keep the composer above the phone keyboard: hide the dock with the chrome. */
+body.nx-keyboard-open .nx-dock {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nx-tile,
+  .nx-tile:hover,
+  .nx-dock,
+  .nx-dock:hover,
+  .nx-dock-go,
+  .nx-dock-halo,
+  .nx-dock-ring,
+  .nx-dock-nucleus,
+  .nx-overview-orb,
+  .nx-core-reset,
+  .nx-rail-link {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .nx-tile:hover,
+  .nx-dock:hover,
+  .nx-dock:hover .nx-dock-go,
+  .nx-overview-orb.is-dragging {
+    transform: none !important;
+  }
+}

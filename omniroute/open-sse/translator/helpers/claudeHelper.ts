@@ -34,7 +34,7 @@ function isThinkingLike(block: ClaudeContentBlock | null | undefined): boolean {
 /**
  * A thinking-ish block Anthropic cannot have issued: no signature/data, or the blob itself.
  * On historical turns a `thinking` block with empty text and a signature ("signed-empty",
- * the #15534 shape relayed by non-Anthropic legs) is foreign as well, unless OmniRoute
+ * the #15534 shape relayed by non-Anthropic legs) is foreign as well, unless NexusRoute
  * restored it from claudeThinkingStore.
  */
 function isUnsignedAnthropicThinking(block: ClaudeContentBlock, historical = false): boolean {
@@ -513,7 +513,7 @@ function markMessageCacheControl(msg: ClaudeMessage, ttl?: string): boolean {
 }
 
 /**
- * Build the cache marker OmniRoute adds when the client did not provide one.
+ * Build the cache marker NexusRoute adds when the client did not provide one.
  * Vertex defaults to five minutes when ttl is omitted; unlike 1h, that mode is
  * supported by every cache-capable Claude model on Vertex and has cheaper writes.
  */
@@ -634,7 +634,7 @@ export function ensurePassthroughCacheBreakpoints(
   return body;
 }
 
-/** Providers whose Claude Messages upstream takes OmniRoute-managed cache breakpoints. */
+/** Providers whose Claude Messages upstream takes NexusRoute-managed cache breakpoints. */
 function acceptsClaudeCacheBreakpoints(provider: string | null): boolean {
   return (
     provider === "claude" ||

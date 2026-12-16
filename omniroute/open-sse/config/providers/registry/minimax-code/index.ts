@@ -20,7 +20,7 @@ export const MINIMAX_CODE_MODELS = [
  *
  * Authentication stays in the user's local MiniMax Code profile: the provider
  * reads that profile to authenticate a run and writes a rotated credential
- * back to it, and OmniRoute stores no credential of its own.
+ * back to it, and NexusRoute stores no credential of its own.
  */
 export const minimaxCodeProvider: RegistryEntry = {
   id: "minimax-code",

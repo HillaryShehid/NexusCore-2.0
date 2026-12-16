@@ -385,6 +385,10 @@
 .router-provider-card h4 {
   position: relative;
   z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
   margin: 9px 0 0;
   overflow: hidden;
   color: var(--text);
@@ -392,8 +396,32 @@
   font-weight: 600;
   line-height: 1.3;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
   pointer-events: none;
+}
+
+.router-source-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border: 1px solid rgba(95, 240, 211, 0.28);
+  border-radius: 4px;
+  background: rgba(95, 240, 211, 0.08);
+  color: var(--teal);
+  font-family: var(--mono);
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  line-height: 1.3;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.router-pull-button {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .router-provider-card p {
@@ -2739,3 +2767,49 @@
     justify-content: center;
   }
 }
+
+/* ---- consolidated router page ---- */
+/* ------------------------------------------------------------ router page */
+
+.nx-app .router-page-head {
+  padding: 2px 2px 14px;
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.075);
+}
+
+.router-page-title {
+  margin-top: 6px;
+  font-size: clamp(1.95rem, 2.7vw, 2.4rem);
+}
+
+.router-page-lede {
+  margin-top: 6px;
+  font-size: 13.5px;
+}
+
+.router-shell {
+  margin-top: 2px;
+}
+
+.router-sidebar {
+  border-radius: 14px;
+  background: rgba(8, 16, 20, 0.78);
+}
+
+.router-sidebar button {
+  min-height: 34px;
+  border-radius: 9px;
+  font-size: 12px;
+}
+
+.router-section + .router-section {
+  margin-top: clamp(26px, 3vw, 38px);
+}
+
+.router-overview-grid article,
+.router-provider-card {
+  border-radius: 12px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent 110px),
+    rgba(9, 18, 22, 0.82);
+}
+

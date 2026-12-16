@@ -19,7 +19,7 @@ function catalogFixture(options: { canManage?: boolean; pending?: boolean } = {}
           id: 'newlab',
           name: 'New Lab',
           kind: 'new_provider',
-          summary: 'New provider in OmniRoute: New Lab (paid).',
+          summary: 'New provider in NexusRoute: New Lab (paid).',
           current: null,
           candidate: {
             key_url: 'https://newlab.example/keys',
@@ -31,7 +31,7 @@ function catalogFixture(options: { canManage?: boolean; pending?: boolean } = {}
           id: 'badnew',
           name: 'Bad New',
           kind: 'new_provider',
-          summary: 'New provider in OmniRoute: Bad New (paid).',
+          summary: 'New provider in NexusRoute: Bad New (paid).',
           current: null,
           candidate: { tier: 'paid' },
           applyable: false,
@@ -46,7 +46,7 @@ function catalogFixture(options: { canManage?: boolean; pending?: boolean } = {}
       last_checked_at: '2026-12-15T12:00:00+00:00',
       source_commit: '094a1aa1c0b2c54a4c4e3065948b3d4e9c1d0165',
       source_tag: 'v3.8.53',
-      source_release_name: 'OmniRoute v3.8.53',
+      source_release_name: 'NexusRoute v3.8.53',
       source_repo: 'cheaper-inference/OmniRoute',
       source_repo_url: 'https://github.com/cheaper-inference/OmniRoute',
       pending,
@@ -72,7 +72,7 @@ afterEach(() => {
 })
 
 describe('RouterSyncPanel', () => {
-  it('checks OmniRoute and applies a flagged update for review', async () => {
+  it('checks NexusRoute and applies a flagged update for review', async () => {
     const catalog = catalogFixture({ pending: true })
     const requests: { url: string; body?: unknown }[] = []
     vi.stubGlobal(
@@ -87,7 +87,7 @@ describe('RouterSyncPanel', () => {
         if (url.endsWith('/api/router/catalog/omniroute/apply')) {
           return jsonResponse({
             ...catalog.sync,
-            applied_now: [{ id: 'newlab', kind: 'new_provider', summary: 'New provider in OmniRoute: New Lab (paid).' }],
+            applied_now: [{ id: 'newlab', kind: 'new_provider', summary: 'New provider in NexusRoute: New Lab (paid).' }],
           })
         }
         return jsonResponse({ detail: 'Not found' }, 404)
@@ -105,7 +105,7 @@ describe('RouterSyncPanel', () => {
 
     expect(screen.getByText(/Last checked:/)).toBeInTheDocument()
     expect(screen.getByText(/Release: v3\.8\.53/)).toBeInTheDocument()
-    expect(screen.getByText('New provider in OmniRoute: New Lab (paid).')).toBeInTheDocument()
+    expect(screen.getByText('New provider in NexusRoute: New Lab (paid).')).toBeInTheDocument()
     expect(screen.getByText('Needs manual review')).toBeInTheDocument()
     expect(screen.getByText(/MIT License/)).toBeInTheDocument()
 
@@ -119,9 +119,9 @@ describe('RouterSyncPanel', () => {
     expect(onReload).toHaveBeenCalledWith(true)
     expect(onPoolChanged).toHaveBeenCalled()
 
-    fireEvent.click(screen.getByRole('button', { name: /check omniroute for updates/i }))
+    fireEvent.click(screen.getByRole('button', { name: /check nexusroute for updates/i }))
     await waitFor(() =>
-      expect(screen.getByText(/OmniRoute checked: no new changes to review\./)).toBeInTheDocument(),
+      expect(screen.getByText(/NexusRoute checked: no new changes to review\./)).toBeInTheDocument(),
     )
   })
 
@@ -135,10 +135,10 @@ describe('RouterSyncPanel', () => {
     )
 
     expect(
-      screen.queryByRole('button', { name: /check omniroute for updates/i }),
+      screen.queryByRole('button', { name: /check nexusroute for updates/i }),
     ).not.toBeInTheDocument()
     expect(
-      screen.getByText(/Only the owner can check OmniRoute for updates or apply changes\./),
+      screen.getByText(/Only the owner can check NexusRoute for updates or apply changes\./),
     ).toBeInTheDocument()
     expect(screen.getByText('Owner review only')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /apply update/i })).not.toBeInTheDocument()

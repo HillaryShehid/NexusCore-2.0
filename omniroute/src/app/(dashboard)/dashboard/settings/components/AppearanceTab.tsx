@@ -500,9 +500,9 @@ export default function AppearanceTab() {
               <Input
                 type="text"
                 aria-label={t("appName")}
-                value={settings.instanceName || "OmniRoute"}
+                value={settings.instanceName || "NexusRoute"}
                 onChange={(e) => updateSetting("instanceName", e.target.value)}
-                placeholder="OmniRoute"
+                placeholder="NexusRoute"
                 maxLength={100}
                 className="w-48 shrink-0"
               />

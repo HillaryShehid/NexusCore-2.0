@@ -492,7 +492,7 @@ export function resolveRequestedModel(
 // ─── Request encoder ───────────────────────────────────────────────────────
 
 /**
- * OpenAI tool shape (subset OmniRoute receives from clients). Cursor's
+ * OpenAI tool shape (subset NexusRoute receives from clients). Cursor's
  * AgentRunRequest carries declared tools as McpToolDefinition entries; the
  * model uses these to know what's invocable, then emits ExecServerMessage
  * mcp_args when it wants to call one (Phase 5 surfaces those as OpenAI
@@ -1197,7 +1197,7 @@ for (const field of EXTRA_EXEC_SERVER_FIELDS) {
 // McpStateExecArgs.server_identifiers
 const MSA_SERVER_IDENTIFIERS = 1;
 
-/** The MCP server name OmniRoute declares to Cursor for the client's tools. */
+/** The MCP server name NexusRoute declares to Cursor for the client's tools. */
 export const OMNIROUTE_MCP_SERVER_IDENTIFIER = "omniroute";
 
 /**
@@ -1356,7 +1356,7 @@ const MCP_SERVER_STATUS_READY = "ready";
 
 /**
  * Answer the blocking MCP state handshake (ExecServerMessage.mcp_state_exec_args,
- * field 36) by declaring OmniRoute as one MCP server exposing the client's tools.
+ * field 36) by declaring NexusRoute as one MCP server exposing the client's tools.
  *
  * Until this is answered Cursor emits nothing but heartbeats, and if the server
  * entry is missing the model reports the namespace as unavailable and silently

@@ -37,7 +37,7 @@ import { drainAwareFailureStatus, isInstanceDraining } from "../utils/drainStatu
  * with the tool calls the client has to run, and a plain chat turn is answered
  * with the text of the assistant.
  *
- * The provider does not persist a separate credential in OmniRoute's
+ * The provider does not persist a separate credential in NexusRoute's
  * connection database. It reads the local MiniMax Code profile (`~/.minimax`)
  * to authenticate the call and writes a rotated credential back to that file.
  */
