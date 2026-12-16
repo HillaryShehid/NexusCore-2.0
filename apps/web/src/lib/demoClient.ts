@@ -14,6 +14,18 @@ import type {
   BuiltSite,
   BuiltSiteSummary,
   Business,
+  BusinessCall,
+  BusinessCallOutcome,
+  BusinessChecklist,
+  BusinessCompany,
+  BusinessCompanyStatus,
+  BusinessDashboard,
+  BusinessFollowUp,
+  BusinessPayment,
+  BusinessPaymentStatus,
+  BusinessRevenue,
+  BusinessTeamMember,
+  BusinessWebsiteStatus,
   CallRecord,
   ChatMessage,
   ChatReply,
@@ -74,6 +86,7 @@ import {
 type Payload = Record<string, unknown>
 
 let state: DemoState = createDemoState()
+let demoFoundation: DemoBusinessFoundation = seedDemoBusinessFoundation()
 let installGuardAttached = false
 let demoKeylessEnabled = new Set<string>(['pollinations'])
 let demoCatalogLastChecked: string | null = null
@@ -84,6 +97,7 @@ let demoRequests: RouterRequestLogRow[] = seedDemoRequests()
 
 export function resetDemoState(): void {
   state = createDemoState()
+  demoFoundation = seedDemoBusinessFoundation()
   demoKeylessEnabled = new Set<string>(['pollinations'])
   demoCatalogLastChecked = null
   demoUsageReset.clear()
@@ -1708,6 +1722,788 @@ function updateTour(payload: Payload): AuthUser {
   return userView()
 }
 
+// ------------------------------------------------------- business foundation
+
+const BIZ_COMPANY_STATUSES: BusinessCompanyStatus[] = [
+  'new',
+  'interested',
+  'call_booked',
+  'sold',
+  'lost',
+]
+const BIZ_WEBSITE_STATUSES: BusinessWebsiteStatus[] = ['none', 'old', 'needs_work']
+const BIZ_OUTCOMES: BusinessCallOutcome[] = [
+  'no_answer',
+  'decision_maker_reached',
+  'interested',
+  'not_interested',
+  'follow_up',
+  'sold',
+]
+const BIZ_PAYMENT_STATUSES: BusinessPaymentStatus[] = ['expected', 'invoiced', 'paid']
+
+type DemoFoundationTeam = {
+  id: string
+  name: string
+  email: string
+  created_at: string
+  updated_at: string
+}
+
+type DemoBusinessFoundation = {
+  team: DemoFoundationTeam[]
+  companies: BusinessCompany[]
+  calls: BusinessCall[]
+  payments: BusinessPayment[]
+}
+
+function seedDemoBusinessFoundation(): DemoBusinessFoundation {
+  const now = new Date()
+  const today = dateKeyOf(now)
+  const dayOffset = (days: number) => {
+    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days)
+    return dateKeyOf(next)
+  }
+  const monthOffset = (months: number) => {
+    const next = new Date(now.getFullYear(), now.getMonth() + months, 1)
+    return dateKeyOf(next).slice(0, 7)
+  }
+  const stamp = now.toISOString()
+  const twoDaysAgo = dayOffset(-2)
+  const yesterday = dayOffset(-1)
+  const currentMonth = monthOffset(0)
+  const lastMonth = monthOffset(-1)
+  const emptyChecklist: BusinessChecklist = {
+    contacted: false,
+    decision_maker_reached: false,
+    interested: false,
+    price_discussed: false,
+    follow_up_required: false,
+    sold: false,
+  }
+  const team: DemoFoundationTeam[] = [
+    {
+      id: 'biz-team-maya',
+      name: 'Maya Chen',
+      email: 'maya@example.com',
+      created_at: stamp,
+      updated_at: stamp,
+    },
+    {
+      id: 'biz-team-jordan',
+      name: 'Jordan Lee',
+      email: 'jordan@example.com',
+      created_at: stamp,
+      updated_at: stamp,
+    },
+  ]
+  const companies: BusinessCompany[] = [
+    {
+      id: 'biz-co-willow',
+      company_name: 'Willow & Stone Coffee',
+      location: 'Portland, OR',
+      services: 'Coffee, wholesale beans, subscriptions',
+      website_status: 'old',
+      social_google: 'Willow & Stone Coffee on Google Maps',
+      social_instagram: '@willowandstone',
+      social_facebook: 'Willow & Stone Coffee',
+      phone: '+1 503-555-0187',
+      email: 'hana@willowandstone.example',
+      source: 'Walk-in',
+      status: 'interested',
+      assigned_to: 'biz-team-jordan',
+      assigned_to_name: 'Jordan Lee',
+      notes: 'Hana wants the wholesale ordering page ready before the spring roast.',
+      research_profile: {},
+      created_at: stamp,
+      last_touched_at: `${yesterday}T15:30:00.000Z`,
+      call_count: 1,
+      last_called_at: `${yesterday}T15:30`,
+      next_follow_up: twoDaysAgo,
+      follow_up_overdue: true,
+    },
+    {
+      id: 'biz-co-harbor',
+      company_name: 'Harbor Light Dental',
+      location: 'Portland, OR',
+      services: 'Family dentistry, cleanings, orthodontics',
+      website_status: 'needs_work',
+      social_google: 'Harbor Light Dental on Google Maps',
+      social_instagram: '@harborlightdental',
+      social_facebook: 'Harbor Light Dental',
+      phone: '+1 503-555-0134',
+      email: 'office@harborlightdental.example',
+      source: 'Referral',
+      status: 'call_booked',
+      assigned_to: 'biz-team-maya',
+      assigned_to_name: 'Maya Chen',
+      notes: 'Office manager asked for a booking page quote by phone.',
+      research_profile: {},
+      created_at: stamp,
+      last_touched_at: `${today}T09:15:00.000Z`,
+      call_count: 1,
+      last_called_at: `${today}T09:15`,
+      next_follow_up: today,
+      follow_up_overdue: false,
+    },
+    {
+      id: 'biz-co-aster',
+      company_name: 'Aster Yoga',
+      location: 'Beaverton, OR',
+      services: 'Studio classes, teacher training',
+      website_status: 'none',
+      social_google: 'Aster Yoga on Google Maps',
+      social_instagram: '@asteryoga',
+      social_facebook: '',
+      phone: '+1 503-555-0162',
+      email: 'hello@asteryoga.example',
+      source: 'Google Maps',
+      status: 'new',
+      assigned_to: 'biz-team-maya',
+      assigned_to_name: 'Maya Chen',
+      notes: '',
+      research_profile: {},
+      created_at: stamp,
+      last_touched_at: stamp,
+      call_count: 0,
+      last_called_at: null,
+      next_follow_up: null,
+      follow_up_overdue: false,
+    },
+  ]
+  const calls: BusinessCall[] = [
+    {
+      id: 'biz-call-2',
+      company_id: 'biz-co-harbor',
+      company_name: 'Harbor Light Dental',
+      company_status: 'call_booked',
+      caller_id: 'biz-team-maya',
+      caller_name: 'Maya Chen',
+      called_at: `${today}T09:15`,
+      outcome: 'interested',
+      notes: 'Office manager wants a booking page quote by phone.',
+      next_follow_up: today,
+      checklist: {
+        ...emptyChecklist,
+        contacted: true,
+        decision_maker_reached: true,
+        interested: true,
+        price_discussed: true,
+        follow_up_required: true,
+      },
+      created_at: stamp,
+    },
+    {
+      id: 'biz-call-1',
+      company_id: 'biz-co-willow',
+      company_name: 'Willow & Stone Coffee',
+      company_status: 'interested',
+      caller_id: 'biz-team-jordan',
+      caller_name: 'Jordan Lee',
+      called_at: `${yesterday}T15:30`,
+      outcome: 'follow_up',
+      notes: 'Hana wants the wholesale ordering page before the spring roast.',
+      next_follow_up: twoDaysAgo,
+      checklist: {
+        ...emptyChecklist,
+        contacted: true,
+        decision_maker_reached: true,
+        interested: true,
+        follow_up_required: true,
+      },
+      created_at: stamp,
+    },
+  ]
+  const payments: BusinessPayment[] = [
+    {
+      id: 'biz-pay-3',
+      company_id: 'biz-co-aster',
+      company_name: 'Aster Yoga',
+      project_name: 'Spring landing page',
+      amount_cents: 85000,
+      status: 'expected',
+      payment_date: today,
+      note: 'Waiting on the signed quote.',
+      created_at: stamp,
+      updated_at: stamp,
+    },
+    {
+      id: 'biz-pay-2',
+      company_id: 'biz-co-harbor',
+      company_name: 'Harbor Light Dental',
+      project_name: 'Booking page',
+      amount_cents: 140000,
+      status: 'invoiced',
+      payment_date: today,
+      note: 'Invoice sent after the scope call.',
+      created_at: stamp,
+      updated_at: stamp,
+    },
+    {
+      id: 'biz-pay-1',
+      company_id: 'biz-co-willow',
+      company_name: 'Willow & Stone Coffee',
+      project_name: 'Wholesale ordering page',
+      amount_cents: 240000,
+      status: 'paid',
+      payment_date: `${currentMonth}-05`,
+      note: 'Paid in full.',
+      created_at: stamp,
+      updated_at: stamp,
+    },
+    {
+      id: 'biz-pay-0',
+      company_id: 'biz-co-willow',
+      company_name: 'Willow & Stone Coffee',
+      project_name: 'Care plan',
+      amount_cents: 60000,
+      status: 'paid',
+      payment_date: `${lastMonth}-12`,
+      note: 'Monthly care plan.',
+      created_at: stamp,
+      updated_at: stamp,
+    },
+  ]
+  return { team, companies, calls, payments }
+}
+
+function demoBizFollowUps(today: string): BusinessFollowUp[] {
+  const latest = new Map<string, BusinessCall>()
+  for (const call of demoFoundation.calls) {
+    const current = latest.get(call.company_id)
+    if (
+      !current ||
+      call.called_at > current.called_at ||
+      (call.called_at === current.called_at && call.created_at >= current.created_at)
+    ) {
+      latest.set(call.company_id, call)
+    }
+  }
+  const items: BusinessFollowUp[] = []
+  for (const call of latest.values()) {
+    const company = demoFoundation.companies.find((item) => item.id === call.company_id)
+    if (!company || !call.next_follow_up) continue
+    if (company.status === 'sold' || company.status === 'lost') continue
+    const callMember = call.caller_id
+      ? demoFoundation.team.find((member) => member.id === call.caller_id)
+      : undefined
+    const assigned = company.assigned_to
+      ? demoFoundation.team.find((member) => member.id === company.assigned_to)
+      : undefined
+    const rawCaller = callMember?.name || call.caller_name || 'Unassigned'
+    const due = call.next_follow_up
+    const overdue = due < today
+    const daysOverdue = overdue
+      ? Math.max(
+          1,
+          Math.round(
+            (Date.parse(`${today}T00:00:00`) - Date.parse(`${due}T00:00:00`)) / 86_400_000,
+          ),
+        )
+      : 0
+    items.push({
+      company_id: company.id,
+      company_name: company.company_name,
+      company_status: company.status,
+      caller_id: assigned?.id ?? call.caller_id ?? null,
+      caller_name: assigned?.name ?? rawCaller,
+      last_caller_name: rawCaller,
+      outcome: call.outcome,
+      due_date: due,
+      overdue,
+      days_overdue: daysOverdue,
+    })
+  }
+  return items.sort(
+    (a, b) => a.due_date.localeCompare(b.due_date) || a.company_name.localeCompare(b.company_name),
+  )
+}
+
+function demoBizTeam(today: string): BusinessTeamMember[] {
+  const followUps = demoBizFollowUps(today)
+  return [...demoFoundation.team]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((member) => {
+      const open = followUps
+        .filter((item) => item.caller_id === member.id)
+        .map((item) => ({
+          company_id: item.company_id,
+          company_name: item.company_name,
+          due_date: item.due_date,
+          overdue: item.overdue,
+          outcome: item.outcome,
+        }))
+      return {
+        ...member,
+        open_follow_up_count: open.length,
+        open_follow_ups: open,
+      }
+    })
+}
+
+function demoBizCompany(company: BusinessCompany, today: string): BusinessCompany {
+  const followUps = demoBizFollowUps(today)
+  const next = followUps.find((item) => item.company_id === company.id)
+  const calls = demoFoundation.calls.filter((call) => call.company_id === company.id)
+  const lastCalledAt = calls.reduce<string | null>(
+    (latest, call) => (!latest || call.called_at > latest ? call.called_at : latest),
+    null,
+  )
+  const member = company.assigned_to
+    ? demoFoundation.team.find((item) => item.id === company.assigned_to)
+    : undefined
+  return {
+    ...company,
+    assigned_to_name: member?.name ?? null,
+    call_count: calls.length,
+    last_called_at: lastCalledAt,
+    next_follow_up: next?.due_date ?? null,
+    follow_up_overdue: next?.overdue ?? false,
+  }
+}
+
+function demoBizRevenue(month?: string): BusinessRevenue {
+  const target = month || todayKey().slice(0, 7)
+  let year = Number(target.slice(0, 4)) || new Date().getFullYear()
+  let monthNumber = Number(target.slice(5, 7)) || 1
+  monthNumber -= 1
+  if (monthNumber === 0) {
+    monthNumber = 12
+    year -= 1
+  }
+  const lastMonth = `${year}-${String(monthNumber).padStart(2, '0')}`
+  const paidIn = (prefix: string) =>
+    demoFoundation.payments
+      .filter((payment) => payment.status === 'paid' && payment.payment_date.startsWith(prefix))
+      .reduce((total, payment) => total + payment.amount_cents, 0)
+  const expected = demoFoundation.payments
+    .filter((payment) => payment.status === 'expected')
+    .reduce((total, payment) => total + payment.amount_cents, 0)
+  const invoiced = demoFoundation.payments
+    .filter((payment) => payment.status === 'invoiced')
+    .reduce((total, payment) => total + payment.amount_cents, 0)
+  return {
+    month: target,
+    last_month: lastMonth,
+    this_month_cents: paidIn(target),
+    last_month_cents: paidIn(lastMonth),
+    unpaid_cents: expected + invoiced,
+    expected_cents: expected,
+    invoiced_cents: invoiced,
+  }
+}
+
+function demoBizDashboard(today: string): BusinessDashboard {
+  const pipeline = { new: 0, interested: 0, call_booked: 0, sold: 0, lost: 0, total: 0 }
+  for (const company of demoFoundation.companies) {
+    pipeline[company.status] += 1
+    pipeline.total += 1
+  }
+  const followUps = demoBizFollowUps(today)
+  const due = followUps.filter((item) => item.due_date <= today)
+  return {
+    today,
+    month: today.slice(0, 7),
+    due_follow_ups: due,
+    overdue_follow_up_count: due.filter((item) => item.overdue).length,
+    new_leads_no_call: demoFoundation.companies
+      .filter(
+        (company) =>
+          company.status === 'new' &&
+          !demoFoundation.calls.some((call) => call.company_id === company.id),
+      )
+      .map((company) => ({
+        id: company.id,
+        company_name: company.company_name,
+        location: company.location,
+        status: company.status,
+        assigned_to: company.assigned_to,
+        assigned_to_name:
+          demoFoundation.team.find((member) => member.id === company.assigned_to)?.name ?? null,
+        created_at: company.created_at,
+        last_touched_at: company.last_touched_at,
+      })),
+    unpaid_payments: demoFoundation.payments
+      .filter((payment) => payment.status === 'expected' || payment.status === 'invoiced')
+      .sort((a, b) => a.payment_date.localeCompare(b.payment_date)),
+    pipeline,
+    revenue: demoBizRevenue(today.slice(0, 7)),
+    team: demoBizTeam(today),
+  }
+}
+
+function demoBizStatusAfterCall(
+  current: BusinessCompanyStatus,
+  outcome: BusinessCallOutcome,
+  checklist: BusinessChecklist,
+): BusinessCompanyStatus {
+  if (current === 'sold') return 'sold'
+  if (checklist.sold || outcome === 'sold') return 'sold'
+  if (outcome === 'not_interested') return 'lost'
+  if (
+    (outcome === 'interested' || outcome === 'decision_maker_reached' || outcome === 'follow_up') &&
+    (current === 'new' || current === 'lost')
+  ) {
+    return 'interested'
+  }
+  return current
+}
+
+function demoBizChecklist(value: unknown): BusinessChecklist {
+  const raw = value && typeof value === 'object' ? (value as Payload) : {}
+  return {
+    contacted: Boolean(raw.contacted),
+    decision_maker_reached: Boolean(raw.decision_maker_reached),
+    interested: Boolean(raw.interested),
+    price_discussed: Boolean(raw.price_discussed),
+    follow_up_required: Boolean(raw.follow_up_required),
+    sold: Boolean(raw.sold),
+  }
+}
+
+function handleDemoBusiness(
+  method: string,
+  id: string | undefined,
+  sub: string | undefined,
+  subId: string | undefined,
+  query: URLSearchParams,
+  payload: Payload,
+): { handled: boolean; value?: unknown } {
+  const done = (value?: unknown) => ({ handled: true, value })
+  const has = (key: string) => Object.prototype.hasOwnProperty.call(payload, key)
+  const today = query.get('today') || todayKey()
+
+  if (id === 'team') {
+    if (!sub && method === 'GET') {
+      return done(demoBizTeam(today))
+    }
+    if (!sub && method === 'POST') {
+      const name = text(payload.name).trim()
+      const email = text(payload.email).trim()
+      if (!name) fail('Write the team member’s name.')
+      if (!email || !email.includes('@')) fail('Write an email like name@example.com.')
+      if (demoFoundation.team.some((member) => member.name.toLowerCase() === name.toLowerCase())) {
+        fail('That person is already on the team.')
+      }
+      const stamp = nowIso()
+      const member: DemoFoundationTeam = {
+        id: nextStringId('biz-team'),
+        name: name.slice(0, 120),
+        email: email.slice(0, 200),
+        created_at: stamp,
+        updated_at: stamp,
+      }
+      demoFoundation.team.push(member)
+      return done(demoBizTeam(today).find((item) => item.id === member.id))
+    }
+    if (sub && !subId && method === 'PATCH') {
+      const member = demoFoundation.team.find((item) => item.id === sub)
+      if (!member) notFound('team member')
+      if (has('name')) {
+        const name = text(payload.name).trim()
+        if (!name) fail('Write the team member’s name.')
+        member.name = name.slice(0, 120)
+      }
+      if (has('email')) {
+        member.email = text(payload.email).trim().slice(0, 200)
+      }
+      member.updated_at = nowIso()
+      return done(demoBizTeam(today).find((item) => item.id === member.id))
+    }
+    if (sub && !subId && method === 'DELETE') {
+      const index = demoFoundation.team.findIndex((item) => item.id === sub)
+      if (index === -1) notFound('team member')
+      demoFoundation.team.splice(index, 1)
+      for (const company of demoFoundation.companies) {
+        if (company.assigned_to === sub) company.assigned_to = null
+      }
+      for (const call of demoFoundation.calls) {
+        if (call.caller_id === sub) call.caller_id = null
+      }
+      return done()
+    }
+    return { handled: false }
+  }
+
+  if (id === 'companies') {
+    if (!sub && method === 'GET') {
+      return done(demoFoundation.companies.map((company) => demoBizCompany(company, today)))
+    }
+    if (!sub && method === 'POST') {
+      const name = text(payload.company_name).trim()
+      if (!name) fail('Write the company name first.')
+      if (
+        demoFoundation.companies.some(
+          (company) => company.company_name.toLowerCase() === name.toLowerCase(),
+        )
+      ) {
+        fail('That company is already in the demo workspace.')
+      }
+      const assigned = text(payload.assigned_to).trim() || null
+      if (assigned && !demoFoundation.team.some((member) => member.id === assigned)) {
+        fail('Choose a team member for the assigned owner.')
+      }
+      const website = text(payload.website_status) as BusinessWebsiteStatus
+      const status = text(payload.status) as BusinessCompanyStatus
+      const stamp = nowIso()
+      const company: BusinessCompany = {
+        id: nextStringId('biz-co'),
+        company_name: name.slice(0, 160),
+        location: text(payload.location).trim().slice(0, 200),
+        services: text(payload.services).trim().slice(0, 1000),
+        website_status: BIZ_WEBSITE_STATUSES.includes(website) ? website : 'none',
+        social_google: text(payload.social_google).trim().slice(0, 500),
+        social_instagram: text(payload.social_instagram).trim().slice(0, 500),
+        social_facebook: text(payload.social_facebook).trim().slice(0, 500),
+        phone: text(payload.phone).trim().slice(0, 80),
+        email: text(payload.email).trim().slice(0, 200),
+        source: text(payload.source).trim().slice(0, 160),
+        status: BIZ_COMPANY_STATUSES.includes(status) ? status : 'new',
+        assigned_to: assigned,
+        assigned_to_name: demoFoundation.team.find((member) => member.id === assigned)?.name ?? null,
+        notes: text(payload.notes).trim().slice(0, 10000),
+        research_profile:
+          payload.research_profile && typeof payload.research_profile === 'object'
+            ? (payload.research_profile as Record<string, unknown>)
+            : {},
+        created_at: stamp,
+        last_touched_at: stamp,
+        call_count: 0,
+        last_called_at: null,
+        next_follow_up: null,
+        follow_up_overdue: false,
+      }
+      demoFoundation.companies.unshift(company)
+      return done(demoBizCompany(company, today))
+    }
+    if (sub && !subId && method === 'GET') {
+      const company = demoFoundation.companies.find((item) => item.id === sub)
+      if (!company) notFound('company')
+      return done(demoBizCompany(company, today))
+    }
+    if (sub && !subId && method === 'PATCH') {
+      const company = demoFoundation.companies.find((item) => item.id === sub)
+      if (!company) notFound('company')
+      if (has('company_name')) {
+        const name = text(payload.company_name).trim()
+        if (!name) fail('Write the company name first.')
+        if (
+          demoFoundation.companies.some(
+            (item) => item.id !== company.id && item.company_name.toLowerCase() === name.toLowerCase(),
+          )
+        ) {
+          fail('That company is already in the demo workspace.')
+        }
+        company.company_name = name.slice(0, 160)
+      }
+      for (const field of [
+        'location',
+        'services',
+        'social_google',
+        'social_instagram',
+        'social_facebook',
+        'phone',
+        'email',
+        'source',
+        'notes',
+      ] as const) {
+        if (has(field)) company[field] = text(payload[field]).trim()
+      }
+      if (has('website_status')) {
+        const website = text(payload.website_status) as BusinessWebsiteStatus
+        if (!BIZ_WEBSITE_STATUSES.includes(website)) fail('Choose a valid website status.')
+        company.website_status = website
+      }
+      if (has('status')) {
+        const status = text(payload.status) as BusinessCompanyStatus
+        if (!BIZ_COMPANY_STATUSES.includes(status)) fail('Choose a valid company status.')
+        company.status = status
+      }
+      if (has('assigned_to')) {
+        const assigned = text(payload.assigned_to).trim() || null
+        if (assigned && !demoFoundation.team.some((member) => member.id === assigned)) {
+          fail('Choose a team member for the assigned owner.')
+        }
+        company.assigned_to = assigned
+      }
+      if (has('research_profile') && payload.research_profile && typeof payload.research_profile === 'object') {
+        company.research_profile = payload.research_profile as Record<string, unknown>
+      }
+      company.last_touched_at = nowIso()
+      return done(demoBizCompany(company, today))
+    }
+    if (sub && !subId && method === 'DELETE') {
+      const index = demoFoundation.companies.findIndex((item) => item.id === sub)
+      if (index === -1) notFound('company')
+      demoFoundation.companies.splice(index, 1)
+      demoFoundation.calls = demoFoundation.calls.filter((call) => call.company_id !== sub)
+      demoFoundation.payments = demoFoundation.payments.filter((payment) => payment.company_id !== sub)
+      return done()
+    }
+    return { handled: false }
+  }
+
+  if (id === 'calls') {
+    if (!sub && method === 'GET') {
+      const companyId = query.get('company_id')
+      return done(
+        [...demoFoundation.calls]
+          .filter((call) => !companyId || call.company_id === companyId)
+          .sort(
+            (a, b) =>
+              b.called_at.localeCompare(a.called_at) || b.created_at.localeCompare(a.created_at),
+          ),
+      )
+    }
+    if (!sub && method === 'POST') {
+      const company = demoFoundation.companies.find(
+        (item) => item.id === text(payload.company_id),
+      )
+      if (!company) fail('Choose the company for this call.')
+      const outcome = text(payload.outcome) as BusinessCallOutcome
+      if (!BIZ_OUTCOMES.includes(outcome)) fail('Choose the call outcome.')
+      const checklist = demoBizChecklist(payload.checklist)
+      if (outcome === 'sold' || checklist.sold) {
+        checklist.sold = true
+        checklist.contacted = true
+      }
+      const callerId = text(payload.caller_id).trim()
+      const member = callerId
+        ? demoFoundation.team.find((item) => item.id === callerId)
+        : undefined
+      const callerName =
+        member?.name || text(payload.caller_name).trim().slice(0, 120) || 'Unassigned'
+      let nextFollowUp = text(payload.next_follow_up).trim() || null
+      if (outcome === 'sold' || checklist.sold) nextFollowUp = null
+      company.status = demoBizStatusAfterCall(company.status, outcome, checklist)
+      company.last_touched_at = nowIso()
+      const call: BusinessCall = {
+        id: nextStringId('biz-call'),
+        company_id: company.id,
+        company_name: company.company_name,
+        company_status: company.status,
+        caller_id: member?.id ?? null,
+        caller_name: callerName,
+        called_at: text(payload.called_at).trim().replace(' ', 'T').slice(0, 16) || nowIso().slice(0, 16),
+        outcome,
+        notes: text(payload.notes).trim().slice(0, 4000),
+        next_follow_up: nextFollowUp,
+        checklist,
+        created_at: nowIso(),
+      }
+      demoFoundation.calls.push(call)
+      return done(call)
+    }
+    if (sub && !subId && method === 'DELETE') {
+      const index = demoFoundation.calls.findIndex((call) => call.id === sub)
+      if (index === -1) notFound('call')
+      const [removed] = demoFoundation.calls.splice(index, 1)
+      const company = demoFoundation.companies.find((item) => item.id === removed.company_id)
+      if (company) company.last_touched_at = nowIso()
+      return done()
+    }
+    return { handled: false }
+  }
+
+  if (id === 'follow-ups' && !sub && method === 'GET') {
+    const scope = query.get('scope') || 'open'
+    const items = demoBizFollowUps(today)
+    return done(scope === 'due' ? items.filter((item) => item.due_date <= today) : items)
+  }
+
+  if (id === 'payments') {
+    if (!sub && method === 'GET') {
+      const companyId = query.get('company_id')
+      const status = query.get('status')
+      return done(
+        [...demoFoundation.payments]
+          .filter((payment) => !companyId || payment.company_id === companyId)
+          .filter((payment) => !status || payment.status === status)
+          .sort(
+            (a, b) =>
+              b.payment_date.localeCompare(a.payment_date) ||
+              b.created_at.localeCompare(a.created_at),
+          ),
+      )
+    }
+    if (!sub && method === 'POST') {
+      const company = demoFoundation.companies.find(
+        (item) => item.id === text(payload.company_id),
+      )
+      if (!company) fail('Choose the company for this payment.')
+      const project = text(payload.project_name).trim()
+      if (!project) fail('Write the project name for this payment.')
+      const status = text(payload.status) as BusinessPaymentStatus
+      if (!BIZ_PAYMENT_STATUSES.includes(status)) fail('Choose a valid payment status.')
+      const paymentDate = text(payload.payment_date).trim() || todayKey()
+      const stamp = nowIso()
+      const payment: BusinessPayment = {
+        id: nextStringId('biz-pay'),
+        company_id: company.id,
+        company_name: company.company_name,
+        project_name: project.slice(0, 200),
+        amount_cents: Math.max(0, Math.round(numberValue(payload.amount_cents))),
+        status,
+        payment_date: paymentDate,
+        note: text(payload.note).trim().slice(0, 2000),
+        created_at: stamp,
+        updated_at: stamp,
+      }
+      demoFoundation.payments.push(payment)
+      company.last_touched_at = stamp
+      return done(payment)
+    }
+    if (sub && !subId && method === 'PATCH') {
+      const payment = demoFoundation.payments.find((item) => item.id === sub)
+      if (!payment) notFound('payment')
+      if (has('company_id')) {
+        const company = demoFoundation.companies.find(
+          (item) => item.id === text(payload.company_id),
+        )
+        if (!company) fail('Choose the company for this payment.')
+        payment.company_id = company.id
+        payment.company_name = company.company_name
+      }
+      if (has('project_name')) {
+        const project = text(payload.project_name).trim()
+        if (!project) fail('Write the project name for this payment.')
+        payment.project_name = project.slice(0, 200)
+      }
+      if (has('amount_cents')) {
+        payment.amount_cents = Math.max(0, Math.round(numberValue(payload.amount_cents)))
+      }
+      if (has('status')) {
+        const status = text(payload.status) as BusinessPaymentStatus
+        if (!BIZ_PAYMENT_STATUSES.includes(status)) fail('Choose a valid payment status.')
+        payment.status = status
+      }
+      if (has('payment_date')) {
+        payment.payment_date = text(payload.payment_date).trim() || payment.payment_date
+      }
+      if (has('note')) payment.note = text(payload.note).trim().slice(0, 2000)
+      payment.updated_at = nowIso()
+      return done(payment)
+    }
+    if (sub && !subId && method === 'DELETE') {
+      const index = demoFoundation.payments.findIndex((item) => item.id === sub)
+      if (index === -1) notFound('payment')
+      demoFoundation.payments.splice(index, 1)
+      return done()
+    }
+    return { handled: false }
+  }
+
+  if (id === 'revenue' && !sub && method === 'GET') {
+    return done(demoBizRevenue(query.get('month') || undefined))
+  }
+
+  if (id === 'dashboard' && !sub && method === 'GET') {
+    return done(demoBizDashboard(today))
+  }
+
+  return { handled: false }
+}
+
 // ---------------------------------------------------------------- request router
 
 function handle(method: string, parts: string[], query: URLSearchParams, payload: Payload): unknown {
@@ -2092,6 +2888,8 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
   }
 
   if (resource === 'business') {
+    const foundation = handleDemoBusiness(method, id, sub, subId, query, payload)
+    if (foundation.handled) return foundation.value
     if (id === 'entries') {
       if (!sub && method === 'GET') {
         return sortedLedger()

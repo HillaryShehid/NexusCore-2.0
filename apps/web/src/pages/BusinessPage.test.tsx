@@ -1,7 +1,15 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import BusinessPage from './BusinessPage'
-import type { LedgerEntry, LedgerSummary } from '../lib/api'
+import { formatCents } from '../lib/money'
+import type {
+  BusinessCall,
+  BusinessCompany,
+  BusinessDashboard,
+  BusinessPayment,
+  BusinessTeamMember,
+} from '../lib/api'
 
 function jsonResponse(body: unknown, status = 200): Response {
   return {
@@ -12,108 +20,325 @@ function jsonResponse(body: unknown, status = 200): Response {
   } as unknown as Response
 }
 
-const emptyMonth = (month: string) => ({
-  month,
-  revenue_cents: 0,
-  cost_cents: 0,
-  net_cents: 0,
-  entry_count: 0,
-})
-
-const filledSummary: LedgerSummary = {
-  current_month: '2026-12',
-  current: {
-    month: '2026-12',
-    revenue_cents: 150000,
-    cost_cents: 2000,
-    net_cents: 148000,
-    entry_count: 2,
-  },
-  months: [
-    {
-      month: '2026-12',
-      revenue_cents: 150000,
-      cost_cents: 2000,
-      net_cents: 148000,
-      entry_count: 2,
-    },
-    {
-      month: '2026-11',
-      revenue_cents: 50000,
-      cost_cents: 10000,
-      net_cents: 40000,
-      entry_count: 2,
-    },
-    emptyMonth('2026-10'),
-    emptyMonth('2026-09'),
-  ],
+function localToday(): string {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate(),
+  ).padStart(2, '0')}`
 }
 
-const entries: LedgerEntry[] = [
-  {
-    id: 'entry-1',
-    entry_date: '2026-12-14',
-    label: 'Website deposit',
-    amount_cents: 150000,
-    kind: 'revenue',
-    note: 'First half',
-    created_at: '2026-12-14T10:00:00+00:00',
-    updated_at: '2026-12-14T10:00:00+00:00',
-  },
-  {
-    id: 'entry-2',
-    entry_date: '2026-12-13',
-    label: 'Hosting',
-    amount_cents: 2000,
-    kind: 'cost',
-    note: null,
-    created_at: '2026-12-13T10:00:00+00:00',
-    updated_at: '2026-12-13T10:00:00+00:00',
-  },
-]
+function offsetDay(days: number): string {
+  const now = new Date()
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days)
+  return `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-${String(
+    next.getDate(),
+  ).padStart(2, '0')}`
+}
 
-function installFetch(options: {
-  entries?: LedgerEntry[]
-  summary?: LedgerSummary
-  requests?: { url: string; method: string; body?: unknown }[]
-}) {
-  const requests = options.requests ?? []
+function emptyDashboard(today: string): BusinessDashboard {
+  return {
+    today,
+    month: today.slice(0, 7),
+    due_follow_ups: [],
+    overdue_follow_up_count: 0,
+    new_leads_no_call: [],
+    unpaid_payments: [],
+    pipeline: { new: 0, interested: 0, call_booked: 0, sold: 0, lost: 0, total: 0 },
+    revenue: {
+      month: today.slice(0, 7),
+      last_month: '2026-11',
+      this_month_cents: 0,
+      last_month_cents: 0,
+      unpaid_cents: 0,
+      expected_cents: 0,
+      invoiced_cents: 0,
+    },
+    team: [],
+  }
+}
+
+function sampleCompany(overrides: Partial<BusinessCompany> = {}): BusinessCompany {
+  const stamp = '2026-12-10T10:00:00+00:00'
+  return {
+    id: 'co-1',
+    company_name: 'Northwind Bakery',
+    location: 'Halifax, NS',
+    services: 'Bread, pastries, custom cakes',
+    website_status: 'old',
+    social_google: 'https://maps.google.com/northwind',
+    social_instagram: '@northwind',
+    social_facebook: 'northwindbakery',
+    phone: '+1 902 555 0100',
+    email: 'hello@northwind.example',
+    source: 'Walk-in',
+    status: 'interested',
+    assigned_to: 'tm-1',
+    assigned_to_name: 'Sam Rivera',
+    notes: 'Call before noon.',
+    research_profile: {},
+    created_at: stamp,
+    last_touched_at: stamp,
+    call_count: 1,
+    last_called_at: '2026-12-12T09:30',
+    next_follow_up: offsetDay(-2),
+    follow_up_overdue: true,
+    ...overrides,
+  }
+}
+
+function sampleTeam(overrides: Partial<BusinessTeamMember> = {}): BusinessTeamMember {
+  return {
+    id: 'tm-1',
+    name: 'Sam Rivera',
+    email: 'sam@example.com',
+    created_at: '2026-12-01T10:00:00+00:00',
+    updated_at: '2026-12-01T10:00:00+00:00',
+    open_follow_up_count: 2,
+    open_follow_ups: [
+      {
+        company_id: 'co-1',
+        company_name: 'Northwind Bakery',
+        due_date: offsetDay(-2),
+        overdue: true,
+        outcome: 'interested',
+      },
+      {
+        company_id: 'co-2',
+        company_name: 'Harbour Dental',
+        due_date: localToday(),
+        overdue: false,
+        outcome: 'follow_up',
+      },
+    ],
+    ...overrides,
+  }
+}
+
+function sampleDashboard(today: string, team: BusinessTeamMember[]): BusinessDashboard {
+  return {
+    today,
+    month: '2026-12',
+    due_follow_ups: [
+      {
+        company_id: 'co-1',
+        company_name: 'Northwind Bakery',
+        company_status: 'interested',
+        caller_id: 'tm-1',
+        caller_name: 'Sam Rivera',
+        last_caller_name: 'Sam Rivera',
+        outcome: 'interested',
+        due_date: offsetDay(-2),
+        overdue: true,
+        days_overdue: 2,
+      },
+      {
+        company_id: 'co-2',
+        company_name: 'Harbour Dental',
+        company_status: 'call_booked',
+        caller_id: 'tm-1',
+        caller_name: 'Sam Rivera',
+        last_caller_name: 'Sam Rivera',
+        outcome: 'follow_up',
+        due_date: today,
+        overdue: false,
+        days_overdue: 0,
+      },
+    ],
+    overdue_follow_up_count: 1,
+    new_leads_no_call: [
+      {
+        id: 'co-3',
+        company_name: 'Fresh Lead Co',
+        location: 'Moncton, NB',
+        status: 'new',
+        assigned_to: null,
+        assigned_to_name: null,
+        created_at: '2026-12-14T10:00:00+00:00',
+        last_touched_at: '2026-12-14T10:00:00+00:00',
+      },
+    ],
+    unpaid_payments: [
+      {
+        id: 'pay-2',
+        company_id: 'co-2',
+        company_name: 'Harbour Dental',
+        project_name: 'Booking page',
+        amount_cents: 120000,
+        status: 'expected',
+        payment_date: today,
+        note: 'Waiting on deposit',
+        created_at: '2026-12-14T10:00:00+00:00',
+        updated_at: '2026-12-14T10:00:00+00:00',
+      },
+    ],
+    pipeline: { new: 1, interested: 1, call_booked: 1, sold: 0, lost: 0, total: 3 },
+    revenue: {
+      month: '2026-12',
+      last_month: '2026-11',
+      this_month_cents: 200000,
+      last_month_cents: 50000,
+      unpaid_cents: 170000,
+      expected_cents: 120000,
+      invoiced_cents: 50000,
+    },
+    team,
+  }
+}
+
+type ServerOptions = {
+  companies?: BusinessCompany[]
+  calls?: BusinessCall[]
+  payments?: BusinessPayment[]
+  team?: BusinessTeamMember[]
+  dashboard?: BusinessDashboard
+}
+
+function installServer(options: ServerOptions = {}) {
+  const today = localToday()
+  const state = {
+    companies: [...(options.companies ?? [])],
+    calls: [...(options.calls ?? [])],
+    payments: [...(options.payments ?? [])],
+    team: [...(options.team ?? [])],
+    dashboard: options.dashboard ?? emptyDashboard(today),
+  }
+  const requests: { url: string; method: string; body?: Record<string, unknown> }[] = []
+  let counter = 20
+  const nextId = (prefix: string) => `${prefix}-${counter++}`
+
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input)
-    const method = init?.method ?? 'GET'
-    const body = init?.body ? JSON.parse(String(init.body)) : undefined
-    requests.push({ url, method, body })
+    const parsed = new URL(String(input), 'http://test.local')
+    const path = parsed.pathname
+    const method = (init?.method ?? 'GET').toUpperCase()
+    const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined
+    requests.push({ url: path + parsed.search, method, body })
 
-    if (url === '/api/business/entries' && method === 'GET') {
-      return jsonResponse(options.entries ?? [])
+    if (path === '/api/business/companies' && method === 'GET') {
+      return jsonResponse(state.companies)
     }
-    if (url === '/api/business/summary' && method === 'GET') {
-      return jsonResponse(
-        options.summary ?? {
-          current_month: '2026-12',
-          current: emptyMonth('2026-12'),
-          months: [
-            emptyMonth('2026-12'),
-            emptyMonth('2026-11'),
-            emptyMonth('2026-10'),
-            emptyMonth('2026-09'),
-          ],
-        },
-      )
+    if (path === '/api/business/companies' && method === 'POST' && body) {
+      const assigned = (body.assigned_to as string | null) ?? null
+      const created: BusinessCompany = {
+        id: nextId('co'),
+        company_name: String(body.company_name),
+        location: String(body.location ?? ''),
+        services: String(body.services ?? ''),
+        website_status: (body.website_status as BusinessCompany['website_status']) ?? 'none',
+        social_google: String(body.social_google ?? ''),
+        social_instagram: String(body.social_instagram ?? ''),
+        social_facebook: String(body.social_facebook ?? ''),
+        phone: String(body.phone ?? ''),
+        email: String(body.email ?? ''),
+        source: String(body.source ?? ''),
+        status: (body.status as BusinessCompany['status']) ?? 'new',
+        assigned_to: assigned,
+        assigned_to_name: state.team.find((member) => member.id === assigned)?.name ?? null,
+        notes: String(body.notes ?? ''),
+        research_profile: {},
+        created_at: '2026-12-15T10:00:00+00:00',
+        last_touched_at: '2026-12-15T10:00:00+00:00',
+        call_count: 0,
+        last_called_at: null,
+        next_follow_up: null,
+        follow_up_overdue: false,
+      }
+      state.companies.unshift(created)
+      return jsonResponse(created, 201)
     }
-    if (url === '/api/business/entries' && method === 'POST') {
-      return jsonResponse({ ...entries[0], id: 'entry-3', ...body }, 201)
+    const companyMatch = path.match(/^\/api\/business\/companies\/([^/]+)$/)
+    if (companyMatch && method === 'PATCH' && body) {
+      const index = state.companies.findIndex((company) => company.id === companyMatch[1])
+      const updated = { ...state.companies[index], ...body } as BusinessCompany
+      state.companies[index] = updated
+      return jsonResponse(updated)
     }
-    if (url.startsWith('/api/business/entries/') && method === 'PATCH') {
-      return jsonResponse({ ...entries[0], ...body })
+    if (path === '/api/business/team' && method === 'GET') {
+      return jsonResponse(state.team)
     }
-    if (url.startsWith('/api/business/entries/') && method === 'DELETE') {
-      return jsonResponse({}, 204)
+    if (path === '/api/business/team' && method === 'POST' && body) {
+      const created: BusinessTeamMember = {
+        id: nextId('tm'),
+        name: String(body.name),
+        email: String(body.email ?? ''),
+        created_at: '2026-12-15T10:00:00+00:00',
+        updated_at: '2026-12-15T10:00:00+00:00',
+        open_follow_up_count: 0,
+        open_follow_ups: [],
+      }
+      state.team.push(created)
+      return jsonResponse(created, 201)
     }
-    return jsonResponse({ detail: 'Not found' }, 404)
+    if (path === '/api/business/calls' && method === 'GET') {
+      return jsonResponse(state.calls)
+    }
+    if (path === '/api/business/calls' && method === 'POST' && body) {
+      const company = state.companies.find((item) => item.id === body.company_id)
+      if (!company) return jsonResponse({ detail: 'Company not found.' }, 404)
+      const callerId = (body.caller_id as string | null) ?? null
+      const member = callerId ? state.team.find((item) => item.id === callerId) : undefined
+      const created: BusinessCall = {
+        id: nextId('call'),
+        company_id: company.id,
+        company_name: company.company_name,
+        company_status: company.status,
+        caller_id: callerId,
+        caller_name: member?.name ?? String(body.caller_name ?? 'Unassigned'),
+        called_at: String(body.called_at ?? '2026-12-15T10:30'),
+        outcome: body.outcome as BusinessCall['outcome'],
+        notes: String(body.notes ?? ''),
+        next_follow_up: (body.next_follow_up as string | null) ?? null,
+        checklist: body.checklist as BusinessCall['checklist'],
+        created_at: '2026-12-15T10:35:00+00:00',
+      }
+      state.calls.unshift(created)
+      return jsonResponse(created, 201)
+    }
+    if (path === '/api/business/payments' && method === 'GET') {
+      return jsonResponse(state.payments)
+    }
+    if (path === '/api/business/payments' && method === 'POST' && body) {
+      const company = state.companies.find((item) => item.id === body.company_id)
+      if (!company) return jsonResponse({ detail: 'Company not found.' }, 404)
+      const created: BusinessPayment = {
+        id: nextId('pay'),
+        company_id: company.id,
+        company_name: company.company_name,
+        project_name: String(body.project_name),
+        amount_cents: Number(body.amount_cents),
+        status: body.status as BusinessPayment['status'],
+        payment_date: String(body.payment_date),
+        note: String(body.note ?? ''),
+        created_at: '2026-12-15T10:40:00+00:00',
+        updated_at: '2026-12-15T10:40:00+00:00',
+      }
+      state.payments.unshift(created)
+      return jsonResponse(created, 201)
+    }
+    const paymentMatch = path.match(/^\/api\/business\/payments\/([^/]+)$/)
+    if (paymentMatch && method === 'PATCH' && body) {
+      const index = state.payments.findIndex((payment) => payment.id === paymentMatch[1])
+      const updated = { ...state.payments[index], ...body } as BusinessPayment
+      state.payments[index] = updated
+      return jsonResponse(updated)
+    }
+    if (path === '/api/business/dashboard' && method === 'GET') {
+      return jsonResponse(state.dashboard)
+    }
+    if (path === '/api/business/follow-ups' && method === 'GET') {
+      return jsonResponse(state.dashboard.due_follow_ups)
+    }
+    return jsonResponse({ detail: `Unhandled ${method} ${path}` }, 404)
   })
   vi.stubGlobal('fetch', fetchMock)
-  return requests
+  return { state, requests }
+}
+
+function renderPage() {
+  return render(
+    <MemoryRouter initialEntries={['/business']}>
+      <BusinessPage />
+    </MemoryRouter>,
+  )
 }
 
 afterEach(() => {
@@ -121,73 +346,442 @@ afterEach(() => {
 })
 
 describe('Business page', () => {
-  it('shows an honest empty state and a zero summary when nothing is stored', async () => {
-    installFetch({})
-    render(<BusinessPage />)
+  it('shows honest empty states, zero totals and the next step', async () => {
+    const { requests } = installServer()
+    renderPage()
 
-    expect(await screen.findByText('No ledger entries yet')).toBeInTheDocument()
-    expect(screen.getByText(/This page holds your monthly revenue and cost entries/i)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Add the first entry' })).toHaveAttribute(
+    expect(await screen.findByText(/Start with one company/i)).toBeInTheDocument()
+    expect(screen.queryByText('Demo — sample data')).not.toBeInTheDocument()
+    expect(screen.getByText(/No companies yet/i)).toBeInTheDocument()
+    expect(screen.getByText(/No calls logged yet/i)).toBeInTheDocument()
+    expect(screen.getByText(/No payments recorded yet/i)).toBeInTheDocument()
+    expect(screen.getByText(/No team members yet/i)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'business ledger' })).toHaveAttribute(
       'href',
-      '#business-entry-form',
+      '/business/ledger',
     )
-    const summary = screen.getByRole('region', { name: 'Business summary' })
-    expect(within(summary).getByText('Revenue this month').parentElement).toHaveTextContent('$0.00')
-    expect(within(summary).getByText('Entries').parentElement).toHaveTextContent('0')
+    expect(screen.getByRole('link', { name: 'Add your first company' })).toHaveAttribute(
+      'href',
+      '#business-company-form',
+    )
+
+    const revenue = screen.getByRole('region', { name: 'Revenue' })
+    expect(within(revenue).getAllByText(formatCents(0)).length).toBeGreaterThanOrEqual(3)
+    const pipeline = screen.getByRole('region', { name: 'Pipeline' })
+    expect(within(pipeline).getByRole('button', { name: /New/ })).toHaveTextContent('0')
+    expect(requests.some((request) => request.url.startsWith('/api/business/dashboard'))).toBe(true)
+    expect(requests.some((request) => request.url.startsWith('/api/business/companies'))).toBe(true)
   })
 
-  it('shows stored entries and the current and previous month totals', async () => {
-    installFetch({ entries, summary: filledSummary })
-    render(<BusinessPage />)
+  it('shows overdue and due follow-ups, new leads, unpaid payments, pipeline and revenue', async () => {
+    const today = localToday()
+    const team = [sampleTeam()]
+    const companies = [
+      sampleCompany(),
+      sampleCompany({
+        id: 'co-2',
+        company_name: 'Harbour Dental',
+        status: 'call_booked',
+        location: 'Dartmouth, NS',
+        next_follow_up: today,
+        follow_up_overdue: false,
+        call_count: 1,
+        notes: '',
+      }),
+      sampleCompany({
+        id: 'co-3',
+        company_name: 'Fresh Lead Co',
+        status: 'new',
+        assigned_to: null,
+        assigned_to_name: null,
+        call_count: 0,
+        last_called_at: null,
+        next_follow_up: null,
+        follow_up_overdue: false,
+      }),
+    ]
+    const payments: BusinessPayment[] = [
+      {
+        id: 'pay-1',
+        company_id: 'co-1',
+        company_name: 'Northwind Bakery',
+        project_name: 'Site refresh',
+        amount_cents: 200000,
+        status: 'paid',
+        payment_date: '2026-12-08',
+        note: 'Final invoice paid',
+        created_at: '2026-12-08T10:00:00+00:00',
+        updated_at: '2026-12-08T10:00:00+00:00',
+      },
+      {
+        id: 'pay-2',
+        company_id: 'co-2',
+        company_name: 'Harbour Dental',
+        project_name: 'Booking page',
+        amount_cents: 120000,
+        status: 'expected',
+        payment_date: today,
+        note: 'Waiting on deposit',
+        created_at: '2026-12-14T10:00:00+00:00',
+        updated_at: '2026-12-14T10:00:00+00:00',
+      },
+    ]
+    const calls: BusinessCall[] = [
+      {
+        id: 'call-1',
+        company_id: 'co-1',
+        company_name: 'Northwind Bakery',
+        company_status: 'interested',
+        caller_id: 'tm-1',
+        caller_name: 'Sam Rivera',
+        called_at: '2026-12-12T09:30',
+        outcome: 'interested',
+        notes: 'Maya wants a site refresh before spring.',
+        next_follow_up: offsetDay(-2),
+        checklist: {
+          contacted: true,
+          decision_maker_reached: true,
+          interested: true,
+          price_discussed: false,
+          follow_up_required: true,
+          sold: false,
+        },
+        created_at: '2026-12-12T09:35:00+00:00',
+      },
+    ]
+    installServer({
+      companies,
+      calls,
+      payments,
+      team,
+      dashboard: sampleDashboard(today, team),
+    })
+    renderPage()
 
-    expect(await screen.findByText('Website deposit')).toBeInTheDocument()
-    expect(screen.getByText('Hosting')).toBeInTheDocument()
-    expect(screen.getByText('First half')).toBeInTheDocument()
+    const attention = await screen.findByRole('region', { name: 'Needs attention' })
+    expect(within(attention).getByText('Northwind Bakery')).toBeInTheDocument()
+    expect(within(attention).getAllByText('Caller: Sam Rivera')).toHaveLength(2)
+    expect(within(attention).getByText('Overdue by 2 days')).toBeInTheDocument()
+    expect(within(attention).getByText('Due today')).toBeInTheDocument()
+    expect(within(attention).getByText('Harbour Dental')).toBeInTheDocument()
+    expect(within(attention).getByText('Fresh Lead Co')).toBeInTheDocument()
+    expect(within(attention).getByText(/Booking page/)).toBeInTheDocument()
 
-    const summary = screen.getByRole('region', { name: 'Business summary' })
-    expect(within(summary).getByText('Revenue this month').parentElement).toHaveTextContent(
-      '$1,500.00',
+    const pipeline = screen.getByRole('region', { name: 'Pipeline' })
+    expect(within(pipeline).getByText('3 companies')).toBeInTheDocument()
+    expect(within(pipeline).getByRole('button', { name: /New/ })).toHaveTextContent('1')
+    expect(within(pipeline).getByRole('button', { name: /Interested/ })).toHaveTextContent('1')
+    expect(within(pipeline).getByRole('button', { name: /Call booked/ })).toHaveTextContent('1')
+    expect(within(pipeline).getByRole('button', { name: /Sold/ })).toHaveTextContent('0')
+
+    const revenue = screen.getByRole('region', { name: 'Revenue' })
+    expect(within(revenue).getByText('This month').parentElement).toHaveTextContent(
+      formatCents(200000),
     )
-    expect(within(summary).getByText('Cost this month').parentElement).toHaveTextContent(
-      '$20.00',
+    expect(within(revenue).getByText(/November 2026/).parentElement).toHaveTextContent(
+      formatCents(50000),
     )
-    expect(within(summary).getByText('Net this month').parentElement).toHaveTextContent(
-      '$1,480.00',
+    expect(within(revenue).getByText('Unpaid total').parentElement).toHaveTextContent(
+      formatCents(170000),
     )
-    expect(screen.getByRole('region', { name: 'Last three months' })).toHaveTextContent(
-      'November 2026',
+
+    const companiesRegion = screen.getByRole('region', { name: 'Companies' })
+    const northwind = within(companiesRegion).getByRole('article', { name: 'Northwind Bakery' })
+    expect(within(northwind).getByText(/Halifax, NS/)).toBeInTheDocument()
+    expect(within(northwind).getByText('Old website')).toBeInTheDocument()
+    expect(within(northwind).getByText('Call before noon.')).toBeInTheDocument()
+    expect(within(northwind).getByText('+1 902 555 0100 · hello@northwind.example')).toBeInTheDocument()
+    expect(within(northwind).getByText(/overdue/)).toBeInTheDocument()
+
+    const callsRegion = screen.getByRole('region', { name: 'Calls' })
+    expect(within(callsRegion).getByText('Maya wants a site refresh before spring.')).toBeInTheDocument()
+    expect(within(callsRegion).getByText(/Checked: Contacted · Decision maker reached · Interested · Follow-up required/)).toBeInTheDocument()
+
+    const paymentsRegion = screen.getByRole('region', { name: 'Payments' })
+    expect(within(paymentsRegion).getByText('Site refresh')).toBeInTheDocument()
+    expect(within(paymentsRegion).getAllByText(/Booking page/).length).toBeGreaterThan(0)
+
+    const teamRegion = screen.getByRole('region', { name: 'Team' })
+    expect(within(teamRegion).getByText('sam@example.com')).toBeInTheDocument()
+    expect(within(teamRegion).getByText('2 open follow-ups')).toBeInTheDocument()
+    const samFollowUps = within(teamRegion).getByRole('list', {
+      name: 'Open follow-ups for Sam Rivera',
+    })
+    expect(within(samFollowUps).getByText('Northwind Bakery')).toBeInTheDocument()
+    expect(within(samFollowUps).getByText('Harbour Dental')).toBeInTheDocument()
+    expect(within(samFollowUps).getByText('Due today')).toBeInTheDocument()
+
+    // Pipeline stage filters the company list.
+    fireEvent.click(within(pipeline).getByRole('button', { name: /New/ }))
+    expect(within(companiesRegion).getByRole('article', { name: 'Fresh Lead Co' })).toBeInTheDocument()
+    expect(
+      within(companiesRegion).queryByRole('article', { name: 'Northwind Bakery' }),
+    ).not.toBeInTheDocument()
+    expect(within(pipeline).getByRole('button', { name: /New/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
     )
   })
 
-  it('adds an entry through the API and refreshes the ledger', async () => {
-    const requests = installFetch({ entries, summary: filledSummary })
-    render(<BusinessPage />)
-    await screen.findByText('Website deposit')
+  it('adds a company with its fields and refreshes the company list', async () => {
+    const { requests } = installServer()
+    renderPage()
+    await screen.findByText(/Start with one company/i)
 
-    fireEvent.change(screen.getByLabelText('Label'), {
-      target: { value: 'Retainer' },
+    const form = screen.getByRole('form', { name: 'Add a company' })
+    fireEvent.change(within(form).getByLabelText('Company name'), {
+      target: { value: 'Northwind Bakery' },
     })
-    fireEvent.change(screen.getByLabelText('Amount'), {
-      target: { value: '400.50' },
+    fireEvent.change(within(form).getByLabelText('Location'), {
+      target: { value: 'Halifax, NS' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Add entry' }))
+    fireEvent.change(within(form).getByLabelText('Services'), {
+      target: { value: 'Bread, pastries' },
+    })
+    fireEvent.change(within(form).getByLabelText('Website status'), {
+      target: { value: 'old' },
+    })
+    fireEvent.change(within(form).getByLabelText('Phone'), {
+      target: { value: '+1 902 555 0100' },
+    })
+    fireEvent.change(within(form).getByLabelText('Email'), {
+      target: { value: 'hello@northwind.example' },
+    })
+    fireEvent.change(within(form).getByLabelText('Source'), {
+      target: { value: 'Walk-in' },
+    })
+    fireEvent.change(within(form).getByLabelText('Notes'), {
+      target: { value: 'Call before noon.' },
+    })
+    fireEvent.click(within(form).getByRole('button', { name: 'Add company' }))
 
     await waitFor(() =>
       expect(
         requests.some(
-          (request) =>
-            request.method === 'POST' && request.url === '/api/business/entries',
+          (request) => request.method === 'POST' && request.url === '/api/business/companies',
         ),
       ).toBe(true),
     )
     const post = requests.find(
-      (request) => request.method === 'POST' && request.url === '/api/business/entries',
+      (request) => request.method === 'POST' && request.url === '/api/business/companies',
     )
     expect(post?.body).toMatchObject({
-      label: 'Retainer',
-      amount_cents: 40050,
-      kind: 'revenue',
+      company_name: 'Northwind Bakery',
+      location: 'Halifax, NS',
+      services: 'Bread, pastries',
+      website_status: 'old',
+      phone: '+1 902 555 0100',
+      email: 'hello@northwind.example',
+      source: 'Walk-in',
+      notes: 'Call before noon.',
+      status: 'new',
+      assigned_to: null,
     })
-    expect(await screen.findByText('Added Retainer.')).toBeInTheDocument()
+    expect(await screen.findByText('Added Northwind Bakery.')).toBeInTheDocument()
+    const companiesRegion = screen.getByRole('region', { name: 'Companies' })
+    expect(
+      await within(companiesRegion).findByRole('article', { name: 'Northwind Bakery' }),
+    ).toBeInTheDocument()
+  })
+
+  it('logs a call assigned to a team member with an outcome, follow-up date and checklist', async () => {
+    const today = localToday()
+    const team = [sampleTeam({ open_follow_up_count: 0, open_follow_ups: [] })]
+    const companies = [sampleCompany({ next_follow_up: null, follow_up_overdue: false })]
+    const server = installServer({
+      companies,
+      team,
+      dashboard: {
+        ...emptyDashboard(today),
+        pipeline: { new: 0, interested: 1, call_booked: 0, sold: 0, lost: 0, total: 1 },
+        team,
+      },
+    })
+    renderPage()
+    await screen.findByRole('region', { name: 'Calls' })
+
+    const form = screen.getByRole('form', { name: 'Log a call' })
+    fireEvent.change(within(form).getByLabelText('Company'), {
+      target: { value: 'co-1' },
+    })
+    fireEvent.change(within(form).getByLabelText('Caller'), {
+      target: { value: 'tm-1' },
+    })
+    fireEvent.change(within(form).getByLabelText('Date and time'), {
+      target: { value: '2026-12-15T10:30' },
+    })
+    fireEvent.change(within(form).getByLabelText('Outcome'), {
+      target: { value: 'follow_up' },
+    })
+    fireEvent.change(within(form).getByLabelText('Next follow-up date'), {
+      target: { value: '2026-12-20' },
+    })
+    fireEvent.change(within(form).getByLabelText('Short notes'), {
+      target: { value: 'Maya wants a quote for the ordering page.' },
+    })
+    fireEvent.click(within(form).getByLabelText('Contacted'))
+    fireEvent.click(within(form).getByLabelText('Decision maker reached'))
+    fireEvent.click(within(form).getByLabelText('Follow-up required'))
+    fireEvent.click(within(form).getByRole('button', { name: 'Log call' }))
+
+    await waitFor(() =>
+      expect(
+        server.requests.some(
+          (request) => request.method === 'POST' && request.url === '/api/business/calls',
+        ),
+      ).toBe(true),
+    )
+    const post = server.requests.find(
+      (request) => request.method === 'POST' && request.url === '/api/business/calls',
+    )
+    expect(post?.body).toMatchObject({
+      company_id: 'co-1',
+      caller_id: 'tm-1',
+      called_at: '2026-12-15T10:30',
+      outcome: 'follow_up',
+      next_follow_up: '2026-12-20',
+      notes: 'Maya wants a quote for the ordering page.',
+      checklist: {
+        contacted: true,
+        decision_maker_reached: true,
+        interested: false,
+        price_discussed: false,
+        follow_up_required: true,
+        sold: false,
+      },
+    })
+    expect(await screen.findByText('Call logged for Northwind Bakery.')).toBeInTheDocument()
+    const callsRegion = screen.getByRole('region', { name: 'Calls' })
+    expect(
+      within(callsRegion).getByText('Maya wants a quote for the ordering page.'),
+    ).toBeInTheDocument()
+    expect(within(callsRegion).getAllByText(/Sam Rivera/).length).toBeGreaterThan(0)
+  })
+
+  it('records a payment and marks an expected payment as paid', async () => {
+    const today = localToday()
+    const team = [sampleTeam({ open_follow_up_count: 0, open_follow_ups: [] })]
+    const companies = [sampleCompany({ next_follow_up: null, follow_up_overdue: false })]
+    const expectedPayment: BusinessPayment = {
+      id: 'pay-2',
+      company_id: 'co-1',
+      company_name: 'Northwind Bakery',
+      project_name: 'Booking page',
+      amount_cents: 120000,
+      status: 'expected',
+      payment_date: today,
+      note: 'Waiting on deposit',
+      created_at: '2026-12-14T10:00:00+00:00',
+      updated_at: '2026-12-14T10:00:00+00:00',
+    }
+    const server = installServer({
+      companies,
+      team,
+      payments: [expectedPayment],
+      dashboard: {
+        ...emptyDashboard(today),
+        pipeline: { new: 0, interested: 1, call_booked: 0, sold: 0, lost: 0, total: 1 },
+        unpaid_payments: [expectedPayment],
+        team,
+      },
+    })
+    renderPage()
+    const paymentsRegion = await screen.findByRole('region', { name: 'Payments' })
+
+    const form = screen.getByRole('form', { name: 'Record a payment' })
+    fireEvent.change(within(form).getByLabelText('Company'), {
+      target: { value: 'co-1' },
+    })
+    fireEvent.change(within(form).getByLabelText('Project'), {
+      target: { value: 'Site refresh' },
+    })
+    fireEvent.change(within(form).getByLabelText('Amount'), {
+      target: { value: '1500.50' },
+    })
+    fireEvent.change(within(form).getByLabelText('Status'), {
+      target: { value: 'paid' },
+    })
+    fireEvent.change(within(form).getByLabelText('Note (optional)'), {
+      target: { value: 'Paid in full' },
+    })
+    fireEvent.click(within(form).getByRole('button', { name: 'Record payment' }))
+
+    await waitFor(() =>
+      expect(
+        server.requests.some(
+          (request) => request.method === 'POST' && request.url === '/api/business/payments',
+        ),
+      ).toBe(true),
+    )
+    const post = server.requests.find(
+      (request) => request.method === 'POST' && request.url === '/api/business/payments',
+    )
+    expect(post?.body).toMatchObject({
+      company_id: 'co-1',
+      project_name: 'Site refresh',
+      amount_cents: 150050,
+      status: 'paid',
+      note: 'Paid in full',
+    })
+    expect(await screen.findByText('Recorded payment for Northwind Bakery.')).toBeInTheDocument()
+    expect(await within(paymentsRegion).findByText('Site refresh')).toBeInTheDocument()
+    expect(within(paymentsRegion).getByText('Paid in full')).toBeInTheDocument()
+
+    // Marking the expected payment as paid sends a PATCH with only the status.
+    const markButtons = within(paymentsRegion).getAllByRole('button', {
+      name: 'Mark Booking page as paid',
+    })
+    fireEvent.click(markButtons[markButtons.length - 1])
+    await waitFor(() =>
+      expect(
+        server.requests.some(
+          (request) =>
+            request.method === 'PATCH' && request.url === '/api/business/payments/pay-2',
+        ),
+      ).toBe(true),
+    )
+    const patch = server.requests.find(
+      (request) => request.method === 'PATCH' && request.url === '/api/business/payments/pay-2',
+    )
+    expect(patch?.body).toEqual({ status: 'paid' })
+  })
+
+  it('adds a team member and shows their open follow-ups', async () => {
+    const today = localToday()
+    const server = installServer({
+      dashboard: {
+        ...emptyDashboard(today),
+        pipeline: { new: 0, interested: 1, call_booked: 0, sold: 0, lost: 0, total: 1 },
+      },
+      companies: [sampleCompany()],
+    })
+    renderPage()
+    await screen.findByRole('region', { name: 'Team' })
+
+    const form = screen.getByRole('form', { name: 'Add a team member' })
+    fireEvent.change(within(form).getByLabelText('Name'), {
+      target: { value: 'Avery Stone' },
+    })
+    fireEvent.change(within(form).getByLabelText('Email'), {
+      target: { value: 'avery@example.com' },
+    })
+    fireEvent.click(within(form).getByRole('button', { name: 'Add team member' }))
+
+    await waitFor(() =>
+      expect(
+        server.requests.some(
+          (request) => request.method === 'POST' && request.url === '/api/business/team',
+        ),
+      ).toBe(true),
+    )
+    const post = server.requests.find(
+      (request) => request.method === 'POST' && request.url === '/api/business/team',
+    )
+    expect(post?.body).toEqual({ name: 'Avery Stone', email: 'avery@example.com' })
+    expect(await screen.findByText('Added Avery Stone to the team.')).toBeInTheDocument()
+    const teamRegion = screen.getByRole('region', { name: 'Team' })
+    expect(within(teamRegion).getByText('Avery Stone')).toBeInTheDocument()
+    expect(within(teamRegion).getByText('avery@example.com')).toBeInTheDocument()
+    expect(within(teamRegion).getByText('No open follow-ups')).toBeInTheDocument()
   })
 })

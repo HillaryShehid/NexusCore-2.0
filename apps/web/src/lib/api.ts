@@ -1412,6 +1412,309 @@ function jsonPatch<T>(path: string, body: unknown): Promise<T> {
   })
 }
 
+export type BusinessCompanyStatus = 'new' | 'interested' | 'call_booked' | 'sold' | 'lost'
+export type BusinessWebsiteStatus = 'none' | 'old' | 'needs_work'
+export type BusinessCallOutcome =
+  | 'no_answer'
+  | 'decision_maker_reached'
+  | 'interested'
+  | 'not_interested'
+  | 'follow_up'
+  | 'sold'
+export type BusinessPaymentStatus = 'expected' | 'invoiced' | 'paid'
+
+export type BusinessChecklist = {
+  contacted: boolean
+  decision_maker_reached: boolean
+  interested: boolean
+  price_discussed: boolean
+  follow_up_required: boolean
+  sold: boolean
+}
+
+export type BusinessCompany = {
+  id: string
+  company_name: string
+  location: string
+  services: string
+  website_status: BusinessWebsiteStatus
+  social_google: string
+  social_instagram: string
+  social_facebook: string
+  phone: string
+  email: string
+  source: string
+  status: BusinessCompanyStatus
+  assigned_to: string | null
+  assigned_to_name: string | null
+  notes: string
+  research_profile: Record<string, unknown>
+  created_at: string
+  last_touched_at: string
+  call_count: number
+  last_called_at: string | null
+  next_follow_up: string | null
+  follow_up_overdue: boolean
+}
+
+export type BusinessCompanyInput = {
+  company_name: string
+  location?: string
+  services?: string
+  website_status?: BusinessWebsiteStatus
+  social_google?: string
+  social_instagram?: string
+  social_facebook?: string
+  phone?: string
+  email?: string
+  source?: string
+  status?: BusinessCompanyStatus
+  assigned_to?: string | null
+  notes?: string
+  research_profile?: Record<string, unknown>
+}
+
+export type BusinessCall = {
+  id: string
+  company_id: string
+  company_name: string
+  company_status: BusinessCompanyStatus | null
+  caller_id: string | null
+  caller_name: string
+  called_at: string
+  outcome: BusinessCallOutcome
+  notes: string
+  next_follow_up: string | null
+  checklist: BusinessChecklist
+  created_at: string
+}
+
+export type BusinessCallInput = {
+  company_id: string
+  caller_id?: string | null
+  caller_name?: string
+  called_at?: string
+  outcome: BusinessCallOutcome
+  notes?: string
+  next_follow_up?: string | null
+  checklist: BusinessChecklist
+}
+
+export type BusinessFollowUp = {
+  company_id: string
+  company_name: string
+  company_status: BusinessCompanyStatus
+  caller_id: string | null
+  caller_name: string
+  last_caller_name: string
+  outcome: BusinessCallOutcome
+  due_date: string
+  overdue: boolean
+  days_overdue: number
+}
+
+export type BusinessPayment = {
+  id: string
+  company_id: string
+  company_name: string
+  project_name: string
+  amount_cents: number
+  status: BusinessPaymentStatus
+  payment_date: string
+  note: string
+  created_at: string
+  updated_at: string
+}
+
+export type BusinessPaymentInput = {
+  company_id: string
+  project_name: string
+  amount_cents: number
+  status: BusinessPaymentStatus
+  payment_date: string
+  note?: string
+}
+
+export type BusinessTeamFollowUp = {
+  company_id: string
+  company_name: string
+  due_date: string
+  overdue: boolean
+  outcome: BusinessCallOutcome
+}
+
+export type BusinessTeamMember = {
+  id: string
+  name: string
+  email: string
+  created_at: string
+  updated_at: string
+  open_follow_up_count: number
+  open_follow_ups: BusinessTeamFollowUp[]
+}
+
+export type BusinessRevenue = {
+  month: string
+  last_month: string
+  this_month_cents: number
+  last_month_cents: number
+  unpaid_cents: number
+  expected_cents: number
+  invoiced_cents: number
+}
+
+export type BusinessPipeline = {
+  new: number
+  interested: number
+  call_booked: number
+  sold: number
+  lost: number
+  total: number
+}
+
+export type BusinessLead = {
+  id: string
+  company_name: string
+  location: string
+  status: BusinessCompanyStatus
+  assigned_to: string | null
+  assigned_to_name: string | null
+  created_at: string
+  last_touched_at: string
+}
+
+export type BusinessDashboard = {
+  today: string
+  month: string
+  due_follow_ups: BusinessFollowUp[]
+  overdue_follow_up_count: number
+  new_leads_no_call: BusinessLead[]
+  unpaid_payments: BusinessPayment[]
+  pipeline: BusinessPipeline
+  revenue: BusinessRevenue
+  team: BusinessTeamMember[]
+}
+
+function businessTodayQuery(today?: string): string {
+  return today ? `?today=${encodeURIComponent(today)}` : ''
+}
+
+export function listBusinessTeam(today?: string): Promise<BusinessTeamMember[]> {
+  return request<BusinessTeamMember[]>(`/api/business/team${businessTodayQuery(today)}`)
+}
+
+export function createBusinessTeamMember(input: {
+  name: string
+  email?: string
+}): Promise<BusinessTeamMember> {
+  return jsonPost<BusinessTeamMember>('/api/business/team', input)
+}
+
+export function updateBusinessTeamMember(
+  memberId: string,
+  input: { name?: string; email?: string },
+): Promise<BusinessTeamMember> {
+  return jsonPatch<BusinessTeamMember>(
+    `/api/business/team/${encodeURIComponent(memberId)}`,
+    input,
+  )
+}
+
+export function deleteBusinessTeamMember(memberId: string): Promise<void> {
+  return request<void>(`/api/business/team/${encodeURIComponent(memberId)}`, {
+    method: 'DELETE',
+  })
+}
+
+export function listBusinessCompanies(today?: string): Promise<BusinessCompany[]> {
+  return request<BusinessCompany[]>(`/api/business/companies${businessTodayQuery(today)}`)
+}
+
+export function createBusinessCompany(input: BusinessCompanyInput): Promise<BusinessCompany> {
+  return jsonPost<BusinessCompany>('/api/business/companies', input)
+}
+
+export function updateBusinessCompany(
+  companyId: string,
+  input: Partial<BusinessCompanyInput>,
+): Promise<BusinessCompany> {
+  return jsonPatch<BusinessCompany>(
+    `/api/business/companies/${encodeURIComponent(companyId)}`,
+    input,
+  )
+}
+
+export function deleteBusinessCompany(companyId: string): Promise<void> {
+  return request<void>(`/api/business/companies/${encodeURIComponent(companyId)}`, {
+    method: 'DELETE',
+  })
+}
+
+export function listBusinessCalls(companyId?: string): Promise<BusinessCall[]> {
+  const query = companyId ? `?company_id=${encodeURIComponent(companyId)}` : ''
+  return request<BusinessCall[]>(`/api/business/calls${query}`)
+}
+
+export function createBusinessCall(input: BusinessCallInput): Promise<BusinessCall> {
+  return jsonPost<BusinessCall>('/api/business/calls', input)
+}
+
+export function deleteBusinessCall(callId: string): Promise<void> {
+  return request<void>(`/api/business/calls/${encodeURIComponent(callId)}`, {
+    method: 'DELETE',
+  })
+}
+
+export function listBusinessFollowUps(
+  today?: string,
+  scope: 'open' | 'due' = 'open',
+): Promise<BusinessFollowUp[]> {
+  const params = new URLSearchParams()
+  if (today) params.set('today', today)
+  params.set('scope', scope)
+  return request<BusinessFollowUp[]>(`/api/business/follow-ups?${params.toString()}`)
+}
+
+export function listBusinessPayments(filters?: {
+  companyId?: string
+  status?: BusinessPaymentStatus
+}): Promise<BusinessPayment[]> {
+  const params = new URLSearchParams()
+  if (filters?.companyId) params.set('company_id', filters.companyId)
+  if (filters?.status) params.set('status', filters.status)
+  const query = params.toString()
+  return request<BusinessPayment[]>(`/api/business/payments${query ? `?${query}` : ''}`)
+}
+
+export function createBusinessPayment(input: BusinessPaymentInput): Promise<BusinessPayment> {
+  return jsonPost<BusinessPayment>('/api/business/payments', input)
+}
+
+export function updateBusinessPayment(
+  paymentId: string,
+  input: Partial<BusinessPaymentInput>,
+): Promise<BusinessPayment> {
+  return jsonPatch<BusinessPayment>(
+    `/api/business/payments/${encodeURIComponent(paymentId)}`,
+    input,
+  )
+}
+
+export function deleteBusinessPayment(paymentId: string): Promise<void> {
+  return request<void>(`/api/business/payments/${encodeURIComponent(paymentId)}`, {
+    method: 'DELETE',
+  })
+}
+
+export function getBusinessRevenue(month?: string): Promise<BusinessRevenue> {
+  const query = month ? `?month=${encodeURIComponent(month)}` : ''
+  return request<BusinessRevenue>(`/api/business/revenue${query}`)
+}
+
+export function getBusinessDashboard(today?: string): Promise<BusinessDashboard> {
+  return request<BusinessDashboard>(`/api/business/dashboard${businessTodayQuery(today)}`)
+}
+
 export function listLedgerEntries(): Promise<LedgerEntry[]> {
   return request<LedgerEntry[]>('/api/business/entries')
 }

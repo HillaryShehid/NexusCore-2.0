@@ -96,7 +96,7 @@ export const businessPage: PageDef = {
   label: 'Business',
   path: '/business',
   icon: 'briefcase',
-  description: 'A ledger of revenue and cost entries, with a real monthly net.',
+  description: 'Companies, calls, follow-ups and revenue in one place.',
 }
 
 export const paymentsPage: PageDef = {

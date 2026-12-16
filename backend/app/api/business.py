@@ -1,0 +1,457 @@
+"""Nexus Business API: companies, calls, follow-ups, payments, and team.
+
+All routes live under /api/business and are scoped to the signed-in owner
+account by the shared auth dependency.
+"""
+
+from __future__ import annotations
+
+from contextlib import contextmanager
+from functools import lru_cache
+from typing import Any, Iterator, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from pydantic import BaseModel, Field
+
+from app.api.auth import AuthUser, get_current_user
+from app.core.config import settings
+from app.services.business_foundation_store import (
+    BusinessConflict,
+    BusinessFoundationStore,
+    BusinessNotFound,
+)
+
+def _no_store(response: Response) -> None:
+    response.headers["Cache-Control"] = "no-store"
+
+
+router = APIRouter(
+    prefix="/business",
+    tags=["business"],
+    dependencies=[Depends(get_current_user), Depends(_no_store)],
+)
+
+CompanyStatus = Literal["new", "interested", "call_booked", "sold", "lost"]
+WebsiteStatus = Literal["none", "old", "needs_work"]
+CallOutcome = Literal[
+    "no_answer",
+    "decision_maker_reached",
+    "interested",
+    "not_interested",
+    "follow_up",
+    "sold",
+]
+PaymentStatus = Literal["expected", "invoiced", "paid"]
+
+
+@lru_cache(maxsize=4)
+def _store_for(path: str) -> BusinessFoundationStore:
+    return BusinessFoundationStore(path)
+
+
+def get_business_store() -> BusinessFoundationStore:
+    return _store_for(settings.database_path)
+
+
+@contextmanager
+def _errors() -> Iterator[None]:
+    try:
+        yield
+    except BusinessConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except BusinessNotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+# ----------------------------------------------------------------- responses
+class TeamFollowUpOut(BaseModel):
+    company_id: str
+    company_name: str
+    due_date: str
+    overdue: bool
+    outcome: CallOutcome
+
+
+class TeamOut(BaseModel):
+    id: str
+    name: str
+    email: str
+    created_at: str
+    updated_at: str
+    open_follow_up_count: int = 0
+    open_follow_ups: list[TeamFollowUpOut] = Field(default_factory=list)
+
+
+class CompanyOut(BaseModel):
+    id: str
+    company_name: str
+    location: str = ""
+    services: str = ""
+    website_status: WebsiteStatus = "none"
+    social_google: str = ""
+    social_instagram: str = ""
+    social_facebook: str = ""
+    phone: str = ""
+    email: str = ""
+    source: str = ""
+    status: CompanyStatus = "new"
+    assigned_to: str | None = None
+    assigned_to_name: str | None = None
+    notes: str = ""
+    research_profile: dict[str, Any] = Field(default_factory=dict)
+    created_at: str
+    last_touched_at: str
+    call_count: int = 0
+    last_called_at: str | None = None
+    next_follow_up: str | None = None
+    follow_up_overdue: bool = False
+
+
+class ChecklistIn(BaseModel):
+    contacted: bool = False
+    decision_maker_reached: bool = False
+    interested: bool = False
+    price_discussed: bool = False
+    follow_up_required: bool = False
+    sold: bool = False
+
+
+class ChecklistOut(ChecklistIn):
+    pass
+
+
+class CallOut(BaseModel):
+    id: str
+    company_id: str
+    company_name: str = ""
+    company_status: CompanyStatus | None = None
+    caller_id: str | None = None
+    caller_name: str = ""
+    called_at: str
+    outcome: CallOutcome
+    notes: str = ""
+    next_follow_up: str | None = None
+    checklist: ChecklistOut
+    created_at: str
+
+
+class FollowUpOut(BaseModel):
+    company_id: str
+    company_name: str
+    company_status: CompanyStatus
+    caller_id: str | None = None
+    caller_name: str
+    last_caller_name: str
+    outcome: CallOutcome
+    due_date: str
+    overdue: bool
+    days_overdue: int
+
+
+class PaymentOut(BaseModel):
+    id: str
+    company_id: str
+    company_name: str = ""
+    project_name: str
+    amount_cents: int
+    status: PaymentStatus
+    payment_date: str
+    note: str = ""
+    created_at: str
+    updated_at: str
+
+
+class RevenueOut(BaseModel):
+    month: str
+    last_month: str
+    this_month_cents: int
+    last_month_cents: int
+    unpaid_cents: int
+    expected_cents: int
+    invoiced_cents: int
+
+
+class LeadOut(BaseModel):
+    id: str
+    company_name: str
+    location: str = ""
+    status: CompanyStatus
+    assigned_to: str | None = None
+    assigned_to_name: str | None = None
+    created_at: str
+    last_touched_at: str
+
+
+class PipelineOut(BaseModel):
+    new: int = 0
+    interested: int = 0
+    call_booked: int = 0
+    sold: int = 0
+    lost: int = 0
+    total: int = 0
+
+
+class DashboardOut(BaseModel):
+    today: str
+    month: str
+    due_follow_ups: list[FollowUpOut]
+    overdue_follow_up_count: int
+    new_leads_no_call: list[LeadOut]
+    unpaid_payments: list[PaymentOut]
+    pipeline: PipelineOut
+    revenue: RevenueOut
+    team: list[TeamOut]
+
+
+# ------------------------------------------------------------------- payloads
+class TeamCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    email: str = Field(default="", max_length=200)
+
+
+class TeamUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    email: str | None = Field(default=None, max_length=200)
+
+
+class CompanyCreate(BaseModel):
+    company_name: str = Field(min_length=1, max_length=160)
+    location: str | None = Field(default=None, max_length=200)
+    services: str | None = Field(default=None, max_length=1000)
+    website_status: WebsiteStatus = "none"
+    social_google: str | None = Field(default=None, max_length=500)
+    social_instagram: str | None = Field(default=None, max_length=500)
+    social_facebook: str | None = Field(default=None, max_length=500)
+    phone: str | None = Field(default=None, max_length=80)
+    email: str | None = Field(default=None, max_length=200)
+    source: str | None = Field(default=None, max_length=160)
+    status: CompanyStatus = "new"
+    assigned_to: str | None = Field(default=None, max_length=64)
+    notes: str | None = Field(default=None, max_length=10_000)
+    research_profile: dict[str, Any] = Field(default_factory=dict)
+
+
+class CompanyUpdate(BaseModel):
+    company_name: str | None = Field(default=None, min_length=1, max_length=160)
+    location: str | None = Field(default=None, max_length=200)
+    services: str | None = Field(default=None, max_length=1000)
+    website_status: WebsiteStatus | None = None
+    social_google: str | None = Field(default=None, max_length=500)
+    social_instagram: str | None = Field(default=None, max_length=500)
+    social_facebook: str | None = Field(default=None, max_length=500)
+    phone: str | None = Field(default=None, max_length=80)
+    email: str | None = Field(default=None, max_length=200)
+    source: str | None = Field(default=None, max_length=160)
+    status: CompanyStatus | None = None
+    assigned_to: str | None = Field(default=None, max_length=64)
+    notes: str | None = Field(default=None, max_length=10_000)
+    research_profile: dict[str, Any] | None = None
+
+
+class CallCreate(BaseModel):
+    company_id: str = Field(min_length=1, max_length=64)
+    caller_id: str | None = Field(default=None, max_length=64)
+    caller_name: str | None = Field(default=None, max_length=120)
+    called_at: str | None = Field(default=None, max_length=40)
+    outcome: CallOutcome
+    notes: str | None = Field(default=None, max_length=4000)
+    next_follow_up: str | None = Field(default=None, max_length=10)
+    checklist: ChecklistIn = Field(default_factory=ChecklistIn)
+
+
+class PaymentCreate(BaseModel):
+    company_id: str = Field(min_length=1, max_length=64)
+    project_name: str = Field(min_length=1, max_length=200)
+    amount_cents: int = Field(ge=0, le=10**12)
+    status: PaymentStatus = "expected"
+    payment_date: str = Field(min_length=1, max_length=10)
+    note: str | None = Field(default=None, max_length=2000)
+
+
+class PaymentUpdate(BaseModel):
+    company_id: str | None = Field(default=None, min_length=1, max_length=64)
+    project_name: str | None = Field(default=None, min_length=1, max_length=200)
+    amount_cents: int | None = Field(default=None, ge=0, le=10**12)
+    status: PaymentStatus | None = None
+    payment_date: str | None = Field(default=None, min_length=1, max_length=10)
+    note: str | None = Field(default=None, max_length=2000)
+
+
+# ----------------------------------------------------------------- endpoints
+@router.get("/team", response_model=list[TeamOut])
+def list_team(
+    today: str | None = Query(default=None, max_length=10),
+    user: AuthUser = Depends(get_current_user),
+    store: BusinessFoundationStore = Depends(get_business_store),
+) -> list[TeamOut]:
+    with _errors():
+        return [TeamOut(**member) for member in store.list_team(user.id, today)]
+
+
+@router.post("/team", response_model=TeamOut, status_code=201)
+def create_team_member(payload: TeamCreate, user: AuthUser = Depends(get_current_user), store: BusinessFoundationStore = Depends(get_business_store)) -> TeamOut:
+    with _errors():
+        return TeamOut(**store.create_team_member(user.id, name=payload.name, email=payload.email))
+
+
+@router.patch("/team/{member_id}", response_model=TeamOut)
+def update_team_member(
+    member_id: str, payload: TeamUpdate, user: AuthUser = Depends(get_current_user),
+    store: BusinessFoundationStore = Depends(get_business_store),
+) -> TeamOut:
+    with _errors():
+        return TeamOut(**store.update_team_member(user.id, member_id, payload.model_dump(exclude_unset=True)))
+
+
+@router.delete("/team/{member_id}", status_code=204)
+def delete_team_member(member_id: str, user: AuthUser = Depends(get_current_user), store: BusinessFoundationStore = Depends(get_business_store)) -> Response:
+    with _errors():
+        store.delete_team_member(user.id, member_id)
+    return Response(status_code=204)
+
+
+@router.get("/companies", response_model=list[CompanyOut])
+def list_companies(
+    today: str | None = Query(default=None, max_length=10),
+    limit: int = Query(default=500, ge=1, le=1000),
+    user: AuthUser = Depends(get_current_user),
+    store: BusinessFoundationStore = Depends(get_business_store),
+) -> list[CompanyOut]:
+    with _errors():
+        return [CompanyOut(**company) for company in store.list_companies(user.id, today=today, limit=limit)]
+
+
+@router.post("/companies", response_model=CompanyOut, status_code=201)
+def create_company(payload: CompanyCreate, user: AuthUser = Depends(get_current_user), store: BusinessFoundationStore = Depends(get_business_store)) -> CompanyOut:
+    with _errors():
+        return CompanyOut(**store.create_company(user.id, payload.model_dump()))
+
+
+@router.get("/companies/{company_id}", response_model=CompanyOut)
+def get_company(
+    company_id: str,
+    today: str | None = Query(default=None, max_length=10),
+    user: AuthUser = Depends(get_current_user),
+    store: BusinessFoundationStore = Depends(get_business_store),
+) -> CompanyOut:
+    with _errors():
+        return CompanyOut(**store.get_company(user.id, company_id, today=today))
+
+
+@router.patch("/companies/{company_id}", response_model=CompanyOut)
+def update_company(
+    company_id: str, payload: CompanyUpdate, user: AuthUser = Depends(get_current_user),
+    store: BusinessFoundationStore = Depends(get_business_store),
+) -> CompanyOut:
+    with _errors():
+        return CompanyOut(**store.update_company(user.id, company_id, payload.model_dump(exclude_unset=True)))
+
+
+@router.delete("/companies/{company_id}", status_code=204)
+def delete_company(company_id: str, user: AuthUser = Depends(get_current_user), store: BusinessFoundationStore = Depends(get_business_store)) -> Response:
+    with _errors():
+        store.delete_company(user.id, company_id)
+    return Response(status_code=204)
+
+
+@router.get("/calls", response_model=list[CallOut])
+def list_calls(
+    company_id: str | None = Query(default=None, max_length=64),
+    limit: int = Query(default=200, ge=1, le=500),
+    user: AuthUser = Depends(get_current_user),
+    store: BusinessFoundationStore = Depends(get_business_store),
+) -> list[CallOut]:
+    with _errors():
+        return [CallOut(**call) for call in store.list_calls(user.id, company_id=company_id, limit=limit)]
+
+
+@router.post("/calls", response_model=CallOut, status_code=201)
+def create_call(payload: CallCreate, user: AuthUser = Depends(get_current_user), store: BusinessFoundationStore = Depends(get_business_store)) -> CallOut:
+    data = payload.model_dump()
+    data["checklist"] = payload.checklist.model_dump()
+    with _errors():
+        return CallOut(**store.create_call(user.id, data))
+
+
+@router.delete("/calls/{call_id}", status_code=204)
+def delete_call(call_id: str, user: AuthUser = Depends(get_current_user), store: BusinessFoundationStore = Depends(get_business_store)) -> Response:
+    with _errors():
+        store.delete_call(user.id, call_id)
+    return Response(status_code=204)
+
+
+@router.get("/follow-ups", response_model=list[FollowUpOut])
+def list_follow_ups(
+    today: str | None = Query(default=None, max_length=10),
+    scope: Literal["open", "due"] = Query(default="open"),
+    user: AuthUser = Depends(get_current_user),
+    store: BusinessFoundationStore = Depends(get_business_store),
+) -> list[FollowUpOut]:
+    with _errors():
+        items = store.list_follow_ups(user.id, today)
+        if scope == "due":
+            today_value = today or ""
+            if not today_value:
+                from datetime import date
+
+                today_value = date.today().isoformat()
+            items = [item for item in items if item["due_date"] <= today_value]
+        return [FollowUpOut(**item) for item in items]
+
+
+@router.get("/payments", response_model=list[PaymentOut])
+def list_payments(
+    company_id: str | None = Query(default=None, max_length=64),
+    status: PaymentStatus | None = Query(default=None),
+    user: AuthUser = Depends(get_current_user),
+    store: BusinessFoundationStore = Depends(get_business_store),
+) -> list[PaymentOut]:
+    with _errors():
+        return [
+            PaymentOut(**payment)
+            for payment in store.list_payments(user.id, company_id=company_id, status=status)
+        ]
+
+
+@router.post("/payments", response_model=PaymentOut, status_code=201)
+def create_payment(payload: PaymentCreate, user: AuthUser = Depends(get_current_user), store: BusinessFoundationStore = Depends(get_business_store)) -> PaymentOut:
+    with _errors():
+        return PaymentOut(**store.create_payment(user.id, payload.model_dump()))
+
+
+@router.patch("/payments/{payment_id}", response_model=PaymentOut)
+def update_payment(
+    payment_id: str, payload: PaymentUpdate, user: AuthUser = Depends(get_current_user),
+    store: BusinessFoundationStore = Depends(get_business_store),
+) -> PaymentOut:
+    with _errors():
+        return PaymentOut(**store.update_payment(user.id, payment_id, payload.model_dump(exclude_unset=True)))
+
+
+@router.delete("/payments/{payment_id}", status_code=204)
+def delete_payment(payment_id: str, user: AuthUser = Depends(get_current_user), store: BusinessFoundationStore = Depends(get_business_store)) -> Response:
+    with _errors():
+        store.delete_payment(user.id, payment_id)
+    return Response(status_code=204)
+
+
+@router.get("/revenue", response_model=RevenueOut)
+def revenue_summary(
+    month: str | None = Query(default=None, max_length=7),
+    user: AuthUser = Depends(get_current_user),
+    store: BusinessFoundationStore = Depends(get_business_store),
+) -> RevenueOut:
+    with _errors():
+        return RevenueOut(**store.revenue_summary(user.id, month))
+
+
+@router.get("/dashboard", response_model=DashboardOut)
+def dashboard(
+    today: str | None = Query(default=None, max_length=10),
+    user: AuthUser = Depends(get_current_user),
+    store: BusinessFoundationStore = Depends(get_business_store),
+) -> DashboardOut:
+    with _errors():
+        return DashboardOut(**store.dashboard(user.id, today))

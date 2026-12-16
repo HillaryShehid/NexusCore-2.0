@@ -731,9 +731,14 @@ the same `initialize()` schema on local SQLite and Turso, so an existing databas
 without manual SQL. No figure is generated: a page shows what its table holds, and an empty
 table shows an honest empty state.
 
-- **Business** — `ledger_entries`, routes `/api/business/entries` and
-  `/api/business/summary`. Revenue and cost entries are stored in integer cents. The summary
-  covers this month and the previous three months.
+- **Business** — `business_companies`, `business_team`, `business_calls` and
+  `business_payments`, routes under `/api/business/*` (`companies`, `team`, `calls`,
+  `follow-ups`, `payments`, `revenue`, `dashboard`). The `/business` page is the working
+  dashboard: what needs attention now, pipeline counts, and monthly revenue. It covers
+  company records, call outcomes with the six-item checklist, follow-ups due or overdue,
+  team assignment, and payments tied to a company and sold project. The older manual
+  revenue/cost ledger stays at `/business/ledger` (`ledger_entries`, `/api/business/entries`
+  and `/api/business/summary`).
 - **Builder** — `app_specs`, routes `/api/builder/specs`. A prompt becomes a saved starter
   plan (pages, data, steps) that works without a model key. Status is draft, ready or
   archived.
@@ -774,8 +779,9 @@ Working today: email/password accounts with 30-day sessions (`/api/auth/*`), cha
 model (`POST /api/chat`), per-account conversation history, durable memory with a Remembers view,
 per-account reminders, free Web Push phone ringing with an installable app, the greeting Nexus
 composes from stored state (`GET /api/greeting`), lead research (`POST /api/research`), per-account
-encrypted key pools (`/api/router/*`), model status (`GET /api/status`), **Calls** (`/api/businesses`,
-`/api/calls`), **Messages and Team Chat** (`/api/threads`), a counted **Leaderboard**
+encrypted key pools (`/api/router/*`), model status (`GET /api/status`), **Business**
+(`/api/business/*`), **Calls** (`/api/businesses`, `/api/calls`), **Messages and Team Chat**
+(`/api/threads`), a counted **Leaderboard**
 (`/api/leaderboard`), and the nine sections above. Calls are stored per account, the business
 status changes with the outcome, and the page counts today's calls, due follow-ups and
 interested businesses from those tables.

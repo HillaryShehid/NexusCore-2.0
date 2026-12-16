@@ -1,30 +1,192 @@
-import {
-  useCallback,
-  useEffect,
-  useState,
-  type FormEvent,
-} from 'react'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import Icon from '../components/Icon'
+import PageHeaderIcon from '../components/PageHeaderIcon'
+import { useDisplayName } from '../lib/auth'
 import {
   ApiError,
-  createLedgerEntry,
-  deleteLedgerEntry,
-  getLedgerSummary,
-  listLedgerEntries,
-  updateLedgerEntry,
-  type LedgerEntry,
-  type LedgerKind,
-  type LedgerSummary,
+  createBusinessCall,
+  createBusinessCompany,
+  createBusinessPayment,
+  createBusinessTeamMember,
+  deleteBusinessCall,
+  deleteBusinessCompany,
+  deleteBusinessPayment,
+  deleteBusinessTeamMember,
+  getBusinessDashboard,
+  listBusinessCalls,
+  listBusinessCompanies,
+  listBusinessPayments,
+  listBusinessTeam,
+  updateBusinessCompany,
+  updateBusinessPayment,
+  type BusinessCall,
+  type BusinessCallInput,
+  type BusinessCallOutcome,
+  type BusinessChecklist,
+  type BusinessCompany,
+  type BusinessCompanyInput,
+  type BusinessCompanyStatus,
+  type BusinessDashboard,
+  type BusinessPayment,
+  type BusinessPaymentStatus,
+  type BusinessTeamMember,
+  type BusinessWebsiteStatus,
 } from '../lib/api'
 import { amountToCents, formatCents } from '../lib/money'
-import PageHeaderIcon from '../components/PageHeaderIcon'
 import { businessPage } from './destinations'
-import DeferredChart from '../components/charts/DeferredChart'
+
+type StatusFilter = 'all' | BusinessCompanyStatus
+
+type CompanyFormState = {
+  company_name: string
+  location: string
+  services: string
+  website_status: BusinessWebsiteStatus
+  social_google: string
+  social_instagram: string
+  social_facebook: string
+  phone: string
+  email: string
+  source: string
+  status: BusinessCompanyStatus
+  assigned_to: string
+  notes: string
+}
+
+type CallFormState = {
+  company_id: string
+  caller_id: string
+  called_at: string
+  outcome: BusinessCallOutcome | ''
+  next_follow_up: string
+  notes: string
+  checklist: BusinessChecklist
+}
+
+type PaymentFormState = {
+  company_id: string
+  project_name: string
+  amount: string
+  status: BusinessPaymentStatus
+  payment_date: string
+  note: string
+}
+
+type TeamFormState = {
+  name: string
+  email: string
+}
+
+const STATUS_OPTIONS: { value: BusinessCompanyStatus; label: string }[] = [
+  { value: 'new', label: 'New' },
+  { value: 'interested', label: 'Interested' },
+  { value: 'call_booked', label: 'Call booked' },
+  { value: 'sold', label: 'Sold' },
+  { value: 'lost', label: 'Lost' },
+]
+
+const WEBSITE_OPTIONS: { value: BusinessWebsiteStatus; label: string }[] = [
+  { value: 'none', label: 'No website' },
+  { value: 'old', label: 'Old website' },
+  { value: 'needs_work', label: 'Needs work' },
+]
+
+const OUTCOME_OPTIONS: { value: BusinessCallOutcome; label: string }[] = [
+  { value: 'no_answer', label: 'No answer' },
+  { value: 'decision_maker_reached', label: 'Decision maker reached' },
+  { value: 'interested', label: 'Interested' },
+  { value: 'not_interested', label: 'Not interested' },
+  { value: 'follow_up', label: 'Follow-up' },
+  { value: 'sold', label: 'Sold' },
+]
+
+const PAYMENT_STATUS_OPTIONS: { value: BusinessPaymentStatus; label: string }[] = [
+  { value: 'expected', label: 'Expected' },
+  { value: 'invoiced', label: 'Invoiced' },
+  { value: 'paid', label: 'Paid' },
+]
+
+const CHECKLIST_FIELDS: { key: keyof BusinessChecklist; label: string }[] = [
+  { key: 'contacted', label: 'Contacted' },
+  { key: 'decision_maker_reached', label: 'Decision maker reached' },
+  { key: 'interested', label: 'Interested' },
+  { key: 'price_discussed', label: 'Price discussed' },
+  { key: 'follow_up_required', label: 'Follow-up required' },
+  { key: 'sold', label: 'Sold' },
+]
+
+const EMPTY_CHECKLIST: BusinessChecklist = {
+  contacted: false,
+  decision_maker_reached: false,
+  interested: false,
+  price_discussed: false,
+  follow_up_required: false,
+  sold: false,
+}
+
+function labelOf<T extends string>(
+  options: { value: T; label: string }[],
+  value: T,
+): string {
+  return options.find((option) => option.value === value)?.label ?? value
+}
+
+function emptyCompanyForm(): CompanyFormState {
+  return {
+    company_name: '',
+    location: '',
+    services: '',
+    website_status: 'none',
+    social_google: '',
+    social_instagram: '',
+    social_facebook: '',
+    phone: '',
+    email: '',
+    source: '',
+    status: 'new',
+    assigned_to: '',
+    notes: '',
+  }
+}
 
 function localToday(): string {
   const now = new Date()
   const month = String(now.getMonth() + 1).padStart(2, '0')
   const day = String(now.getDate()).padStart(2, '0')
   return `${now.getFullYear()}-${month}-${day}`
+}
+
+function localDateTime(): string {
+  const now = new Date()
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  const hours = String(now.getHours()).padStart(2, '0')
+  const minutes = String(now.getMinutes()).padStart(2, '0')
+  return `${now.getFullYear()}-${month}-${day}T${hours}:${minutes}`
+}
+
+function emptyCallForm(): CallFormState {
+  return {
+    company_id: '',
+    caller_id: '',
+    called_at: localDateTime(),
+    outcome: '',
+    next_follow_up: '',
+    notes: '',
+    checklist: { ...EMPTY_CHECKLIST },
+  }
+}
+
+function emptyPaymentForm(): PaymentFormState {
+  return {
+    company_id: '',
+    project_name: '',
+    amount: '',
+    status: 'expected',
+    payment_date: localToday(),
+    note: '',
+  }
 }
 
 function monthLabel(month: string): string {
@@ -36,49 +198,100 @@ function monthLabel(month: string): string {
   })
 }
 
-function shortMonthLabel(month: string): string {
-  const [year, number] = month.split('-').map(Number)
-  if (!year || !number) return month
-  return new Date(year, number - 1, 1).toLocaleDateString(undefined, {
+function formatDate(value: string | null | undefined): string {
+  if (!value) return '—'
+  const raw = value.slice(0, 10)
+  const [year, month, day] = raw.split('-').map(Number)
+  if (!year || !month || !day) return raw
+  return new Date(year, month - 1, day).toLocaleDateString(undefined, {
     month: 'short',
+    day: 'numeric',
+    year: 'numeric',
   })
 }
 
-function message(cause: unknown, fallback: string): string {
+function formatDateTime(value: string | null | undefined): string {
+  if (!value) return '—'
+  const [dayPart, timePart] = value.replace(' ', 'T').split('T')
+  const dateLabel = formatDate(dayPart)
+  if (!timePart) return dateLabel
+  return `${dateLabel} · ${timePart.slice(0, 5)}`
+}
+
+function dueLabel(dueDate: string, today: string, overdue = false, daysOverdue = 0): string {
+  if (overdue || dueDate < today) {
+    const days = daysOverdue > 0 ? daysOverdue : 1
+    return `Overdue by ${days} ${days === 1 ? 'day' : 'days'}`
+  }
+  if (dueDate === today) return 'Due today'
+  return `Due ${formatDate(dueDate)}`
+}
+
+function errorMessage(cause: unknown, fallback: string): string {
   return cause instanceof ApiError ? cause.message : fallback
 }
 
+function scrollToForm(id: string): void {
+  document.getElementById(id)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+}
+
 function BusinessPage() {
-  const [entries, setEntries] = useState<LedgerEntry[]>([])
-  const [summary, setSummary] = useState<LedgerSummary | null>(null)
+  const displayName = useDisplayName('Owner')
+  const { pathname } = useLocation()
+  const basePath = pathname === '/demo' || pathname.startsWith('/demo/') ? '/demo' : ''
+  const today = localToday()
+
+  const [companies, setCompanies] = useState<BusinessCompany[]>([])
+  const [calls, setCalls] = useState<BusinessCall[]>([])
+  const [payments, setPayments] = useState<BusinessPayment[]>([])
+  const [team, setTeam] = useState<BusinessTeamMember[]>([])
+  const [dashboard, setDashboard] = useState<BusinessDashboard | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
 
-  const [entryDate, setEntryDate] = useState(localToday)
-  const [label, setLabel] = useState('')
-  const [amount, setAmount] = useState('')
-  const [kind, setKind] = useState<LedgerKind>('revenue')
-  const [note, setNote] = useState('')
-  const [editingId, setEditingId] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
-  const [formError, setFormError] = useState<string | null>(null)
-  const [formNotice, setFormNotice] = useState<string | null>(null)
-  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+
+  const [companyForm, setCompanyForm] = useState<CompanyFormState>(emptyCompanyForm)
+  const [editingCompanyId, setEditingCompanyId] = useState<string | null>(null)
+  const [savingCompany, setSavingCompany] = useState(false)
+
+  const [callForm, setCallForm] = useState<CallFormState>(emptyCallForm)
+  const [savingCall, setSavingCall] = useState(false)
+
+  const [paymentForm, setPaymentForm] = useState<PaymentFormState>(emptyPaymentForm)
+  const [savingPayment, setSavingPayment] = useState(false)
+
+  const [teamForm, setTeamForm] = useState<TeamFormState>({ name: '', email: '' })
+  const [savingTeam, setSavingTeam] = useState(false)
 
   const refresh = useCallback(async () => {
+    const date = localToday()
     try {
-      const [nextEntries, nextSummary] = await Promise.all([
-        listLedgerEntries(),
-        getLedgerSummary(),
-      ])
-      setEntries(nextEntries)
-      setSummary(nextSummary)
+      const [nextCompanies, nextCalls, nextPayments, nextTeam, nextDashboard] =
+        await Promise.all([
+          listBusinessCompanies(date),
+          listBusinessCalls(),
+          listBusinessPayments(),
+          listBusinessTeam(date),
+          getBusinessDashboard(date),
+        ])
+      setCompanies(nextCompanies)
+      setCalls(nextCalls)
+      setPayments(nextPayments)
+      setTeam(nextTeam)
+      setDashboard(nextDashboard)
       setLoadError(null)
     } catch (cause) {
-      // A failed read must not leave old totals on the page.
-      setEntries([])
-      setSummary(null)
-      setLoadError(message(cause, 'Could not read the ledger.'))
+      setCompanies([])
+      setCalls([])
+      setPayments([])
+      setTeam([])
+      setDashboard(null)
+      setLoadError(
+        errorMessage(cause, 'Could not read your business records. Check your connection and try again.'),
+      )
     } finally {
       setLoading(false)
     }
@@ -88,117 +301,343 @@ function BusinessPage() {
     void refresh()
   }, [refresh])
 
-  function resetForm() {
-    setEntryDate(localToday())
-    setLabel('')
-    setAmount('')
-    setKind('revenue')
-    setNote('')
-    setEditingId(null)
-    setFormError(null)
+  const pipeline = dashboard?.pipeline ?? {
+    new: 0,
+    interested: 0,
+    call_booked: 0,
+    sold: 0,
+    lost: 0,
+    total: 0,
+  }
+  const revenue = dashboard?.revenue ?? null
+  const dueFollowUps = dashboard?.due_follow_ups ?? []
+  const newLeads = dashboard?.new_leads_no_call ?? []
+  const unpaidPayments = dashboard?.unpaid_payments ?? []
+  const attentionCount = dueFollowUps.length + newLeads.length + unpaidPayments.length
+  const hasRecords =
+    companies.length > 0 ||
+    calls.length > 0 ||
+    payments.length > 0 ||
+    team.length > 0 ||
+    pipeline.total > 0
+
+  const filteredCompanies = useMemo(
+    () =>
+      statusFilter === 'all'
+        ? companies
+        : companies.filter((company) => company.status === statusFilter),
+    [companies, statusFilter],
+  )
+
+  function clearMessages() {
+    setNotice(null)
+    setActionError(null)
   }
 
-  function startEdit(entry: LedgerEntry) {
-    setEditingId(entry.id)
-    setEntryDate(entry.entry_date)
-    setLabel(entry.label)
-    setAmount((entry.amount_cents / 100).toFixed(2))
-    setKind(entry.kind)
-    setNote(entry.note ?? '')
-    setFormError(null)
-    setFormNotice(null)
-    document.getElementById('business-entry-form')?.scrollIntoView?.({ block: 'start' })
+  function startLogCall(companyId: string) {
+    clearMessages()
+    setCallForm((previous) => ({ ...previous, company_id: companyId }))
+    scrollToForm('business-call-form')
   }
 
-  async function submitEntry(event: FormEvent<HTMLFormElement>) {
+  function startEditCompany(company: BusinessCompany) {
+    clearMessages()
+    setEditingCompanyId(company.id)
+    setCompanyForm({
+      company_name: company.company_name,
+      location: company.location,
+      services: company.services,
+      website_status: company.website_status,
+      social_google: company.social_google,
+      social_instagram: company.social_instagram,
+      social_facebook: company.social_facebook,
+      phone: company.phone,
+      email: company.email,
+      source: company.source,
+      status: company.status,
+      assigned_to: company.assigned_to ?? '',
+      notes: company.notes,
+    })
+    scrollToForm('business-company-form')
+  }
+
+  function resetCompanyForm() {
+    setEditingCompanyId(null)
+    setCompanyForm(emptyCompanyForm())
+  }
+
+  async function submitCompany(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setFormError(null)
-    setFormNotice(null)
-    if (!label.trim()) {
-      setFormError('Give the entry a label first.')
+    clearMessages()
+    if (!companyForm.company_name.trim()) {
+      setActionError('Write the company name first.')
       return
     }
-    if (!entryDate) {
-      setFormError('Choose the entry date.')
-      return
+    const payload: BusinessCompanyInput = {
+      company_name: companyForm.company_name.trim(),
+      location: companyForm.location.trim(),
+      services: companyForm.services.trim(),
+      website_status: companyForm.website_status,
+      social_google: companyForm.social_google.trim(),
+      social_instagram: companyForm.social_instagram.trim(),
+      social_facebook: companyForm.social_facebook.trim(),
+      phone: companyForm.phone.trim(),
+      email: companyForm.email.trim(),
+      source: companyForm.source.trim(),
+      status: companyForm.status,
+      assigned_to: companyForm.assigned_to || null,
+      notes: companyForm.notes.trim(),
     }
-    const cents = amountToCents(amount)
-    if (cents === null) {
-      setFormError('Write an amount of zero or more.')
-      return
-    }
-
-    setSaving(true)
+    setSavingCompany(true)
     try {
-      if (editingId) {
-        const updated = await updateLedgerEntry(editingId, {
-          entry_date: entryDate,
-          label: label.trim(),
-          amount_cents: cents,
-          kind,
-          note: note.trim() || null,
-        })
-        setFormNotice(`Updated ${updated.label}.`)
+      if (editingCompanyId) {
+        const updated = await updateBusinessCompany(editingCompanyId, payload)
+        setNotice(`Updated ${updated.company_name}.`)
       } else {
-        const created = await createLedgerEntry({
-          entry_date: entryDate,
-          label: label.trim(),
-          amount_cents: cents,
-          kind,
-          note: note.trim() || null,
-        })
-        setFormNotice(`Added ${created.label}.`)
+        const created = await createBusinessCompany(payload)
+        setNotice(`Added ${created.company_name}.`)
       }
-      resetForm()
+      resetCompanyForm()
       await refresh()
     } catch (cause) {
-      setFormError(message(cause, 'Could not save that entry.'))
+      setActionError(errorMessage(cause, 'Could not save that company.'))
     } finally {
-      setSaving(false)
+      setSavingCompany(false)
     }
   }
 
-  async function removeEntry(entry: LedgerEntry) {
-    setFormError(null)
-    setFormNotice(null)
-    setDeletingId(entry.id)
+  async function removeCompany(company: BusinessCompany) {
+    clearMessages()
+    if (typeof window !== 'undefined' && !window.confirm(`Remove ${company.company_name} and its records?`)) {
+      return
+    }
     try {
-      await deleteLedgerEntry(entry.id)
-      if (editingId === entry.id) resetForm()
-      setFormNotice(`Removed ${entry.label}.`)
+      await deleteBusinessCompany(company.id)
+      if (editingCompanyId === company.id) resetCompanyForm()
+      setCallForm((previous) =>
+        previous.company_id === company.id ? { ...previous, company_id: '' } : previous,
+      )
+      setPaymentForm((previous) =>
+        previous.company_id === company.id ? { ...previous, company_id: '' } : previous,
+      )
+      setNotice(`Removed ${company.company_name}.`)
       await refresh()
     } catch (cause) {
-      setFormError(message(cause, 'Could not remove that entry.'))
-    } finally {
-      setDeletingId(null)
+      setActionError(errorMessage(cause, 'Could not remove that company.'))
     }
   }
 
-  const current = summary?.current
-  const previousMonths = summary?.months.slice(1) ?? []
-  const chartRows =
-    summary?.months.map((month) => ({
-      label: shortMonthLabel(month.month),
-      tableLabel: monthLabel(month.month),
-      revenue: month.revenue_cents / 100,
-      cost: month.cost_cents / 100,
-    })) ?? []
+  function updateChecklist(key: keyof BusinessChecklist, checked: boolean) {
+    setCallForm((previous) => ({
+      ...previous,
+      checklist: { ...previous.checklist, [key]: checked },
+    }))
+  }
+
+  async function submitCall(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    clearMessages()
+    if (!callForm.company_id) {
+      setActionError('Choose the company for this call.')
+      return
+    }
+    if (!callForm.outcome) {
+      setActionError('Choose the call outcome.')
+      return
+    }
+    const checklist: BusinessChecklist = {
+      ...callForm.checklist,
+      sold: callForm.outcome === 'sold' ? true : callForm.checklist.sold,
+    }
+    const payload: BusinessCallInput = {
+      company_id: callForm.company_id,
+      outcome: callForm.outcome,
+      notes: callForm.notes.trim(),
+      next_follow_up: callForm.outcome === 'sold' ? null : callForm.next_follow_up || null,
+      checklist,
+      called_at: callForm.called_at || undefined,
+    }
+    if (callForm.caller_id) {
+      payload.caller_id = callForm.caller_id
+    } else {
+      payload.caller_id = null
+      payload.caller_name = displayName || 'Owner'
+    }
+    setSavingCall(true)
+    try {
+      const created = await createBusinessCall(payload)
+      setNotice(`Call logged for ${created.company_name}.`)
+      setCallForm(emptyCallForm())
+      await refresh()
+    } catch (cause) {
+      setActionError(errorMessage(cause, 'Could not save that call.'))
+    } finally {
+      setSavingCall(false)
+    }
+  }
+
+  async function removeCall(call: BusinessCall) {
+    clearMessages()
+    if (typeof window !== 'undefined' && !window.confirm(`Remove the call for ${call.company_name}?`)) {
+      return
+    }
+    try {
+      await deleteBusinessCall(call.id)
+      setNotice(`Removed the call for ${call.company_name}.`)
+      await refresh()
+    } catch (cause) {
+      setActionError(errorMessage(cause, 'Could not remove that call.'))
+    }
+  }
+
+  async function submitPayment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    clearMessages()
+    if (companies.length === 0) {
+      setActionError('Add a company before recording a payment.')
+      return
+    }
+    if (!paymentForm.company_id) {
+      setActionError('Choose the company for this payment.')
+      return
+    }
+    if (!paymentForm.project_name.trim()) {
+      setActionError('Write the project name for this payment.')
+      return
+    }
+    const cents = amountToCents(paymentForm.amount)
+    if (cents === null) {
+      setActionError('Write an amount of zero or more, for example 1500.00.')
+      return
+    }
+    if (!paymentForm.payment_date) {
+      setActionError('Choose the payment date.')
+      return
+    }
+    setSavingPayment(true)
+    try {
+      const created = await createBusinessPayment({
+        company_id: paymentForm.company_id,
+        project_name: paymentForm.project_name.trim(),
+        amount_cents: cents,
+        status: paymentForm.status,
+        payment_date: paymentForm.payment_date,
+        note: paymentForm.note.trim(),
+      })
+      setNotice(`Recorded payment for ${created.company_name}.`)
+      setPaymentForm((previous) => ({
+        ...emptyPaymentForm(),
+        company_id: previous.company_id,
+      }))
+      await refresh()
+    } catch (cause) {
+      setActionError(errorMessage(cause, 'Could not record that payment.'))
+    } finally {
+      setSavingPayment(false)
+    }
+  }
+
+  async function setPaymentStatus(payment: BusinessPayment, status: BusinessPaymentStatus) {
+    clearMessages()
+    try {
+      await updateBusinessPayment(payment.id, { status })
+      setNotice(`Marked ${payment.project_name} as ${labelOf(PAYMENT_STATUS_OPTIONS, status).toLowerCase()}.`)
+      await refresh()
+    } catch (cause) {
+      setActionError(errorMessage(cause, 'Could not update that payment.'))
+    }
+  }
+
+  async function removePayment(payment: BusinessPayment) {
+    clearMessages()
+    if (typeof window !== 'undefined' && !window.confirm(`Remove the payment for ${payment.project_name}?`)) {
+      return
+    }
+    try {
+      await deleteBusinessPayment(payment.id)
+      setNotice(`Removed the payment for ${payment.project_name}.`)
+      await refresh()
+    } catch (cause) {
+      setActionError(errorMessage(cause, 'Could not remove that payment.'))
+    }
+  }
+
+  async function submitTeamMember(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    clearMessages()
+    const name = teamForm.name.trim()
+    const email = teamForm.email.trim()
+    if (!name) {
+      setActionError('Write the team member’s name.')
+      return
+    }
+    if (!email || !email.includes('@')) {
+      setActionError('Write an email address like name@example.com.')
+      return
+    }
+    setSavingTeam(true)
+    try {
+      const created = await createBusinessTeamMember({ name, email })
+      setNotice(`Added ${created.name} to the team.`)
+      setTeamForm({ name: '', email: '' })
+      await refresh()
+    } catch (cause) {
+      setActionError(errorMessage(cause, 'Could not add that team member.'))
+    } finally {
+      setSavingTeam(false)
+    }
+  }
+
+  async function removeTeamMember(member: BusinessTeamMember) {
+    clearMessages()
+    if (typeof window !== 'undefined' && !window.confirm(`Remove ${member.name} from the team?`)) {
+      return
+    }
+    try {
+      await deleteBusinessTeamMember(member.id)
+      setCallForm((previous) =>
+        previous.caller_id === member.id ? { ...previous, caller_id: '' } : previous,
+      )
+      setNotice(`Removed ${member.name} from the team.`)
+      await refresh()
+    } catch (cause) {
+      setActionError(errorMessage(cause, 'Could not remove that team member.'))
+    }
+  }
 
   return (
-    <section aria-labelledby="business-title" className="section-page">
+    <section aria-labelledby="business-title" className="section-page business-page">
       <header className="section-hero">
         <PageHeaderIcon page={businessPage} />
-        <p className="eyebrow">Build</p>
+        <p className="eyebrow">Business</p>
         <div className="section-title-row">
           <h1 className="section-heading" id="business-title">
             Business
           </h1>
-          <span className="status-pill">Live · your ledger</span>
+          <span className="status-pill">Live · your records</span>
         </div>
         <p className="section-lede">
-          Record what the business earned and what it cost. Every figure on this page is
-          the sum of the entries below. Nothing is estimated.
+          Track companies, calls, follow-ups and payments in one place. Every number on this
+          page is counted from the records you add. Nothing is seeded or estimated.
         </p>
+        <div aria-label="Business shortcuts" className="biz-actions">
+          <a className="biz-action" href="#business-company-form">
+            <Icon name="briefcase" size={16} />
+            <span>Add a company</span>
+          </a>
+          <a className="biz-action" href="#business-call-form">
+            <Icon name="phone" size={16} />
+            <span>Log a call</span>
+          </a>
+          <a className="biz-action" href="#business-payment-form">
+            <Icon name="credit-card" size={16} />
+            <span>Record a payment</span>
+          </a>
+          <a className="biz-action" href="#business-team-form">
+            <Icon name="users" size={16} />
+            <span>Add a team member</span>
+          </a>
+        </div>
       </header>
 
       {loadError && (
@@ -206,251 +645,1196 @@ function BusinessPage() {
           {loadError}
         </p>
       )}
-
-      <section aria-label="Business summary" className="stat-row">
-        <article className="stat-card">
-          <p className="stat-label">Revenue this month</p>
-          <p className="stat-value">
-            {current ? formatCents(current.revenue_cents) : '—'}
-          </p>
-          <p className="stat-foot">{summary ? monthLabel(summary.current_month) : 'Reading'}</p>
-        </article>
-        <article className="stat-card">
-          <p className="stat-label">Cost this month</p>
-          <p className="stat-value">{current ? formatCents(current.cost_cents) : '—'}</p>
-          <p className="stat-foot">From cost entries only</p>
-        </article>
-        <article className="stat-card">
-          <p className="stat-label">Net this month</p>
-          <p className="stat-value">{current ? formatCents(current.net_cents) : '—'}</p>
-          <p className="stat-foot">Revenue minus cost</p>
-        </article>
-        <article className="stat-card">
-          <p className="stat-label">Entries</p>
-          <p className="stat-value">{current ? current.entry_count : '—'}</p>
-          <p className="stat-foot">Stored for this month</p>
-        </article>
-      </section>
-
-      <DeferredChart
-            data={chartRows}
-            description="Revenue and cost from the stored ledger entries. Empty months show zero."
-            emptyMessage={
-              loadError
-                ? 'The ledger could not be read.'
-                : loading
-                  ? 'Reading the ledger…'
-                  : 'No ledger entries yet. Add one to start the chart.'
-            }
-            pending={loading}
-            formatValue={(value) => formatCents(Math.round(value * 100))}
-            series={[
-              {
-                key: 'revenue',
-                label: 'Revenue',
-                color: 'var(--chart-line-primary)',
-              },
-              { key: 'cost', label: 'Cost', color: 'var(--chart-line-secondary)' },
-            ]}
-            title="Revenue and cost, last three months"
-            valueHeading="Month"
-      />
-
-      {loading ? (
-        <p className="empty-state">Loading the ledger…</p>
-      ) : entries.length === 0 ? (
-        <section className="panel" aria-labelledby="business-empty">
-          <h2 className="panel-title" id="business-empty">
-            No ledger entries yet
-          </h2>
-          <p className="empty-state">
-            This page holds your monthly revenue and cost entries.{' '}
-            <a className="inline-link" href="#business-entry-form">
-              Add the first entry
-            </a>{' '}
-            to start the monthly totals.
-          </p>
-        </section>
-      ) : (
-        <div className="panel-stack">
-          <section className="panel" aria-labelledby="business-entries">
-            <div className="panel-head">
-              <h2 className="panel-title" id="business-entries">
-                Entries
-              </h2>
-              <span className="panel-tag">{entries.length} stored</span>
-            </div>
-            <div className="leaderboard-table-scroll">
-              <table className="data-table">
-                <caption className="visually-hidden">
-                  Stored revenue and cost entries, newest date first
-                </caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Date</th>
-                    <th scope="col">Label</th>
-                    <th scope="col">Type</th>
-                    <th scope="col">Amount</th>
-                    <th scope="col">Note</th>
-                    <th scope="col">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {entries.map((entry) => (
-                    <tr id={`ledger-${entry.id}`} key={entry.id}>
-                      <td>{entry.entry_date}</td>
-                      <th scope="row">{entry.label}</th>
-                      <td>{entry.kind === 'revenue' ? 'Revenue' : 'Cost'}</td>
-                      <td>
-                        {entry.kind === 'cost' ? '−' : ''}
-                        {formatCents(entry.amount_cents)}
-                      </td>
-                      <td>{entry.note || '—'}</td>
-                      <td>
-                        <button
-                          className="row-action"
-                          onClick={() => startEdit(entry)}
-                          type="button"
-                        >
-                          Edit {entry.label}
-                        </button>{' '}
-                        <button
-                          className="row-action"
-                          disabled={deletingId === entry.id}
-                          onClick={() => void removeEntry(entry)}
-                          type="button"
-                        >
-                          {deletingId === entry.id ? 'Removing…' : `Remove ${entry.label}`}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          <section className="panel" aria-labelledby="business-months">
-            <div className="panel-head">
-              <h2 className="panel-title" id="business-months">
-                Last three months
-              </h2>
-              <span className="panel-tag">From these entries</span>
-            </div>
-            <table className="data-table">
-              <caption className="visually-hidden">
-                Monthly revenue, cost and net for the last three months
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Month</th>
-                  <th scope="col">Revenue</th>
-                  <th scope="col">Cost</th>
-                  <th scope="col">Net</th>
-                </tr>
-              </thead>
-              <tbody>
-                {previousMonths.map((month) => (
-                  <tr key={month.month}>
-                    <th scope="row">{monthLabel(month.month)}</th>
-                    <td>{formatCents(month.revenue_cents)}</td>
-                    <td>{formatCents(month.cost_cents)}</td>
-                    <td>{formatCents(month.net_cents)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="panel-note">
-              The current month is in the summary above. Empty months show zero because
-              no entries fall in them.
-            </p>
-          </section>
-        </div>
+      {actionError && (
+        <p className="error-banner" role="alert">
+          {actionError}
+        </p>
+      )}
+      {notice && (
+        <p aria-live="polite" className="form-note biz-notice" role="status">
+          {notice}
+        </p>
       )}
 
-      <section className="panel" aria-labelledby="business-form-title">
-        <div className="panel-head">
-          <h2 className="panel-title" id="business-form-title">
-            {editingId ? 'Edit entry' : 'Add an entry'}
-          </h2>
-          <span className="panel-tag">Saved to your account</span>
-        </div>
-        <form
-          className="form-grid"
-          id="business-entry-form"
-          onSubmit={submitEntry}
-        >
-          <label className="field" htmlFor="entry-date">
-            <span>Date</span>
-            <input
-              id="entry-date"
-              onChange={(event) => setEntryDate(event.target.value)}
-              type="date"
-              value={entryDate}
-            />
-          </label>
-          <label className="field" htmlFor="entry-label">
-            <span>Label</span>
-            <input
-              id="entry-label"
-              maxLength={120}
-              onChange={(event) => setLabel(event.target.value)}
-              placeholder="Website deposit"
-              value={label}
-            />
-          </label>
-          <label className="field" htmlFor="entry-amount">
-            <span>Amount</span>
-            <input
-              id="entry-amount"
-              inputMode="decimal"
-              min="0"
-              onChange={(event) => setAmount(event.target.value)}
-              placeholder="1500.00"
-              step="0.01"
-              type="number"
-              value={amount}
-            />
-          </label>
-          <label className="field" htmlFor="entry-kind">
-            <span>Type</span>
-            <select
-              id="entry-kind"
-              onChange={(event) => setKind(event.target.value as LedgerKind)}
-              value={kind}
-            >
-              <option value="revenue">Revenue</option>
-              <option value="cost">Cost</option>
-            </select>
-          </label>
-          <label className="field field-wide" htmlFor="entry-note">
-            <span>Note (optional)</span>
-            <input
-              id="entry-note"
-              maxLength={1000}
-              onChange={(event) => setNote(event.target.value)}
-              placeholder="Deposit for the new site"
-              value={note}
-            />
-          </label>
-          <div className="form-actions">
-            <button className="button button-primary" disabled={saving} type="submit">
-              {saving ? 'Saving…' : editingId ? 'Save entry' : 'Add entry'}
-            </button>
-            {editingId && (
-              <button className="button button-quiet" onClick={resetForm} type="button">
-                Cancel edit
-              </button>
+      {loading ? (
+        <p className="empty-state">Loading your business records…</p>
+      ) : (
+        <>
+          <section aria-labelledby="business-attention-title" className="panel biz-attention">
+            <div className="panel-head">
+              <div>
+                <h2 className="panel-title" id="business-attention-title">
+                  Needs attention
+                </h2>
+                <p className="panel-note">
+                  Follow-ups due today or overdue, new leads with no call, and unpaid payments.
+                </p>
+              </div>
+              {attentionCount > 0 && <span className="panel-tag">{attentionCount} open</span>}
+            </div>
+
+            {!hasRecords ? (
+              <div className="biz-onboard">
+                <p className="empty-state">
+                  Start with one company. Add its contact details, add a team member if someone
+                  else makes calls, then log the first call with a follow-up date.
+                </p>
+                <div className="biz-onboard-actions">
+                  <a className="button button-primary" href="#business-company-form">
+                    Add your first company
+                  </a>
+                  <a className="button button-quiet" href="#business-team-form">
+                    Add a team member
+                  </a>
+                </div>
+              </div>
+            ) : attentionCount === 0 ? (
+              <p className="empty-state">
+                You are caught up. No follow-up is due, every new lead has a call, and no
+                payment is unpaid.
+              </p>
+            ) : (
+              <div className="biz-attention-grid">
+                <div className="biz-attention-block">
+                  <h3 className="biz-subhead">
+                    Follow-ups due <span className="biz-count">{dueFollowUps.length}</span>
+                  </h3>
+                  {dueFollowUps.length === 0 ? (
+                    <p className="biz-muted">No follow-ups are due today or overdue.</p>
+                  ) : (
+                    <ul className="biz-rows">
+                      {dueFollowUps.map((item) => (
+                        <li
+                          className={`biz-row${item.overdue ? ' biz-row-alert' : ''}`}
+                          key={`${item.company_id}-${item.due_date}`}
+                        >
+                          <div className="biz-row-main">
+                            <p className="biz-row-title">{item.company_name}</p>
+                            <p className="biz-row-meta">Caller: {item.caller_name}</p>
+                            <p className={`biz-row-meta biz-due${item.overdue ? ' is-overdue' : ''}`}>
+                              {dueLabel(item.due_date, today, item.overdue, item.days_overdue)}
+                            </p>
+                          </div>
+                          <button
+                            aria-label={`Log a call for ${item.company_name}`}
+                            className="button button-quiet biz-small-button"
+                            onClick={() => startLogCall(item.company_id)}
+                            type="button"
+                          >
+                            Log call
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="biz-attention-block">
+                  <h3 className="biz-subhead">
+                    New leads with no call <span className="biz-count">{newLeads.length}</span>
+                  </h3>
+                  {newLeads.length === 0 ? (
+                    <p className="biz-muted">Every new lead has at least one call.</p>
+                  ) : (
+                    <ul className="biz-rows">
+                      {newLeads.map((lead) => (
+                        <li className="biz-row" key={lead.id}>
+                          <div className="biz-row-main">
+                            <p className="biz-row-title">{lead.company_name}</p>
+                            <p className="biz-row-meta">
+                              {lead.location || 'No location added'} ·{' '}
+                              {lead.assigned_to_name ? `Owner: ${lead.assigned_to_name}` : 'Unassigned'}
+                            </p>
+                          </div>
+                          <button
+                            aria-label={`Log the first call for ${lead.company_name}`}
+                            className="button button-quiet biz-small-button"
+                            onClick={() => startLogCall(lead.id)}
+                            type="button"
+                          >
+                            Log call
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="biz-attention-block">
+                  <h3 className="biz-subhead">
+                    Unpaid payments <span className="biz-count">{unpaidPayments.length}</span>
+                  </h3>
+                  {unpaidPayments.length === 0 ? (
+                    <p className="biz-muted">No payments are waiting to be paid.</p>
+                  ) : (
+                    <ul className="biz-rows">
+                      {unpaidPayments.map((payment) => (
+                        <li className="biz-row" key={payment.id}>
+                          <div className="biz-row-main">
+                            <p className="biz-row-title">
+                              {payment.project_name} · {formatCents(payment.amount_cents)}
+                            </p>
+                            <p className="biz-row-meta">
+                              {payment.company_name} ·{' '}
+                              {labelOf(PAYMENT_STATUS_OPTIONS, payment.status)} ·{' '}
+                              {formatDate(payment.payment_date)}
+                            </p>
+                          </div>
+                          <button
+                            aria-label={`Mark ${payment.project_name} as paid`}
+                            className="button button-quiet biz-small-button"
+                            onClick={() => void setPaymentStatus(payment, 'paid')}
+                            type="button"
+                          >
+                            Mark paid
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
             )}
+          </section>
+
+          <div className="biz-summary-grid">
+            <section aria-labelledby="business-pipeline-title" className="panel">
+              <div className="panel-head">
+                <h2 className="panel-title" id="business-pipeline-title">
+                  Pipeline
+                </h2>
+                <span className="panel-tag">
+                  {pipeline.total} {pipeline.total === 1 ? 'company' : 'companies'}
+                </span>
+              </div>
+              <div aria-label="Pipeline counts by status" className="biz-pipeline" role="group">
+                {STATUS_OPTIONS.map((option) => (
+                  <button
+                    aria-pressed={statusFilter === option.value}
+                    className={`biz-stage${statusFilter === option.value ? ' is-active' : ''}`}
+                    key={option.value}
+                    onClick={() => {
+                      setStatusFilter((previous) =>
+                        previous === option.value ? 'all' : option.value,
+                      )
+                      scrollToForm('business-companies')
+                    }}
+                    type="button"
+                  >
+                    <span className="biz-stage-value">{pipeline[option.value]}</span>
+                    <span className="biz-stage-label">{option.label}</span>
+                  </button>
+                ))}
+              </div>
+              <p className="panel-note">Select a stage to filter the company list.</p>
+            </section>
+
+            <section aria-labelledby="business-revenue-title" className="panel">
+              <div className="panel-head">
+                <h2 className="panel-title" id="business-revenue-title">
+                  Revenue
+                </h2>
+                <span className="panel-tag">{revenue ? monthLabel(revenue.month) : 'This month'}</span>
+              </div>
+              {revenue ? (
+                <>
+                  <dl className="biz-money">
+                    <div>
+                      <dt>This month</dt>
+                      <dd>{formatCents(revenue.this_month_cents)}</dd>
+                    </div>
+                    <div>
+                      <dt>{monthLabel(revenue.last_month)}</dt>
+                      <dd>{formatCents(revenue.last_month_cents)}</dd>
+                    </div>
+                    <div className="biz-money-unpaid">
+                      <dt>Unpaid total</dt>
+                      <dd>{formatCents(revenue.unpaid_cents)}</dd>
+                    </div>
+                  </dl>
+                  <p className="panel-note">
+                    Expected {formatCents(revenue.expected_cents)} · Invoiced{' '}
+                    {formatCents(revenue.invoiced_cents)}. Paid payments count in the month of
+                    their payment date.
+                  </p>
+                </>
+              ) : (
+                <p className="empty-state">Revenue is unavailable until your records load.</p>
+              )}
+            </section>
           </div>
-          {formNotice && <p className="form-note">{formNotice}</p>}
-          {formError && (
-            <p className="form-note form-note-error" role="alert">
-              {formError}
-            </p>
-          )}
-        </form>
-      </section>
+
+          <section
+            aria-labelledby="business-companies-title"
+            className="panel biz-panel"
+            id="business-companies"
+          >
+            <div className="panel-head biz-panel-head">
+              <div>
+                <h2 className="panel-title" id="business-companies-title">
+                  Companies
+                </h2>
+                <p className="panel-note">
+                  One record per company, with its public contact details, website status,
+                  owner and notes.
+                </p>
+              </div>
+              <label className="biz-inline-field" htmlFor="business-status-filter">
+                <span>Show</span>
+                <select
+                  id="business-status-filter"
+                  onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}
+                  value={statusFilter}
+                >
+                  <option value="all">All statuses</option>
+                  {STATUS_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            {companies.length === 0 ? (
+              <p className="empty-state">
+                No companies yet. Add the first company with the form below. A name is enough
+                to start; you can fill in the rest later.
+              </p>
+            ) : filteredCompanies.length === 0 ? (
+              <p className="empty-state">
+                No companies have this status. Choose “All statuses” to see every company.
+              </p>
+            ) : (
+              <ul className="biz-rows biz-company-list">
+                {filteredCompanies.map((company) => (
+                  <li key={company.id}>
+                    <article aria-label={company.company_name} className="biz-company">
+                      <div className="biz-company-head">
+                        <div className="biz-row-main">
+                          <h3 className="biz-row-title">{company.company_name}</h3>
+                          <p className="biz-row-meta">
+                            {[company.location, company.services].filter(Boolean).join(' · ') ||
+                              'No location or services added'}
+                          </p>
+                        </div>
+                        <span className={`biz-badge biz-status-${company.status}`}>
+                          {labelOf(STATUS_OPTIONS, company.status)}
+                        </span>
+                      </div>
+
+                      <dl className="biz-facts">
+                        <div>
+                          <dt>Website</dt>
+                          <dd>{labelOf(WEBSITE_OPTIONS, company.website_status)}</dd>
+                        </div>
+                        <div>
+                          <dt>Owner</dt>
+                          <dd>{company.assigned_to_name ?? 'Unassigned'}</dd>
+                        </div>
+                        <div>
+                          <dt>Contact</dt>
+                          <dd>
+                            {[company.phone, company.email].filter(Boolean).join(' · ') ||
+                              'None added'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Next follow-up</dt>
+                          <dd>
+                            {company.next_follow_up ? (
+                              <span className={company.follow_up_overdue ? 'biz-due is-overdue' : ''}>
+                                {formatDate(company.next_follow_up)}
+                                {company.follow_up_overdue ? ' · overdue' : ''}
+                              </span>
+                            ) : (
+                              'None'
+                            )}
+                          </dd>
+                        </div>
+                      </dl>
+
+                      <details className="biz-details">
+                        <summary>More details</summary>
+                        <dl className="biz-facts biz-facts-more">
+                          <div>
+                            <dt>Source</dt>
+                            <dd>{company.source || 'Not recorded'}</dd>
+                          </div>
+                          <div>
+                            <dt>Google</dt>
+                            <dd>{company.social_google || 'Not added'}</dd>
+                          </div>
+                          <div>
+                            <dt>Instagram</dt>
+                            <dd>{company.social_instagram || 'Not added'}</dd>
+                          </div>
+                          <div>
+                            <dt>Facebook</dt>
+                            <dd>{company.social_facebook || 'Not added'}</dd>
+                          </div>
+                          <div>
+                            <dt>Services</dt>
+                            <dd>{company.services || 'Not recorded'}</dd>
+                          </div>
+                          <div>
+                            <dt>Calls</dt>
+                            <dd>
+                              {company.call_count}
+                              {company.last_called_at
+                                ? ` · last ${formatDateTime(company.last_called_at)}`
+                                : ''}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>Added</dt>
+                            <dd>{formatDate(company.created_at)}</dd>
+                          </div>
+                          <div>
+                            <dt>Last touched</dt>
+                            <dd>{formatDateTime(company.last_touched_at)}</dd>
+                          </div>
+                          <div className="biz-fact-wide">
+                            <dt>Notes</dt>
+                            <dd>{company.notes || 'No notes yet'}</dd>
+                          </div>
+                        </dl>
+                      </details>
+
+                      <div className="biz-row-actions">
+                        <button
+                          aria-label={`Log a call for ${company.company_name}`}
+                          className="biz-link-button"
+                          onClick={() => startLogCall(company.id)}
+                          type="button"
+                        >
+                          Log call
+                        </button>
+                        <button
+                          aria-label={`Edit ${company.company_name}`}
+                          className="biz-link-button"
+                          onClick={() => startEditCompany(company)}
+                          type="button"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          aria-label={`Remove ${company.company_name}`}
+                          className="biz-link-button biz-danger"
+                          onClick={() => void removeCompany(company)}
+                          type="button"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </article>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <form
+              aria-labelledby="business-company-form-title"
+              className="biz-form biz-form-block"
+              id="business-company-form"
+              onSubmit={submitCompany}
+            >
+              <div className="biz-form-head">
+                <h3 className="biz-subhead" id="business-company-form-title">
+                  {editingCompanyId ? 'Edit company' : 'Add a company'}
+                </h3>
+                {editingCompanyId && (
+                  <button className="button button-quiet" onClick={resetCompanyForm} type="button">
+                    Cancel edit
+                  </button>
+                )}
+              </div>
+              <div className="form-grid biz-form-grid">
+                <label className="field" htmlFor="company-name">
+                  <span>Company name</span>
+                  <input
+                    id="company-name"
+                    maxLength={160}
+                    onChange={(event) =>
+                      setCompanyForm((previous) => ({
+                        ...previous,
+                        company_name: event.target.value,
+                      }))
+                    }
+                    placeholder="Northwind Bakery"
+                    required
+                    value={companyForm.company_name}
+                  />
+                </label>
+                <label className="field" htmlFor="company-location">
+                  <span>Location</span>
+                  <input
+                    id="company-location"
+                    maxLength={200}
+                    onChange={(event) =>
+                      setCompanyForm((previous) => ({
+                        ...previous,
+                        location: event.target.value,
+                      }))
+                    }
+                    placeholder="Halifax, NS"
+                    value={companyForm.location}
+                  />
+                </label>
+                <label className="field field-wide" htmlFor="company-services">
+                  <span>Services</span>
+                  <input
+                    id="company-services"
+                    maxLength={1000}
+                    onChange={(event) =>
+                      setCompanyForm((previous) => ({
+                        ...previous,
+                        services: event.target.value,
+                      }))
+                    }
+                    placeholder="Bread, pastries, custom cakes"
+                    value={companyForm.services}
+                  />
+                </label>
+                <label className="field" htmlFor="company-website">
+                  <span>Website status</span>
+                  <select
+                    id="company-website"
+                    onChange={(event) =>
+                      setCompanyForm((previous) => ({
+                        ...previous,
+                        website_status: event.target.value as BusinessWebsiteStatus,
+                      }))
+                    }
+                    value={companyForm.website_status}
+                  >
+                    {WEBSITE_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field" htmlFor="company-phone">
+                  <span>Phone</span>
+                  <input
+                    id="company-phone"
+                    maxLength={80}
+                    onChange={(event) =>
+                      setCompanyForm((previous) => ({
+                        ...previous,
+                        phone: event.target.value,
+                      }))
+                    }
+                    placeholder="+1 902 555 0100"
+                    value={companyForm.phone}
+                  />
+                </label>
+                <label className="field" htmlFor="company-email">
+                  <span>Email</span>
+                  <input
+                    id="company-email"
+                    maxLength={200}
+                    onChange={(event) =>
+                      setCompanyForm((previous) => ({
+                        ...previous,
+                        email: event.target.value,
+                      }))
+                    }
+                    placeholder="hello@example.com"
+                    type="email"
+                    value={companyForm.email}
+                  />
+                </label>
+                <label className="field" htmlFor="company-source">
+                  <span>Source</span>
+                  <input
+                    id="company-source"
+                    maxLength={160}
+                    onChange={(event) =>
+                      setCompanyForm((previous) => ({
+                        ...previous,
+                        source: event.target.value,
+                      }))
+                    }
+                    placeholder="Walk-in, referral, Google Maps"
+                    value={companyForm.source}
+                  />
+                </label>
+                <label className="field" htmlFor="company-status">
+                  <span>Status</span>
+                  <select
+                    id="company-status"
+                    onChange={(event) =>
+                      setCompanyForm((previous) => ({
+                        ...previous,
+                        status: event.target.value as BusinessCompanyStatus,
+                      }))
+                    }
+                    value={companyForm.status}
+                  >
+                    {STATUS_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field" htmlFor="company-assigned">
+                  <span>Assigned owner</span>
+                  <select
+                    id="company-assigned"
+                    onChange={(event) =>
+                      setCompanyForm((previous) => ({
+                        ...previous,
+                        assigned_to: event.target.value,
+                      }))
+                    }
+                    value={companyForm.assigned_to}
+                  >
+                    <option value="">Unassigned</option>
+                    {team.map((member) => (
+                      <option key={member.id} value={member.id}>
+                        {member.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field field-wide" htmlFor="company-notes">
+                  <span>Notes</span>
+                  <textarea
+                    id="company-notes"
+                    maxLength={10000}
+                    onChange={(event) =>
+                      setCompanyForm((previous) => ({
+                        ...previous,
+                        notes: event.target.value,
+                      }))
+                    }
+                    placeholder="Best time to call, who makes the decision, anything useful."
+                    rows={3}
+                    value={companyForm.notes}
+                  />
+                </label>
+              </div>
+
+              <details className="biz-details biz-form-more">
+                <summary>Social profiles</summary>
+                <div className="form-grid biz-form-grid">
+                  <label className="field" htmlFor="company-google">
+                    <span>Google profile</span>
+                    <input
+                      id="company-google"
+                      maxLength={500}
+                      onChange={(event) =>
+                        setCompanyForm((previous) => ({
+                          ...previous,
+                          social_google: event.target.value,
+                        }))
+                      }
+                      placeholder="Link or handle"
+                      value={companyForm.social_google}
+                    />
+                  </label>
+                  <label className="field" htmlFor="company-instagram">
+                    <span>Instagram</span>
+                    <input
+                      id="company-instagram"
+                      maxLength={500}
+                      onChange={(event) =>
+                        setCompanyForm((previous) => ({
+                          ...previous,
+                          social_instagram: event.target.value,
+                        }))
+                      }
+                      placeholder="Link or handle"
+                      value={companyForm.social_instagram}
+                    />
+                  </label>
+                  <label className="field" htmlFor="company-facebook">
+                    <span>Facebook</span>
+                    <input
+                      id="company-facebook"
+                      maxLength={500}
+                      onChange={(event) =>
+                        setCompanyForm((previous) => ({
+                          ...previous,
+                          social_facebook: event.target.value,
+                        }))
+                      }
+                      placeholder="Link or handle"
+                      value={companyForm.social_facebook}
+                    />
+                  </label>
+                </div>
+              </details>
+
+              <div className="form-actions">
+                <button className="button button-primary" disabled={savingCompany} type="submit">
+                  {savingCompany ? 'Saving…' : editingCompanyId ? 'Save company' : 'Add company'}
+                </button>
+              </div>
+            </form>
+          </section>
+
+          <section aria-labelledby="business-calls-title" className="panel biz-panel">
+            <div className="panel-head">
+              <div>
+                <h2 className="panel-title" id="business-calls-title">
+                  Calls
+                </h2>
+                <p className="panel-note">
+                  Record who called, what happened and when the next follow-up is due.
+                </p>
+              </div>
+              <span className="panel-tag">
+                {calls.length} {calls.length === 1 ? 'call' : 'calls'} logged
+              </span>
+            </div>
+
+            <div className="biz-split">
+              <form
+                aria-labelledby="business-call-form-title"
+                className="biz-form"
+                id="business-call-form"
+                onSubmit={submitCall}
+              >
+                <h3 className="biz-subhead" id="business-call-form-title">
+                  Log a call
+                </h3>
+                <div className="form-grid biz-form-grid">
+                  <label className="field" htmlFor="call-company">
+                    <span>Company</span>
+                    <select
+                      id="call-company"
+                      onChange={(event) =>
+                        setCallForm((previous) => ({
+                          ...previous,
+                          company_id: event.target.value,
+                        }))
+                      }
+                      value={callForm.company_id}
+                    >
+                      <option value="">Choose a company</option>
+                      {companies.map((company) => (
+                        <option key={company.id} value={company.id}>
+                          {company.company_name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="field" htmlFor="call-caller">
+                    <span>Caller</span>
+                    <select
+                      id="call-caller"
+                      onChange={(event) =>
+                        setCallForm((previous) => ({
+                          ...previous,
+                          caller_id: event.target.value,
+                        }))
+                      }
+                      value={callForm.caller_id}
+                    >
+                      <option value="">Me ({displayName})</option>
+                      {team.map((member) => (
+                        <option key={member.id} value={member.id}>
+                          {member.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="field" htmlFor="call-date">
+                    <span>Date and time</span>
+                    <input
+                      id="call-date"
+                      onChange={(event) =>
+                        setCallForm((previous) => ({
+                          ...previous,
+                          called_at: event.target.value,
+                        }))
+                      }
+                      type="datetime-local"
+                      value={callForm.called_at}
+                    />
+                  </label>
+                  <label className="field" htmlFor="call-outcome">
+                    <span>Outcome</span>
+                    <select
+                      id="call-outcome"
+                      onChange={(event) => {
+                        const outcome = event.target.value as CallFormState['outcome']
+                        setCallForm((previous) => ({
+                          ...previous,
+                          outcome,
+                          next_follow_up: outcome === 'sold' ? '' : previous.next_follow_up,
+                          checklist:
+                            outcome === 'sold'
+                              ? { ...previous.checklist, sold: true }
+                              : previous.checklist,
+                        }))
+                      }}
+                      value={callForm.outcome}
+                    >
+                      <option value="">Choose an outcome</option>
+                      {OUTCOME_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="field" htmlFor="call-follow-up">
+                    <span>Next follow-up date</span>
+                    <input
+                      disabled={callForm.outcome === 'sold'}
+                      id="call-follow-up"
+                      onChange={(event) =>
+                        setCallForm((previous) => ({
+                          ...previous,
+                          next_follow_up: event.target.value,
+                        }))
+                      }
+                      type="date"
+                      value={callForm.next_follow_up}
+                    />
+                  </label>
+                  <label className="field field-wide" htmlFor="call-notes">
+                    <span>Short notes</span>
+                    <textarea
+                      id="call-notes"
+                      maxLength={4000}
+                      onChange={(event) =>
+                        setCallForm((previous) => ({
+                          ...previous,
+                          notes: event.target.value,
+                        }))
+                      }
+                      placeholder="What was said, and what happens next."
+                      rows={2}
+                      value={callForm.notes}
+                    />
+                  </label>
+                </div>
+
+                <fieldset className="biz-checklist">
+                  <legend>Call checklist</legend>
+                  <div className="biz-check-grid">
+                    {CHECKLIST_FIELDS.map((item) => (
+                      <label className="biz-check" key={item.key}>
+                        <input
+                          checked={callForm.checklist[item.key]}
+                          onChange={(event) => updateChecklist(item.key, event.target.checked)}
+                          type="checkbox"
+                        />
+                        <span>{item.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+
+                <div className="form-actions">
+                  <button
+                    className="button button-primary"
+                    disabled={savingCall || companies.length === 0}
+                    type="submit"
+                  >
+                    {savingCall ? 'Saving…' : 'Log call'}
+                  </button>
+                  {companies.length === 0 && (
+                    <p className="panel-note">Add a company first, then log a call for it.</p>
+                  )}
+                </div>
+              </form>
+
+              <div className="biz-list-block">
+                <h3 className="biz-subhead">Recent calls</h3>
+                {calls.length === 0 ? (
+                  <p className="empty-state">
+                    No calls logged yet. Choose a company in the form and record what happened.
+                  </p>
+                ) : (
+                  <ul className="biz-rows biz-scroll-list">
+                    {calls.map((call) => {
+                      const checked = CHECKLIST_FIELDS.filter(
+                        (item) => call.checklist[item.key],
+                      ).map((item) => item.label)
+                      return (
+                        <li className="biz-row" key={call.id}>
+                          <div className="biz-row-main">
+                            <p className="biz-row-title">
+                              {call.company_name}{' '}
+                              <span className={`biz-badge biz-outcome-${call.outcome}`}>
+                                {labelOf(OUTCOME_OPTIONS, call.outcome)}
+                              </span>
+                            </p>
+                            <p className="biz-row-meta">
+                              {call.caller_name} · {formatDateTime(call.called_at)}
+                            </p>
+                            {call.next_follow_up && (
+                              <p className="biz-row-meta">
+                                Follow-up {formatDate(call.next_follow_up)}
+                              </p>
+                            )}
+                            {call.notes && <p className="biz-row-text">{call.notes}</p>}
+                            {checked.length > 0 && (
+                              <p className="biz-row-meta">Checked: {checked.join(' · ')}</p>
+                            )}
+                          </div>
+                          <button
+                            aria-label={`Remove call for ${call.company_name}`}
+                            className="biz-link-button biz-danger"
+                            onClick={() => void removeCall(call)}
+                            type="button"
+                          >
+                            Remove
+                          </button>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </section>
+
+          <section aria-labelledby="business-payments-title" className="panel biz-panel">
+            <div className="panel-head">
+              <div>
+                <h2 className="panel-title" id="business-payments-title">
+                  Payments
+                </h2>
+                <p className="panel-note">
+                  Tie each payment to a company and a sold project. Revenue totals update
+                  from these records.
+                </p>
+              </div>
+              <span className="panel-tag">
+                {payments.length} {payments.length === 1 ? 'payment' : 'payments'} recorded
+              </span>
+            </div>
+
+            <div className="biz-split">
+              <form
+                aria-labelledby="business-payment-form-title"
+                className="biz-form"
+                id="business-payment-form"
+                onSubmit={submitPayment}
+              >
+                <h3 className="biz-subhead" id="business-payment-form-title">
+                  Record a payment
+                </h3>
+                <div className="form-grid biz-form-grid">
+                  <label className="field" htmlFor="payment-company">
+                    <span>Company</span>
+                    <select
+                      id="payment-company"
+                      onChange={(event) =>
+                        setPaymentForm((previous) => ({
+                          ...previous,
+                          company_id: event.target.value,
+                        }))
+                      }
+                      value={paymentForm.company_id}
+                    >
+                      <option value="">Choose a company</option>
+                      {companies.map((company) => (
+                        <option key={company.id} value={company.id}>
+                          {company.company_name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="field" htmlFor="payment-project">
+                    <span>Project</span>
+                    <input
+                      id="payment-project"
+                      maxLength={200}
+                      onChange={(event) =>
+                        setPaymentForm((previous) => ({
+                          ...previous,
+                          project_name: event.target.value,
+                        }))
+                      }
+                      placeholder="Site refresh"
+                      value={paymentForm.project_name}
+                    />
+                  </label>
+                  <label className="field" htmlFor="payment-amount">
+                    <span>Amount</span>
+                    <input
+                      id="payment-amount"
+                      inputMode="decimal"
+                      min="0"
+                      onChange={(event) =>
+                        setPaymentForm((previous) => ({
+                          ...previous,
+                          amount: event.target.value,
+                        }))
+                      }
+                      placeholder="1500.00"
+                      step="0.01"
+                      type="number"
+                      value={paymentForm.amount}
+                    />
+                  </label>
+                  <label className="field" htmlFor="payment-status">
+                    <span>Status</span>
+                    <select
+                      id="payment-status"
+                      onChange={(event) =>
+                        setPaymentForm((previous) => ({
+                          ...previous,
+                          status: event.target.value as BusinessPaymentStatus,
+                        }))
+                      }
+                      value={paymentForm.status}
+                    >
+                      {PAYMENT_STATUS_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="field" htmlFor="payment-date">
+                    <span>Date</span>
+                    <input
+                      id="payment-date"
+                      onChange={(event) =>
+                        setPaymentForm((previous) => ({
+                          ...previous,
+                          payment_date: event.target.value,
+                        }))
+                      }
+                      type="date"
+                      value={paymentForm.payment_date}
+                    />
+                  </label>
+                  <label className="field" htmlFor="payment-note">
+                    <span>Note (optional)</span>
+                    <input
+                      id="payment-note"
+                      maxLength={2000}
+                      onChange={(event) =>
+                        setPaymentForm((previous) => ({
+                          ...previous,
+                          note: event.target.value,
+                        }))
+                      }
+                      placeholder="Deposit received"
+                      value={paymentForm.note}
+                    />
+                  </label>
+                </div>
+                <div className="form-actions">
+                  <button
+                    className="button button-primary"
+                    disabled={savingPayment || companies.length === 0}
+                    type="submit"
+                  >
+                    {savingPayment ? 'Saving…' : 'Record payment'}
+                  </button>
+                  {companies.length === 0 && (
+                    <p className="panel-note">Add a company before recording a payment.</p>
+                  )}
+                </div>
+              </form>
+
+              <div className="biz-list-block">
+                <h3 className="biz-subhead">Payment records</h3>
+                {payments.length === 0 ? (
+                  <p className="empty-state">
+                    No payments recorded yet. Add a payment with its project, amount and
+                    status to see revenue totals.
+                  </p>
+                ) : (
+                  <ul className="biz-rows biz-scroll-list">
+                    {payments.map((payment) => (
+                      <li className="biz-row" key={payment.id}>
+                        <div className="biz-row-main">
+                          <p className="biz-row-title">
+                            {payment.project_name}{' '}
+                            <span className={`biz-badge biz-pay-${payment.status}`}>
+                              {labelOf(PAYMENT_STATUS_OPTIONS, payment.status)}
+                            </span>
+                          </p>
+                          <p className="biz-row-meta">
+                            {payment.company_name} · {formatCents(payment.amount_cents)} ·{' '}
+                            {formatDate(payment.payment_date)}
+                          </p>
+                          {payment.note && <p className="biz-row-text">{payment.note}</p>}
+                        </div>
+                        <div className="biz-row-actions">
+                          <label className="visually-hidden" htmlFor={`payment-status-${payment.id}`}>
+                            Payment status for {payment.project_name}
+                          </label>
+                          <select
+                            className="biz-inline-select"
+                            id={`payment-status-${payment.id}`}
+                            onChange={(event) =>
+                              void setPaymentStatus(
+                                payment,
+                                event.target.value as BusinessPaymentStatus,
+                              )
+                            }
+                            value={payment.status}
+                          >
+                            {PAYMENT_STATUS_OPTIONS.map((option) => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </select>
+                          {payment.status !== 'paid' && (
+                            <button
+                              aria-label={`Mark ${payment.project_name} as paid`}
+                              className="biz-link-button"
+                              onClick={() => void setPaymentStatus(payment, 'paid')}
+                              type="button"
+                            >
+                              Mark paid
+                            </button>
+                          )}
+                          <button
+                            aria-label={`Remove payment for ${payment.project_name}`}
+                            className="biz-link-button biz-danger"
+                            onClick={() => void removePayment(payment)}
+                            type="button"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </section>
+
+          <section aria-labelledby="business-team-title" className="panel biz-panel">
+            <div className="panel-head">
+              <div>
+                <h2 className="panel-title" id="business-team-title">
+                  Team
+                </h2>
+                <p className="panel-note">
+                  Add the people who make calls. Each person shows their open follow-ups.
+                </p>
+              </div>
+              <span className="panel-tag">
+                {team.length} {team.length === 1 ? 'person' : 'people'}
+              </span>
+            </div>
+
+            <div className="biz-split biz-split-team">
+              <form
+                aria-labelledby="business-team-form-title"
+                className="biz-form"
+                id="business-team-form"
+                onSubmit={submitTeamMember}
+              >
+                <h3 className="biz-subhead" id="business-team-form-title">
+                  Add a team member
+                </h3>
+                <div className="form-grid biz-form-grid">
+                  <label className="field" htmlFor="team-name">
+                    <span>Name</span>
+                    <input
+                      id="team-name"
+                      maxLength={120}
+                      onChange={(event) =>
+                        setTeamForm((previous) => ({ ...previous, name: event.target.value }))
+                      }
+                      placeholder="Sam Rivera"
+                      value={teamForm.name}
+                    />
+                  </label>
+                  <label className="field" htmlFor="team-email">
+                    <span>Email</span>
+                    <input
+                      id="team-email"
+                      maxLength={200}
+                      onChange={(event) =>
+                        setTeamForm((previous) => ({ ...previous, email: event.target.value }))
+                      }
+                      placeholder="sam@example.com"
+                      type="email"
+                      value={teamForm.email}
+                    />
+                  </label>
+                </div>
+                <div className="form-actions">
+                  <button className="button button-primary" disabled={savingTeam} type="submit">
+                    {savingTeam ? 'Saving…' : 'Add team member'}
+                  </button>
+                </div>
+              </form>
+
+              <div className="biz-list-block">
+                <h3 className="biz-subhead">People</h3>
+                {team.length === 0 ? (
+                  <p className="empty-state">
+                    No team members yet. Add someone with their name and email so a call or
+                    follow-up can be assigned to them.
+                  </p>
+                ) : (
+                  <ul className="biz-rows">
+                    {team.map((member) => (
+                      <li className="biz-row" key={member.id}>
+                        <div className="biz-row-main">
+                          <p className="biz-row-title">{member.name}</p>
+                          <p className="biz-row-meta">{member.email || 'No email added'}</p>
+                          <p className="biz-row-meta">
+                            {member.open_follow_up_count === 0
+                              ? 'No open follow-ups'
+                              : `${member.open_follow_up_count} open ${
+                                  member.open_follow_up_count === 1 ? 'follow-up' : 'follow-ups'
+                                }`}
+                          </p>
+                          {member.open_follow_ups.length > 0 && (
+                            <ul
+                              aria-label={`Open follow-ups for ${member.name}`}
+                              className="biz-member-followups"
+                            >
+                              {member.open_follow_ups.map((item) => (
+                                <li key={item.company_id}>
+                                  <span>{item.company_name}</span>
+                                  <span
+                                    className={`biz-due${item.overdue ? ' is-overdue' : ''}`}
+                                  >
+                                    {dueLabel(item.due_date, today, item.overdue)}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                        <button
+                          aria-label={`Remove ${member.name} from the team`}
+                          className="biz-link-button biz-danger"
+                          onClick={() => void removeTeamMember(member)}
+                          type="button"
+                        >
+                          Remove
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </section>
+
+          <p className="biz-foot-link panel-note">
+            Keep manual revenue and cost entries in the{' '}
+            <Link className="inline-link" to={`${basePath}/business/ledger`}>
+              business ledger
+            </Link>
+            .
+          </p>
+        </>
+      )}
     </section>
   )
 }

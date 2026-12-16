@@ -401,6 +401,90 @@ CREATE TABLE IF NOT EXISTS email_accounts (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+
+-- Nexus Business foundation. Company records, team, calls, and payments are
+-- scoped to one owner account. Existing tables are not changed.
+CREATE TABLE IF NOT EXISTS business_companies (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    company_name TEXT NOT NULL,
+    location TEXT NOT NULL DEFAULT '',
+    services TEXT NOT NULL DEFAULT '',
+    website_status TEXT NOT NULL DEFAULT 'none'
+        CHECK (website_status IN ('none', 'old', 'needs_work')),
+    social_google TEXT NOT NULL DEFAULT '',
+    social_instagram TEXT NOT NULL DEFAULT '',
+    social_facebook TEXT NOT NULL DEFAULT '',
+    phone TEXT NOT NULL DEFAULT '',
+    email TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'new'
+        CHECK (status IN ('new', 'interested', 'call_booked', 'sold', 'lost')),
+    assigned_to TEXT,
+    notes TEXT NOT NULL DEFAULT '',
+    research_profile TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    last_touched_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_business_companies_user
+    ON business_companies (user_id, last_touched_at DESC);
+
+CREATE TABLE IF NOT EXISTS business_team (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    name TEXT NOT NULL,
+    email TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_business_team_user
+    ON business_team (user_id, name);
+
+CREATE TABLE IF NOT EXISTS business_calls (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    company_id TEXT NOT NULL REFERENCES business_companies(id) ON DELETE CASCADE,
+    caller_id TEXT REFERENCES business_team(id) ON DELETE SET NULL,
+    caller_name TEXT NOT NULL,
+    called_at TEXT NOT NULL,
+    outcome TEXT NOT NULL
+        CHECK (outcome IN ('no_answer', 'decision_maker_reached', 'interested',
+                           'not_interested', 'follow_up', 'sold')),
+    notes TEXT NOT NULL DEFAULT '',
+    next_follow_up TEXT,
+    check_contacted INTEGER NOT NULL DEFAULT 0,
+    check_decision_maker INTEGER NOT NULL DEFAULT 0,
+    check_interested INTEGER NOT NULL DEFAULT 0,
+    check_price_discussed INTEGER NOT NULL DEFAULT 0,
+    check_follow_up_required INTEGER NOT NULL DEFAULT 0,
+    check_sold INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_business_calls_user_company
+    ON business_calls (user_id, company_id, called_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_business_calls_user_follow_up
+    ON business_calls (user_id, next_follow_up);
+
+CREATE TABLE IF NOT EXISTS business_payments (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    company_id TEXT NOT NULL REFERENCES business_companies(id) ON DELETE CASCADE,
+    project_name TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL CHECK (amount_cents >= 0),
+    status TEXT NOT NULL DEFAULT 'expected'
+        CHECK (status IN ('expected', 'invoiced', 'paid')),
+    payment_date TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_business_payments_user_date
+    ON business_payments (user_id, payment_date DESC);
 """
 
 

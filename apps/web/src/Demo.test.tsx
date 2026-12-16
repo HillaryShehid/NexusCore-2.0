@@ -166,7 +166,7 @@ describe('public /demo route', () => {
     const deep = renderAt('/demo/business')
     expect(await screen.findByText('Demo — sample data')).toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: 'Business' })).toBeInTheDocument()
-    expect(await screen.findByText('Willow & Stone — brand sprint')).toBeInTheDocument()
+    expect(await screen.findAllByText('Willow & Stone Coffee')).not.toHaveLength(0)
     expect(deep.router.state.location.pathname).toBe('/demo/business')
     expect(screen.getAllByRole('link', { name: 'Calls' })[0]).toHaveAttribute('href', '/demo/calls')
     expect(fetchMock).not.toHaveBeenCalled()
@@ -185,7 +185,7 @@ describe('public /demo route', () => {
     ['/demo/builder', 'Roastery wholesale portal'],
     ['/demo/research', 'How should a small studio price wholesale coffee packaging?'],
     ['/demo/websites', /A warm landing page for Willow & Stone Coffee/],
-    ['/demo/business', 'Willow & Stone — brand sprint'],
+    ['/demo/business', 'Wholesale ordering page'],
     ['/demo/payments', 'Atelier Nord — brand kit'],
     ['/demo/partners', 'Approved the homepage refresh scope.'],
     ['/demo/personal', 'Ship the wholesale portal'],

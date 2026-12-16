@@ -13,6 +13,7 @@ from app.db import DatabaseUnavailable, initialize
 from app.libsql_adapter import RemoteConnection
 from app.main import app
 from app.services.auth_store import UserStore
+from app.services.business_foundation_store import BusinessFoundationStore
 from app.services.business_store import BusinessStore
 from app.services.builder_store import BuilderStore
 from app.services.chat_store import ChatStore
@@ -534,6 +535,78 @@ def test_smtp_sending_account_persists_encrypted_on_the_remote_adapter(
     assert isinstance(payload, bytes)
     assert payload.startswith(MAGIC)
     assert password.encode() not in payload
+
+
+def test_business_foundation_survives_remote_turso_restart(remote_database) -> None:
+    local, remote, _ = remote_database
+    initialize(local)
+    assert not local.exists()
+    assert {
+        "business_companies",
+        "business_team",
+        "business_calls",
+        "business_payments",
+    } <= _tables(remote)
+
+    owner = "biz-remote-owner"
+    store = BusinessFoundationStore(local)
+    member = store.create_team_member(owner, name="Remote Caller", email="caller@example.com")
+    company = store.create_company(
+        owner,
+        {
+            "company_name": "Remote Roofing",
+            "location": "Calgary, AB",
+            "website_status": "needs_work",
+            "assigned_to": member["id"],
+            "research_profile": {"stage": "later"},
+        },
+    )
+    store.create_call(
+        owner,
+        {
+            "company_id": company["id"],
+            "caller_id": member["id"],
+            "called_at": "2026-12-14T09:00",
+            "outcome": "follow_up",
+            "next_follow_up": "2026-12-15",
+            "checklist": {"contacted": True, "follow_up_required": True},
+        },
+    )
+    store.create_payment(
+        owner,
+        {
+            "company_id": company["id"],
+            "project_name": "Roofing landing page",
+            "amount_cents": 90000,
+            "status": "paid",
+            "payment_date": "2026-12-10",
+            "note": "Paid",
+        },
+    )
+    other = store.create_company("someone-else", {"company_name": "Other Owner Co"})
+    assert other["id"] != company["id"]
+
+    # Simulate a host restart: clear the process schema cache and reopen.
+    db._INITIALIZED.clear()
+    initialize(local)
+    restarted = BusinessFoundationStore(local)
+    assert not local.exists()
+    restored = restarted.get_company(owner, company["id"], today="2026-12-15")
+    assert restored["company_name"] == "Remote Roofing"
+    assert restored["assigned_to_name"] == "Remote Caller"
+    assert restored["research_profile"] == {"stage": "later"}
+    assert restored["next_follow_up"] == "2026-12-15"
+    follow_ups = restarted.list_follow_ups(owner, "2026-12-15")
+    assert follow_ups[0]["company_name"] == "Remote Roofing"
+    assert follow_ups[0]["caller_name"] == "Remote Caller"
+    assert restarted.list_team(owner, "2026-12-15")[0]["open_follow_up_count"] == 1
+    dashboard = restarted.dashboard(owner, "2026-12-15")
+    assert dashboard["revenue"]["this_month_cents"] == 90000
+    assert dashboard["due_follow_ups"][0]["company_name"] == "Remote Roofing"
+    assert restarted.list_companies("someone-else", today="2026-12-15")[0]["company_name"] == "Other Owner Co"
+    assert restarted.list_companies("someone-else", today="2026-12-15")[0]["call_count"] == 0
+    with pytest.raises(LookupError):
+        restarted.get_company("someone-else", company["id"], today="2026-12-15")
 
 
 def test_absent_turso_settings_keep_the_local_sqlite_file(
