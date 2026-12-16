@@ -463,6 +463,11 @@ USER node
 
 FROM runner-base AS runner-cli-core
 
+# Render injects service environment variables as Docker build args. The hosted
+# NexusRoute service sets OMNIROUTE_HOSTED=true, which selects the browser
+# runtime instead of the local CLI binaries; an ordinary build leaves it false.
+ARG OMNIROUTE_HOSTED=false
+
 # Shared CLI runtime: retains every supported AI CLI while keeping Docker client
 # packages out of the common layer. Deployments without a Docker socket (including
 # the homelab image) can stop at runner-cli-no-docker and avoid installing tools
@@ -496,22 +501,32 @@ RUN apk add --no-cache git openssh-client \
 # Install the platform optionals with lifecycle scripts disabled. Claude needs
 # its launcher materialized and OpenClaw finalizes its packaged dist offline.
 RUN --mount=type=cache,id=s/92ca8a61-c1ba-421f-a389-d48ac7258c2d-npm-cache,target=/root/.npm \
-  npm install -g --ignore-scripts --include=optional --no-audit --no-fund @openai/codex@0.165.0 \
-  && npm install -g --ignore-scripts --include=optional --no-audit --no-fund @anthropic-ai/claude-code@2.1.260 \
-  && npm install -g --ignore-scripts --include=optional --no-audit --no-fund droid@0.212.0 \
-  && npm install -g --ignore-scripts --include=optional --no-audit --no-fund openclaw@2026.9.1 \
-  && npm install -g --ignore-scripts --include=optional --no-audit --no-fund @qoder-ai/qodercli@1.1.63
+  if [ "$OMNIROUTE_HOSTED" = "true" ]; then \
+    echo "Hosted NexusRoute build: skipping local CLI tools"; \
+  else \
+    npm install -g --ignore-scripts --include=optional --no-audit --no-fund @openai/codex@0.165.0 \
+    && npm install -g --ignore-scripts --include=optional --no-audit --no-fund @anthropic-ai/claude-code@2.1.260 \
+    && npm install -g --ignore-scripts --include=optional --no-audit --no-fund droid@0.212.0 \
+    && npm install -g --ignore-scripts --include=optional --no-audit --no-fund openclaw@2026.9.1 \
+    && npm install -g --ignore-scripts --include=optional --no-audit --no-fund @qoder-ai/qodercli@1.1.63; \
+  fi
 
-RUN --network=none node "$(npm root --global)/@anthropic-ai/claude-code/install.cjs"
-RUN --network=none node "$(npm root --global)/openclaw/scripts/postinstall-bundled-plugins.mjs"
+RUN --network=none if [ "$OMNIROUTE_HOSTED" != "true" ]; then \
+    node "$(npm root --global)/@anthropic-ai/claude-code/install.cjs"; \
+  fi
+RUN --network=none if [ "$OMNIROUTE_HOSTED" != "true" ]; then \
+    node "$(npm root --global)/openclaw/scripts/postinstall-bundled-plugins.mjs"; \
+  fi
 
 USER node
 
-RUN --network=none codex --version \
-  && claude --version \
-  && droid --version \
-  && openclaw --version \
-  && qodercli --version
+RUN --network=none if [ "$OMNIROUTE_HOSTED" != "true" ]; then \
+    codex --version \
+    && claude --version \
+    && droid --version \
+    && openclaw --version \
+    && qodercli --version; \
+  fi
 
 # Docker-client-free CLI flavor for hosts that do not mount /var/run/docker.sock
 # and do not set DOCKER_HOST. It still includes Codex, Claude Code, Droid,
@@ -522,37 +537,51 @@ FROM runner-cli-core AS runner-cli-no-docker
 # Backward-compatible generic CLI flavor. Existing builds targeting runner-cli
 # retain Docker and Compose clients for operators that connect to a daemon. It
 # stays the LAST stage so a build without --target still produces it.
+#
+# When Render builds the hosted NexusRoute service it injects OMNIROUTE_HOSTED=true
+# as a build arg (Render translates service env vars into build args). That
+# variant skips the CLI binaries in runner-cli-core and installs the Playwright
+# Chromium runtime here instead, matching runner-web's browser policy without
+# making runner-hosted a separate last stage. The low-memory flags live in
+# open-sse/utils/playwrightChromium.ts; the hosted service's runtime env vars
+# also set the browser pool and idle timeout. Cloudflare Playground and the
+# DuckDuckGo browser transport then run in this container.
 FROM runner-cli-core AS runner-cli
+
+ARG OMNIROUTE_HOSTED=false
+
+ENV PLAYWRIGHT_BROWSERS_PATH=/home/node/.cache/ms-playwright
 
 USER root
 
-RUN apk add --no-cache docker-cli docker-compose
+RUN if [ "$OMNIROUTE_HOSTED" = "true" ]; then \
+      apk add --no-cache fontconfig font-liberation font-opensans gtk+3.0 mesa mesa-glx \
+        so:libnss3.so so:libnssutil3.so so:libsmime3.so so:libnspr4.so \
+        so:libX11.so.6 so:libXcomposite.so.1 so:libXdamage.so.1 so:libXext.so.6 so:libXfixes.so.3 \
+        so:libXrandr.so.2 so:libasound.so.2 so:libatk-1.0.so.0 so:libatk-bridge-2.0.so.0 so:libatspi.so.0 \
+        so:libcairo.so.2 so:libcups.so.2 so:libdbus-1.so.3 so:libexpat.so.1 so:libgbm.so.1 \
+        so:libglib-2.0.so.0 so:libpango-1.0.so.0 so:libxcb.so.1 so:libxkbcommon.so.0 so:libudev.so.1 \
+        xvfb xkbcomp xkeyboard-config \
+      && install -d -o node -g node -m 0755 /tmp/.X11-unix \
+      && node node_modules/playwright/cli.js install chromium \
+      && for bin in "$PLAYWRIGHT_BROWSERS_PATH"/*/*/chrome "$PLAYWRIGHT_BROWSERS_PATH"/*/*/chrome-headless-shell; do \
+           missing="$(/lib/ld-linux-*.so.* --list "$bin" 2>&1 | grep 'not found' || true)"; \
+           if [ -n "$missing" ]; then echo "$bin is missing libraries:"; echo "$missing"; exit 1; fi; \
+         done \
+      && ln -sf "$(node -e 'process.stdout.write(require("playwright-core").chromium.executablePath())')" /usr/bin/chromium \
+      && /usr/bin/chromium --version \
+      && chown -R node:node /home/node/.cache; \
+    else \
+      apk add --no-cache docker-cli docker-compose; \
+    fi
 
 USER node
 
-# ── Hosted NexusRoute gateway target ───────────────────────────────────────
-# Upstream keeps the CLI image as the last stage. Render builds the last stage
-# when no target is set, so expose the browser-enabled web runner as the final
-# target for the hosted NexusRoute service.
-#
-# runner-hosted inherits runner-web's Playwright + Chromium runtime (and its
-# "no Wolfi chromium package" policy), so Cloudflare Playground and the
-# DuckDuckGo browser transport work in the hosted container. The low-memory
-# flags live in open-sse/utils/playwrightChromium.ts; OMNIROUTE_HOSTED also
-# forces the five local-CLI no-auth providers off on this deployment.
-FROM runner-web AS runner-hosted
-
-ENV OMNIROUTE_HOSTED=true \
-    OMNIROUTE_BROWSER_POOL=on \
-    OMNIROUTE_BROWSER_POOL_IDLE_MS=15000 \
-    WEB_COOKIE_USE_BROWSER=1 \
-    PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=""
-
-# Playwright browser locations inherited from runner-web:
+# Hosted NexusRoute image notes:
 #   PLAYWRIGHT_BROWSERS_PATH=/home/node/.cache/ms-playwright
 #   /usr/bin/chromium -> Playwright full Chromium (fallback via
 #     CLOUDFLARE_PLAYGROUND_CHROME_PATH if the headless shell is ever blocked)
-# The empty executable override makes headless launches use Playwright's
-# chromium-headless-shell, which uses less RAM than full Chromium. The browser
-# pool closes after 15s idle so DuckDuckGo and Cloudflare Playground browsers do
-# not stay resident together on the 512 MB Render free plan.
+# With no PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH override, headless launches use
+# Playwright's chromium-headless-shell, which uses less RAM than full Chromium.
+# The browser pool closes after 15s idle so DuckDuckGo and Cloudflare Playground
+# browsers do not stay resident together on the 512 MB Render free plan.

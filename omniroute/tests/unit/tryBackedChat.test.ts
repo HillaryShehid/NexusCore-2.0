@@ -205,4 +205,40 @@ describe("tryBackedChat", () => {
       /Browser pool package not available/
     );
   });
+
+  // --------------------------------------------------------------------------
+  // 10. Hosted memory guard — clear message instead of launching a full page
+  // --------------------------------------------------------------------------
+  it("returns a clear memory-limit message instead of launching a full browser on hosted mode", async () => {
+    const prevHosted = process.env.OMNIROUTE_HOSTED;
+    const prevMemoryUsage = process.memoryUsage;
+    process.env.OMNIROUTE_HOSTED = "true";
+    let browserCalled = false;
+    process.memoryUsage = (() => ({
+      rss: 450 * 1024 * 1024,
+      heapTotal: 0,
+      heapUsed: 0,
+      external: 0,
+      arrayBuffers: 0,
+    })) as typeof process.memoryUsage;
+    __setHttpBackedChatOverrideForTesting(() => Promise.resolve(CHALLENGE_RESPONSE));
+    __setBrowserBackedChatOverrideForTesting(() => {
+      browserCalled = true;
+      return Promise.resolve(OK_RESPONSE);
+    });
+    try {
+      const result = await tryBackedChat({ ...BASE_REQ, cookieDomain: undefined });
+      assert.equal(result.status, 503);
+      const body = JSON.parse(result.body.toString());
+      assert.equal(body.error.type, "memory_limit_error");
+      assert.match(body.error.message, /340 MB/);
+      assert.match(body.error.message, /450 MB RSS/);
+      assert.match(body.error.message, /512 MB/);
+      assert.equal(browserCalled, false, "must not launch a browser when memory is too low");
+    } finally {
+      process.memoryUsage = prevMemoryUsage;
+      if (prevHosted === undefined) delete process.env.OMNIROUTE_HOSTED;
+      else process.env.OMNIROUTE_HOSTED = prevHosted;
+    }
+  });
 });

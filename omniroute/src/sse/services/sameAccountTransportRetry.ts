@@ -68,7 +68,8 @@ export function isRetryablePreOutputTransportError(
   // doubles the wait and hides the clear timeout message.
   if (
     /Could not reach .*: the network request timed out/i.test(text) ||
-    /This server's network may block or throttle/i.test(text)
+    /This server's network may block or throttle/i.test(text) ||
+    /Could not use the full browser fallback for .* on this hosted server/i.test(text)
   ) {
     return false;
   }

@@ -34,19 +34,25 @@ Set these on the OmniRoute Render service:
 - `OMNIROUTE_MEMORY_MB=450`: keep Node inside the free Render memory limit.
 - `NODE_ENV=production`.
 - `DATA_DIR=/app/data`: SQLite location inside the container.
-- `OMNIROUTE_PUBLIC_URL=https://nexus-route.onrender.com`: used for SSO
-  redirects instead of the container's internal bind address.
+- `OMNIROUTE_HOSTED=true`: selects hosted mode and, because Render injects
+  service environment variables as Docker build args, tells the last
+  `runner-cli` Docker stage to skip the local CLI binaries and install the
+  Playwright Chromium runtime instead. Ordinary local `docker build` runs keep
+  the CLI image unchanged.
+- `OMNIROUTE_BROWSER_POOL=on`, `WEB_COOKIE_USE_BROWSER=1` and
+  `OMNIROUTE_BROWSER_POOL_IDLE_MS=15000`: keep the browser pool enabled and
+  short-lived.
 
-The image's final `runner-hosted` target builds on `runner-web`, so Playwright,
-Chromium and `chromium-headless-shell` are installed in the hosted container.
-It sets `OMNIROUTE_HOSTED=true`, `OMNIROUTE_BROWSER_POOL=on`,
-`WEB_COOKIE_USE_BROWSER=1` and `OMNIROUTE_BROWSER_POOL_IDLE_MS=15000`. Headless
-browser launches use low-memory flags and the smaller headless shell; the full
-Chromium at `/usr/bin/chromium` remains available as
+The hosted image includes Playwright, Chromium and `chromium-headless-shell`.
+Headless browser launches use low-memory flags and the smaller headless shell;
+the full Chromium at `/usr/bin/chromium` remains available as
 `CLOUDFLARE_PLAYGROUND_CHROME_PATH` if a fingerprint fallback is ever needed.
 The idle browser pool shuts down after 15 seconds, and Cloudflare Playground
-releases an idle pooled browser before launching its own, so both browser
-providers fit within the Render free plan's 512 MB memory budget.
+releases an idle pooled browser before launching its own. Cloudflare's small
+same-origin page has been measured well inside the Render free plan's 512 MB
+memory budget. DuckDuckGo's full chat page uses more memory, and its network
+path from Render is blocked, so the hosted service does not rely on keeping
+that full page resident.
 
 `/api/auth/nexus-exchange` is public only as a route, but it requires a valid
 signed token and a valid expiry before it sets the dashboard cookie. A request
@@ -106,7 +112,11 @@ a Chromium pre-warm before the HTTP attempt, so a blocked or stalled network
 path does not leave an idle browser in RAM. If DuckDuckGo rejects the hosted IP
 or the request cannot reach it, the gateway returns a clear timeout or
 anti-abuse message (for example an ERR_BN_LIMIT rate-limit message) instead of
-a hang, a raw 503, or a browser launch error.
+a hang, a raw 503, or a browser launch error. If a hosted request still reaches
+a browser challenge, the fallback checks memory first: a full provider chat
+page needs about 340 MB more, which does not fit beside the gateway's ~440 MB
+RSS in Render's 512 MB limit, so it returns a clear message with those numbers
+instead of risking an OOM crash.
 
 ## Local-only no-auth providers
 

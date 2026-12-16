@@ -783,7 +783,8 @@ function isChallengeResponse(status: number): boolean {
  * tryBackedChat — Combined fast-then-slow chat executor.
  *
  * Strategy:
- *   1. httpBackedChat (fast TLS, ~0.5-2s) + parallel browser warmup
+ *   1. httpBackedChat (fast TLS, ~0.5-2s) + parallel browser warmup (local
+ *      installs only; hosted mode skips the warmup to save memory)
  *   2. Cookie cache check (0ms) — skip browser if cookies still fresh
  *   3. refreshCookiesViaBrowser (~1-5s) with polling + dedup — Opens a
  *      Playwright page, polls for cookies, caches the result
@@ -876,6 +877,47 @@ function clearNetworkFailureResult(
   };
 }
 
+// Hosted NexusRoute runs on Render's 512 MB free plan. A full provider chat
+// page measured about 340 MB PSS locally, so launching one beside a gateway
+// process already using ~440 MB RSS risks an OOM kill. Refuse that fallback
+// with the actual numbers instead of crashing or returning a raw gateway error.
+const HOSTED_TOTAL_MEMORY_MB = 512;
+const FULL_BROWSER_FALLBACK_ESTIMATE_MB = 340;
+const HOSTED_MEMORY_HEADROOM_MB = 60;
+
+function hostedBrowserFallbackMemoryResult(domain: string): BrowserBackedChatResult | null {
+  if (!isHostedRuntime()) return null;
+  const rssMb = Math.round(process.memoryUsage().rss / (1024 * 1024));
+  if (
+    rssMb + FULL_BROWSER_FALLBACK_ESTIMATE_MB + HOSTED_MEMORY_HEADROOM_MB <=
+    HOSTED_TOTAL_MEMORY_MB
+  ) {
+    return null;
+  }
+  return {
+    status: 503,
+    contentType: "application/json",
+    body: Buffer.from(
+      JSON.stringify({
+        error: {
+          message: sanitizeErrorMessage(
+            `Could not use the full browser fallback for ${domain} on this hosted server: it needs about ${FULL_BROWSER_FALLBACK_ESTIMATE_MB} MB more, the gateway already uses ${rssMb} MB RSS, and the Render limit is ${HOSTED_TOTAL_MEMORY_MB} MB. Use a local NexusRoute install for browser-backed providers, or retry when ${domain} answers without a challenge.`
+          ),
+          type: "memory_limit_error",
+        },
+      })
+    ),
+    isStealth: false,
+    timing: {
+      acquireContextMs: 0,
+      navigateMs: 0,
+      submitMs: 0,
+      captureResponseMs: 0,
+      totalMs: 0,
+    },
+  };
+}
+
 export async function tryBackedChat(
   req: BrowserBackedChatRequest
 ): Promise<BrowserBackedChatResult> {
@@ -962,6 +1004,8 @@ export async function tryBackedChat(
       }
 
       if (!freshCookie) {
+        const memoryBlocked = hostedBrowserFallbackMemoryResult(domain);
+        if (memoryBlocked) return memoryBlocked;
         // Use pre-warmed context if available, otherwise fresh refresh
         freshCookie = await getFreshCookiesWithWarmup(
           req.poolKey,
@@ -982,6 +1026,8 @@ export async function tryBackedChat(
       }
     }
 
+    const memoryBlocked = hostedBrowserFallbackMemoryResult(domain);
+    if (memoryBlocked) return memoryBlocked;
     const slowReq = freshCookie
       ? { ...req, cookieString: freshCookie, signal: effectiveSignal }
       : { ...req, signal: effectiveSignal };

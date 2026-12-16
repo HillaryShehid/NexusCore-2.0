@@ -377,7 +377,9 @@ export default function ProviderDetailPageClient({
   const supportsDualAuth = supportsDualAuthProvider(providerId);
   const isOAuth = providerSupportsOAuth && !providerSupportsPat;
   const providerAlias = getProviderAlias(providerId);
-  const devinAgenticAuthenticated = useDevinAgenticAuthStatus(providerId === "devin-cli-agentic");
+  const devinAgenticAuthenticated = useDevinAgenticAuthStatus(
+    !hostedLocalOnly && providerId === "devin-cli-agentic"
+  );
   const displayConnectionCount =
     connections.length + (devinAgenticAuthenticated && connections.length === 0 ? 1 : 0);
   const isFreeNoAuth =
