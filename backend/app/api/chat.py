@@ -21,6 +21,7 @@ from app.personality import system_prompt
 from app.services.clock import clock_context, now_utc, plain_date_line, resolve_timezone
 from app.services.chat_store import ChatStore, title_for
 from app.services.nexus_router import NexusRouter, get_key_pool
+from app.services.knowledge_store import knowledge_store_for
 from app.services.memory_store import MemoryStore, extract_facts
 from app.services.model_gateway import ModelGateway, ProviderBusyError, ProviderError
 from app.services.reminders import (
@@ -359,6 +360,7 @@ def send_message(
                 user_id=user.id,
                 conversation_id=conversation_id,
                 run_store=ToolRunStore(str(store.path)),
+                knowledge_store=knowledge_store_for(str(store.path)),
                 clock=lambda: now,
             )
             reply = reply_with_tools(

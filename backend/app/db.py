@@ -485,6 +485,15 @@ CREATE TABLE IF NOT EXISTS business_payments (
 
 CREATE INDEX IF NOT EXISTS idx_business_payments_user_date
     ON business_payments (user_id, payment_date DESC);
+
+CREATE TABLE IF NOT EXISTS knowledge_entries (
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    slug TEXT NOT NULL,
+    title TEXT NOT NULL,
+    content TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, slug)
+);
 """
 
 

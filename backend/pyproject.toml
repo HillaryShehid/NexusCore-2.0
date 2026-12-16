@@ -30,5 +30,8 @@ dev = [
 where = ["."]
 include = ["app*"]
 
+[tool.setuptools.package-data]
+"app.knowledge" = ["*.md"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

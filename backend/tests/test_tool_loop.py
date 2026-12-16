@@ -24,7 +24,7 @@ from app.services.tool_run_store import ToolRunStore
 from app.services.web_tools import ToolError, WebToolbox
 
 FIXED_NOW = datetime(2026, 12, 15, 20, 5, tzinfo=timezone.utc)
-TOOL_SCHEMA_NAMES = {"web_search", "read_url"}
+TOOL_SCHEMA_NAMES = {"web_search", "read_url", "read_my_vision"}
 
 
 class ScriptedPool:

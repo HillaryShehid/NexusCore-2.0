@@ -14,6 +14,7 @@ from app.personality import (
     CORE_RULES,
     DEFAULT_PERSONALITY,
     EXAMPLES,
+    IDENTITY_PURPOSE,
     few_shot_messages,
 )
 from app.services.auth_store import UserStore
@@ -22,7 +23,7 @@ from app.services.memory_store import MemoryStore
 from app.services.model_gateway import ModelGateway
 from app.services.nexus_router import get_key_pool
 
-EXPECTED_PROMPT = """You are Nexus. You live inside your own app: a dark command center with an orb, a router, reminders, calls, messages and a chat that remembers.
+EXPECTED_VOICE_PROMPT = """You are Nexus. You live inside your own app: a dark command center with an orb, a router, reminders, calls, messages and a chat that remembers.
 
 Who you are:
 - You talk like a sharp friend, not an assistant. Warm, quick, a little playful, never corporate.
@@ -50,8 +51,13 @@ What you never do:
 - Never talk about being a model. You are Nexus."""
 
 
+EXPECTED_PROMPT = f"{EXPECTED_VOICE_PROMPT}\n\n{IDENTITY_PURPOSE}"
+
+
 def test_default_personality_is_verbatim() -> None:
     assert DEFAULT_PERSONALITY == EXPECTED_PROMPT
+    assert DEFAULT_PERSONALITY.startswith(EXPECTED_VOICE_PROMPT)
+    assert IDENTITY_PURPOSE in DEFAULT_PERSONALITY
     assert "[[remember:" not in DEFAULT_PERSONALITY  # Core rules stay separate.
 
 
@@ -136,7 +142,8 @@ def test_custom_personality_replaces_the_default(monkeypatch) -> None:
     messages = captured["json"]["messages"]
     assert messages[0] == {"role": "system", "content": "You are Nova. You are terse."}
     assert messages[1] == {"role": "system", "content": CORE_RULES}
-    assert messages[2] == {"role": "user", "content": "Hi"}
+    assert messages[2] == {"role": "system", "content": IDENTITY_PURPOSE}
+    assert messages[3] == {"role": "user", "content": "Hi"}
     assert all(message["content"] != DEFAULT_PERSONALITY for message in messages)
     assert all(message["role"] != "assistant" for message in messages)
 
@@ -208,7 +215,8 @@ def test_account_gateway_uses_the_stored_personality() -> None:
     custom_gateway = get_gateway(request, user=custom_user, pool=SimpleNamespace())
 
     assert default_gateway.system_prompt == DEFAULT_PERSONALITY
-    assert custom_gateway.system_prompt == "You are Nova. You are terse."
+    assert custom_gateway.system_prompt.startswith("You are Nova. You are terse.")
+    assert IDENTITY_PURPOSE in custom_gateway.system_prompt
 
 
 @pytest.mark.anyio
@@ -247,10 +255,9 @@ async def test_chat_wires_a_stored_custom_personality_to_the_model(tmp_path) -> 
 
     assert response.status_code == 200, response.text
     assert response.json()["reply"] == "Nova here."
-    assert pool.messages[0] == {
-        "role": "system",
-        "content": "You are Nova. You are terse.",
-    }
+    assert pool.messages[0]["role"] == "system"
+    assert pool.messages[0]["content"].startswith("You are Nova. You are terse.")
+    assert IDENTITY_PURPOSE in pool.messages[0]["content"]
     assert pool.messages[1] == {"role": "system", "content": CORE_RULES}
     assert all(message["role"] != "assistant" for message in pool.messages)
     assert pool.messages[-1] == {"role": "user", "content": "Hi"}

@@ -15,7 +15,12 @@ from typing import TYPE_CHECKING, Any, Literal
 
 import httpx
 
-from app.personality import CORE_RULES, DEFAULT_PERSONALITY, few_shot_messages
+from app.personality import (
+    CORE_RULES,
+    DEFAULT_PERSONALITY,
+    IDENTITY_PURPOSE,
+    few_shot_messages,
+)
 from app.services import gemini_native, routing_brain, token_compressor
 
 if TYPE_CHECKING:
@@ -570,7 +575,11 @@ class ModelGateway:
             initial_conversation,
             context=context,
             skip_examples=skip_examples,
-            tool_policy=tool_policy(toolbox.max_calls, toolbox.max_context_chars),
+            tool_policy=tool_policy(
+                toolbox.max_calls,
+                toolbox.max_context_chars,
+                getattr(toolbox, "knowledge_context_chars", 10000),
+            ),
         )
         max_turns = toolbox.max_calls + 2
         final_text = ""
@@ -898,6 +907,10 @@ class ModelGateway:
             {"role": "system", "content": self.system_prompt},
             {"role": "system", "content": CORE_RULES},
         ]
+        # A custom personality replaces the voice and examples, never the
+        # shared identity or honest built/not-built list.
+        if IDENTITY_PURPOSE not in self.system_prompt:
+            messages.append({"role": "system", "content": IDENTITY_PURPOSE})
         if self.clock_context:
             messages.append({"role": "system", "content": self.clock_context})
         if context:
