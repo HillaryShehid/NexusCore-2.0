@@ -23,7 +23,13 @@ class CoreFallbackBoundary extends Component<{ children: ReactNode }, { failed: 
  * first paint; the 3D plasma scene arrives in a later chunk. Reduced motion
  * still gets the same orb as one calm canvas frame, with no animation loop.
  */
-export default function ChatCore() {
+export default function ChatCore({
+  className = '',
+  testId = 'nexus-orb',
+}: {
+  className?: string
+  testId?: string
+} = {}) {
   const reduced = useReducedMotion()
   const [afterPaint, setAfterPaint] = useState(false)
 
@@ -45,9 +51,9 @@ export default function ChatCore() {
   return (
     <div
       aria-hidden="true"
-      className="nx-chat-core"
+      className={`nx-chat-core${className ? ` ${className}` : ''}`}
       data-reduced-motion={reduced ? 'true' : undefined}
-      data-testid="nexus-orb"
+      data-testid={testId}
     >
       {!afterPaint ? (
         <CoreOrb />

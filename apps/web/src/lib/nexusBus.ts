@@ -6,8 +6,39 @@ export const NEXUS_ASK_EVENT = 'nexus:ask'
 export const NEXUS_NEW_CHAT_EVENT = 'nexus:new-chat'
 export const NEXUS_FOCUS_COMPOSER_EVENT = 'nexus:focus-composer'
 
+export type NexusActivityState = 'idle' | 'listening' | 'thinking' | 'speaking'
+
+export type NexusActivity = {
+  state: NexusActivityState
+  note: string | null
+}
+
 let pendingAsk: string | null = null
 let pendingNewChat = false
+let currentActivity: NexusActivity = { state: 'idle', note: null }
+const activityListeners = new Set<(value: NexusActivity) => void>()
+
+/** The full chat reports its live state so the docked mini orb can show it. */
+export function publishNexusActivity(next: NexusActivity): void {
+  if (currentActivity.state === next.state && currentActivity.note === next.note) {
+    return
+  }
+  currentActivity = next
+  activityListeners.forEach((listener) => listener(currentActivity))
+}
+
+export function subscribeNexusActivity(
+  listener: (value: NexusActivity) => void,
+): () => void {
+  activityListeners.add(listener)
+  return () => {
+    activityListeners.delete(listener)
+  }
+}
+
+export function getNexusActivity(): NexusActivity {
+  return currentActivity
+}
 
 export function askNexus(text: string): void {
   const cleaned = text.trim()

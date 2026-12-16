@@ -6,6 +6,7 @@ import PageTransition from './components/PageTransition'
 import CommandBar from './components/CommandBar'
 import CommandPalette from './components/CommandPalette'
 import MobileNav from './components/MobileNav'
+import NexusDock from './components/NexusDock'
 import { TourProvider } from './components/AppTour'
 import { useAuth } from './lib/auth'
 import { describeModel, useModelStatus } from './lib/useModelStatus'
@@ -38,10 +39,22 @@ const HelpPage = lazy(() => import('./pages/HelpPage'))
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
 import {
   chatPage,
+  livePages,
   railGroups,
   workspacePages,
   type PageDef,
 } from './pages/destinations'
+
+const railPageOrder = [
+  chatPage,
+  ...workspacePages,
+  ...railGroups.flatMap((group) => group.items),
+]
+
+function pageIndex(path: string): string {
+  const index = railPageOrder.findIndex((page) => page.path === path)
+  return String(Math.max(index, 0)).padStart(2, '0')
+}
 
 function Logo({ basePath = '' }: { basePath?: string }) {
   return (
@@ -74,6 +87,9 @@ function RailLink({ item, basePath }: { item: PageDef; basePath: string }) {
       to={withBase(item.path, basePath)}
       viewTransition={supportsViewTransition()}
     >
+      <span aria-hidden="true" className="nav-index">
+        {pageIndex(item.path)}
+      </span>
       <span aria-hidden="true" className="nav-icon">
         <Icon name={item.icon} size={20} />
       </span>
@@ -119,6 +135,14 @@ export function AppLayout({
       ? pathname.slice(basePath.length) || '/'
       : pathname
   const chatHome = localPath === '/'
+  const currentPage =
+    localPath === '/'
+      ? chatPage.label
+      : localPath.startsWith('/conversations/')
+        ? 'Conversation'
+        : localPath === '/business/ledger'
+          ? 'Ledger'
+          : livePages.find((page) => page.path === localPath)?.label ?? 'Not found'
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -161,8 +185,9 @@ export function AppLayout({
 
             <div className="nx-rail-foot">
               <span className={`dot ${model.live ? 'dot-live' : 'dot-idle'}`} />
-              <span>
-                BUILD 0.1 · {session.auth_required ? 'HOSTED' : 'LOCAL'}
+              <span className="nx-rail-foot-copy">
+                <span>BUILD 0.1 · {session.auth_required ? 'HOSTED' : 'LOCAL'}</span>
+                <span>{model.label.toUpperCase()}</span>
               </span>
             </div>
           </div>
@@ -182,6 +207,7 @@ export function AppLayout({
                 window.dispatchEvent(new Event('nexus:toggle'))
               }
             }}
+            pageLabel={currentPage}
             session={session}
             signOut={signOut}
           />
@@ -207,6 +233,7 @@ export function AppLayout({
         </div>
 
         <MobileNav basePath={basePath} />
+        <NexusDock basePath={basePath} chatHome={chatHome} />
         {!chatHome && <NexusPanel showLauncher={false} />}
         <CommandPalette
           basePath={basePath}

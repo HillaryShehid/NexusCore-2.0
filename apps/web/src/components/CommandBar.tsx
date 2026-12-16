@@ -14,6 +14,7 @@ type Props = {
   onOpenPalette: () => void
   onOrb: () => void
   chatHome: boolean
+  pageLabel: string
 }
 
 /** The one top bar: orb, command input, status/demo pill, avatar. */
@@ -26,6 +27,7 @@ export default function CommandBar({
   onOpenPalette,
   onOrb,
   chatHome,
+  pageLabel,
 }: Props) {
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -75,6 +77,14 @@ export default function CommandBar({
         </span>
         <span aria-hidden="true" className="nx-orb-core" />
       </button>
+
+      <nav aria-label="Breadcrumb" className="nx-breadcrumb">
+        <span className="nx-breadcrumb-root">NexusCore</span>
+        <span aria-hidden="true" className="nx-breadcrumb-sep">
+          /
+        </span>
+        <span className="nx-breadcrumb-current">{pageLabel}</span>
+      </nav>
 
       <button
         aria-label="Open command palette"

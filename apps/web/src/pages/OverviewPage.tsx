@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useDisplayName } from '../lib/auth'
 import {
@@ -28,6 +28,7 @@ import { useTour } from '../components/AppTour'
 import Icon from '../components/Icon'
 import { chatPage, livePages } from './destinations'
 import DeferredChart from '../components/charts/DeferredChart'
+import OverviewOrb from '../components/OverviewOrb'
 
 const OUTCOME_LABELS: Record<string, string> = {
   connected: 'Connected',
@@ -92,6 +93,9 @@ function OverviewPage() {
     specsFailed: false,
   })
   const [loadError, setLoadError] = useState<string | null>(null)
+  const pageRef = useRef<HTMLDivElement | null>(null)
+  const coreSlotRef = useRef<HTMLDivElement | null>(null)
+  const [orbReset, setOrbReset] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -213,7 +217,7 @@ function OverviewPage() {
   const directoryPages = [chatPage, ...livePages]
 
   return (
-    <div className="dashboard nx-bento-page">
+    <div className="dashboard nx-bento-page" ref={pageRef}>
       <header className="nx-bento-head">
         <div className="nx-bento-intro">
           <p className="eyebrow">Overview</p>
@@ -229,16 +233,42 @@ function OverviewPage() {
             dash, never an invented figure.
           </p>
         </div>
-        <div className="nx-bento-actions">
-          <Link className="nx-btn nx-btn-primary" to="/" viewTransition>
-            <Icon name="nexus" size={16} />
-            Open chat
-          </Link>
-          <button className="nx-btn nx-btn-ghost" onClick={startTour} type="button">
-            Replay the tour
-          </button>
+        <div className="nx-bento-side">
+          <div className="nx-overview-core-stage">
+            <div className="nx-core-stage-head">
+              <span className="nx-core-stage-title">
+                <span className={`dot ${model.live ? 'dot-live' : 'dot-idle'}`} />
+                Nexus core
+              </span>
+              <span className="nx-core-stage-meta">Drag · tilt · poke</span>
+            </div>
+            <div aria-hidden="true" className="nx-core-stage-slot" ref={coreSlotRef}>
+              <span className="nx-core-stage-slot-label">Core bay</span>
+            </div>
+            <div className="nx-core-stage-foot">
+              <span>{model.live ? 'Link live' : 'Core on standby'}</span>
+              <button
+                className="nx-core-reset"
+                onClick={() => setOrbReset((value) => value + 1)}
+                type="button"
+              >
+                Reset orb
+              </button>
+            </div>
+          </div>
+          <div className="nx-bento-actions">
+            <Link className="nx-btn nx-btn-primary" to="/" viewTransition>
+              <Icon name="nexus" size={16} />
+              Open chat
+            </Link>
+            <button className="nx-btn nx-btn-ghost" onClick={startTour} type="button">
+              Replay the tour
+            </button>
+          </div>
         </div>
       </header>
+
+      <OverviewOrb pageRef={pageRef} resetTick={orbReset} slotRef={coreSlotRef} />
 
       {loadError && (
         <p className="error-banner" role="alert">

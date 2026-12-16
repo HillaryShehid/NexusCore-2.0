@@ -35,6 +35,7 @@ import {
   NEXUS_ASK_EVENT,
   NEXUS_FOCUS_COMPOSER_EVENT,
   NEXUS_NEW_CHAT_EVENT,
+  publishNexusActivity,
 } from '../lib/nexusBus'
 import ChatCore from './ChatCore'
 import ChatComposer from './nexus/ChatComposer'
@@ -149,6 +150,35 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
   const conversationId = useRef<string | null>(readStored(CONVERSATION_STORAGE_KEY))
   const scroller = useRef<HTMLDivElement | null>(null)
   const filePicker = useRef<HTMLInputElement | null>(null)
+
+  // The docked mini orb mirrors the live chat state on every screen.
+  useEffect(() => {
+    publishNexusActivity({
+      state: listening ? 'listening' : speaking ? 'speaking' : sending ? 'thinking' : 'idle',
+      note: listening
+        ? 'Listening for your voice…'
+        : speaking
+          ? 'Reading the reply aloud…'
+          : sending
+            ? 'Composing a reply…'
+            : null,
+    })
+  }, [listening, speaking, sending])
+
+  useEffect(
+    () => () => {
+      publishNexusActivity({ state: 'idle', note: null })
+    },
+    [],
+  )
+
+  // On small screens the floating assistant shares the bottom edge with the
+  // dock, so the dock steps aside while that panel is open.
+  useEffect(() => {
+    if (isPage || !open) return
+    document.body.classList.add('nx-assistant-open')
+    return () => document.body.classList.remove('nx-assistant-open')
+  }, [isPage, open])
 
   const refreshMemories = useCallback(async () => {
     setLoadingMemories(true)
