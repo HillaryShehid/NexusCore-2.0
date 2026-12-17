@@ -57,6 +57,24 @@ class ProviderBusyError(ProviderError):
         self.retry_after = max(1, int(retry_after))
 
 
+def _gateway_provider(base_url: str) -> str:
+    host = (base_url or "").lower()
+    if "groq.com" in host:
+        return "groq"
+    if "openai.com" in host:
+        return "openai"
+    if "generativelanguage.googleapis.com" in host:
+        return "gemini"
+    return ""
+
+
+def _gateway_token_limit_field(model: str, base_url: str = "") -> str:
+    """Use the same reply-token field mapping as NexusRoute."""
+    from app.services.nexus_router import token_limit_field
+
+    return token_limit_field(_gateway_provider(base_url), model)
+
+
 @dataclass(frozen=True)
 class ModelReply:
     text: str
@@ -64,6 +82,7 @@ class ModelReply:
     routing: dict[str, Any] | None = None
     usage: list[dict[str, Any]] = field(default_factory=list)
     compression: dict[str, Any] | None = None
+    finish_reason: str | None = None
 
     @property
     def is_mock(self) -> bool:
@@ -314,6 +333,30 @@ class ModelGateway:
     def _fallback_compression(stats: Mapping[str, Any] | None) -> dict[str, Any] | None:
         return token_compressor.fallback_stats(stats)
 
+    def _pool_reply(
+        self,
+        messages: Sequence[Mapping[str, Any]],
+        *,
+        image: str | None,
+        max_tokens: int | None,
+    ) -> dict[str, Any]:
+        """Call the pool with an optional reply budget, tolerating old fakes."""
+        router = self.key_router
+        if router is None:
+            raise ProviderError("No model provider is configured.")
+        extra = {"max_tokens": int(max_tokens)} if max_tokens else {}
+        try:
+            if image:
+                return router.vision_chat(messages, **extra)
+            return router.chat(messages, compress=False, **extra)
+        except TypeError as exc:
+            message = str(exc)
+            if extra and "max_tokens" in message and "unexpected keyword" in message:
+                if image:
+                    return router.vision_chat(messages)
+                return router.chat(messages, compress=False)
+            raise
+
     def reply(
         self,
         history: Sequence[Mapping[str, str]],
@@ -322,6 +365,7 @@ class ModelGateway:
         image: str | None = None,
         skip_examples: bool = False,
         compress_enabled: bool = True,
+        max_tokens: int | None = None,
     ) -> ModelReply:
         conversation = [
             {"role": item["role"], "content": item["content"]}
@@ -352,10 +396,9 @@ class ModelGateway:
 
             try:
                 try:
-                    if image:
-                        result = self.key_router.vision_chat(messages)
-                    else:
-                        result = self.key_router.chat(messages, compress=False)
+                    result = self._pool_reply(
+                        messages, image=image, max_tokens=max_tokens
+                    )
                 except RouterError as exc:
                     if isinstance(exc, RouterCooldownError) or not changed:
                         raise
@@ -369,10 +412,9 @@ class ModelGateway:
                     )
                     messages = original_messages
                     compression = self._fallback_compression(compression)
-                    if image:
-                        result = self.key_router.vision_chat(original_messages)
-                    else:
-                        result = self.key_router.chat(original_messages, compress=False)
+                    result = self._pool_reply(
+                        original_messages, image=image, max_tokens=max_tokens
+                    )
             except RouterCooldownError as exc:
                 # The keyless free tier sets its own retry time. Do not fall
                 # through to the gateway and show a raw provider error.
@@ -385,7 +427,14 @@ class ModelGateway:
                 pool_error = str(exc)
             else:
                 text = result["reply"].strip()
+                finish_reason = result.get("finish_reason")
+                if not isinstance(finish_reason, str) or not finish_reason:
+                    finish_reason = None
                 if not text:
+                    if finish_reason == "length":
+                        raise ProviderError(
+                            "The model provider stopped at its output limit before returning a reply."
+                        )
                     raise ProviderError("The model provider returned an empty reply.")
                 event = self._usage_event_from_result(
                     result,
@@ -399,6 +448,7 @@ class ModelGateway:
                     routing=self._routing_from_result(decision, result, model=self.model or None),
                     usage=[event],
                     compression=compression,
+                    finish_reason=finish_reason,
                 )
 
         if not self.configured:
@@ -414,11 +464,18 @@ class ModelGateway:
                 ),
             )
 
-        payload = {
+        from app.services.nexus_router import clamp_reply_budget, lowered_reply_budget
+
+        provider = _gateway_provider(self.base_url)
+        budget = clamp_reply_budget(provider, self.model, max_tokens)
+        token_field = _gateway_token_limit_field(self.model, self.base_url)
+        payload: dict[str, Any] = {
             "model": self.model,
             "messages": messages,
             "temperature": 0.4,
         }
+        if budget:
+            payload[token_field] = int(budget)
         original_payload: dict[str, Any] | None = None
         if changed:
             original_payload = {
@@ -459,6 +516,24 @@ class ModelGateway:
                     compression = self._fallback_compression(compression)
                 else:
                     response = retry_response
+            if response.status_code in (400, 413, 422) and budget:
+                lowered = lowered_reply_budget(
+                    response.status_code,
+                    self._error_detail(response),
+                    budget,
+                    messages,
+                )
+                if lowered is not None:
+                    logger.warning(
+                        "Model provider rejected reply token budget %s (status=%s); "
+                        "retrying with %s.",
+                        budget,
+                        response.status_code,
+                        lowered,
+                    )
+                    payload["messages"] = messages
+                    payload[token_field] = lowered
+                    response = post_gateway(payload)
         except httpx.TimeoutException as exc:
             raise ProviderError(
                 self._pool_hint(
@@ -486,9 +561,17 @@ class ModelGateway:
                 )
             )
 
+        finish_reason: str | None = None
         try:
             data = response.json()
-            text = data["choices"][0]["message"]["content"]
+            choice = data["choices"][0]
+            raw_finish = choice.get("finish_reason")
+            finish_reason = (
+                raw_finish.strip()
+                if isinstance(raw_finish, str) and raw_finish.strip()
+                else None
+            )
+            text = choice["message"]["content"]
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise ProviderError(
                 self._pool_hint(
@@ -498,6 +581,18 @@ class ModelGateway:
             ) from exc
 
         if not isinstance(text, str) or not text.strip():
+            if finish_reason == "length":
+                logger.warning(
+                    "Model gateway reply was empty at the output limit "
+                    "(finish_reason=length, reply_len=0, max_tokens=%s).",
+                    budget,
+                )
+                raise ProviderError(
+                    self._pool_hint(
+                        "The model provider stopped at its output limit before returning a reply.",
+                        pool_error,
+                    )
+                )
             raise ProviderError(
                 self._pool_hint("The model provider returned an empty reply.", pool_error)
             )
@@ -529,6 +624,7 @@ class ModelGateway:
                 }
             ],
             compression=compression,
+            finish_reason=finish_reason,
         )
 
     def reply_with_tools(
@@ -872,6 +968,11 @@ class ModelGateway:
                 if isinstance(raw_temperature, (int, float))
                 else 0.4
             )
+            raw_limit = body.get("max_completion_tokens", body.get("max_tokens"))
+            try:
+                limit = int(raw_limit) if raw_limit is not None else None
+            except (TypeError, ValueError):
+                limit = None
             return gemini_native.post_chat(
                 self.base_url,
                 self.api_key,
@@ -880,6 +981,7 @@ class ModelGateway:
                 tools=tools,
                 temperature=temperature,
                 tool_choice=body.get("tool_choice") or "auto",
+                max_tokens=limit,
                 timeout=self.timeout_seconds,
             )
         return httpx.post(

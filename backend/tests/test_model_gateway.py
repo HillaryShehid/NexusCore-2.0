@@ -17,6 +17,68 @@ class FakeResponse:
         return self._body
 
 
+def test_pool_reply_carries_builder_max_tokens_and_finish_reason() -> None:
+    class RecordingPool:
+        def __init__(self) -> None:
+            self.kwargs = {}
+
+        def has_keys(self):
+            return True
+
+        def chat(self, messages, compress=True, **kwargs):
+            self.kwargs = {"compress": compress, **kwargs}
+            return {
+                "reply": "<html>partial",
+                "provider": "groq",
+                "provider_name": "Groq",
+                "model": "openai/gpt-oss-120b",
+                "finish_reason": "length",
+            }
+
+    pool = RecordingPool()
+    gateway = ModelGateway(
+        base_url="",
+        api_key="",
+        model="",
+        key_router=pool,  # type: ignore[arg-type]
+    )
+    reply = gateway.reply(
+        [{"role": "user", "content": "Build a site"}], max_tokens=32768
+    )
+
+    assert pool.kwargs["max_tokens"] == 32768
+    assert pool.kwargs["compress"] is False
+    assert reply.finish_reason == "length"
+
+
+def test_gateway_sends_gpt_oss_token_budget_as_max_completion_tokens(monkeypatch) -> None:
+    captured: dict = {}
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        captured.update(json=json)
+        return FakeResponse(
+            body={
+                "choices": [
+                    {"message": {"content": "<html>partial"}, "finish_reason": "length"}
+                ]
+            }
+        )
+
+    monkeypatch.setattr("app.services.model_gateway.httpx.post", fake_post)
+    gateway = ModelGateway(
+        base_url="https://api.example.test/v1",
+        api_key="real-key",
+        model="openai/gpt-oss-120b",
+    )
+    reply = gateway.reply(
+        [{"role": "user", "content": "Build a site"}], max_tokens=32768
+    )
+
+    assert captured["json"]["max_completion_tokens"] == 32768
+    assert "max_tokens" not in captured["json"]
+    assert reply.finish_reason == "length"
+
+
 def test_placeholder_keys_are_detected() -> None:
     assert is_placeholder_key("")
     assert is_placeholder_key("  ")

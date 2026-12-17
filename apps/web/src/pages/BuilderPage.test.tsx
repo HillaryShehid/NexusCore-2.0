@@ -337,4 +337,47 @@ describe('Builder page', () => {
     ).toBeInTheDocument()
     expect(screen.getByText('Polished after review')).toBeInTheDocument()
   })
+
+  it('shows a true error and no blank preview when the build fails', async () => {
+    const errorText =
+      'The model stopped at its output limit before finishing the page. Try again.'
+    const failed = makeSite({
+      id: 'built-failed',
+      title: 'Harbor Coffee',
+      status: 'failed',
+      html: '',
+      error: errorText,
+      provider: 'groq',
+      model: 'openai/gpt-oss-120b',
+    })
+    let posted = false
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        const method = (init?.method ?? 'GET').toUpperCase()
+        if (url === '/api/built-sites' && method === 'GET') {
+          return jsonResponse(posted ? [summaryOf(failed)] : [])
+        }
+        if (url === '/api/built-sites' && method === 'POST') {
+          posted = true
+          return jsonResponse(failed, 201)
+        }
+        return jsonResponse({ detail: 'Not found' }, 404)
+      }),
+    )
+    render(<BuilderPage />)
+
+    await screen.findByText(/No sites yet/i)
+    fireEvent.change(screen.getByLabelText('Describe the website'), {
+      target: { value: 'A landing page for Maple Bean in Toronto' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Build site' }))
+
+    expect(await screen.findAllByText(errorText)).not.toHaveLength(0)
+    expect(screen.getAllByText('Build failed').length).toBeGreaterThan(0)
+    expect(screen.queryByTitle(/Preview of/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Your site opens here')).not.toBeInTheDocument()
+    expect(reviewCaptureMock).not.toHaveBeenCalled()
+  })
 })

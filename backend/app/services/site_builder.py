@@ -33,6 +33,10 @@ TITLE_LIMIT: Final = 120
 HTML_LIMIT: Final = 250_000
 AUDIT_TEXT_LIMIT: Final = 7000
 SCREENSHOT_LIMIT: Final = 1_600_000
+# A complete site HTML document can be several thousand tokens. Groq's
+# gpt-oss models default to 1024 completion tokens when no limit is sent, so
+# the builder asks for a full reply budget explicitly.
+BUILD_MAX_TOKENS: Final = 32768
 
 NO_PROVIDER_MESSAGE: Final = (
     "Nexus has no model configured yet. Add a provider key on NexusRoute, "
@@ -42,6 +46,9 @@ INVALID_HTML_MESSAGE: Final = (
     "The model did not return a complete HTML page. Try again or reword the prompt."
 )
 EMPTY_REPLY_MESSAGE: Final = "The model returned no page. Try again."
+TRUNCATED_REPLY_MESSAGE: Final = (
+    "The model stopped at its output limit before finishing the page. Try again."
+)
 PROVIDER_FAILURE_MESSAGE: Final = (
     "Nexus could not get an answer from a model provider. Check NexusRoute and try again."
 )
@@ -423,6 +430,7 @@ def provider_failure_message(exc: BaseException) -> str:
 
 __all__ = [
     "AUDIT_TEXT_LIMIT",
+    "BUILD_MAX_TOKENS",
     "DEFAULT_VIBE",
     "EMPTY_REPLY_MESSAGE",
     "HTML_LIMIT",
@@ -436,6 +444,7 @@ __all__ = [
     "SECTION_LIMIT",
     "SITE_REVIEW_RULES",
     "TITLE_LIMIT",
+    "TRUNCATED_REPLY_MESSAGE",
     "VIBES",
     "VIBE_LIMIT",
     "WEBSITE_BUILDING_RULES",

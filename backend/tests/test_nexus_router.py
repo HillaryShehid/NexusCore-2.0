@@ -3,6 +3,8 @@ vision, audio, video payloads, image generation and .env keys."""
 
 from __future__ import annotations
 
+import logging
+
 import pytest
 
 from app.services import nexus_router
@@ -15,6 +17,7 @@ from app.services.nexus_router import (
 )
 
 MESSAGES = [{"role": "user", "content": "Hello"}]
+GOOD_HTML = "<!DOCTYPE html><html><body><h1>Maple Bean</h1></body></html>"
 
 
 class FakeRouter(NexusRouter):
@@ -513,6 +516,175 @@ def test_streaming_reports_an_empty_pool(tmp_path) -> None:
 
 
 # --------------------------------------------------------------------- http
+
+
+def test_groq_request_uses_max_completion_tokens_and_returns_finish_reason(
+    tmp_path, monkeypatch
+) -> None:
+    captured: dict = {}
+
+    class FakeResponse:
+        status_code = 200
+
+        def json(self):
+            return {
+                "choices": [
+                    {
+                        "message": {"content": "<!DOCTYPE html><html><body>cut"},
+                        "finish_reason": "length",
+                    }
+                ],
+                "usage": {"prompt_tokens": 100, "completion_tokens": 1024, "total_tokens": 1124},
+            }
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        captured["url"] = url
+        captured["json"] = json
+        return FakeResponse()
+
+    monkeypatch.setattr(nexus_router.httpx, "post", fake_post)
+    pool = NexusRouter(tmp_path / "keys.json", env={})
+    add(pool, "Groq", "groq", "gsk_live_key_1234567890")
+    monkeypatch.setattr(pool, "_refresh_live_models_from_entries", lambda entries: None)
+
+    result = pool.chat(MESSAGES, max_tokens=32768)
+
+    assert result["provider"] == "groq"
+    assert result["finish_reason"] == "length"
+    assert result["reply_length"] == len(result["reply"])
+    assert captured["url"].startswith("https://api.groq.com/openai/v1/")
+    assert captured["json"]["max_completion_tokens"] == 32768
+    assert "max_tokens" not in captured["json"]
+
+
+def test_other_providers_receive_max_tokens(tmp_path, monkeypatch) -> None:
+    captured: dict = {}
+
+    class FakeResponse:
+        status_code = 200
+
+        def json(self):
+            return {
+                "choices": [
+                    {"message": {"content": "<!DOCTYPE html><html></html>"}, "finish_reason": "stop"}
+                ]
+            }
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        captured["url"] = url
+        captured["json"] = json
+        return FakeResponse()
+
+    monkeypatch.setattr(nexus_router.httpx, "post", fake_post)
+    pool = NexusRouter(tmp_path / "keys.json", env={})
+    add(pool, "OpenRouter", "openrouter", "sk-or-v1-live-key-1234567890")
+    monkeypatch.setattr(pool, "_refresh_live_models_from_entries", lambda entries: None)
+
+    result = pool.chat(MESSAGES, mode="fast", max_tokens=32768)
+
+    assert result["provider"] == "openrouter"
+    assert captured["json"]["max_tokens"] == 32768
+    assert "max_completion_tokens" not in captured["json"]
+
+
+def test_groq_empty_length_reply_is_reported_as_output_limit(
+    tmp_path, monkeypatch, caplog
+) -> None:
+    class FakeResponse:
+        status_code = 200
+
+        def json(self):
+            return {
+                "choices": [{"message": {"content": ""}, "finish_reason": "length"}]
+            }
+
+    monkeypatch.setattr(
+        nexus_router.httpx, "post", lambda *args, **kwargs: FakeResponse()
+    )
+    pool = NexusRouter(tmp_path / "keys.json", env={})
+    add(pool, "Groq", "groq", "gsk_live_key_1234567890")
+    monkeypatch.setattr(pool, "_refresh_live_models_from_entries", lambda entries: None)
+
+    with caplog.at_level(logging.WARNING), pytest.raises(
+        RouterError, match="output token limit"
+    ):
+        pool.chat(MESSAGES, max_tokens=32768)
+    messages = " ".join(record.getMessage() for record in caplog.records)
+    assert "finish_reason=length" in messages
+    assert "reply_len=0" in messages
+    assert "gpt-oss-120b" in messages
+
+
+def test_provider_token_limit_413_retries_with_smaller_budget(
+    tmp_path, monkeypatch
+) -> None:
+    payloads: list[dict] = []
+
+    class TooLarge:
+        status_code = 413
+
+        def json(self):
+            return {
+                "error": {
+                    "message": (
+                        "Request too large for model openai/gpt-oss-120b on tokens per "
+                        "minute (TPM): Limit 8000, Requested 35000, please reduce."
+                    )
+                }
+            }
+
+    class Ok:
+        status_code = 200
+
+        def json(self):
+            return {
+                "choices": [
+                    {"message": {"content": GOOD_HTML}, "finish_reason": "stop"}
+                ]
+            }
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        payloads.append(dict(json))
+        return TooLarge() if len(payloads) == 1 else Ok()
+
+    monkeypatch.setattr(nexus_router.httpx, "post", fake_post)
+    pool = NexusRouter(tmp_path / "keys.json", env={})
+    add(pool, "Groq", "groq", "gsk_live_key_1234567890")
+    monkeypatch.setattr(pool, "_refresh_live_models_from_entries", lambda entries: None)
+
+    result = pool.chat(MESSAGES, max_tokens=32768)
+
+    assert result["reply"] == GOOD_HTML.strip()
+    assert len(payloads) == 2
+    assert payloads[0]["max_completion_tokens"] == 32768
+    retried = payloads[1]["max_completion_tokens"]
+    assert 1024 <= retried < 8000
+    assert "max_tokens" not in payloads[1]
+
+
+def test_reply_budget_is_clamped_for_smaller_output_models() -> None:
+    assert (
+        nexus_router.clamp_reply_budget(
+            "groq", "meta-llama/llama-4-scout-17b-16e-instruct", 32768
+        )
+        == 8192
+    )
+    assert (
+        nexus_router.clamp_reply_budget("groq", "openai/gpt-oss-120b", 32768)
+        == 32768
+    )
+    assert nexus_router.clamp_reply_budget("groq", "some-model", None) is None
+
+
+def test_token_limit_field_follows_provider() -> None:
+    assert (
+        nexus_router._token_limit_field("groq", "openai/gpt-oss-120b")
+        == "max_completion_tokens"
+    )
+    assert (
+        nexus_router._token_limit_field("openrouter", "qwen/qwen3-coder:free")
+        == "max_tokens"
+    )
 
 
 def test_provider_config_merge_keeps_catalog_flags(tmp_path, monkeypatch) -> None:

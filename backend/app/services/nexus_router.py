@@ -2917,6 +2917,7 @@ class NexusRouter:
         source: str = "router",
         api_key_id: str | None = None,
         compression_hint: Mapping[str, Any] | None = None,
+        max_tokens: int | None = None,
     ) -> dict[str, Any] | Iterator[str]:
         """Answer a conversation. Set ``stream=True`` to get text chunks."""
         if not messages:
@@ -2964,6 +2965,7 @@ class NexusRouter:
                             decision,
                             requested_model=requested_model,
                             meta=log_meta,
+                            max_tokens=max_tokens,
                         ):
                             chunks_text.append(chunk)
                             yield chunk
@@ -2976,6 +2978,7 @@ class NexusRouter:
                                 decision,
                                 requested_model=requested_model,
                                 meta=log_meta,
+                                max_tokens=max_tokens,
                             ):
                                 yielded = True
                                 chunks_text.append(chunk)
@@ -2992,6 +2995,7 @@ class NexusRouter:
                                 decision,
                                 requested_model=requested_model,
                                 meta=log_meta,
+                                max_tokens=max_tokens,
                             ):
                                 yielded = True
                                 chunks_text.append(chunk)
@@ -3025,6 +3029,7 @@ class NexusRouter:
                 decision=decision,
                 requested_model=requested_model,
                 meta=log_meta,
+                max_tokens=max_tokens,
             )
         except RouterError as exc:
             if compression is None or prepared == original_messages:
@@ -3045,6 +3050,7 @@ class NexusRouter:
                     decision=decision,
                     requested_model=requested_model,
                     meta=log_meta,
+                    max_tokens=max_tokens,
                 )
             except RouterError as final_exc:
                 log_meta["latency_ms"] = int((time.time() - float(log_meta["started"])) * 1000)
@@ -3093,7 +3099,11 @@ class NexusRouter:
         return self.vision_chat([{"role": "user", "content": content}], mode)
 
     def vision_chat(
-        self, messages: Sequence[Mapping[str, Any]], mode: str | None = None
+        self,
+        messages: Sequence[Mapping[str, Any]],
+        mode: str | None = None,
+        *,
+        max_tokens: int | None = None,
     ) -> dict[str, Any]:
         """Route a conversation that already carries image blocks.
 
@@ -3129,6 +3139,7 @@ class NexusRouter:
                 "vision",
                 decision=decision,
                 meta=log_meta,
+                max_tokens=max_tokens,
             )
         except RouterError as exc:
             log_meta["latency_ms"] = int((time.time() - started) * 1000)
@@ -4663,6 +4674,38 @@ class NexusRouter:
             self._record_provider_failure(provider, status, detail)
         return True
 
+    def _call_send(
+        self,
+        provider: str,
+        base_url: str,
+        api_key: str,
+        model: str,
+        messages: Sequence[Mapping[str, Any]],
+        *,
+        tools: Sequence[Mapping[str, Any]] | None = None,
+        max_tokens: int | None = None,
+    ) -> tuple[int, dict[str, Any] | None, str | None]:
+        """Call _send with optional limits, tolerating older test doubles."""
+        kwargs: dict[str, Any] = {}
+        if tools:
+            kwargs["tools"] = tools
+        if max_tokens:
+            kwargs["max_tokens"] = int(max_tokens)
+        if not kwargs:
+            return self._send(provider, base_url, api_key, model, messages)
+        try:
+            return self._send(provider, base_url, api_key, model, messages, **kwargs)
+        except TypeError as exc:
+            message = str(exc)
+            if "unexpected keyword" not in message:
+                raise
+            kwargs.pop("max_tokens", None)
+            if "tools" in message:
+                kwargs.pop("tools", None)
+            if not kwargs:
+                return self._send(provider, base_url, api_key, model, messages)
+            return self._send(provider, base_url, api_key, model, messages, **kwargs)
+
     def _chat_attempts(
         self,
         messages: Sequence[Mapping[str, Any]],
@@ -4674,6 +4717,7 @@ class NexusRouter:
         task: str | None = None,
         meta: dict[str, Any] | None = None,
         requested_model: str | None = None,
+        max_tokens: int | None = None,
     ) -> dict[str, Any]:
         if capability == "vision":
             decision = {
@@ -4727,32 +4771,15 @@ class NexusRouter:
                 meta["provider"] = str(provider or "")
                 meta["provider_name"] = str(config.get("name") or provider or "")
                 meta["model"] = str(model or "")
-            if tools:
-                try:
-                    status, data, detail = self._send(
-                        provider,
-                        self._base_url(entry, config),
-                        entry["api_key"],
-                        model,
-                        messages,
-                        tools=tools,
-                    )
-                except TypeError:
-                    status, data, detail = self._send(
-                        provider,
-                        self._base_url(entry, config),
-                        entry["api_key"],
-                        model,
-                        messages,
-                    )
-            else:
-                status, data, detail = self._send(
-                    provider,
-                    self._base_url(entry, config),
-                    entry["api_key"],
-                    model,
-                    messages,
-                )
+            status, data, detail = self._call_send(
+                provider,
+                self._base_url(entry, config),
+                entry["api_key"],
+                model,
+                messages,
+                tools=tools,
+                max_tokens=max_tokens,
+            )
 
             if self._is_model_unavailable(status, detail):
                 provider_key = str(provider)
@@ -4798,12 +4825,37 @@ class NexusRouter:
 
             text = _extract_text(data)
             tool_calls = _extract_tool_calls(data)
+            finish_reason = _extract_finish_reason(data)
             if not text and not tool_calls:
-                self._record_provider_failure(
-                    provider, 502, f"{config['name']} returned an empty reply."
+                if finish_reason == "length":
+                    logger.warning(
+                        "Provider %s model %s stopped at the output token limit with an "
+                        "empty reply (finish_reason=length, reply_len=0, max_tokens=%s, status=%s).",
+                        provider,
+                        model,
+                        max_tokens,
+                        status,
+                    )
+                empty_detail = (
+                    f"{config['name']} hit its output token limit before returning a reply."
+                    if finish_reason == "length"
+                    else f"{config['name']} returned an empty reply."
                 )
-                last_error = f"{config['name']} returned an empty reply."
+                self._record_provider_failure(provider, 502, empty_detail)
+                last_error = empty_detail
                 continue
+            if finish_reason == "length":
+                logger.warning(
+                    "Provider %s model %s stopped at the output token limit "
+                    "(finish_reason=length, reply_chars=%d, max_tokens=%s).",
+                    provider,
+                    model,
+                    len(text),
+                    max_tokens,
+                )
+            if meta is not None:
+                meta["finish_reason"] = finish_reason
+                meta["reply_length"] = len(text)
 
             latency_ms = int((time.time() - started) * 1000)
             usage_info = _extract_usage(data, messages=messages, reply_text=text)
@@ -4841,6 +4893,8 @@ class NexusRouter:
                 "tokens_out": int(usage_info["completion_tokens"]),
                 "usage": usage_info,
                 "capability": capability,
+                "finish_reason": finish_reason,
+                "reply_length": len(text),
             }
 
         error = RouterError(
@@ -4858,6 +4912,7 @@ class NexusRouter:
         *,
         requested_model: str | None = None,
         meta: dict[str, Any] | None = None,
+        max_tokens: int | None = None,
     ) -> Iterator[str]:
         if decision is None:
             decision = routing_brain.classify_task(messages)
@@ -4911,7 +4966,7 @@ class NexusRouter:
                 url = gemini_native.build_url(base_url, model, stream=True)
                 headers = gemini_native.build_headers(api_key)
                 body = gemini_native.openai_to_gemini_request(
-                    model, messages, temperature=0.4
+                    model, messages, temperature=0.4, max_tokens=max_tokens
                 )
             else:
                 url = f"{base_url}/chat/completions"
@@ -4927,6 +4982,8 @@ class NexusRouter:
                     "temperature": 0.4,
                     "stream": True,
                 }
+                if isinstance(max_tokens, int) and max_tokens > 0:
+                    body[_token_limit_field(provider, model)] = int(max_tokens)
             produced = False
             stream_status = 200
             try:
@@ -5039,12 +5096,13 @@ class NexusRouter:
             # A custom endpoint may implement chat-completions without SSE, or
             # reject stream=true. In both cases send one plain request.
             if entry.get("custom"):
-                status, data, detail = self._send(
+                status, data, detail = self._call_send(
                     entry["provider"],
                     self._base_url(entry, config),
                     entry["api_key"],
                     model,
                     messages,
+                    max_tokens=max_tokens,
                 )
                 if self._is_model_unavailable(status, detail):
                     self._release_provider_trial(provider)
@@ -5209,6 +5267,7 @@ class NexusRouter:
         messages: Sequence[Mapping[str, Any]],
         *,
         tools: Sequence[Mapping[str, Any]] | None = None,
+        max_tokens: int | None = None,
     ) -> tuple[int, dict[str, Any] | None, str | None]:
         """Return (status, body, error detail). Status 0 means unreachable."""
         provider_config = self._provider_config(provider) or {}
@@ -5220,24 +5279,49 @@ class NexusRouter:
                 timeout = max(timeout, float(configured_timeout))
             except (TypeError, ValueError):
                 pass
+        budget = clamp_reply_budget(provider, model, max_tokens)
         if gemini_native.should_use_native_gemini(provider, base_url, api_key):
-            native_payload = gemini_native.openai_to_gemini_request(
-                model,
-                messages,
-                tools=list(tools) if use_tools and tools else None,
-                temperature=0.4,
-            )
-            try:
-                response = httpx.post(
+            def post_native(limit: int | None) -> httpx.Response:
+                native_payload = gemini_native.openai_to_gemini_request(
+                    model,
+                    messages,
+                    tools=list(tools) if use_tools and tools else None,
+                    temperature=0.4,
+                    max_tokens=limit,
+                )
+                return httpx.post(
                     gemini_native.build_url(base_url, model, stream=False),
                     headers=gemini_native.build_headers(api_key),
                     json=native_payload,
                     timeout=timeout,
                 )
+
+            try:
+                response = post_native(budget)
             except httpx.TimeoutException:
                 return 0, None, "The provider did not answer in time."
             except httpx.HTTPError as exc:
                 return 0, None, f"Could not reach the provider: {exc.__class__.__name__}."
+            if response.status_code in _BUDGET_RETRY_STATUSES:
+                detail = _error_detail(_safe_json(response), response.status_code)
+                lowered = lowered_reply_budget(
+                    response.status_code, detail, budget, messages
+                )
+                if lowered is not None:
+                    logger.warning(
+                        "Gemini model %s rejected reply token budget %s (status=%s); "
+                        "retrying with %s.",
+                        model,
+                        budget,
+                        response.status_code,
+                        lowered,
+                    )
+                    try:
+                        response = post_native(lowered)
+                    except httpx.TimeoutException:
+                        return 0, None, "The provider did not answer in time."
+                    except httpx.HTTPError as exc:
+                        return 0, None, f"Could not reach the provider: {exc.__class__.__name__}."
             data = _safe_json(response)
             if response.status_code >= 400:
                 return response.status_code, None, _error_detail(data, response.status_code)
@@ -5258,6 +5342,8 @@ class NexusRouter:
             "messages": list(messages),
             "temperature": 0.4,
         }
+        if isinstance(budget, int) and budget > 0:
+            payload[_token_limit_field(provider, model)] = int(budget)
         if use_tools and tools:
             payload["tools"] = list(tools)
             payload["tool_choice"] = "auto"
@@ -5272,6 +5358,33 @@ class NexusRouter:
             return 0, None, "The provider did not answer in time."
         except httpx.HTTPError as exc:
             return 0, None, f"Could not reach the provider: {exc.__class__.__name__}."
+        if response.status_code in _BUDGET_RETRY_STATUSES:
+            detail = _error_detail(_safe_json(response), response.status_code)
+            lowered = lowered_reply_budget(
+                response.status_code, detail, budget, messages
+            )
+            if lowered is not None:
+                logger.warning(
+                    "Provider %s model %s rejected reply token budget %s (status=%s); "
+                    "retrying with %s.",
+                    provider,
+                    model,
+                    budget,
+                    response.status_code,
+                    lowered,
+                )
+                payload[_token_limit_field(provider, model)] = lowered
+                try:
+                    response = httpx.post(
+                        f"{base_url.rstrip('/')}/chat/completions",
+                        headers=headers,
+                        json=payload,
+                        timeout=timeout,
+                    )
+                except httpx.TimeoutException:
+                    return 0, None, "The provider did not answer in time."
+                except httpx.HTTPError as exc:
+                    return 0, None, f"Could not reach the provider: {exc.__class__.__name__}."
 
         data = _safe_json(response)
         if response.status_code >= 400:
@@ -5353,6 +5466,99 @@ def _extract_tool_calls(data: dict[str, Any]) -> list[dict[str, Any]]:
     if isinstance(legacy, dict) and legacy.get("name"):
         return [{"id": "call_0", "type": "function", "function": dict(legacy)}]
     return []
+
+
+def _extract_finish_reason(data: dict[str, Any]) -> str | None:
+    try:
+        choice = data["choices"][0]
+    except (KeyError, IndexError, TypeError):
+        return None
+    if not isinstance(choice, dict):
+        return None
+    value = choice.get("finish_reason")
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return None
+
+
+def _token_limit_field(provider: str, model: str) -> str:
+    """Use the reply-token field the provider expects."""
+    provider_id = (provider or "").strip().lower()
+    model_id = (model or "").strip().lower()
+    if provider_id in {"groq", "openai"} or model_id.startswith(
+        ("openai/gpt-oss", "gpt-oss", "gpt-5", "o1", "o3", "o4")
+    ):
+        return "max_completion_tokens"
+    return "max_tokens"
+
+
+token_limit_field = _token_limit_field
+_BUDGET_RETRY_STATUSES = frozenset({400, 413, 422})
+_MODEL_REPLY_CAPS: tuple[tuple[str, int], ...] = (
+    ("llama-4-scout", 8192),
+    ("llama-4-maverick", 8192),
+    ("gemini-1.5", 8192),
+    ("gemini-2.0", 8192),
+    ("lfm-3-1.7b", 8192),
+)
+_TOKEN_ERROR_HINTS: tuple[str, ...] = (
+    "token",
+    "max_tokens",
+    "max_completion_tokens",
+    "max_output_tokens",
+    "output limit",
+    "context length",
+)
+
+
+def clamp_reply_budget(
+    provider: str, model: str, max_tokens: int | None
+) -> int | None:
+    """Keep an explicit reply budget inside known model output limits."""
+    if not isinstance(max_tokens, int) or max_tokens <= 0:
+        return None
+    model_id = (model or "").strip().lower()
+    budget = int(max_tokens)
+    for marker, cap in _MODEL_REPLY_CAPS:
+        if marker in model_id:
+            budget = min(budget, cap)
+            break
+    return budget
+
+
+def lowered_reply_budget(
+    status: int,
+    detail: str | None,
+    max_tokens: int | None,
+    messages: Sequence[Mapping[str, Any]],
+) -> int | None:
+    """Return one smaller reply budget after a token-limit rejection."""
+    if status not in _BUDGET_RETRY_STATUSES:
+        return None
+    if not isinstance(max_tokens, int) or max_tokens <= 1024:
+        return None
+    detail_text = str(detail or "")
+    lowered = detail_text.lower()
+    if not any(hint in lowered for hint in _TOKEN_ERROR_HINTS):
+        return None
+    cap = min(max_tokens - 1024, 8192)
+    match = re.search(r"limit\s+(\d[\d,]*)", detail_text, re.IGNORECASE)
+    if match:
+        try:
+            limit = int(match.group(1).replace(",", ""))
+        except ValueError:
+            limit = 0
+        if limit > 0:
+            try:
+                prompt_chars = len(json.dumps(list(messages), ensure_ascii=False))
+            except TypeError:
+                prompt_chars = 0
+            estimated_prompt = max(64, prompt_chars // 4)
+            cap = min(cap, limit - estimated_prompt - 128)
+    cap = int(cap)
+    if cap < 1024 or cap >= max_tokens:
+        return None
+    return cap
 
 
 def _extract_text(data: dict[str, Any]) -> str:

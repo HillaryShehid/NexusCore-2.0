@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -22,10 +23,12 @@ from app.services.model_gateway import (
 )
 from app.services.nexus_router import get_key_pool
 from app.services.site_builder import (
+    BUILD_MAX_TOKENS,
     DEFAULT_VIBE,
     INVALID_HTML_MESSAGE,
     NO_PROVIDER_MESSAGE,
     SITE_REVIEW_RULES,
+    TRUNCATED_REPLY_MESSAGE,
     WEBSITE_BUILDING_RULES,
     build_prompt,
     clean_vibe,
@@ -90,12 +93,14 @@ class FakePool:
     def __init__(self, replies: list[str]) -> None:
         self.replies = list(replies)
         self.calls: list[list[dict]] = []
+        self.max_tokens: list[int | None] = []
 
     def has_keys(self) -> bool:
         return True
 
-    def chat(self, messages, mode=None, *, compress=True, stream=False):
+    def chat(self, messages, mode=None, *, compress=True, stream=False, max_tokens=None):
         self.calls.append([dict(message) for message in messages])
+        self.max_tokens.append(max_tokens)
         reply = self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
         return {
             "reply": reply,
@@ -116,13 +121,23 @@ class FakeGateway:
         self.replies = list(replies)
         self.calls: list[dict] = []
 
-    def reply(self, history, *, context=None, image=None, skip_examples=False, compress_enabled=True):
+    def reply(
+        self,
+        history,
+        *,
+        context=None,
+        image=None,
+        skip_examples=False,
+        compress_enabled=True,
+        max_tokens=None,
+    ):
         self.calls.append(
             {
                 "history": [dict(item) for item in history],
                 "context": context,
                 "skip_examples": skip_examples,
                 "image": image,
+                "max_tokens": max_tokens,
             }
         )
         if not self.replies:
@@ -232,6 +247,7 @@ async def test_build_uses_nexusroute_pool_and_saves_ready_site(tmp_path) -> None
     assert "Style preset: restaurant" in user_text
     assert "Design vibe: Editorial" in user_text
     assert "Plan quietly before writing code" in user_text
+    assert pool.max_tokens == [BUILD_MAX_TOKENS]
 
     with closing(sqlite3.connect(database)) as connection:
         columns = {row[1] for row in connection.execute("PRAGMA table_info(built_sites)")}
@@ -306,6 +322,37 @@ async def test_failed_builds_are_saved_as_error_cards(tmp_path) -> None:
 
 
 @pytest.mark.anyio
+async def test_truncated_reply_logs_finish_reason_and_saves_honest_error(
+    tmp_path, caplog
+) -> None:
+    truncated = ModelReply(
+        text='<!DOCTYPE html><html><head><style>body{',
+        source="model",
+        routing={"provider": "groq", "model": "openai/gpt-oss-120b"},
+        finish_reason="length",
+    )
+    gateway = FakeGateway([truncated])
+    app, _, _, _ = build_app(tmp_path, gateway=gateway)
+    with caplog.at_level(logging.WARNING):
+        async with client_for(app) as client:
+            response = await client.post(
+                "/api/built-sites",
+                json={"prompt": "A landing page for Maple Bean in Toronto"},
+            )
+    assert response.status_code == 201, response.text
+    failed = response.json()
+    assert failed["status"] == "failed"
+    assert failed["html"] == ""
+    assert failed["provider"] == "groq"
+    assert failed["model"] == "openai/gpt-oss-120b"
+    assert failed["error"] == TRUNCATED_REPLY_MESSAGE
+    assert gateway.calls[0]["max_tokens"] == BUILD_MAX_TOKENS
+    messages = " ".join(record.getMessage() for record in caplog.records)
+    assert "finish_reason=length" in messages
+    assert "reply_len=" in messages
+
+
+@pytest.mark.anyio
 async def test_edit_revise_duplicate_and_delete(tmp_path) -> None:
     gateway = FakeGateway([GOOD_HTML, REVISED_SECTION_HTML, DIFFERENT_HTML])
     app, _, _, _ = build_app(tmp_path, gateway=gateway)
@@ -347,6 +394,7 @@ async def test_edit_revise_duplicate_and_delete(tmp_path) -> None:
         assert "Roasted by hand in Harbor" in section_prompt
         assert gateway.calls[1]["skip_examples"] is True
         assert gateway.calls[1]["context"] == WEBSITE_BUILDING_RULES
+        assert gateway.calls[1]["max_tokens"] == BUILD_MAX_TOKENS
 
         different = await client.post(
             f"/api/built-sites/{site_id}/revise", json={"mode": "different"}
@@ -534,6 +582,7 @@ async def test_build_uses_chosen_vibe_and_self_review_fixes_from_screenshots(tmp
         assert "MeshPhysicalMaterial" in build_text
         assert "Style preset: product launch" in build_text
         assert gateway.calls[0]["context"] == WEBSITE_BUILDING_RULES
+        assert gateway.calls[0]["max_tokens"] == BUILD_MAX_TOKENS
 
         screenshot = "data:image/jpeg;base64,ZmFrZS1jb250YWN0LXNoZWV0"
         response = await client.post(
@@ -562,6 +611,7 @@ async def test_build_uses_chosen_vibe_and_self_review_fixes_from_screenshots(tmp
         review_call = gateway.calls[1]
         assert review_call["context"] == SITE_REVIEW_RULES
         assert review_call["image"] == screenshot
+        assert review_call["max_tokens"] == BUILD_MAX_TOKENS
         review_text = review_call["history"][-1]["content"]
         assert "contact sheet" in review_text.lower()
         assert "sideways scroll" in review_text
@@ -606,6 +656,7 @@ async def test_review_falls_back_to_text_when_vision_is_rejected(tmp_path) -> No
         assert "audit" in body["notes"][0].lower()
         assert gateway.calls[1]["image"] == "data:image/jpeg;base64,ZmFrZQ=="
         assert gateway.calls[2]["image"] is None
+        assert gateway.calls[2]["max_tokens"] == BUILD_MAX_TOKENS
         assert "Screenshots are not attached" in gateway.calls[2]["history"][-1]["content"]
 
 

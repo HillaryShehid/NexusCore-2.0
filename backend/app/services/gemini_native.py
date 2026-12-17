@@ -560,6 +560,7 @@ def post_chat(
     tools: Sequence[Mapping[str, Any]] | None = None,
     temperature: float = 0.4,
     tool_choice: Any = "auto",
+    max_tokens: int | None = None,
     timeout: float = 30.0,
 ) -> GatewayResponse:
     """Send one native Gemini chat request and return an OpenAI-shaped response."""
@@ -571,6 +572,7 @@ def post_chat(
         tools=tools,
         temperature=temperature,
         tool_choice=tool_choice,
+        max_tokens=max_tokens,
     )
     response = httpx.post(url, headers=headers, json=payload, timeout=timeout)
     try:

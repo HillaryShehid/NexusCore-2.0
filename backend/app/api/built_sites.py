@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any, Literal, NoReturn
 
@@ -31,6 +32,7 @@ from app.services.model_gateway import (
 )
 from app.services.site_builder import (
     AUDIT_TEXT_LIMIT,
+    BUILD_MAX_TOKENS,
     DEFAULT_VIBE,
     EMPTY_REPLY_MESSAGE,
     HTML_LIMIT,
@@ -43,6 +45,7 @@ from app.services.site_builder import (
     SCREENSHOT_LIMIT,
     SECTION_LIMIT,
     SITE_REVIEW_RULES,
+    TRUNCATED_REPLY_MESSAGE,
     VIBE_LIMIT,
     WEBSITE_BUILDING_RULES,
     build_prompt,
@@ -171,36 +174,86 @@ def _raise(exc: Exception) -> NoReturn:
     raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+@dataclass(frozen=True)
+class _AskResult:
+    text: str | None
+    provider: str
+    model: str
+    status_code: int
+    error: str | None
+    finish_reason: str | None = None
+    reply_length: int = 0
+
+
 def _ask_model(
     gateway: ModelGateway,
     prompt_text: str,
     *,
     context: str = WEBSITE_BUILDING_RULES,
     image: str | None = None,
-) -> tuple[str | None, str, str, int, str | None]:
-    """Ask through NexusRoute and return (text, provider, model, status, error)."""
+) -> _AskResult:
+    """Ask through NexusRoute for one complete HTML document."""
     try:
         reply = gateway.reply(
             [{"role": "user", "content": prompt_text}],
             context=context,
             image=image,
             skip_examples=True,
+            max_tokens=BUILD_MAX_TOKENS,
         )
     except ProviderBusyError as exc:
-        return None, "", "", 429, provider_failure_message(exc)
+        return _AskResult(None, "", "", 429, provider_failure_message(exc))
     except ProviderError as exc:
-        return None, "", "", 502, provider_failure_message(exc)
+        return _AskResult(None, "", "", 502, provider_failure_message(exc))
     except Exception:  # noqa: BLE001 - provider faults become a visible error card
         logger.exception("Website builder model call failed.")
-        return None, "", "", 502, PROVIDER_FAILURE_MESSAGE
+        return _AskResult(None, "", "", 502, PROVIDER_FAILURE_MESSAGE)
 
     provider, model = provider_details(reply)
     if bool(getattr(reply, "is_mock", False)) or getattr(reply, "source", None) == "mock":
-        return None, provider, model, 503, NO_PROVIDER_MESSAGE
+        return _AskResult(None, provider, model, 503, NO_PROVIDER_MESSAGE)
     text = str(getattr(reply, "text", "") or "").strip()
+    raw_reason = getattr(reply, "finish_reason", None)
+    finish_reason = (
+        raw_reason.strip()
+        if isinstance(raw_reason, str) and raw_reason.strip()
+        else None
+    )
     if not text:
-        return None, provider, model, 502, EMPTY_REPLY_MESSAGE
-    return text, provider, model, 200, None
+        error = (
+            TRUNCATED_REPLY_MESSAGE
+            if finish_reason == "length"
+            else EMPTY_REPLY_MESSAGE
+        )
+        logger.warning(
+            "Website builder reply was empty: provider=%s model=%s status=%s "
+            "finish_reason=%s reply_len=0",
+            provider or "-",
+            model or "-",
+            "502",
+            finish_reason or "-",
+        )
+        return _AskResult(None, provider, model, 502, error, finish_reason, 0)
+    return _AskResult(
+        text, provider, model, 200, None, finish_reason, len(text)
+    )
+
+
+def _invalid_html_error(answer: _AskResult) -> str:
+    if answer.finish_reason == "length":
+        return TRUNCATED_REPLY_MESSAGE
+    return INVALID_HTML_MESSAGE
+
+
+def _log_incomplete_html(answer: _AskResult) -> None:
+    logger.warning(
+        "Website builder reply was not a complete HTML page: provider=%s model=%s "
+        "finish_reason=%s reply_len=%d",
+        answer.provider or "-",
+        answer.model or "-",
+        answer.finish_reason or "-",
+        answer.reply_length,
+    )
 
 
 def _owned(store: BuiltSiteStore, site_id: str, user_id: str) -> dict[str, Any]:
@@ -237,38 +290,39 @@ async def build_site(
 
     # The provider call is blocking; keep it off the event loop and check for a
     # cancelled request before saving a late result as a site.
-    text, provider, model, _status_code, failure = await run_in_threadpool(
+    answer = await run_in_threadpool(
         _ask_model, gateway, build_prompt(prompt, preset, vibe)
     )
     if await request.is_disconnected():
         return Response(status_code=499)
-    if failure is not None or text is None:
+    if answer.error is not None or answer.text is None:
         failed = store.create(
             prompt=prompt,
             title=fallback_title(prompt, preset),
             html="",
-            model=model,
-            provider=provider,
+            model=answer.model,
+            provider=answer.provider,
             vibe=vibe,
             preset=preset,
             status="failed",
-            error=failure or EMPTY_REPLY_MESSAGE,
+            error=answer.error or EMPTY_REPLY_MESSAGE,
             user_id=user.id,
         )
         return BuiltSiteOut(**failed)
 
-    html = extract_html(text)
+    html = extract_html(answer.text)
     if html is None:
+        _log_incomplete_html(answer)
         failed = store.create(
             prompt=prompt,
             title=fallback_title(prompt, preset),
             html="",
-            model=model,
-            provider=provider,
+            model=answer.model,
+            provider=answer.provider,
             vibe=vibe,
             preset=preset,
             status="failed",
-            error=INVALID_HTML_MESSAGE,
+            error=_invalid_html_error(answer),
             user_id=user.id,
         )
         return BuiltSiteOut(**failed)
@@ -277,8 +331,8 @@ async def build_site(
         prompt=prompt,
         title=extract_title(html, fallback_title(prompt, preset)),
         html=html,
-        model=model,
-        provider=provider,
+        model=answer.model,
+        provider=answer.provider,
         vibe=vibe,
         preset=preset,
         status="ready",
@@ -338,21 +392,22 @@ def revise_built_site(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    text, provider, model, status_code, failure = _ask_model(gateway, prompt_text)
-    if failure is not None or text is None:
+    answer = _ask_model(gateway, prompt_text)
+    if answer.error is not None or answer.text is None:
         raise HTTPException(
-            status_code=status_code, detail=failure or EMPTY_REPLY_MESSAGE
+            status_code=answer.status_code, detail=answer.error or EMPTY_REPLY_MESSAGE
         )
-    html = extract_html(text)
+    html = extract_html(answer.text)
     if html is None:
-        raise HTTPException(status_code=502, detail=INVALID_HTML_MESSAGE)
+        _log_incomplete_html(answer)
+        raise HTTPException(status_code=502, detail=_invalid_html_error(answer))
     try:
         updated = store.save_revision(
             site_id,
             user.id,
             html=html,
-            provider=provider,
-            model=model,
+            provider=answer.provider,
+            model=answer.model,
         )
     except (LookupError, ValueError) as exc:
         _raise(exc)
@@ -429,19 +484,25 @@ def review_built_site(
         static_issues=static_issues,
         has_image=bool(screenshot),
     )
-    text, provider, model, status_code, failure = _ask_model(
+    answer = _ask_model(
         gateway,
         prompt_text,
         context=SITE_REVIEW_RULES,
         image=screenshot,
     )
-    html = extract_html(text) if failure is None and text is not None else None
+    html = (
+        extract_html(answer.text)
+        if answer.error is None and answer.text is not None
+        else None
+    )
     used_vision = bool(screenshot) and html is not None
 
     # Many free routes have no vision model, are busy, or cannot accept an
     # image. Keep the fix pass useful by falling back to the browser audit and
     # HTML whenever the image call fails or does not return a complete page.
     if screenshot and html is None:
+        if answer.error is None and answer.text is not None:
+            _log_incomplete_html(answer)
         prompt_text = review_prompt(
             current["html"],
             current["prompt"],
@@ -450,21 +511,26 @@ def review_built_site(
             static_issues=static_issues,
             has_image=False,
         )
-        text, provider, model, status_code, failure = _ask_model(
+        answer = _ask_model(
             gateway,
             prompt_text,
             context=SITE_REVIEW_RULES,
         )
-        html = extract_html(text) if failure is None and text is not None else None
+        html = (
+            extract_html(answer.text)
+            if answer.error is None and answer.text is not None
+            else None
+        )
         used_vision = False
 
-    if failure is not None or text is None:
+    if answer.error is not None or answer.text is None:
         raise HTTPException(
-            status_code=status_code or 502,
-            detail=failure or EMPTY_REPLY_MESSAGE,
+            status_code=answer.status_code or 502,
+            detail=answer.error or EMPTY_REPLY_MESSAGE,
         )
     if html is None:
-        raise HTTPException(status_code=502, detail=INVALID_HTML_MESSAGE)
+        _log_incomplete_html(answer)
+        raise HTTPException(status_code=502, detail=_invalid_html_error(answer))
 
     changed = html.strip() != current["html"].strip()
     if changed:
@@ -473,8 +539,8 @@ def review_built_site(
                 site_id,
                 user.id,
                 html=html,
-                provider=provider,
-                model=model,
+                provider=answer.provider,
+                model=answer.model,
             )
             updated = store.mark_reviewed(site_id, user.id, changed=True)
         except (LookupError, ValueError) as exc:
