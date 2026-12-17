@@ -997,10 +997,27 @@ class NexusRouter:
             if not chosen_model:
                 raise ValueError("A custom endpoint needs a model name.")
 
+        editable_base = provider == "freellmapi" or bool(
+            (catalog_entry or {}).get("base_url_editable")
+        )
         with self._lock:
             state = self._read()
             for entry in state["keys"]:
                 if entry.get("api_key") == cleaned:
+                    if entry.get("provider") == provider and editable_base:
+                        # Re-entering the same key with a new base URL updates
+                        # the saved connection instead of failing as a duplicate.
+                        if base:
+                            entry["base_url"] = base
+                        if chosen_model:
+                            entry["model"] = chosen_model
+                        if (label or "").strip():
+                            entry["label"] = name
+                        entry["status"] = "active"
+                        entry["cooldown_until"] = 0.0
+                        entry["last_error"] = None
+                        self._write(state)
+                        return self._sanitize(entry)
                     raise ValueError("That key is already in the pool.")
             entry = {
                 "id": f"key_{int(time.time() * 1000)}_{len(state['keys'])}",
@@ -4672,8 +4689,8 @@ class NexusRouter:
             )
             ordered = list(
                 dict.fromkeys(
-                    ([str(keyless_model)] if keyless_model else [])
-                    + [str(name) for name in models]
+                    [str(name) for name in models]
+                    + ([str(keyless_model)] if keyless_model else [])
                 )
             )
             if not ordered:

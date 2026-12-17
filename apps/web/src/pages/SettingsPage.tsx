@@ -38,7 +38,7 @@ function SettingsPage() {
               Provider keys and routing
             </Link>
             : add a key, choose Fastest or Smartest, and add a custom OpenAI-compatible
-            provider. This includes the two FreeLLMAPI presets.
+            provider. This includes the FreeLLMAPI presets.
           </li>
           <li>
             Reminders and browser alerts: open the Nexus panel and choose Reminders. You

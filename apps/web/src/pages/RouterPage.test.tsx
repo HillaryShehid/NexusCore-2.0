@@ -953,7 +953,7 @@ describe('Router page', () => {
     expect((await screen.findAllByText('Not tested')).length).toBeGreaterThan(0)
   })
 
-  it('fills both FreeLLMAPI presets so only the key is left', async () => {
+  it('fills every FreeLLMAPI preset so only the key is left', async () => {
     const requests = installFetch(state)
     render(<RouterPage />)
     await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())

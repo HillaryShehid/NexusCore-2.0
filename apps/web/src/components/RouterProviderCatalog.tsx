@@ -34,6 +34,7 @@ type Feedback = {
   reply?: string | null
   model?: string | null
   model_count?: number
+  live_model_count?: number
   latency_ms?: number
 }
 
@@ -360,6 +361,7 @@ export default function RouterProviderCatalog({
         reply: result.reply,
         model: result.model,
         model_count: result.model_count,
+        live_model_count: result.live_model_count,
         latency_ms: result.latency_ms,
       })
       await refreshAfterAction()
@@ -384,6 +386,7 @@ export default function RouterProviderCatalog({
         reply: result.reply,
         model: result.model,
         model_count: result.model_count,
+        live_model_count: result.live_model_count,
         latency_ms: result.latency_ms,
       })
       await refreshAfterAction()
@@ -886,6 +889,11 @@ export default function RouterProviderCatalog({
                         {selected.base_url_note && (
                           <small className="router-muted">{selected.base_url_note}</small>
                         )}
+                        {selectedState === 'Connected' && (
+                          <small className="router-muted">
+                            Paste the same key again with a new URL to move this connection.
+                          </small>
+                        )}
                       </label>
                     )}
                     <label>
@@ -955,9 +963,11 @@ export default function RouterProviderCatalog({
                       <p>
                         Reply “{selectedFeedback.reply}” from{' '}
                         {selectedFeedback.model ?? 'the provider'}
-                        {selectedFeedback.model_count
-                          ? ` · ${selectedFeedback.model_count} models from this key`
-                          : ''}
+                        {selectedFeedback.live_model_count
+                          ? ` · ${selectedFeedback.live_model_count} live models from this key`
+                          : selectedFeedback.model_count
+                            ? ` · ${selectedFeedback.model_count} models`
+                            : ''}
                         {selectedFeedback.latency_ms
                           ? ` · ${selectedFeedback.latency_ms} ms`
                           : ''}

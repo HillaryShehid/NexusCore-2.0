@@ -321,8 +321,8 @@ function HelpPage() {
               A sleeping free host pauses reminders and push until it wakes again.
             </li>
             <li>
-              The FreeLLMAPI (local) preset works only when the backend runs on your own
-              computer.
+              The FreeLLMAPI presets fill in the base URL. Edit it for your self-hosted or app
+              instance; a local URL only works when Nexus runs on your own computer.
             </li>
           </ul>
         </section>

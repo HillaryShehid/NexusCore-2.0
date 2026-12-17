@@ -328,7 +328,7 @@ def test_freellmapi_connect_uses_editable_base_url_and_lists_live_models(
         return ["auto", "auto:coding", "gpt-6.2-astra", "glm-5.3:free"], None
 
     monkeypatch.setattr(free_catalog, "fetch_provider_models", fake_provider_models)
-    pool = FakeRouter(tmp_path / "keys.json", [ok("OK")])
+    pool = FakeRouter(tmp_path / "keys.json", [ok("OK"), ok("OK")])
 
     result = pool.connect_catalog_provider(
         "freellmapi",
@@ -357,6 +357,17 @@ def test_freellmapi_connect_uses_editable_base_url_and_lists_live_models(
     assert freellmapi["model_count"] == 5
     assert any(row["id"] == "gpt astra 6.2" for row in freellmapi["models"])
     assert any(row["id"] == "gpt-6.2-astra" for row in picker["models"])
+
+    moved = pool.connect_catalog_provider(
+        "freellmapi",
+        "flm_live_key_123456789",
+        base_url="https://new-freellmapi.example/v1/",
+    )
+    assert moved["worked"] is True
+    assert seen["base_url"] == "https://new-freellmapi.example/v1"
+    assert moved["provider"]["base_url"] == "https://new-freellmapi.example/v1"
+    assert moved["provider"]["model_count"] == 5
+    assert len(pool.list_keys()) == 1
 
 
 def test_freellmapi_connect_rejects_a_local_url_when_hosted(tmp_path) -> None:
