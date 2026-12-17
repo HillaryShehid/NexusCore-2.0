@@ -1919,6 +1919,11 @@
     flex-direction: column;
   }
 
+  .nx-app .wb-page .wb-watch-form label,
+  .nx-app .wb-page .wb-watch-edit label {
+    flex: 0 0 auto;
+  }
+
   .nx-app .wb-page .wb-watch-form .wb-btn,
   .nx-app .wb-page .wb-watch-edit .wb-btn,
   .nx-app .wb-page .wb-watch-head > .wb-btn {
