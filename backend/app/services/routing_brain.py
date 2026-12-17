@@ -95,6 +95,7 @@ TASK_PREFERENCES: dict[str, list[tuple[str, str]]] = {
         ("zai", "glm-4.7-flash"),
         ("cerebras", "qwen-3.8-27b"),
         ("groq", "openai/gpt-oss-120b"),
+        ("gemini", "gemini-3.5-flash-lite"),
         ("gemini", "gemini-3.8-flash"),
         ("sambanova", "GLM-5.3"),
         ("openrouter", "nvidia/nemotron-3-ultra-550b-a55b:free"),
@@ -111,6 +112,7 @@ TASK_PREFERENCES: dict[str, list[tuple[str, str]]] = {
         ("nvidia", "moonshotai/kimi-k3.1-pro"),
         ("deepinfra", "Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo"),
         ("cloudflare", "@cf/qwen/qwen3.8-27b"),
+        ("gemini", "gemini-3.5-flash-lite"),
         ("gemini", "gemini-3.8-flash"),
         ("zai", "glm-4.7-flash"),
         ("cerebras", "qwen-3.8-27b"),
@@ -122,6 +124,7 @@ TASK_PREFERENCES: dict[str, list[tuple[str, str]]] = {
         ("openai", "gpt-5.4"),
     ],
     "writing": [
+        ("gemini", "gemini-3.5-flash-lite"),
         ("gemini", "gemini-3.8-flash"),
         ("freellmapi", "auto"),
         ("openrouter", "z-ai/glm-5.3:free"),
@@ -142,6 +145,7 @@ TASK_PREFERENCES: dict[str, list[tuple[str, str]]] = {
         ("mistral", "mistral-small-latest"),
     ],
     "research": [
+        ("gemini", "gemini-3.5-flash-lite"),
         ("gemini", "gemini-3.8-flash"),
         ("freellmapi", "auto"),
         ("nvidia", "moonshotai/kimi-k3.1-pro"),
@@ -152,6 +156,7 @@ TASK_PREFERENCES: dict[str, list[tuple[str, str]]] = {
         ("openrouter", "nvidia/nemotron-3-ultra-550b-a55b:free"),
     ],
     "reasoning": [
+        ("gemini", "gemini-3.5-flash-lite"),
         ("gemini", "gemini-3.8-flash"),
         ("freellmapi", "auto"),
         ("nvidia", "moonshotai/kimi-k3.1-pro"),

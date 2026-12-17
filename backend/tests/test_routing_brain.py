@@ -154,10 +154,10 @@ def test_each_task_picks_its_preferred_model_and_exposes_metadata(tmp_path) -> N
     cases = [
         ("Write a Python function that reverses a list", "coding", "openrouter", "z-ai/glm-5.3:free"),
         ("Build a landing page with HTML and CSS", "website", "openrouter", "z-ai/glm-5.3:free"),
-        ("Draft a polite email to a client about a late invoice", "writing", "gemini", "gemini-3.8-flash"),
+        ("Draft a polite email to a client about a late invoice", "writing", "gemini", "gemini-3.5-flash-lite"),
         ("Hello there", "quick_chat", "groq", "llama-3.1-8b-instant"),
-        ("Research the latest trends in solar panels and cite sources", "research", "gemini", "gemini-3.8-flash"),
-        ("Calculate the integral of x^2 from 0 to 3 step by step", "reasoning", "gemini", "gemini-3.8-flash"),
+        ("Research the latest trends in solar panels and cite sources", "research", "gemini", "gemini-3.5-flash-lite"),
+        ("Calculate the integral of x^2 from 0 to 3 step by step", "reasoning", "gemini", "gemini-3.5-flash-lite"),
     ]
     for prompt, task, provider, model in cases:
         result = pool.chat(

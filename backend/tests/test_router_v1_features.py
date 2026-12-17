@@ -1180,7 +1180,7 @@ async def test_request_log_records_routes_and_stats_filters(tmp_path, monkeypatc
         assert older["status"] == "success"
         assert older["task"] == "coding"
         assert older["provider"] == "gemini"
-        assert older["model"] == "gemini-3.8-flash"
+        assert older["model"] == "gemini-3.5-flash-lite"
         assert older["tokens_in"] == 10 and older["tokens_out"] == 5
         assert older["latency_ms"] >= 0
         assert older["compressed_percent"] == 0
