@@ -1258,6 +1258,10 @@ describe('Websites builder page', () => {
     ).toBeInTheDocument()
     expect(screen.getAllByText('App').length).toBeGreaterThan(0)
     expect(screen.getByText(/Nexus started this app draft from a quote request/)).toBeInTheDocument()
+    expect(screen.getAllByRole('link', { name: 'Open quote' })[0]).toHaveAttribute(
+      'href',
+      '/business#quote-quote-app-1',
+    )
     expect(screen.getByRole('button', { name: 'Build this app' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Build this app' }))
@@ -1299,6 +1303,8 @@ describe('Websites builder page', () => {
       '/email?thread=thread-1',
     )
 
+    // Switching the picker must not turn a Researcher site draft into an app.
+    fireEvent.click(screen.getByRole('button', { name: 'App' }))
     fireEvent.click(screen.getByRole('button', { name: 'Build this site' }))
     await waitFor(() =>
       expect(
@@ -1311,6 +1317,7 @@ describe('Websites builder page', () => {
       (item) => item.method === 'POST' && item.url === '/api/built-sites',
     )
     expect(buildRequest?.body).toMatchObject({
+      kind: 'site',
       source_lead_id: 'lead-1',
       source_thread_id: 'thread-1',
     })

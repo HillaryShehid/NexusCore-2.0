@@ -178,7 +178,8 @@ def quote_notification_body(quote: Mapping[str, Any]) -> str:
         f"Submitted: {quote.get('created_at', '')}\n\n"
         "What they need:\n"
         f"{quote.get('need', '')}\n\n"
-        "Nexus is replying to the customer and starting a built-site draft."
+        "Nexus is replying to the customer and starting a "
+        f"built-{'app' if quote_draft_kind(quote) == 'app' else 'site'} draft."
     )
 
 

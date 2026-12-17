@@ -185,6 +185,13 @@ describe('app review audit', () => {
     expect(issues).not.toContain('no sections found')
   })
 
+  it('reports an app review issue when the control audit is missing', () => {
+    const desktop = auditOf({ artworkElements: 0, cardGrids: 2, sections: 0, h1Size: 24 })
+    const phone = auditOf({ label: 'Phone 390px', width: 390, artworkElements: 0, cardGrids: 2, sections: 0, h1Size: 24 })
+    const issues = deriveReviewIssues(desktop, phone, 'app').join('\n')
+    expect(issues).toContain('app control audit did not run')
+  })
+
   it('passes a clean app audit with working controls', () => {
     const app = {
       buttonsTested: 3,

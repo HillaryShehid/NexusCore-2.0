@@ -265,20 +265,24 @@ ACCESSIBILITY AND TECHNICAL RULES
 - Zero console errors. Keep the document complete, valid, responsive and under 60,000 characters.
 """
 
-APP_REVIEW_RULES: Final = (
-    APP_BUILDING_RULES
-    + """
+APP_REVIEW_RULES: Final = """You are reviewing a generated single-page web app before the owner sees it. Return ONLY the complete corrected HTML document, under 60,000 characters, starting with <!DOCTYPE html> and ending with </html>. No markdown fences and no notes.
+
+WHAT THE APP MUST BE
+- A real working app, not a marketing landing page: calculator, quote/booking/request form, inventory/task board, dashboard with sample data, or local login-style portal. Open directly into the tool.
+- Clean app shell: compact sidebar or topbar with real SVG icon nav, status/account chip, and a main workspace of rounded cards, panels, tables or boards.
+- Rounded shapes (cards 20-28px, controls 12-16px, pills), teal primary #5ff0d3 with small violet accents (#a78bfa or #8b5cf6), deep ink or warm off-white neutrals, real inline SVG icons, no emoji, no external images or network calls. At most two Google Fonts families.
+- Motion where it helps plus prefers-reduced-motion. Visible :focus-visible styles. Accessible labels, aria states, touch targets 44px. No sideways scroll at 1440px or 390px.
+- Phone layout: sidebar hidden or off-canvas on load at 390px, sticky top bar with an aria-label menu button, overlay menu with a Close button and backdrop, closes on nav click. Never stack a full-height sidebar above the app.
 
 SELF-REVIEW PASS: JUDGE AS A PRODUCT DESIGNER AND QA ENGINEER
-You are reviewing a generated single-page app before the owner sees it. You receive the original brief, the current complete HTML, an automated browser audit at 1440px and 390px (including control tests that clicked buttons, submitted forms and switched tabs), and when available a contact sheet of real screenshots.
-- Look at the screenshots first. Judge the app layout, hierarchy, spacing, rounded shapes, teal primary with small violet accents, contrast, alignment, empty areas, overflow and whether it looks like a polished product or a plain wireframe.
-- Fix every real audit issue: dead buttons or dead forms that did not change state, dead links, console errors, sideways scroll or overflowing elements, missing labels, low contrast, missing focus styles, missing reduced-motion fallback, emoji, filler copy, missing teal accent or missing SVG icons.
-- Verify the app actually works: every button, tab, filter, toggle, calculator input and form submit must change state or content. If a control does nothing, wire it up or remove it. Forms must call preventDefault and show inline confirmation or errors. localStorage access must be wrapped in try/catch with an in-memory fallback so the app works in a sandbox.
+- You receive the original brief, the current complete HTML, an automated browser audit at 1440px and 390px (including control tests that clicked buttons, submitted forms and switched tabs), and when available a contact sheet of real screenshots.
+- Look at the screenshots first. Judge layout, hierarchy, spacing, rounded shapes, teal/violet balance, contrast, alignment, empty areas, overflow and whether it looks like a polished product or a plain wireframe.
+- Fix every real audit issue: dead buttons or dead forms that did not change state, dead links (no href="#", empty href or javascript:void(0)), console errors, sideways scroll, missing labels, low contrast, missing focus styles, missing reduced-motion fallback, emoji, filler copy, missing teal accent or missing SVG icons.
+- Verify the app actually works: every button, tab, filter, toggle, calculator input and form submit must change state or content. If a control does nothing, wire it up or remove it. Forms must call preventDefault and show inline confirmation or errors. localStorage access must be wrapped in try/catch with an in-memory fallback.
 - Check the phone layout carefully: on load at 390px the sidebar must be hidden or off-canvas, not stacked above the main workspace. The menu button must open and close it, have an aria-label and aria-expanded, and any nav click must close the overlay. Icon-only buttons must all have aria-label.
 - Keep what already works. Never remove required features, sample data or working scripts. Do not shorten the app to hide problems.
 - Return ONLY the complete corrected HTML document, under 60,000 characters, starting with <!DOCTYPE html> and ending with </html>. No markdown fences and no notes.
 """
-)
 
 SITE_REVIEW_RULES: Final = (
     WEBSITE_BUILDING_RULES

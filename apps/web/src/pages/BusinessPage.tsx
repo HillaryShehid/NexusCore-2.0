@@ -39,6 +39,7 @@ import {
   type BusinessWebsiteStatus,
 } from '../lib/api'
 import { amountToCents, formatCents } from '../lib/money'
+import { useHashScroll } from '../lib/useHashScroll'
 import { businessPage } from './destinations'
 
 type StatusFilter = 'all' | BusinessCompanyStatus
@@ -289,6 +290,7 @@ function BusinessPage() {
   const [team, setTeam] = useState<BusinessTeamMember[]>([])
   const [dashboard, setDashboard] = useState<BusinessDashboard | null>(null)
   const [loading, setLoading] = useState(true)
+  useHashScroll(!loading)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -992,6 +994,7 @@ function BusinessPage() {
                     <article
                       aria-label={`Quote from ${quote.name} at ${quote.business_name}`}
                       className="biz-quote"
+                      id={`quote-${quote.id}`}
                     >
                       <div className="biz-quote-head">
                         <div className="biz-row-main">

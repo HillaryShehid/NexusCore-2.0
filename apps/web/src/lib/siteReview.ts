@@ -632,7 +632,7 @@ export function injectReviewProbe(
       scrollY: Math.round(window.scrollY || 0),
       hiddenCopy: hiddenCopy,
       hiddenSamples: hiddenSamples,
-      loaded: document.readyState === 'complete',
+      loaded: document.readyState !== 'loading',
       errors: errors.slice(0, 8),
       overflow: overflow,
       scrollWidth: scrollWidth,
@@ -906,7 +906,7 @@ export function injectReviewProbe(
         } catch (appError) {}
       }
       audit.errors = errors.slice(0, 8);
-      audit.loaded = document.readyState === 'complete';
+      audit.loaded = document.readyState !== 'loading';
       window.parent.postMessage({ type: 'nexus-site-review', token: token, audit: audit, shots: shots, shotError: shotError }, '*');
     } catch (error) {
       try {
@@ -1154,6 +1154,9 @@ export function deriveReviewIssues(
         `${prefix}: ${viewport.cardGrids} repeated equal-card grid${viewport.cardGrids === 1 ? '' : 's'} found; make section layouts varied and custom.`,
       )
     }
+    if (isApp && !viewport.app) {
+      issues.push(`${prefix}: app control audit did not run.`)
+    }
     if (isApp && viewport.app) {
       const app = viewport.app
       const tested = app.buttonsTested + app.formsTested + app.tabsTested
@@ -1170,8 +1173,10 @@ export function deriveReviewIssues(
       } else if (app.formsTested > 0 && app.formsWorking === 0) {
         issues.push(`${prefix}: no form submission changed state (${app.formsTested} tested).`)
       }
-      if (app.tabsTested > 0 && app.tabsWorking === 0) {
-        issues.push(`${prefix}: tabs did not switch panels (${app.tabsTested} tested).`)
+      if (app.tabsTested > 0 && app.tabsWorking < app.tabsTested) {
+        issues.push(
+          `${prefix}: tabs did not switch panels (${app.tabsWorking}/${app.tabsTested} worked).`,
+        )
       }
       if (app.deadLinks.length > 0) {
         issues.push(`${prefix}: dead links (${app.deadLinks.slice(0, 4).join(', ')}).`)

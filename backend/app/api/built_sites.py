@@ -424,11 +424,12 @@ def _link_quote_after_build(
             status="started",
             built_site_id=site["id"],
         )
+        is_app = clean_kind(site.get("kind")) == "app"
         quote_store.add_quote_activity(
             user_id,
             source_quote_id,
-            "Finished built-site draft",
-            f"Built “{site['title']}” from the quote draft (site {site['id']}).",
+            "Finished built-app draft" if is_app else "Finished built-site draft",
+            f"Built “{site['title']}” from the quote draft ({'app' if is_app else 'site'} {site['id']}).",
         )
     except Exception:  # noqa: BLE001 - the finished site must still be returned
         logger.exception(

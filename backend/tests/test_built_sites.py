@@ -1224,3 +1224,53 @@ async def test_app_build_review_publish_and_no_sale_watch(tmp_path) -> None:
         assert unpublished.status_code == 200
         assert unpublished.json()["published"] is False
         assert (await client.get(f"/s/{slug}")).status_code == 404
+
+
+@pytest.mark.anyio
+async def test_app_quote_build_marks_quote_with_built_app_activity(tmp_path) -> None:
+    gateway = FakeGateway([APP_HTML])
+    app, store, _, database = build_app(tmp_path, gateway=gateway)
+    business = BusinessFoundationStore(database)
+    quote = business.create_quote(
+        "local-owner",
+        {
+            "name": "Hilal Test",
+            "email": "hilal@example.com",
+            "business_name": "Willow & Stone Salon",
+            "need": "A booking app for a Toronto salon.",
+            "budget": "$1,000–$2,500",
+            "phone": "+1 416 555 0199",
+        },
+    )
+    draft = store.create(
+        prompt=quote["need"],
+        title="Willow & Stone Salon — app draft",
+        html="",
+        status="failed",
+        error="Draft from quote — open in Builder to finish.",
+        draft=True,
+        kind="app",
+        source_quote_id=quote["id"],
+        user_id="local-owner",
+    )
+    business.update_quote_draft(
+        "local-owner", quote["id"], status="started", built_site_id=draft["id"]
+    )
+
+    async with client_for(app) as client:
+        response = await client.post(
+            "/api/built-sites",
+            json={
+                "prompt": draft["prompt"],
+                "kind": "app",
+                "source_quote_id": quote["id"],
+            },
+        )
+        assert response.status_code == 201, response.text
+        site = response.json()
+        assert site["kind"] == "app"
+
+    updated = business.get_quote("local-owner", quote["id"])
+    assert updated["built_site_id"] == site["id"]
+    assert any(item["action"] == "Finished built-app draft" for item in updated["activity"])
+    assert any("(app " in item["detail"] for item in updated["activity"])

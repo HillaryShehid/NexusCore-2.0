@@ -110,7 +110,7 @@ export function injectCheckProbe(
         textLength: body ? String(body.innerText || '').trim().length : 0,
         viewportMeta: !!document.querySelector('meta[name="viewport"]'),
         errors: errors.slice(0, 8),
-        loaded: document.readyState === 'complete',
+        loaded: document.readyState !== 'loading',
         app: appAudit
       }, '*');
     } catch (error) {}
@@ -227,6 +227,7 @@ function failedViewport(label: string, width: number, detail: string): SiteCheck
 export function buildCheckResult(
   desktop: SiteCheckViewport,
   phone: SiteCheckViewport,
+  kind: 'site' | 'app' = 'site',
 ): SiteCheckResult {
   const bothLoaded = desktop.loaded && phone.loaded
   const totalErrors = desktop.errors.length + phone.errors.length
@@ -266,7 +267,20 @@ export function buildCheckResult(
   ]
   const appDesktop = desktop.app
   const appPhone = phone.app
-  if (appDesktop || appPhone) {
+  if (kind === 'app' && (!appDesktop || !appPhone)) {
+    checks.push({
+      id: 'controls',
+      label: 'Buttons, tabs and forms work',
+      passed: false,
+      detail: 'App control audit did not run at both widths.',
+    })
+    checks.push({
+      id: 'dead-links',
+      label: 'No dead links',
+      passed: false,
+      detail: 'App link audit did not run at both widths.',
+    })
+  } else if (appDesktop || appPhone) {
     const apps = [appDesktop, appPhone].filter((item): item is AppControlAudit => Boolean(item))
     const buttonsTested = apps.reduce((sum, item) => sum + item.buttonsTested, 0)
     const buttonsWorking = apps.reduce((sum, item) => sum + item.buttonsWorking, 0)
@@ -283,14 +297,16 @@ export function buildCheckResult(
       deadForms.length === 0 &&
       (buttonsTested === 0 || buttonsWorking > 0) &&
       (formsTested === 0 || formsWorking > 0) &&
-      (tabsTested === 0 || tabsWorking > 0)
+      (tabsTested === 0 || tabsWorking === tabsTested)
     const controlProblems: string[] = []
     if (buttonsTested + formsTested + tabsTested === 0) controlProblems.push('no buttons, tabs or forms found')
     if (deadButtons.length > 0) controlProblems.push(`dead buttons: ${deadButtons.slice(0, 3).join(', ')}`)
     else if (buttonsTested > 0 && buttonsWorking === 0) controlProblems.push('no button changed state')
     if (deadForms.length > 0) controlProblems.push(`dead forms: ${deadForms.slice(0, 2).join(', ')}`)
     else if (formsTested > 0 && formsWorking === 0) controlProblems.push('no form changed state')
-    if (tabsTested > 0 && tabsWorking === 0) controlProblems.push('tabs did not switch panels')
+    if (tabsTested > 0 && tabsWorking < tabsTested) {
+      controlProblems.push(`tabs did not switch panels (${tabsWorking}/${tabsTested})`)
+    }
     checks.push({
       id: 'controls',
       label: 'Buttons, tabs and forms work',
@@ -328,7 +344,7 @@ export function runSiteCheck(
   ) {
     const desktop = failedViewport('Desktop 1440px', CHECK_WIDTHS.desktop, 'No site HTML to check.')
     const phone = failedViewport('Phone 390px', CHECK_WIDTHS.phone, 'No site HTML to check.')
-    return Promise.resolve(buildCheckResult(desktop, phone))
+    return Promise.resolve(buildCheckResult(desktop, phone, options.kind === 'app' ? 'app' : 'site'))
   }
 
   const token = `check-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
@@ -370,7 +386,7 @@ export function runSiteCheck(
       const phone =
         results.get('phone') ??
         failedViewport('Phone 390px', CHECK_WIDTHS.phone, 'The page did not finish loading.')
-      resolve(buildCheckResult(desktop, phone))
+      resolve(buildCheckResult(desktop, phone, options.kind === 'app' ? 'app' : 'site'))
     }
     const onMessage = (event: MessageEvent) => {
       if (event.source === frames[0].frame.contentWindow) {

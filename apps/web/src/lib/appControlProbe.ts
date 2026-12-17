@@ -45,7 +45,7 @@ export const APP_CONTROL_PROBE_JS = `
       var style = getComputedStyle(el);
       if (!style || style.display === 'none' || style.visibility === 'hidden') return false;
       var rect = el.getBoundingClientRect();
-      return rect.width > 1 && rect.height > 1;
+      return rect.width > 1 && rect.height > 1 && rect.right > 0 && rect.left < window.innerWidth;
     } catch (error) { return false; }
   }
   function __nexusAppIsActive(el) {
@@ -129,7 +129,16 @@ export const APP_CONTROL_PROBE_JS = `
     }
 
     // 1. Forms first: a login or request form may reveal the main workspace.
-    var forms = Array.prototype.slice.call(document.querySelectorAll('form')).filter(__nexusAppVisible).slice(0, 4);
+    var demoEmail = '';
+    var demoPassword = '';
+    try {
+      var pageText = String((document.body && document.body.innerText) || '');
+      var emailMatch = pageText.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}/);
+      if (emailMatch) demoEmail = emailMatch[0];
+      var passMatch = pageText.match(/(?:password|passcode|pass|pin)\\s*[:\\-]?\\s*([A-Za-z0-9!@#$%^&*_.-]{4,24})/i);
+      if (passMatch) demoPassword = passMatch[1];
+    } catch (error) {}
+    var forms = Array.prototype.slice.call(document.querySelectorAll('form')).filter(__nexusAppVisible).slice(0, 6);
     for (var f = 0; f < forms.length; f += 1) {
       var form = forms[f];
       if (!__nexusAppVisible(form)) continue;
@@ -143,11 +152,11 @@ export const APP_CONTROL_PROBE_JS = `
           var type = String(field.getAttribute('type') || field.tagName || '').toLowerCase();
           if (field.tagName === 'SELECT') {
             if (field.options && field.options.length > 1) field.selectedIndex = Math.min(1, field.options.length - 1);
-          } else if (type === 'email') field.value = 'demo@example.com';
+          } else if (type === 'email') field.value = demoEmail || 'demo@example.com';
           else if (type === 'number') field.value = '2';
           else if (type === 'tel') field.value = '5551234567';
           else if (type === 'date') field.value = new Date().toISOString().slice(0, 10);
-          else if (type === 'password') field.value = 'demo1234';
+          else if (type === 'password') field.value = demoPassword || 'demo1234';
           else if (type === 'time') field.value = '10:00';
           else if (type === 'url') field.value = 'https://example.com';
           else field.value = index === 0 ? 'Sample request' : 'Sample detail';
@@ -189,7 +198,7 @@ export const APP_CONTROL_PROBE_JS = `
       if (__nexusAppIsActive(el)) return false;
       if (el.closest && el.closest('[aria-hidden="true"]')) return false;
       return true;
-    }).slice(0, 14);
+    }).slice(0, 24);
     for (var b = 0; b < buttons.length; b += 1) {
       var btn = buttons[b];
       if (!__nexusAppVisible(btn)) continue;
@@ -216,7 +225,7 @@ export const APP_CONTROL_PROBE_JS = `
     }
 
     // 3. Tabs with role="tab".
-    var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]')).filter(__nexusAppVisible).slice(0, 8);
+    var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]')).filter(__nexusAppVisible).slice(0, 12);
     for (var t = 0; t < tabs.length; t += 1) {
       var tab = tabs[t];
       if (!__nexusAppVisible(tab)) continue;

@@ -781,7 +781,11 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
     const sourceQuoteId = draftSite?.source_quote_id ?? null
     const sourceLeadId = draftSite?.source_lead_id ?? null
     const sourceThreadId = draftSite?.source_thread_id ?? null
-    const buildKind: BuildKind = draftSite?.kind === 'app' ? 'app' : kind
+    const buildKind: BuildKind = draftSite
+      ? draftSite.kind === 'app'
+        ? 'app'
+        : 'site'
+      : kind
     try {
       const created = await buildBuiltSite(
         {
@@ -968,13 +972,17 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
         setNotice(
           review?.changed
             ? `Applied “${instruction}” and polished it after review.`
-            : `Applied “${instruction}”. The preview shows the new version.`,
+            : reviewNote
+              ? `Applied “${instruction}”. ${reviewNote}`
+              : `Applied “${instruction}”. The preview shows the new version.`,
         )
       } else if (reviseMode === 'section') {
         setNotice(
           review?.changed
             ? `Regenerated “${sectionKey}” and polished it after review.`
-            : `Regenerated “${sectionKey}”. Other sections are unchanged.`,
+            : reviewNote
+              ? `Regenerated “${sectionKey}”. ${reviewNote}`
+              : `Regenerated “${sectionKey}”. Other sections are unchanged.`,
         )
       } else {
         setNotice(
@@ -1743,8 +1751,22 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                       : 'Nexus started this draft from a quote request. Build it to finish the site, then review and publish it.'
                   : 'There is no preview for a failed build. The prompt is kept so you can try again after checking NexusRoute.'}
               </p>
-              {(selected.source_lead_id || selected.source_thread_id) && (
+              {(selected.source_quote_id ||
+                selected.source_lead_id ||
+                selected.source_thread_id) && (
                 <p className="wb-hint">
+                  {selected.source_quote_id && (
+                    <a
+                      className="inline-link"
+                      href={`/business#quote-${selected.source_quote_id}`}
+                    >
+                      Open quote
+                    </a>
+                  )}
+                  {selected.source_quote_id &&
+                  (selected.source_lead_id || selected.source_thread_id)
+                    ? ' · '
+                    : ''}
                   {selected.source_lead_id && (
                     <a
                       className="inline-link"
@@ -2928,8 +2950,19 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                         `Nexus could not finish this ${site.kind === 'app' ? 'app' : 'site'}.`}
                     </p>
                   )}
-                  {(site.source_lead_id || site.source_thread_id) && (
+                  {(site.source_quote_id || site.source_lead_id || site.source_thread_id) && (
                     <p className="wb-site-meta">
+                      {site.source_quote_id && (
+                        <a
+                          className="inline-link"
+                          href={`/business#quote-${site.source_quote_id}`}
+                        >
+                          Open quote
+                        </a>
+                      )}
+                      {site.source_quote_id && (site.source_lead_id || site.source_thread_id)
+                        ? ' · '
+                        : ''}
                       {site.source_lead_id && (
                         <a
                           className="inline-link"

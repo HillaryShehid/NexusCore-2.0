@@ -216,6 +216,40 @@ describe('app control checks', () => {
     expect(result.checks.find((item) => item.id === 'dead-links')?.passed).toBe(true)
   })
 
+  it('fails closed when an app check has no control audit', () => {
+    const result = buildCheckResult(base, { ...base, label: 'Phone 390px', width: 390 }, 'app')
+    expect(result.passed).toBe(false)
+    expect(result.checks.find((item) => item.id === 'controls')?.passed).toBe(false)
+    expect(result.checks.find((item) => item.id === 'controls')?.detail).toContain(
+      'App control audit did not run',
+    )
+    expect(result.checks.find((item) => item.id === 'dead-links')?.passed).toBe(false)
+  })
+
+  it('fails app checks when only some tabs switch panels', () => {
+    const partial = {
+      buttonsTested: 1,
+      buttonsWorking: 1,
+      deadButtons: [],
+      formsTested: 0,
+      formsWorking: 0,
+      deadForms: [],
+      tabsTested: 3,
+      tabsWorking: 2,
+      deadLinks: [],
+      stateChanges: 3,
+    }
+    const result = buildCheckResult(
+      { ...base, app: partial },
+      { ...base, label: 'Phone 390px', width: 390, app: partial },
+      'app',
+    )
+    expect(result.passed).toBe(false)
+    expect(result.checks.find((item) => item.id === 'controls')?.detail).toContain(
+      'tabs did not switch panels (4/6)',
+    )
+  })
+
   it('fails app checks when a button or form does nothing or a link is dead', () => {
     const broken = {
       buttonsTested: 2,
