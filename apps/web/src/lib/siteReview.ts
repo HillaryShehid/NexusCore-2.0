@@ -52,6 +52,11 @@ export type ReviewViewportAudit = {
   hasRevealMotion: boolean
   hasThree: boolean
   hasCanvas: boolean
+  hasCssMotion: boolean
+  roundedElements: number
+  largeRoundedElements: number
+  artworkElements: number
+  repeatedSectionLayouts: number
   cardGrids: number
   missingAlt: number
   missingLabels: number
@@ -122,6 +127,11 @@ function emptyAudit(label: string, width: number, height: number): ReviewViewpor
     hasRevealMotion: false,
     hasThree: false,
     hasCanvas: false,
+    hasCssMotion: false,
+    roundedElements: 0,
+    largeRoundedElements: 0,
+    artworkElements: 0,
+    repeatedSectionLayouts: 0,
     cardGrids: 0,
     missingAlt: 0,
     missingLabels: 0,
@@ -375,10 +385,86 @@ export function injectReviewProbe(html: string, token: string): string {
     } catch (error) {}
     var allText = cssText + '\\n' + scriptsText + '\\n' + htmlSource;
     var hasReducedMotion = /prefers-reduced-motion/i.test(allText);
-    var hasRevealMotion = /IntersectionObserver|ScrollTrigger|gsap|data-reveal|scrollreveal|MotionObserver/i.test(allText);
+    var hasRevealMotion = /IntersectionObserver|ScrollTrigger|gsap|data-reveal|scrollreveal|MotionObserver|requestAnimationFrame|animation-timeline|scroll-timeline/i.test(allText);
     var hasThree = /three(?:\\.min)?\\.js|THREE\\.|WebGLRenderer/i.test(allText);
     var canvasNodes = Array.prototype.slice.call(document.querySelectorAll('canvas'));
     var hasCanvas = canvasNodes.length > 0;
+    var hasCssMotion = cssText.indexOf('@keyframes') >= 0 || cssText.indexOf('animation:') >= 0 || cssText.indexOf('animation-name:') >= 0 || cssText.indexOf('animation :') >= 0;
+
+    var roundedElements = 0;
+    var largeRoundedElements = 0;
+    var maxRadiusPx = 0;
+    var radiusNodes = document.querySelectorAll('body *');
+    for (var ri = 0; ri < radiusNodes.length && ri < 1600; ri += 1) {
+      try {
+        var rEl = radiusNodes[ri];
+        var rRect = rEl.getBoundingClientRect();
+        if (rRect.width < 12 || rRect.height < 12) continue;
+        var rStyle = getComputedStyle(rEl);
+        if (rStyle.display === 'none' || rStyle.visibility === 'hidden') continue;
+        var corners = [rStyle.borderTopLeftRadius, rStyle.borderTopRightRadius, rStyle.borderBottomRightRadius, rStyle.borderBottomLeftRadius];
+        var minDim = Math.min(rRect.width, rRect.height);
+        var effectiveRadius = 0;
+        for (var ci = 0; ci < corners.length; ci += 1) {
+          var rawRadius = String(corners[ci] || '');
+          var radiusNum = parseFloat(rawRadius);
+          if (!isFinite(radiusNum) || radiusNum <= 0) continue;
+          if (rawRadius.indexOf('%') >= 0) radiusNum = Math.min(minDim, minDim * radiusNum / 100);
+          if (radiusNum > minDim / 2) radiusNum = minDim / 2;
+          if (radiusNum > effectiveRadius) effectiveRadius = radiusNum;
+        }
+        if (effectiveRadius >= 6) roundedElements += 1;
+        if (effectiveRadius >= 16) largeRoundedElements += 1;
+        if (effectiveRadius > maxRadiusPx) maxRadiusPx = Math.round(effectiveRadius);
+      } catch (radiusError) {}
+    }
+
+    var artworkElements = 0;
+    Array.prototype.forEach.call(document.querySelectorAll('canvas,img,svg'), function (node) {
+      if (artworkElements >= 24) return;
+      try {
+        var rect = node.getBoundingClientRect();
+        if (rect.width < 2 || rect.height < 2) return;
+        if (String(node.tagName).toLowerCase() === 'svg' && (rect.width < 80 || rect.height < 60)) return;
+        artworkElements += 1;
+      } catch (artError) {}
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('section,header,div,figure,aside'), function (node) {
+      if (artworkElements >= 24) return;
+      try {
+        if (node.closest && node.closest('nav')) return;
+        var rect = node.getBoundingClientRect();
+        if (rect.width < 140 || rect.height < 100 || rect.width * rect.height < 16000) return;
+        var artStyle = getComputedStyle(node);
+        var artBg = String(artStyle.backgroundImage || '');
+        var artClip = String(artStyle.clipPath || 'none');
+        if (artBg.indexOf('gradient(') >= 0 || artClip !== 'none') artworkElements += 1;
+      } catch (artError) {}
+    });
+
+    var repeatedSectionLayouts = 0;
+    var sectionSignatureCounts = {};
+    sectionNodes.forEach(function (section) {
+      var sigParts = [];
+      var sectionKids = Array.prototype.slice.call(section.children || []);
+      for (var si = 0; si < sectionKids.length && sigParts.length < 4; si += 1) {
+        var child = sectionKids[si];
+        if (!isVisible(child)) continue;
+        var childCls = '';
+        try {
+          childCls = Array.prototype.slice.call(child.classList || []).filter(Boolean).slice(0, 2).join('.');
+        } catch (classError) {}
+        sigParts.push(String(child.tagName || '').toLowerCase() + (childCls ? '.' + childCls : ''));
+      }
+      var signature = sigParts.join('>');
+      if (!signature) return;
+      sectionSignatureCounts[signature] = (sectionSignatureCounts[signature] || 0) + 1;
+    });
+    Object.keys(sectionSignatureCounts).forEach(function (signature) {
+      if (sectionSignatureCounts[signature] >= 3 && sectionSignatureCounts[signature] > repeatedSectionLayouts) {
+        repeatedSectionLayouts = sectionSignatureCounts[signature];
+      }
+    });
 
     var cardGrids = 0;
     Array.prototype.forEach.call(document.querySelectorAll('div,ul,section,main'), function (parent) {
@@ -562,6 +648,11 @@ export function injectReviewProbe(html: string, token: string): string {
       hasRevealMotion: hasRevealMotion,
       hasThree: hasThree,
       hasCanvas: hasCanvas,
+      hasCssMotion: hasCssMotion,
+      roundedElements: roundedElements,
+      largeRoundedElements: largeRoundedElements,
+      artworkElements: artworkElements,
+      repeatedSectionLayouts: repeatedSectionLayouts,
       cardGrids: cardGrids,
       missingAlt: missingAlt,
       missingLabels: missingLabels,
@@ -886,6 +977,11 @@ function parseViewportAudit(
     hasRevealMotion: Boolean(data.hasRevealMotion),
     hasThree: Boolean(data.hasThree),
     hasCanvas: Boolean(data.hasCanvas),
+    hasCssMotion: Boolean(data.hasCssMotion),
+    roundedElements: numberValue(data.roundedElements),
+    largeRoundedElements: numberValue(data.largeRoundedElements),
+    artworkElements: numberValue(data.artworkElements),
+    repeatedSectionLayouts: numberValue(data.repeatedSectionLayouts),
     cardGrids: numberValue(data.cardGrids),
     missingAlt: numberValue(data.missingAlt),
     missingLabels: numberValue(data.missingLabels),
@@ -987,6 +1083,26 @@ export function deriveReviewIssues(
     if (viewport.filler) {
       issues.push(`${prefix}: filler or placeholder copy found; replace with real business copy.`)
     }
+    if (viewport.roundedElements < 3 || viewport.largeRoundedElements < 1) {
+      issues.push(
+        `${prefix}: almost no rounded corners (${viewport.roundedElements} rounded element(s), ${viewport.largeRoundedElements} large radius(es)); use 20-32px cards, rounded art frames, pill buttons and pill labels.`,
+      )
+    }
+    if (viewport.artworkElements === 0) {
+      issues.push(
+        `${prefix}: no real visual artwork found; add a substantial hero illustration, inline SVG/CSS art or canvas/WebGL scene.`,
+      )
+    }
+    if (!viewport.hasCssMotion && !viewport.hasRevealMotion && !viewport.hasThree) {
+      issues.push(
+        `${prefix}: no motion or interaction found; add scroll reveals, a staggered hero entrance, count-ups, a marquee or hover motion.`,
+      )
+    }
+    if (viewport.repeatedSectionLayouts >= 3) {
+      issues.push(
+        `${prefix}: ${viewport.repeatedSectionLayouts} sections repeat the same layout skeleton; vary section shapes.`,
+      )
+    }
     if (viewport.cardGrids > 0) {
       issues.push(
         `${prefix}: ${viewport.cardGrids} repeated equal-card grid${viewport.cardGrids === 1 ? '' : 's'} found; make section layouts varied and custom.`,
@@ -1013,7 +1129,7 @@ export function deriveReviewIssues(
       issues.push(`${prefix}: no visible :focus-visible styles found.`)
     }
   }
-  return Array.from(new Set(issues)).slice(0, 18)
+  return Array.from(new Set(issues)).slice(0, 24)
 }
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {

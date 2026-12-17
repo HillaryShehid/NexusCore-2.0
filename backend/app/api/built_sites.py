@@ -48,6 +48,7 @@ from app.services.site_builder import (
     TRUNCATED_REPLY_MESSAGE,
     VIBE_LIMIT,
     WEBSITE_BUILDING_RULES,
+    award_bar_issues,
     build_prompt,
     clean_instruction,
     clean_preset,
@@ -442,17 +443,19 @@ def _audit_payload(audit: dict[str, Any] | None) -> dict[str, Any]:
 
 def _review_issues(audit: dict[str, Any], static_issues: list[str]) -> list[str]:
     issues: list[str] = []
-    raw = audit.get("issues") if isinstance(audit, dict) else None
-    if isinstance(raw, list):
-        for item in raw[:12]:
-            text = " ".join(str(item).split())
-            if text and text not in issues:
-                issues.append(text[:240])
+    # Static design-bar checks come first so an award-bar gap is never hidden
+    # behind a long list of browser audit notes.
     for item in static_issues:
         text = " ".join(str(item).split())
         if text and text not in issues:
             issues.append(text[:240])
-    return issues[:12]
+    raw = audit.get("issues") if isinstance(audit, dict) else None
+    if isinstance(raw, list):
+        for item in raw[:18]:
+            text = " ".join(str(item).split())
+            if text and text not in issues:
+                issues.append(text[:240])
+    return issues[:18]
 
 
 @router.post("/{site_id}/review", response_model=SiteReviewOut)
@@ -532,6 +535,51 @@ def review_built_site(
         _log_incomplete_html(answer)
         raise HTTPException(status_code=502, detail=_invalid_html_error(answer))
 
+    # Hold the award bar: a single review pass is not enough when the
+    # returned document is still thin, flat, sharp, static or overlong. Give
+    # the model one focused text-only rework pass, then measure the result.
+    remaining = award_bar_issues(html)
+    retried = False
+    if remaining:
+        retry_prompt = review_prompt(
+            html,
+            current["prompt"],
+            audit_text,
+            vibe=vibe,
+            static_issues=remaining,
+            has_image=False,
+            second_pass=True,
+        )
+        retry = _ask_model(
+            gateway,
+            retry_prompt,
+            context=SITE_REVIEW_RULES,
+        )
+        retry_html = (
+            extract_html(retry.text)
+            if retry.error is None and retry.text is not None
+            else None
+        )
+        if retry_html is not None:
+            html = retry_html
+            answer = retry
+            retried = True
+        else:
+            logger.warning(
+                "Award-bar rework pass did not return complete HTML: provider=%s model=%s status=%s",
+                retry.provider or "-",
+                retry.model or "-",
+                retry.status_code,
+            )
+    final_static = html_quick_audit(html)
+    remaining = award_bar_issues(html)
+    if retried:
+        for item in final_static:
+            text = " ".join(str(item).split())
+            if text and text not in issues:
+                issues.append(text[:240])
+        issues = issues[:18]
+
     changed = html.strip() != current["html"].strip()
     if changed:
         try:
@@ -557,6 +605,12 @@ def review_built_site(
             if used_vision
             else "Reviewed with the browser audit; no layout fixes were needed."
         ]
+    if retried:
+        notes.append("Ran a second award-bar pass to strengthen a thin or flat result.")
+    if remaining:
+        notes.append(
+            f"{len(remaining)} design-bar check(s) still remain; run Check again or ask for changes."
+        )
     return SiteReviewOut(
         site=BuiltSiteOut(**updated),
         reviewed=True,

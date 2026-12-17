@@ -64,22 +64,22 @@ const VIBES = [
   {
     id: 'editorial',
     label: 'Editorial',
-    hint: 'Serif display, asymmetric magazine grids, warm paper and ink.',
+    hint: 'Warm serif display, rounded art-led layouts, rich colour and motion.',
   },
   {
     id: 'award',
     label: '3D / award',
-    hint: 'Procedural Three.js hero, scroll-directed camera, dark studio.',
+    hint: 'Showcase Three.js hero, rounded panels, kinetic scroll sections.',
   },
   {
     id: 'bold',
     label: 'Bold',
-    hint: 'Oversized type, high-contrast colour slabs, confident motion.',
+    hint: 'Poster type, saturated rounded shapes, marquee motion.'
   },
   {
     id: 'clean',
     label: 'Clean',
-    hint: 'Swiss grid, generous whitespace, one sharp accent.',
+    hint: 'Soft Swiss grid, rounded cards, crafted art and quiet motion.',
   },
 ] as const
 

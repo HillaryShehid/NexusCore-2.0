@@ -12,6 +12,8 @@ import colorsys
 import html as html_lib
 import json
 import re
+from collections import Counter
+from html.parser import HTMLParser
 from typing import Any, Final
 
 from app.services.site_design import (
@@ -75,6 +77,85 @@ _EXTERNAL_IMG_PATTERN = re.compile(
     r"<img\b[^>]*\bsrc\s*=\s*[\"']https?://|url\(\s*[\"']?https?://[^)]*\.(?:png|jpe?g|webp|gif|avif)",
     re.IGNORECASE,
 )
+_RADIUS_DECL_PATTERN = re.compile(r"border(?:-[a-z]+)?-radius\s*:\s*([^;}{]+)", re.IGNORECASE)
+_CSS_VAR_PATTERN = re.compile(r"var\(\s*(--[\w-]+)\s*(?:,\s*([^)]+))?\)")
+_CSS_VAR_DEF_PATTERN = re.compile(r"(--[\w-]+)\s*:\s*([^;}{]+)")
+_RADIUS_NUMBER_PATTERN = re.compile(r"(-?\d*\.?\d+)\s*(px|rem|em|vw|vh|%|pt)?", re.IGNORECASE)
+_SVG_BLOCK_PATTERN = re.compile(r"<svg\b[^>]*>.*?</svg\s*>", re.IGNORECASE | re.DOTALL)
+_VOID_TAGS: Final = frozenset(
+    {
+        "area",
+        "base",
+        "br",
+        "col",
+        "embed",
+        "hr",
+        "img",
+        "input",
+        "link",
+        "meta",
+        "param",
+        "source",
+        "track",
+        "wbr",
+    }
+)
+
+
+class _SectionSkeletonParser(HTMLParser):
+    """Collect a shallow structural signature for each top-level section."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.sections: list[tuple[str, ...]] = []
+        self._stack: list[str] = []
+        self._current: list[str] | None = None
+        self._base_depth = 0
+
+    def _record(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if self._current is None or tag == "section":
+            return
+        level = len(self._stack) - self._base_depth + 1
+        if level > 2 or len(self._current) >= 10:
+            return
+        classes = sorted(
+            {
+                token
+                for key, value in attrs
+                if key.lower() == "class" and value
+                for token in value.split()
+            }
+        )[:3]
+        suffix = "." + ".".join(classes) if classes else ""
+        self._current.append(f"{level}:{tag}{suffix}")
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        tag = tag.lower()
+        if tag == "section" and self._current is None:
+            self._current = []
+            self._stack.append(tag)
+            self._base_depth = len(self._stack)
+            return
+        self._record(tag, attrs)
+        if tag not in _VOID_TAGS:
+            self._stack.append(tag)
+
+    def handle_endtag(self, tag: str) -> None:
+        tag = tag.lower()
+        if tag in _VOID_TAGS:
+            return
+        if tag in self._stack:
+            while self._stack:
+                if self._stack.pop() == tag:
+                    break
+        if (
+            tag == "section"
+            and self._current is not None
+            and len(self._stack) < self._base_depth
+        ):
+            self.sections.append(tuple(self._current[:10]))
+            self._current = None
+            self._base_depth = 0
 
 
 def clean_prompt(value: str) -> str:
@@ -136,18 +217,25 @@ def build_prompt(prompt: str, preset: str | None = None, vibe: str | None = None
     parts.append(f"Brief:\n{cleaned_prompt}")
     parts.append(
         "Plan quietly before writing code:\n"
-        "- Brand name, audience and one-line promise.\n"
-        "- Neutral base + one accent hex taken from the business (never purple or indigo).\n"
+        "- Brand name, audience, one-line promise and one memorable visual concept.\n"
+        "- Confident palette: 2-3 warm/cool neutrals + one accent from the business (never purple or indigo).\n"
+        "- Rounded scale: 20-32px cards and art frames, 14-16px controls, pill labels and buttons; no sharp 0-4px main surfaces.\n"
         "- One distinctive display Google Font + one body Google Font.\n"
-        "- 5-8 sections, each with a different named layout from the section library.\n"
-        "- Hero art approach: inline SVG, CSS art, typographic composition, or one procedural Three.js object.\n"
-        "- 2-3 motion moments and the prefers-reduced-motion fallback."
+        "- 5-8 sections, each with a different named layout from the section library, using at least 4 arrangement families.\n"
+        "- Substantial hero visual: a real inline SVG artwork (8+ shapes, gradients) or 6+ layered CSS art elements with gradients, canvas/WebGL, or tasteful procedural art; never text on a flat background and never one or two plain boxes.\n"
+        "- 3+ motion moments (scroll reveals, hero stagger, count-ups, parallax, marquee, hover), keeps counter suffixes intact, and includes the prefers-reduced-motion fallback.\n"
+        "- Visible :focus-visible styles and at least 3 CSS gradients across the page.\n"
+        "- Full-length finish: 14,000-30,000 characters of HTML/CSS/JS and 5-8 real sections. Do not stop at a thin 7,000-character sketch."
     )
     parts.append(
-        "Quality bar: real copy written for this business, a distinctive hero, asymmetric "
-        "custom sections, one accent, crafted code-made art, hand-tuned motion and a clean "
-        "phone layout at 390px. No repeated icon cards, no purple wash, no emoji, no filler. "
-        "The page must still read with JavaScript disabled."
+        "Award bar: art-directed, animated and memorable like MotionSites.ai-style showcase "
+        "sites, KokonutUI/bklit.UI component craft, GSAP/ScrollTrigger motion and a real "
+        "showcase 3D hero when it fits. Bold rounded hero with a real visual, confident colour, "
+        "rounded corners throughout, varied layouts (offset grids, overlapping cards, marquee, "
+        "stat bands, image-led spreads), real copy, accessible contrast and focus states, and a "
+        "clean phone layout at 390px. No bland starter, no stacked text blocks, no all-sharp "
+        "boxes, no repeated icon cards, no purple wash, no emoji, no filler. The page must still "
+        "read with JavaScript disabled."
     )
     parts.append("Return only the complete HTML document.")
     return "\n\n".join(parts)
@@ -168,9 +256,9 @@ def revise_prompt(
         change = clean_instruction(instruction)
         task = (
             f"Apply this change from the owner to the current site: {change}. "
-            "Keep the rest of the site's content, structure and working scripts "
-            "unless the change requires touching them. Return the complete updated "
-            "HTML document, not only the changed part."
+            "Keep the rest of the site's content, rounded visual language, hero art, "
+            "motion and working scripts unless the change requires touching them. "
+            "Return the complete updated HTML document, not only the changed part."
         )
     elif mode == "section":
         target = clean_section(section)
@@ -178,17 +266,19 @@ def revise_prompt(
             raise ValueError("Choose a section to regenerate.")
         task = (
             f"Rewrite only the section identified by “{target}”. Keep every "
-            "other section's content, structure, styles and scripts the same. "
-            "Keep the site's design vibe and visual language. "
-            "Return the complete updated HTML document, not only the section."
+            "other section's content, rounded shape language, hero art, motion and "
+            "working scripts the same. Make the section art-directed and distinct, "
+            "never a plain block stack. Return the complete updated HTML document, "
+            "not only the section."
         )
     elif mode == "different":
         task = (
-            "Make this site clearly different from the current version. Use a "
-            "fresh layout, hero composition, art direction and copy, while keeping the "
-            "same core business, purpose, key facts and design vibe from the original "
-            "brief. Do not reuse the same section arrangements or card grid. "
-            "Return the complete updated HTML document."
+            "Make this site clearly different and more award-worthy than the current "
+            "version. Use a fresh visual concept, hero composition, custom hero art, "
+            "rounded shape system, richer colour, motion and varied section layouts, "
+            "while keeping the same core business, purpose, key facts and design vibe "
+            "from the original brief. Do not reuse the same section skeletons or card "
+            "grid. Return the complete updated HTML document."
         )
     else:
         raise ValueError(
@@ -214,6 +304,7 @@ def review_prompt(
     vibe: str | None = None,
     static_issues: list[str] | None = None,
     has_image: bool = False,
+    second_pass: bool = False,
 ) -> str:
     cleaned_prompt = clean_prompt(original_prompt)
     vibe_name = clean_vibe(vibe)
@@ -229,23 +320,52 @@ def review_prompt(
         "be careful not to remove anything that already works."
     )
     return (
-        "Review this generated website as a demanding design director before the owner "
-        "sees it. Fix real weaknesses and return the complete polished HTML document.\n\n"
+        "Review this generated website as an award-winning design director before the "
+        "owner sees it. Fix real weaknesses and return the complete polished HTML "
+        "document.\n\n"
         f"Original brief:\n{cleaned_prompt}\n\n"
         f"Design vibe: {vibe_label(vibe_name)}\n{vibe_directive(vibe_name)}\n\n"
         f"{image_note}\n\n"
         f"Browser audit (1440px and 390px):\n<audit>\n{audit_text}\n</audit>\n\n"
         f"Static checks:\n{issues}\n\n"
-        "Current HTML:\n<current_site>\n"
+        + (
+            "SECOND PASS - THE FIRST REVIEW LEFT AWARD-BAR GAPS:\n"
+            "The previous review pass did not clear the static checks listed above. "
+            "Fix every one of them in this pass instead of only tweaking colours or copy: "
+            "if the page is thin, rebuild it at 14,000-30,000 characters with 5+ varied "
+            "sections, real inline-SVG/CSS/canvas hero artwork, gradients, rounded surfaces, "
+            "3+ motion moments, focus styles and reduced-motion support; keep all real "
+            "business content and return the complete polished HTML under 60,000 characters.\n\n"
+            if second_pass
+            else ""
+        )
+        + "Current HTML:\n<current_site>\n"
         f"{current_html}\n</current_site>\n\n"
+        "Award bar: this must feel like a paid showcase site (MotionSites.ai-style motion, "
+        "KokonutUI/bklit.UI component craft, rounded shapes, a real hero visual, rich "
+        "colour and varied layouts), not a clean starter. Judge the screenshots harshly. "
+        "If the page looks bland, template-like, like flat stacked text blocks, mostly "
+        "sharp corners, or lacks a real visual or real motion, rework the design "
+        "substantially before returning it; do not just tweak copy or colours. Never return "
+        "the current HTML unchanged when the static checks report almost no rounded "
+        "corners, no real visual artwork, no motion, a thin draft, or repeated section layouts.\n\n"
+        "Before returning, verify the new HTML meets the full delivery bar: 14,000-30,000 "
+        "characters, 5+ sections with distinct layouts, substantial hero artwork (inline SVG "
+        "with 8+ shapes and a gradient, or 6+ layered CSS art elements with gradients, or a "
+        "canvas/WebGL scene), 3+ CSS gradients, 3+ rounded surfaces, 3+ motion moments, "
+        "visible :focus-visible styles and a prefers-reduced-motion fallback. If the current "
+        "HTML is a thin 7,000-11,000 character draft, rebuild it around a stronger concept "
+        "and hero composition while preserving every real business fact and service.\n\n"
         "Look for and fix: sideways scroll or overflowing elements, console errors, empty or "
-        "invisible sections, missing sections from the brief, a weak or generic hero, tiny "
-        "or default-looking display type, low contrast, repeated icon-card grids, lorem or "
-        "filler copy, purple wash, emoji, missing alt text or focus styles, dead anchors, "
-        "missing reduced-motion fallback, and anything in the screenshots that looks broken, "
-        "cramped, empty or template-made. Keep real business details and working code. "
-        "Do not shorten the site to hide problems. Make targeted improvements and return "
-        "ONLY the complete corrected HTML document."
+        "invisible sections, missing sections from the brief, a weak text-only hero, tiny "
+        "or default-looking display type, low contrast, repeated icon-card grids, repeated "
+        "plain section skeletons, lorem or filler copy, purple wash, emoji, missing alt "
+        "text or focus styles, dead anchors, missing reduced-motion fallback, an empty-looking "
+        "or clipped header CTA (check button text colour and CSS specificity), clipped "
+        "controls at 390px, and anything in the screenshots that looks broken, cramped, "
+        "empty, bland or template-made. "
+        "Keep real business details and working code. Do not shorten the site to hide "
+        "problems. Return ONLY the complete corrected HTML document."
     )
 
 
@@ -286,6 +406,139 @@ def _visible_text(html: str) -> str:
     return " ".join(html_lib.unescape(stripped).split())
 
 
+def _resolve_css_vars(css: str) -> str:
+    """Resolve simple custom properties so radius checks see their real size."""
+    values: dict[str, str] = {}
+    for match in _CSS_VAR_DEF_PATTERN.finditer(css):
+        values.setdefault(match.group(1), match.group(2).strip())
+    if not values:
+        return css
+    resolved = css
+    for _ in range(3):
+        changed = False
+
+        def replace(match: re.Match[str]) -> str:
+            nonlocal changed
+            name = match.group(1)
+            fallback = match.group(2) or match.group(0)
+            replacement = values.get(name, fallback)
+            if replacement != match.group(0):
+                changed = True
+            return replacement
+
+        resolved = _CSS_VAR_PATTERN.sub(replace, resolved)
+        if not changed:
+            break
+    return resolved
+
+
+def _radius_audit(styles: str) -> tuple[int, int, float]:
+    """Count meaningful rounded surfaces and the largest corner radius."""
+    declarations = _RADIUS_DECL_PATTERN.findall(_resolve_css_vars(styles))
+    rounded_uses = 0
+    large_uses = 0
+    max_px = 0.0
+    for value in declarations:
+        is_rounded = False
+        is_large = False
+        for number, unit in _RADIUS_NUMBER_PATTERN.findall(value):
+            try:
+                size = float(number)
+            except ValueError:
+                continue
+            if size <= 0:
+                continue
+            suffix = (unit or "").lower()
+            if suffix == "%":
+                # Percent radii are usually circles/pills; count them as rounded
+                # but require a real large surface radius somewhere on the page.
+                is_rounded = is_rounded or size >= 20
+                continue
+            if suffix in ("rem", "em"):
+                px_value = size * 16.0
+            elif suffix == "vw":
+                px_value = size * 14.4
+            elif suffix == "vh":
+                px_value = size * 9.0
+            elif suffix == "pt":
+                px_value = size * 1.333
+            else:
+                px_value = size
+            px_value = min(px_value, 999.0)
+            if px_value > max_px:
+                max_px = px_value
+            if px_value >= 8:
+                is_rounded = True
+            if px_value >= 16:
+                is_large = True
+        if is_rounded:
+            rounded_uses += 1
+        if is_large:
+            large_uses += 1
+    return rounded_uses, large_uses, round(max_px, 1)
+
+
+def _has_real_visual_art(document: str, styles: str) -> bool:
+    """True when the page contains substantive code-made artwork."""
+    if re.search(r"<canvas\b|WebGLRenderer|new\s+THREE\.", document, re.IGNORECASE):
+        return True
+    if any(
+        re.search(r"\bsrc\s*=", tag, re.IGNORECASE)
+        for tag in _IMG_TAG_PATTERN.findall(document)
+    ):
+        return True
+    for svg in _SVG_BLOCK_PATTERN.findall(document):
+        shapes = len(
+            re.findall(
+                r"<(?:path|circle|ellipse|polygon|polyline|rect|line)\b",
+                svg,
+                re.IGNORECASE,
+            )
+        )
+        if shapes >= 4:
+            return True
+    if re.search(
+        r"data:image/(?:svg\+xml|png|jpe?g|webp)", document, re.IGNORECASE
+    ):
+        return True
+    css_art = re.findall(
+        r"(?:linear|radial|conic)-gradient\s*\(|clip-path\s*:|mask-image\s*:"
+        r"|mix-blend-mode\s*:|background-blend-mode\s*:"
+        r"|filter\s*:\s*(?:blur|drop-shadow)\(",
+        styles,
+        re.IGNORECASE,
+    )
+    return len(css_art) >= 3
+
+
+def _has_motion(document: str, styles: str, scripts: str) -> bool:
+    """True when CSS or JS provides real animation or scroll interaction."""
+    if re.search(r"@keyframes\b|\banimation(?:-name)?\s*:", styles, re.IGNORECASE):
+        return True
+    return bool(
+        re.search(
+            r"IntersectionObserver|requestAnimationFrame|ScrollTrigger|gsap\."
+            r"|scroll-timeline|animation-timeline",
+            scripts + "\n" + document,
+            re.IGNORECASE,
+        )
+    )
+
+
+def _repeated_section_layouts(document: str) -> tuple[int, int]:
+    """Return (sections sharing a repeated skeleton, total sections)."""
+    parser = _SectionSkeletonParser()
+    try:
+        parser.feed(document)
+        parser.close()
+    except Exception:  # noqa: BLE001 - malformed HTML should not crash the audit
+        return 0, 0
+    signatures = [signature for signature in parser.sections if signature]
+    counts = Counter(signatures)
+    repeated = sum(count for count in counts.values() if count >= 3)
+    return repeated, len(signatures)
+
+
 def html_quick_audit(html: str) -> list[str]:
     """Static checks that work without a browser.
 
@@ -303,6 +556,12 @@ def html_quick_audit(html: str) -> list[str]:
         issues.append('Missing <meta name="viewport" content="width=device-width, initial-scale=1">.')
     if not _TITLE_PATTERN.search(document):
         issues.append("Missing a descriptive <title> for the business.")
+    if len(document) < 12_000:
+        issues.append(
+            f"Page is only {len(document):,} characters; this is a thin draft, not a "
+            "full showcase. Expand the CSS, hero art, sections and motion "
+            "(target 14,000-30,000 characters with 5+ varied sections)."
+        )
     section_count = len(re.findall(r"<section\b", document, re.IGNORECASE))
     if section_count < 3:
         issues.append(
@@ -312,6 +571,34 @@ def html_quick_audit(html: str) -> list[str]:
     styles = " ".join(_STYLE_PATTERN.findall(document))
     scripts = " ".join(_SCRIPT_PATTERN.findall(document))
     visible = _visible_text(document)
+
+    rounded_uses, large_uses, max_radius = _radius_audit(styles)
+    if rounded_uses < 3 or large_uses < 1:
+        issues.append(
+            f"Almost no rounded corners ({rounded_uses} rounded surface(s), "
+            f"{large_uses} large radius(es), max {max_radius:g}px). Use a rounded "
+            "scale: 20-32px cards and art frames, 14-16px controls, pill labels "
+            "and rounded buttons; no sharp 0-4px main surfaces."
+        )
+    if not _has_real_visual_art(document, styles):
+        issues.append(
+            "No real visual artwork found. Add a substantial hero illustration, "
+            "inline-SVG/CSS art, canvas/WebGL scene or layered graphic; do not ship "
+            "a text-only flat page."
+        )
+    if not _has_motion(document, styles, scripts):
+        issues.append(
+            "No motion or interaction found. Add scroll reveals, a staggered hero "
+            "entrance, count-ups, a marquee or hover motion with a "
+            "prefers-reduced-motion fallback."
+        )
+    repeated_sections, total_sections = _repeated_section_layouts(document)
+    if repeated_sections >= 3 and total_sections >= 4:
+        issues.append(
+            f"{repeated_sections} of {total_sections} sections repeat the same layout "
+            "skeleton; vary section shapes (offset grids, overlapping cards, marquee, "
+            "stat bands, image-led spreads)."
+        )
 
     if _FILLER_PATTERN.search(visible):
         issues.append("Placeholder or generic filler copy found; replace it with real business copy.")
@@ -367,6 +654,22 @@ def html_quick_audit(html: str) -> list[str]:
             issues.append("Canvas/3D exists without a reduced-motion still frame.")
 
     return issues
+
+
+def award_bar_issues(html: str) -> list[str]:
+    """Return only the static gaps that fail the award-bar design checks."""
+    prefixes = (
+        "Almost no rounded corners",
+        "No real visual artwork found",
+        "No motion or interaction found",
+        "sections repeat the same layout skeleton",
+        "Page is only ",
+        "Document is ",
+        "Only ",
+    )
+    return [
+        issue for issue in html_quick_audit(html) if issue.startswith(prefixes)
+    ]
 
 
 def extract_html(text: str) -> str | None:

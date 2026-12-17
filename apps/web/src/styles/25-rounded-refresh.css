@@ -1,0 +1,1291 @@
+/* ==========================================================================
+   25 - Soft rounded refresh
+   The Signal Ledger redesign kept its layout, type and hairline calm, but made
+   every surface a sharp 90-degree box. This final layer restores a friendly
+   rounded radius scale everywhere: shell, cards, panels, controls, pills,
+   tabs, modals, previews, chat, router, section pages and landing.
+   Teal stays primary; violet remains a small accent only.
+   ========================================================================== */
+
+:root {
+  --nx-r-xs: 10px;
+  --nx-r-sm: 14px;
+  --nx-r-md: 20px;
+  --nx-r-lg: 26px;
+  --nx-r-xl: 32px;
+  --nx-r-pill: 999px;
+  --nx-border-soft: rgba(238, 244, 242, 0.1);
+  --nx-border-strong: rgba(238, 244, 242, 0.17);
+  --nx-panel-bg:
+    radial-gradient(120% 120% at 0% 0%, rgba(95, 240, 211, 0.055), transparent 46%),
+    linear-gradient(180deg, rgba(13, 25, 28, 0.78), rgba(7, 15, 18, 0.64));
+  --nx-panel-bg-strong:
+    radial-gradient(120% 120% at 0% 0%, rgba(95, 240, 211, 0.085), transparent 48%),
+    linear-gradient(160deg, rgba(14, 28, 31, 0.92), rgba(6, 14, 17, 0.88));
+  --nx-panel-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 24px 54px -34px rgba(0, 0, 0, 0.9);
+  --nx-panel-shadow-hover:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 28px 62px -32px rgba(0, 0, 0, 0.95),
+    0 0 0 1px rgba(95, 240, 211, 0.08);
+  --nx-panel-green:
+    radial-gradient(110% 120% at 0% 0%, rgba(95, 240, 211, 0.16), transparent 54%),
+    linear-gradient(155deg, rgba(13, 31, 32, 0.88), rgba(7, 17, 20, 0.7));
+  --nx-panel-violet:
+    radial-gradient(110% 120% at 100% 0%, rgba(139, 124, 246, 0.1), transparent 52%),
+    linear-gradient(155deg, rgba(14, 24, 29, 0.88), rgba(7, 15, 18, 0.7));
+}
+
+.nx-app {
+  background:
+    radial-gradient(60% 48% at 82% -8%, rgba(95, 240, 211, 0.085), transparent 70%),
+    var(--nx-ink);
+}
+
+/* --------------------------------------------------------------------------
+   Shell: floating rounded rail, pill command bar, rounded dock and tabs
+   -------------------------------------------------------------------------- */
+
+.nx-rail {
+  padding: 12px 0 12px 12px;
+}
+
+.nx-rail-inner {
+  padding: 20px 14px 96px;
+  border: 1px solid var(--nx-border-soft);
+  border-radius: 24px;
+  background: linear-gradient(180deg, rgba(8, 17, 20, 0.94), rgba(5, 11, 13, 0.9));
+  box-shadow: var(--nx-panel-shadow);
+}
+
+.nx-rail:hover .nx-rail-inner,
+.nx-rail:focus-within .nx-rail-inner {
+  border-color: var(--nx-border-strong);
+  border-radius: 24px;
+  background: linear-gradient(180deg, rgba(9, 19, 22, 0.98), rgba(5, 12, 14, 0.96));
+  box-shadow: var(--nx-shadow-float);
+}
+
+.nx-rail-head {
+  padding: 0 4px 18px;
+  border-bottom-color: var(--nx-rule-soft);
+}
+
+.nx-brand .brand-mark,
+.nx-command .nx-orb,
+.nx-landing .nx-landing-brand .brand-mark {
+  border: 1px solid rgba(95, 240, 211, 0.34);
+  border-radius: 11px;
+  background:
+    linear-gradient(145deg, rgba(95, 240, 211, 0.2), rgba(139, 124, 246, 0.07));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 8px 20px -12px rgba(95, 240, 211, 0.45);
+}
+
+.nx-command .nx-orb-rings span {
+  border-radius: 50%;
+}
+
+.nx-rail-label {
+  margin: 14px 10px 6px;
+}
+
+.nx-rail-link,
+.nx-rail:hover .nx-rail-link,
+.nx-rail:focus-within .nx-rail-link {
+  height: 34px;
+  margin: 2px 0;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+}
+
+.nx-rail-link:hover {
+  border-color: rgba(238, 244, 242, 0.08);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  transform: none;
+}
+
+.nx-rail-link-active,
+.nx-rail-link-active:hover {
+  border: 1px solid rgba(95, 240, 211, 0.26);
+  background: linear-gradient(120deg, rgba(95, 240, 211, 0.16), rgba(95, 240, 211, 0.055));
+  color: var(--teal);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.nx-rail-link .nav-index {
+  color: #627875;
+}
+
+.nx-rail-link-active .nav-index,
+.nx-rail-link-active .nav-icon {
+  color: var(--teal);
+}
+
+.nx-rail-foot {
+  padding: 14px 6px 0;
+}
+
+.nx-command-trigger {
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--nx-border-soft);
+  border-radius: var(--nx-r-pill);
+  background: rgba(255, 255, 255, 0.032);
+  color: #9eb2af;
+}
+
+.nx-command-trigger:hover {
+  border-color: rgba(95, 240, 211, 0.35);
+  border-bottom-color: rgba(95, 240, 211, 0.35);
+  background: rgba(95, 240, 211, 0.055);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.nx-kbd {
+  padding: 2px 6px;
+  border: 1px solid var(--nx-border-soft);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.nx-status-pill,
+.nx-app .demo-pill {
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--nx-border-soft);
+  border-radius: var(--nx-r-pill);
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.nx-app .demo-pill {
+  border-color: rgba(95, 240, 211, 0.3);
+  background: rgba(95, 240, 211, 0.075);
+  color: var(--teal);
+}
+
+.nx-app .avatar {
+  border: 1px solid rgba(95, 240, 211, 0.22);
+  border-radius: 50%;
+  background: linear-gradient(145deg, rgba(95, 240, 211, 0.16), rgba(139, 124, 246, 0.12));
+}
+
+.nx-account-menu {
+  border-radius: var(--nx-r-md);
+  background: var(--nx-panel-bg-strong);
+  box-shadow: var(--nx-shadow-float);
+}
+
+.nx-account-item {
+  border-radius: 12px;
+}
+
+.nx-dock,
+.nx-dock:hover {
+  border: 1px solid rgba(95, 240, 211, 0.26);
+  border-left: 1px solid rgba(95, 240, 211, 0.26);
+  border-radius: 22px;
+  background: linear-gradient(145deg, rgba(10, 22, 24, 0.96), rgba(6, 13, 15, 0.94));
+  box-shadow: var(--nx-panel-shadow);
+}
+
+.nx-dock:hover {
+  border-color: rgba(95, 240, 211, 0.4);
+}
+
+.nx-tabbar {
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--nx-rule-soft);
+  background: rgba(5, 10, 11, 0.96);
+}
+
+.nx-tab {
+  margin: 0 2px;
+  border-radius: 14px;
+}
+
+.nx-tab-active {
+  background: rgba(95, 240, 211, 0.11);
+  color: var(--teal);
+}
+
+.nx-tab-active::after {
+  top: auto;
+  bottom: 4px;
+  width: 16px;
+  height: 3px;
+  border-radius: 999px;
+}
+
+.nx-palette {
+  border-radius: 26px;
+  background: var(--nx-panel-bg-strong);
+}
+
+.nx-palette-item {
+  border-radius: 14px;
+}
+
+.nx-sheet {
+  border-radius: 28px 28px 0 0;
+  background: var(--nx-panel-bg-strong);
+}
+
+.nx-sheet-link {
+  border-radius: 16px;
+}
+
+.nx-sheet-icon {
+  border-radius: 11px;
+}
+
+/* --------------------------------------------------------------------------
+   Overview: rounded hero panel and soft bento cards
+   -------------------------------------------------------------------------- */
+
+.nx-app .nx-bento-head {
+  overflow: hidden;
+  border: 1px solid var(--nx-border-soft);
+  border-radius: var(--nx-r-xl);
+  background:
+    radial-gradient(95% 120% at 100% 0%, rgba(139, 124, 246, 0.07), transparent 54%),
+    radial-gradient(85% 110% at 0% 0%, rgba(95, 240, 211, 0.085), transparent 55%),
+    linear-gradient(160deg, rgba(13, 27, 30, 0.76), rgba(6, 14, 17, 0.62));
+  box-shadow: var(--nx-panel-shadow);
+}
+
+.nx-app .nx-bento-side {
+  border-left: 1px solid var(--nx-rule-soft);
+}
+
+.nx-app .nx-overview-core-stage {
+  border-radius: 22px;
+  background:
+    radial-gradient(52% 52% at 50% 50%, rgba(95, 240, 211, 0.15), transparent 72%),
+    radial-gradient(36% 36% at 50% 50%, rgba(139, 124, 246, 0.08), transparent 76%);
+}
+
+.nx-app .nx-btn {
+  min-height: 40px;
+  padding: 0 18px;
+  border: 1px solid var(--nx-border-soft);
+  border-radius: var(--nx-r-pill);
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  transition:
+    border-color 180ms ease,
+    background 180ms ease,
+    color 180ms ease,
+    transform 180ms var(--nx-ease);
+}
+
+.nx-app .nx-btn:hover {
+  border-color: rgba(95, 240, 211, 0.4);
+  background: rgba(95, 240, 211, 0.09);
+  color: var(--teal);
+  box-shadow: none;
+  transform: translateY(-1px);
+}
+
+.nx-app .nx-btn-primary {
+  border-color: rgba(95, 240, 211, 0.78);
+  background: var(--teal);
+  color: #04110f;
+  box-shadow: 0 16px 34px -18px rgba(95, 240, 211, 0.65);
+}
+
+.nx-app .nx-btn-primary:hover {
+  border-color: #9ffbe8;
+  background: #7df6df;
+  color: #04110f;
+  box-shadow: 0 20px 38px -18px rgba(95, 240, 211, 0.7);
+}
+
+.nx-app .nx-core-reset {
+  padding: 7px 12px;
+  border: 1px solid var(--nx-border-soft);
+  border-radius: var(--nx-r-pill);
+  background: rgba(5, 11, 13, 0.72);
+  color: var(--text-2);
+}
+
+.nx-app .nx-core-reset:hover {
+  border-color: rgba(95, 240, 211, 0.4);
+  background: rgba(95, 240, 211, 0.09);
+  color: var(--teal);
+}
+
+.nx-app .nx-bento {
+  gap: 14px;
+  border: 0;
+}
+
+.nx-app .nx-bento > .nx-tile {
+  border: 1px solid var(--nx-border-soft);
+  border-radius: 22px;
+  background: var(--nx-panel-bg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+  transition:
+    border-color 180ms ease,
+    background 180ms ease,
+    box-shadow 180ms ease,
+    transform 180ms var(--nx-ease);
+}
+
+.nx-app .nx-bento > .nx-tile:hover {
+  border-color: rgba(95, 240, 211, 0.26);
+  background: var(--nx-panel-bg-strong);
+  box-shadow: var(--nx-panel-shadow-hover);
+  transform: translateY(-2px);
+}
+
+.nx-app .nx-bento > .nx-tile-money {
+  background: var(--nx-panel-green);
+}
+
+.nx-app .nx-bento > .nx-tile-money:hover {
+  background: var(--nx-panel-green);
+  border-color: rgba(95, 240, 211, 0.32);
+}
+
+.nx-app .nx-tile-tag {
+  padding: 4px 9px;
+  border: 1px solid var(--nx-border-soft);
+  border-radius: var(--nx-r-pill);
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--text-3);
+}
+
+.nx-app .nx-tile-glyph {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: rgba(95, 240, 211, 0.09);
+}
+
+.nx-app .nx-money-list {
+  gap: 6px;
+  border-top: 0;
+}
+
+.nx-app .nx-money-list li {
+  padding: 5px 10px;
+  border: 1px solid var(--nx-border-soft);
+  border-radius: var(--nx-r-pill);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.nx-app .nx-pulse-row {
+  gap: 8px;
+  border-top: 0;
+}
+
+.nx-app .nx-pulse-row div {
+  padding: 11px 12px;
+  border: 1px solid var(--nx-border-soft);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.028);
+}
+
+.nx-app .nx-pulse-row div:last-child {
+  border-right: 1px solid var(--nx-border-soft);
+}
+
+.nx-app .nx-model-bar,
+.nx-app .nx-model-bar span {
+  border-radius: var(--nx-r-pill);
+}
+
+.nx-app .nx-chip {
+  padding: 4px 9px;
+  border-radius: var(--nx-r-pill);
+  background: rgba(95, 240, 211, 0.07);
+}
+
+.nx-app .nx-leader-rank {
+  border-radius: 10px;
+  background: rgba(95, 240, 211, 0.07);
+}
+
+.nx-app .nx-page-directory {
+  gap: 8px;
+  border-top: 0;
+}
+
+.nx-app .nx-page-chip {
+  padding: 9px 10px;
+  border: 1px solid var(--nx-border-soft);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.028);
+}
+
+.nx-app .nx-page-chip:hover {
+  border-color: rgba(95, 240, 211, 0.28);
+  background: rgba(95, 240, 211, 0.075);
+  transform: translateY(-1px);
+}
+
+.nx-app .nx-page-chip-icon {
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+/* --------------------------------------------------------------------------
+   Chat: rounded hero card, bubble shapes, rounded composer and tabs
+   -------------------------------------------------------------------------- */
+
+.nx-app .nx-chat-page {
+  gap: 14px;
+  padding: 14px 16px 0;
+}
+
+.nx-app .nx-chat-hero {
+  margin: 0;
+  border: 1px solid var(--nx-border-soft);
+  border-radius: var(--nx-r-lg);
+  background:
+    radial-gradient(120% 100% at 0% 0%, rgba(95, 240, 211, 0.1), transparent 54%),
+    radial-gradient(90% 80% at 100% 100%, rgba(139, 124, 246, 0.055), transparent 56%),
+    linear-gradient(165deg, rgba(12, 26, 28, 0.76), rgba(7, 16, 19, 0.62));
+  box-shadow: var(--nx-panel-shadow);
+}
+
+.nx-app .nx-chat-hero::after {
+  border-radius: var(--nx-r-pill);
+}
+
+.nx-app .nx-chat-page .nexus-panel-page {
+  overflow: hidden;
+  border: 1px solid var(--nx-border-soft);
+  border-radius: var(--nx-r-lg);
+  background: linear-gradient(180deg, rgba(9, 19, 22, 0.64), rgba(5, 12, 14, 0.52));
+  box-shadow: var(--nx-panel-shadow);
+}
+
+.nx-app .nx-chat-hero-chip {
+  padding: 10px 12px;
+  border: 1px solid var(--nx-border-soft);
+  border-radius: var(--nx-r-pill);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.nx-app .nexus-panel-page .nx-new-chat-button {
+  height: 34px;
+  padding: 0 13px;
+  border: 1px solid var(--nx-border-soft);
+  border-radius: var(--nx-r-pill);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-2);
+}
+
+.nx-app .nexus-panel-page .nx-new-chat-button:hover {
+  border-color: rgba(95, 240, 211, 0.36);
+  background: rgba(95, 240, 211, 0.08);
+  color: var(--teal);
+}
+
+.nx-app .nexus-panel-page .nx-chat-tabs {
+  gap: 6px;
+  padding: 8px clamp(18px, 2.4vw, 32px);
+  border-bottom: 1px solid var(--nx-rule-soft);
+}
+
+.nx-app .nexus-panel-page .nx-chat-tab {
+  height: 34px;
+  padding: 0 13px;
+  border: 1px solid transparent;
+  border-bottom: 1px solid transparent;
+  border-radius: var(--nx-r-pill);
+}
+
+.nx-app .nexus-panel-page .nx-chat-tab:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.nx-app .nexus-panel-page .nx-chat-tab[aria-pressed='true'] {
+  border-color: rgba(95, 240, 211, 0.24);
+  border-bottom-color: rgba(95, 240, 211, 0.24);
+  background: rgba(95, 240, 211, 0.1);
+  color: var(--teal);
+}
+
+.nx-app .nexus-panel-page .nx-greeting {
+  padding: 14px 18px;
+  border: 1px solid rgba(95, 240, 211, 0.2);
+  border-left: 1px solid rgba(95, 240, 211, 0.2);
+  border-radius: 18px;
+  background: linear-gradient(120deg, rgba(95, 240, 211, 0.075), rgba(255, 255, 255, 0.02));
+}
+
+.nx-app .nexus-panel-page .nx-bubble {
+  padding: 12px 16px;
+  border: 1px solid var(--nx-border-soft);
+  border-radius: 18px 18px 18px 6px;
+  background: rgba(16, 30, 34, 0.72);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.nx-app .nexus-panel-page .nx-bubble-assistant {
+  padding: 12px 16px;
+  border: 1px solid var(--nx-border-soft);
+  border-left: 1px solid var(--nx-border-soft);
+  border-radius: 18px 18px 18px 6px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.nx-app .nexus-panel-page .nx-bubble-user {
+  border: 1px solid rgba(95, 240, 211, 0.24);
+  border-radius: 18px 18px 6px 18px;
+  background: linear-gradient(135deg, rgba(95, 240, 211, 0.15), rgba(95, 240, 211, 0.07));
+}
+
+.nx-app .nexus-panel-page .nx-composer {
+  margin: 0 14px 14px;
+  padding: 10px;
+  border: 1px solid rgba(95, 240, 211, 0.2);
+  border-radius: 22px;
+  background: linear-gradient(160deg, rgba(10, 23, 25, 0.92), rgba(5, 13, 15, 0.9));
+  box-shadow: var(--nx-panel-shadow);
+}
+
+.nx-app .nexus-panel-page .nx-composer > button {
+  height: 42px;
+  padding: 0 15px;
+  border: 1px solid var(--nx-border-soft);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.nx-app .nexus-panel-page .nx-composer > button[type='submit'] {
+  padding: 0 20px;
+  border-color: transparent;
+  border-radius: 14px;
+  background: var(--teal);
+  color: #04110f;
+  box-shadow: 0 12px 26px -14px rgba(95, 240, 211, 0.65);
+}
+
+.nx-app .nexus-panel-page .nx-composer-input {
+  height: 42px;
+  padding: 0 14px;
+  border: 1px solid var(--nx-border-soft);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.nx-app .nexus-panel-page .nx-composer-input:focus {
+  border-color: rgba(95, 240, 211, 0.42);
+  background: rgba(255, 255, 255, 0.045);
+}
+
+/* --------------------------------------------------------------------------
+   Router: rounded sidebar, provider cards, stats, tables and badges
+   -------------------------------------------------------------------------- */
+
+.nx-app .router-sidebar {
+  padding: 8px;
+  border: 1px solid var(--nx-border-soft);
+  border-left: 1px solid var(--nx-border-soft);
+  border-radius: 22px;
+  background: var(--nx-panel-bg);
+  box-shadow: var(--nx-panel-shadow);
+}
+
+.nx-app .router-sidebar button {
+  min-height: 38px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+}
+
+.nx-app .router-sidebar button:hover {
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.nx-app .router-sidebar button.is-active {
+  margin-left: 0;
+  border: 1px solid rgba(95, 240, 211, 0.24);
+  border-left: 1px solid rgba(95, 240, 211, 0.24);
+  background: linear-gradient(120deg, rgba(95, 240, 211, 0.16), rgba(95, 240, 211, 0.055));
+  color: var(--teal);
+}
+
+.nx-app .router-overview-grid {
+  gap: 12px;
+  border: 0;
+}
+
+.nx-app .router-overview-grid article {
+  border: 1px solid var(--nx-border-soft);
+  border-radius: var(--nx-r-md);
+  background: var(--nx-panel-bg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+}
+
+.nx-app .router-search input {
+  padding: 0 16px;
+  border: 1px solid var(--nx-border-soft);
+  border-radius: var(--nx-r-pill);
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.nx-app .router-search input:focus {
+  border-color: rgba(95, 240, 211, 0.42);
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.nx-app .router-provider-grid {
+  gap: 12px;
+  border: 0;
+}
+
+.nx-app .router-provider-card {
+  border: 1px solid var(--nx-border-soft);
+  border-radius: 20px;
+  background: var(--nx-panel-bg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+  transition:
+    border-color 180ms ease,
+    background 180ms ease,
+    box-shadow 180ms ease,
+    transform 180ms var(--nx-ease);
+}
+
+.nx-app .router-provider-card:hover {
+  border-color: rgba(95, 240, 211, 0.26);
+  background: var(--nx-panel-bg-strong);
+  box-shadow: var(--nx-panel-shadow-hover);
+  transform: translateY(-2px);
+}
+
+.nx-app .router-provider-card.is-selected {
+  border-color: rgba(95, 240, 211, 0.42);
+  background: var(--nx-panel-green);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 0 0 1px rgba(95, 240, 211, 0.14);
+}
+
+.nx-app .router-provider-mark {
+  border-radius: 12px;
+  background: rgba(95, 240, 211, 0.08);
+}
+
+.nx-app .router-source-badge,
+.nx-app .router-count,
+.nx-app .router-status-pill {
+  border-radius: var(--nx-r-pill);
+}
+
+.nx-app .router-provider-detail {
+  border: 1px solid var(--nx-border-soft);
+  border-radius: var(--nx-r-lg);
+  background: var(--nx-panel-bg-strong);
+  box-shadow: var(--nx-panel-shadow);
+}
+
+.nx-app .router-subsection {
+  padding: 20px;
+  border: 1px solid var(--nx-border-soft);
+  border-radius: 22px;
+  background: var(--nx-panel-bg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+}
+
+.nx-app .router-stat-grid {
+  gap: 12px;
+  border: 0;
+}
+
+.nx-app .router-stat-card {
+  border: 1px solid var(--nx-border-soft);
+  border-radius: 18px;
+  background: var(--nx-panel-bg);
+}
+
+.nx-app .router-primary-button,
+.nx-app .router-secondary-button,
+.nx-app .router-quiet-button,
+.nx-app .router-danger-button {
+  min-height: 38px;
+  padding: 8px 15px;
+  border-radius: var(--nx-r-pill);
+}
+
+.nx-app .router-omni-actions .router-primary-button,
+.nx-app .router-pull-button {
+  border: 1px solid var(--teal);
+  border-radius: var(--nx-r-pill);
+  background: var(--teal);
+  color: #04110f;
+}
+
+.nx-app .router-table-wrap {
+  border: 1px solid var(--nx-border-soft);
+  border-radius: 20px;
+  background: var(--nx-panel-bg);
+  overflow: hidden;
+}
+
+.nx-app .router-endpoint-grid,
+.nx-app .router-omni-grid {
+  gap: 14px;
+  border: 0;
+}
+
+.nx-app .router-endpoint-card,
+.nx-app .router-endpoint-keys,
+.nx-app .router-omni-card {
+  border: 1px solid var(--nx-border-soft);
+  border-radius: 22px;
+  background: var(--nx-panel-bg);
+  box-shadow: var(--nx-panel-shadow);
+}
+
+.nx-app .router-omni-card {
+  background: var(--nx-panel-violet);
+}
+
+.nx-app .router-omni-stats {
+  gap: 8px;
+  border: 0;
+}
+
+.nx-app .router-omni-stats > div {
+  border: 1px solid var(--nx-border-soft);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.028);
+}
+
+.nx-app .router-endpoint-url,
+.nx-app .router-endpoint-curl {
+  border: 1px solid var(--nx-border-soft);
+  border-radius: 14px;
+}
+
+.nx-app .router-inline-notice,
+.nx-app .router-inline-error {
+  border: 1px solid var(--nx-border-soft);
+  border-left: 1px solid var(--nx-border-soft);
+  border-radius: 16px;
+  background: rgba(95, 240, 211, 0.07);
+}
+
+.nx-app .router-inline-notice {
+  border-color: rgba(95, 240, 211, 0.22);
+}
+
+.nx-app .router-inline-error {
+  border-color: rgba(224, 139, 150, 0.28);
+  background: rgba(224, 139, 150, 0.07);
+}
+
+.nx-app .router-detail-usage {
+  border: 1px solid var(--nx-border-soft);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.nx-app .router-usage-bar,
+.nx-app .router-usage-bar span {
+  border-radius: var(--nx-r-pill);
+}
+
+/* --------------------------------------------------------------------------
+   Builder / Websites: rounded workbench, frames, site cards and controls
+   -------------------------------------------------------------------------- */
+
+.nx-app .wb-page .panel {
+  border: 1px solid var(--nx-border-soft);
+  border-radius: 24px;
+  background: var(--nx-panel-bg);
+  box-shadow: var(--nx-panel-shadow);
+}
+
+.nx-app .wb-page .wb-prompt-field textarea,
+.nx-app .wb-page .wb-section-select select,
+.nx-app .wb-page .wb-followup,
+.nx-app .wb-page .wb-followup input {
+  border-radius: 14px;
+}
+
+.nx-app .wb-page .wb-frame {
+  border: 1px solid rgba(238, 244, 242, 0.13);
+  border-radius: 22px;
+  background: #081116;
+  box-shadow: var(--nx-panel-shadow);
+}
+
+.nx-app .wb-page .wb-frame-bar {
+  border-bottom: 1px solid var(--nx-rule-soft);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.nx-app .wb-page .wb-site-card {
+  border: 1px solid var(--nx-border-soft);
+  border-radius: 22px;
+  background: var(--nx-panel-bg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.nx-app .wb-page .wb-site-card:hover {
+  border-color: rgba(95, 240, 211, 0.26);
+}
+
+.nx-app .wb-page .wb-site-card.is-active {
+  border-color: rgba(95, 240, 211, 0.38);
+  background: var(--nx-panel-green);
+}
+
+.nx-app .wb-page .wb-thumb {
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.nx-app .wb-page .wb-failed-prompt {
+  border: 1px solid var(--nx-border-soft);
+  border-left: 3px solid rgba(139, 124, 246, 0.55);
+  border-radius: 14px;
+}
+
+.nx-app .wb-page .wb-published-row,
+.nx-app .wb-page .wb-check,
+.nx-app .wb-page .wb-review,
+.nx-app .wb-page .wb-empty-panel {
+  border: 1px solid var(--nx-border-soft);
+  border-radius: 18px;
+}
+
+.nx-app .wb-page .wb-check {
+  border-color: rgba(95, 240, 211, 0.22);
+  background: rgba(95, 240, 211, 0.05);
+}
+
+.nx-app .wb-page .wb-review {
+  background: linear-gradient(135deg, rgba(95, 240, 211, 0.075), rgba(255, 255, 255, 0.02));
+}
+
+/* --------------------------------------------------------------------------
+   Section pages: Business, Calls, Settings, Research, Personal, etc.
+   -------------------------------------------------------------------------- */
+
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .panel,
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .bg-panel,
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .bg-card {
+  border: 1px solid var(--nx-border-soft);
+  border-radius: 24px;
+  background: var(--nx-panel-bg);
+  box-shadow: var(--nx-panel-shadow);
+}
+
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .panel-head {
+  border-bottom: 1px solid var(--nx-rule-soft);
+}
+
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .panel-tag,
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .status-pill,
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .biz-count {
+  padding: 4px 10px;
+  border: 1px solid var(--nx-border-soft);
+  border-radius: var(--nx-r-pill);
+  background: rgba(95, 240, 211, 0.07);
+}
+
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .button,
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .button-primary,
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .button-quiet,
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .biz-action {
+  min-height: 36px;
+  padding: 8px 14px;
+  border: 1px solid var(--nx-border-soft);
+  border-radius: var(--nx-r-pill);
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--text-2);
+  box-shadow: none;
+}
+
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .button:hover,
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .button-quiet:hover,
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .biz-action:hover {
+  border-color: rgba(95, 240, 211, 0.32);
+  background: rgba(95, 240, 211, 0.08);
+  color: var(--text);
+}
+
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .button-primary {
+  border-color: rgba(95, 240, 211, 0.78);
+  background: var(--teal);
+  color: #04110f;
+  font-weight: 600;
+}
+
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .stat-row {
+  gap: 12px;
+  border: 0;
+}
+
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .stat-card {
+  border: 1px solid var(--nx-border-soft);
+  border-radius: 18px;
+  background: var(--nx-panel-bg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .biz-actions {
+  gap: 8px;
+}
+
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .biz-attention-grid {
+  gap: 12px;
+  border: 0;
+}
+
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .biz-attention-block {
+  border: 1px solid var(--nx-border-soft);
+  border-radius: 18px;
+  background: var(--nx-panel-bg);
+}
+
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .biz-rows {
+  gap: 8px;
+  border-top: 0;
+}
+
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .biz-row {
+  border: 1px solid var(--nx-border-soft);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .biz-row-alert {
+  border: 1px solid rgba(95, 240, 211, 0.24);
+  border-left: 3px solid var(--teal);
+  background: rgba(95, 240, 211, 0.055);
+}
+
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .biz-pipeline {
+  gap: 12px;
+  border: 0;
+}
+
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .biz-stage {
+  border: 1px solid var(--nx-border-soft);
+  border-radius: 18px;
+  background: var(--nx-panel-bg);
+}
+
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .biz-checklist {
+  border: 1px solid var(--nx-border-soft);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .field input,
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .field select,
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .field textarea {
+  padding: 10px 13px;
+  border: 1px solid var(--nx-border-soft);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .thread-composer {
+  border: 1px solid var(--nx-border-soft);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .thread-composer textarea {
+  border-radius: 14px;
+}
+
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .error-banner,
+.nx-app .section-page:not(.router-page):not(.nx-bento-page) .form-note {
+  border-radius: 14px;
+}
+
+/* --------------------------------------------------------------------------
+   Landing page (specificity guard against the lazy 19-landing stylesheet)
+   -------------------------------------------------------------------------- */
+
+.nx-landing .nx-landing-nav a {
+  padding: 8px 13px;
+  border: 1px solid transparent;
+  border-radius: var(--nx-r-pill);
+}
+
+.nx-landing .nx-landing-nav a::after {
+  display: none;
+}
+
+.nx-landing .nx-landing-nav a:hover {
+  border-color: rgba(95, 240, 211, 0.22);
+  background: rgba(95, 240, 211, 0.075);
+}
+
+.nx-landing .nx-landing-dot {
+  border-radius: 50%;
+}
+
+.nx-landing .nx-landing-button {
+  border: 1px solid rgba(238, 244, 242, 0.2);
+  border-radius: var(--nx-r-pill);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.nx-landing .nx-landing-button:hover {
+  border-color: rgba(95, 240, 211, 0.4);
+  background: rgba(95, 240, 211, 0.075);
+}
+
+.nx-landing .nx-landing-button-primary {
+  border-color: transparent;
+  background: var(--teal);
+  color: #031310;
+  box-shadow: 0 18px 38px -18px rgba(95, 240, 211, 0.65);
+}
+
+.nx-landing .nx-landing-button-primary:hover {
+  border-color: transparent;
+  background: #7df6df;
+}
+
+.nx-landing .nx-landing-facts li::before {
+  border-radius: 50%;
+}
+
+.nx-landing .nx-landing-card {
+  padding: clamp(24px, 3vw, 36px);
+  border: 1px solid rgba(238, 244, 242, 0.13);
+  border-radius: 28px;
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgba(95, 240, 211, 0.095), transparent 48%),
+    linear-gradient(155deg, rgba(10, 23, 25, 0.93), rgba(4, 12, 14, 0.95));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.075),
+    0 34px 80px -30px rgba(0, 0, 0, 0.92);
+}
+
+.nx-landing .nx-landing-card::before {
+  display: none;
+}
+
+.nx-landing .nx-landing-route-marks {
+  gap: 8px;
+}
+
+.nx-landing .nx-landing-route-marks li {
+  padding: 6px 12px;
+  border: 1px solid rgba(238, 244, 242, 0.1);
+  border-radius: var(--nx-r-pill);
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.nx-landing .nx-landing-footer .brand-mark {
+  border-radius: 10px;
+}
+
+/* Loading shell and route fallback cards. */
+.nx-app .nx-route-loading-hero,
+.nx-app .nx-route-loading-panel,
+.nx-app .nx-route-loading-card {
+  border: 1px solid var(--nx-border-soft);
+  border-radius: 24px;
+  background: var(--nx-panel-bg);
+  box-shadow: var(--nx-panel-shadow);
+}
+
+.nx-app .nx-route-loading-line {
+  border-radius: var(--nx-r-pill);
+}
+
+.nx-app .nx-route-loading-title {
+  border-radius: 12px;
+}
+
+/* --------------------------------------------------------------------------
+   Responsive rounding: keep the same friendly scale on phones
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 1279px) {
+  .nx-rail-link,
+  .nx-rail:hover .nx-rail-link,
+  .nx-rail:focus-within .nx-rail-link {
+    border-radius: 12px;
+  }
+}
+
+@media (max-width: 1023px) {
+  .nx-app .nx-chat-page {
+    gap: 10px;
+    padding: 10px 12px 0;
+  }
+
+  .nx-app .nx-chat-hero {
+    border-radius: 20px;
+    background:
+      radial-gradient(110% 120% at 0% 0%, rgba(95, 240, 211, 0.1), transparent 58%),
+      linear-gradient(160deg, rgba(12, 26, 28, 0.78), rgba(7, 16, 19, 0.64));
+  }
+
+  .nx-app .nx-chat-page .nexus-panel-page {
+    border-radius: 20px;
+  }
+
+  .nx-app .nx-dock,
+  .nx-dock {
+    border-radius: 20px;
+  }
+
+  .nx-app .nx-pulse-row {
+    gap: 6px;
+  }
+
+  .nx-app .router-sidebar {
+    border-radius: 18px;
+  }
+
+  .nx-app .router-sidebar button.is-active {
+    border-left: 1px solid rgba(95, 240, 211, 0.24);
+    border-bottom: 1px solid rgba(95, 240, 211, 0.24);
+  }
+}
+
+@media (max-width: 760px) {
+  .nx-app .nx-bento {
+    gap: 12px;
+  }
+
+  .nx-app .nx-bento > .nx-tile {
+    border-radius: 20px;
+  }
+
+  .nx-app .nx-bento-head {
+    border-radius: 24px;
+  }
+
+  .nx-app .nx-bento-side {
+    border-top: 1px solid var(--nx-rule-soft);
+    border-left: 0;
+  }
+
+  .nx-app .router-provider-card {
+    border-radius: 18px;
+  }
+
+  .nx-app .router-overview-grid article,
+  .nx-app .router-stat-card,
+  .nx-app .router-subsection,
+  .nx-app .router-endpoint-card,
+  .nx-app .router-endpoint-keys,
+  .nx-app .router-omni-card {
+    border-radius: 18px;
+  }
+
+  .nx-app .wb-page .panel,
+  .nx-app .wb-page .wb-site-card {
+    border-radius: 20px;
+  }
+
+  .nx-app .wb-page .wb-frame {
+    border-radius: 18px;
+  }
+
+  .nx-app .section-page:not(.router-page):not(.nx-bento-page) .panel,
+  .nx-app .section-page:not(.router-page):not(.nx-bento-page) .bg-panel,
+  .nx-app .section-page:not(.router-page):not(.nx-bento-page) .bg-card {
+    border-radius: 20px;
+  }
+
+  .nx-palette {
+    border: 1px solid var(--nx-border-strong);
+    border-bottom: 0;
+    border-radius: 28px 28px 0 0;
+  }
+
+  .nx-sheet {
+    border-radius: 28px 28px 0 0;
+  }
+
+  .nx-landing .nx-landing-hero-copy .nx-landing-hero-rule {
+    border-top-color: rgba(238, 244, 242, 0.14);
+  }
+
+  .nx-landing .nx-landing-card {
+    padding: 24px 20px;
+    border-radius: 24px;
+  }
+}
+
+@media (max-width: 540px) {
+  .nx-app .nx-chat-page {
+    gap: 8px;
+    padding: 8px 8px 0;
+  }
+
+  .nx-app .nx-chat-hero {
+    border-radius: 18px;
+  }
+
+  .nx-app .nx-chat-page .nexus-panel-page {
+    border-radius: 18px;
+  }
+
+  .nx-app .nexus-panel-page .nx-composer {
+    margin: 0 8px 8px;
+    border-radius: 18px;
+  }
+
+  .nx-app .nexus-panel-page .nx-bubble,
+  .nx-app .nexus-panel-page .nx-bubble-assistant,
+  .nx-app .nexus-panel-page .nx-bubble-user {
+    border-radius: 16px;
+  }
+
+  .nx-app .nexus-panel-page .nx-bubble-user {
+    border-radius: 16px 16px 5px 16px;
+  }
+
+  .nx-app .nx-btn {
+    min-height: 38px;
+    padding: 0 15px;
+  }
+
+  .nx-app .router-provider-card {
+    min-height: 138px;
+  }
+
+  .nx-landing .nx-landing-button {
+    min-height: 46px;
+    padding: 0 20px;
+  }
+
+  .nx-landing .nx-landing-card {
+    border-radius: 22px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nx-app .nx-btn,
+  .nx-app .nx-bento > .nx-tile,
+  .nx-app .router-provider-card,
+  .nx-app .nx-page-chip {
+    transition: none !important;
+  }
+
+  .nx-app .nx-btn:hover,
+  .nx-app .nx-bento > .nx-tile:hover,
+  .nx-app .router-provider-card:hover,
+  .nx-app .nx-page-chip:hover {
+    transform: none !important;
+  }
+}

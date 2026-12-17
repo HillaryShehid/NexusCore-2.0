@@ -11,7 +11,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.api.auth import get_user_store
-from app.api.built_sites import get_built_site_store
+from app.api.built_sites import _review_issues, get_built_site_store
 from app.api.chat import get_gateway
 from app.main import create_app
 from app.services.auth_store import UserStore
@@ -30,10 +30,12 @@ from app.services.site_builder import (
     SITE_REVIEW_RULES,
     TRUNCATED_REPLY_MESSAGE,
     WEBSITE_BUILDING_RULES,
+    award_bar_issues,
     build_prompt,
     clean_vibe,
     extract_html,
     html_quick_audit,
+    review_prompt,
 )
 
 GOOD_HTML = """<!DOCTYPE html>
@@ -798,3 +800,148 @@ async def test_followup_change_updates_the_real_site(tmp_path) -> None:
 
         saved = await client.get(f"/api/built-sites/{site_id}")
         assert saved.json()["html"] == body["html"]
+
+
+PLAIN_STARTER_HTML = """<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FourCents - Custom Software</title>
+<style>
+body{margin:0;background:#fff;color:#111;font-family:Inter,Arial,sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:80px 24px}
+h1{font-family:'Playfair Display',serif;font-size:72px;line-height:1}
+.card{border:1px solid #111;border-radius:2px;padding:24px}
+.pill{border-radius:2px;padding:8px 14px;border:1px solid #111}
+</style></head>
+<body>
+<header><div class="wrap"><strong>FourCents</strong></div></header>
+<section id="hero"><div class="wrap"><h1>Custom software for Toronto</h1><p>We design and build web apps, mobile apps and websites for growing teams in Toronto.</p><a class="pill" href="#contact">Start a project</a></div></section>
+<section id="services"><div class="wrap"><h2>Services</h2><p>Web apps, mobile apps, product strategy and websites.</p><div class="card">Product engineering</div></div></section>
+<section id="work"><div class="wrap"><h2>Selected work</h2><p>Recent projects for local companies and startups.</p><div class="card">Case study</div></div></section>
+<section id="process"><div class="wrap"><h2>How we work</h2><p>Discover, design, build, launch and improve.</p><div class="card">Weekly delivery</div></div></section>
+<section id="contact"><div class="wrap"><h2>Let's talk</h2><p>Tell us about your next product.</p><div class="card">hello@fourcents.ca</div></div></section>
+<footer><div class="wrap"><p>FourCents, Toronto</p></div></footer>
+</body></html>"""
+
+RICH_SHOWCASE_HTML = """<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harbor Clay Studio</title>
+<style>
+:root{--r-md:24px;--r-lg:32px;--r-pill:999px;--clay:#b85c38;--ink:#1d1713;--paper:#f6eee2}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:'DM Sans',Arial,sans-serif}
+.hero-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:48px;padding:120px 6vw 80px}
+.hero-card{border-radius:var(--r-lg);background:linear-gradient(135deg,#f1d9c5,#e5a57c);padding:32px}
+.btn{border-radius:var(--r-pill);background:var(--clay);color:#fff;padding:14px 24px;display:inline-flex}
+.pill{border-radius:999px;background:#fff3e4;padding:8px 14px}
+.visual{border-radius:28px 28px 28px 10px;overflow:hidden;background:radial-gradient(circle at 30% 30%,#f7cba4,#b85c38)}
+.mosaic{display:grid;grid-template-columns:1.2fr .8fr;gap:24px;padding:80px 6vw}
+.stat-band{border-radius:var(--r-md);background:var(--ink);color:#fff;padding:36px}
+.contact-card{border-radius:var(--r-md);background:#fff;padding:40px}
+@keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+.visual svg{display:block;width:100%;height:auto;animation:floaty 6s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+:focus-visible{outline:2px solid var(--clay);outline-offset:3px}
+</style></head>
+<body>
+<section class="hero"><div class="hero-grid"><div><span class="pill">Leslieville, Toronto</span><h1>Clay with a little wildness.</h1><p>Small-batch tableware and weekend classes in a sunlit studio on Queen Street East.</p><a class="btn" href="#contact">Book a class</a></div><div class="visual"><svg role="img" aria-label="Hand-thrown clay bowl with wild glaze" viewBox="0 0 600 480"><defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6d7ba"/><stop offset="1" stop-color="#8e3f23"/></linearGradient></defs><rect width="600" height="480" fill="url(#g1)"/><circle cx="300" cy="250" r="170" fill="#f3e3d2"/><ellipse cx="300" cy="262" rx="118" ry="92" fill="#b85c38"/><path d="M190 250 Q300 330 410 250" stroke="#4a2415" stroke-width="10" fill="none"/><path d="M220 180 Q300 130 380 180" stroke="#fff4e7" stroke-width="8" fill="none"/></svg></div></div></section>
+<section class="services"><div class="hero-card"><h2>Throw, glaze, fire.</h2><div class="bento"><article class="pill">Beginner wheel</article><article class="pill">Glaze lab</article></div></div></section>
+<section class="work"><div class="mosaic"><figure class="visual"><svg role="img" aria-label="Glazed vase" viewBox="0 0 400 300"><rect width="400" height="300" fill="#d98b62"/><path d="M150 60 Q200 20 250 60 L270 240 Q200 280 130 240 Z" fill="#f4e7d8"/><circle cx="200" cy="150" r="30" fill="#70805a"/></svg></figure><div class="stat-band"><p class="pill">12 years</p><strong>4,800</strong><p>bowls made by hand in Leslieville.</p></div></div></section>
+<section class="contact"><div class="contact-card"><h2>Come make something.</h2><p>Weekend classes and studio visits on Queen Street East.</p></div></section>
+<script>const io=new IntersectionObserver((entries)=>{entries.forEach((entry)=>{if(entry.isIntersecting)entry.target.classList.add('in')})});document.querySelectorAll('section').forEach((el)=>io.observe(el));</script>
+</body></html>"""
+
+
+def test_static_audit_enforces_the_award_bar_on_plain_sites() -> None:
+    plain = "\n".join(html_quick_audit(PLAIN_STARTER_HTML)).lower()
+    assert "almost no rounded corners" in plain
+    assert "no real visual artwork" in plain
+    assert "no motion or interaction" in plain
+    assert "repeat the same layout" in plain
+    assert "thin draft" in plain
+
+    rich = "\n".join(html_quick_audit(RICH_SHOWCASE_HTML)).lower()
+    assert "almost no rounded corners" not in rich
+    assert "no real visual artwork" not in rich
+    assert "no motion or interaction" not in rich
+    assert "repeat the same layout" not in rich
+
+
+def test_design_prompts_require_an_award_level_rounded_animated_site() -> None:
+    rules = WEBSITE_BUILDING_RULES.lower()
+    assert "award bar" in rules
+    assert "rounded shape system" in rules
+    assert "never use 0-4px radii" in rules
+    assert "motionsites" in rules
+    assert "kokonutui" in rules
+    assert "repeating identical section skeleton" in rules
+    review_rules = SITE_REVIEW_RULES.lower()
+    assert "no real visual artwork" in review_rules
+    assert "must rework the design" in review_rules
+
+    editorial = build_prompt("A studio site for a Toronto software team", vibe="editorial").lower()
+    assert "award bar" in editorial
+    assert "rounded" in editorial
+    assert "never text on a flat background" in editorial or "not text on white" in rules
+    review = review_prompt(RICH_SHOWCASE_HTML, "A studio site", "Desktop audit", static_issues=[]).lower()
+    assert "award bar" in review
+    assert "rework the design substantially" in review
+    assert "second pass" not in review
+    second = review_prompt(
+        RICH_SHOWCASE_HTML,
+        "A studio site",
+        "Desktop audit",
+        static_issues=["Page is only 4,000 characters; this is a thin draft."],
+        second_pass=True,
+    ).lower()
+    assert "second pass" in second
+    assert "thin draft" in second
+
+
+def test_review_issues_keep_static_design_checks_first() -> None:
+    audit = {"issues": [f"Browser issue {index}" for index in range(25)]}
+    issues = _review_issues(audit, ["No real visual artwork found."])
+    assert issues[0] == "No real visual artwork found."
+    assert len(issues) == 18
+    assert issues[1] == "Browser issue 0"
+
+
+@pytest.mark.anyio
+async def test_review_rework_pass_clears_award_bar_gaps(tmp_path) -> None:
+    rich = RICH_SHOWCASE_HTML.replace(
+        "</style>", "/*" + " layout-refinement " * 700 + "*/</style>"
+    )
+    assert len(rich) > 12_000
+    assert award_bar_issues(rich) == []
+    assert award_bar_issues(PLAIN_STARTER_HTML)
+    gateway = FakeGateway([PLAIN_STARTER_HTML, PLAIN_STARTER_HTML, rich])
+    app, _, _, _ = build_app(tmp_path, gateway=gateway)
+    async with client_for(app) as client:
+        created = (
+            await client.post(
+                "/api/built-sites",
+                json={"prompt": "A pottery studio site in Leslieville", "vibe": "editorial"},
+            )
+        ).json()
+        response = await client.post(
+            f"/api/built-sites/{created['id']}/review",
+            json={"audit": {"issues": []}},
+        )
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["reviewed"] is True
+        assert body["changed"] is True
+        assert "Harbor Clay Studio" in body["site"]["html"]
+        assert len(gateway.calls) == 3
+        retry_call = gateway.calls[2]
+        assert retry_call["context"] == SITE_REVIEW_RULES
+        assert retry_call["image"] is None
+        assert retry_call["max_tokens"] == BUILD_MAX_TOKENS
+        retry_text = retry_call["history"][-1]["content"].lower()
+        assert "second pass" in retry_text
+        assert "thin draft" in retry_text
+        assert any(
+            "second award-bar pass" in note.lower() for note in body["notes"]
+        )
+        assert not any("still remain" in note.lower() for note in body["notes"])
+        assert body["issues"][0].startswith("Page is only")

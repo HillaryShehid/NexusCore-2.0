@@ -43,6 +43,11 @@ function auditOf(overrides: Partial<ReviewViewportAudit> = {}): ReviewViewportAu
     hasRevealMotion: true,
     hasThree: false,
     hasCanvas: false,
+    hasCssMotion: true,
+    roundedElements: 14,
+    largeRoundedElements: 6,
+    artworkElements: 4,
+    repeatedSectionLayouts: 0,
     cardGrids: 0,
     missingAlt: 0,
     missingLabels: 0,
@@ -106,6 +111,12 @@ describe('siteReview probe helpers', () => {
       hiddenSamples: ['div.menu.reveal'],
       emoji: ['✓'],
       cardGrids: 1,
+      roundedElements: 1,
+      largeRoundedElements: 0,
+      artworkElements: 0,
+      hasCssMotion: false,
+      hasRevealMotion: false,
+      repeatedSectionLayouts: 4,
       deadAnchors: ['#'],
       hasFocusStyles: false,
       hasReducedMotion: false,
@@ -118,6 +129,10 @@ describe('siteReview probe helpers', () => {
     expect(issues).toContain('stayed at opacity 0')
     expect(issues).toContain('emoji in copy')
     expect(issues).toContain('equal-card grid')
+    expect(issues).toContain('almost no rounded corners')
+    expect(issues).toContain('no real visual artwork')
+    expect(issues).toContain('no motion or interaction')
+    expect(issues).toContain('repeat the same layout skeleton')
     expect(issues).toContain('dead anchor links')
     expect(issues).toContain('prefers-reduced-motion')
     expect(issues).toContain(':focus-visible')
