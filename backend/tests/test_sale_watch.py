@@ -17,6 +17,8 @@ from app.services.model_gateway import ProviderError
 from app.services.sale_watch import (
     ProductPrice,
     SaleWatchError,
+    _html_mentions_price,
+    _html_mentions_sale,
     check_all_sites,
     check_site_watches,
     clean_watch_name,
@@ -24,6 +26,7 @@ from app.services.sale_watch import (
     detect_change,
     format_price,
     parse_product_page,
+    revise_site_for_watch,
 )
 
 SITE_HTML = """<!DOCTYPE html>
@@ -188,6 +191,75 @@ def test_price_parser_reads_visible_text_and_strikethrough_sale() -> None:
     assert missing.source == "none"
 
 
+def test_price_parser_keeps_product_list_and_wishlist_containers() -> None:
+    for html in (
+        '<html><body><div class="product-list"><p>$24.00</p></div></body></html>',
+        '<html><body><div class="wishlist"><span>$24.00</span></div></body></html>',
+    ):
+        parsed = parse_product_page(html)
+        assert parsed.price_cents == 2400
+        assert parsed.source == "text"
+    old = parse_product_page(
+        '<html><body><span class="old-price">$30.00</span>'
+        ' <span class="sale-price">$24.00</span></body></html>'
+    )
+    assert old.price_cents == 2400
+    assert old.on_sale is True
+
+
+def test_price_parser_ignores_event_json_ld_offers() -> None:
+    html = """
+    <html><head><script type="application/ld+json">
+    {"@context":"https://schema.org","@type":"Event","name":"Holiday Market",
+     "offers":{"@type":"Offer","price":"10.00","priceCurrency":"USD"}}
+    </script></head><body><p>Holiday Coffee Bundle $24.00</p></body></html>
+    """
+    parsed = parse_product_page(html)
+    assert parsed.price_cents == 2400
+    assert parsed.source == "text"
+
+
+def test_revise_verification_requires_visible_price_and_sale_badge(
+    tmp_path: Path,
+) -> None:
+    store = make_store(tmp_path)
+    site = create_site(store)
+    watch = {
+        "name": "Holiday Bundle",
+        "price_cents": 3000,
+        "currency": "USD",
+        "price_text": "$30.00",
+        "on_sale": False,
+    }
+    change = detect_change(
+        watch, ProductPrice(2400, "USD", "$24.00", True, "json-ld")
+    )
+    assert change is not None
+    with pytest.raises(SaleWatchError, match="new price"):
+        revise_site_for_watch(
+            FakeGateway(
+                html="<html><body><p>Price $30.00</p>"
+                "<div style='width:24px'></div></body></html>"
+            ),
+            site,
+            watch,
+            change,
+        )
+    with pytest.raises(SaleWatchError, match="on sale"):
+        revise_site_for_watch(
+            FakeGateway(html="<html><body><p>$24.00</p></body></html>"),
+            site,
+            watch,
+            change,
+        )
+    assert _html_mentions_price(
+        "<style>.x{width:24px}</style><body>Price $30.00</body>", 2400, "USD"
+    ) is False
+    assert _html_mentions_price("<body><p>$24.00</p></body>", 2400, "USD") is True
+    assert _html_mentions_price("<body><p>24.00 USD</p></body>", 2400, "USD") is True
+    assert _html_mentions_sale("<body><p>$24.00 On sale</p></body>") is True
+
+
 def test_change_detection_for_drop_sale_return_and_noop() -> None:
     old = {
         "name": "Holiday Bundle",
@@ -282,6 +354,7 @@ def test_store_add_edit_remove_and_url_change_resets_baseline(tmp_path: Path) ->
         url="https://example.com/new-bundle",
     )
     assert site["watches"][0]["price_cents"] is None
+    assert site["watches"][0]["applied_price_cents"] is None
     assert site["watches"][0]["last_checked_at"] is None
     assert store.delete_watch(watch["id"], site["id"], "local-owner") is True
     assert store.get(site["id"])["watches"] == []
@@ -470,11 +543,33 @@ def test_revise_failure_keeps_old_site_and_records_error(tmp_path: Path, monkeyp
     refreshed = store.get(site["id"])
     assert refreshed["html"] == SITE_HTML
     assert refreshed["last_published_at"] == "2026-12-17T09:00:00+00:00"
-    assert refreshed["watches"][0]["price_cents"] == 3000
+    assert refreshed["watches"][0]["price_cents"] == 2400
+    assert refreshed["watches"][0]["on_sale"] is True
+    assert refreshed["watches"][0]["applied_price_cents"] == 3000
     assert refreshed["watches"][0]["last_error"]
     assert refreshed["sale_watch_error"]
     assert refreshed["watch_changes"][0]["status"] == "failed"
     assert refreshed["watch_changes"][0]["error"]
+
+    # The failed change stays pending and is retried on the next check.
+    gateway.error = None
+    republished.clear()
+    retry = check_site_watches(
+        store,
+        site["id"],
+        "local-owner",
+        gateway=gateway,
+        republish_fn=lambda current: republished.append(current["html"]) or current,
+        now="2026-12-17T11:00:00+00:00",
+    )
+    assert retry["changed"] == 1
+    assert retry["applied"] == 1
+    assert retry["failed"] == 0
+    assert len(republished) == 1
+    retried = store.get(site["id"])
+    assert retried["watches"][0]["price_cents"] == 2400
+    assert retried["watches"][0]["applied_price_cents"] == 2400
+    assert retried["watch_changes"][0]["status"] == "applied"
 
 
 def test_republish_failure_restores_old_html_and_records_error(tmp_path: Path, monkeypatch) -> None:
@@ -525,7 +620,8 @@ def test_republish_failure_restores_old_html_and_records_error(tmp_path: Path, m
     assert result["failed"] == 1
     refreshed = store.get(site["id"])
     assert refreshed["html"] == SITE_HTML
-    assert refreshed["watches"][0]["price_cents"] == 3000
+    assert refreshed["watches"][0]["price_cents"] == 2400
+    assert refreshed["watches"][0]["applied_price_cents"] == 3000
     assert "Cloudflare rejected" in (refreshed["sale_watch_error"] or "")
     assert refreshed["watch_changes"][0]["status"] == "failed"
 
@@ -665,3 +761,43 @@ def test_check_all_sites_runs_only_sites_with_watches(tmp_path: Path, monkeypatc
     assert results[0]["site"]["id"] == with_watch["id"]
     assert calls == ["local-owner"]
     assert store.get(without_watch["id"])["watches"] == []
+
+
+def test_check_all_sites_continues_when_one_account_gateway_fails(
+    tmp_path: Path, monkeypatch
+) -> None:
+    store = make_store(tmp_path)
+    site_a = store.create(
+        prompt="First site",
+        title="First Site",
+        html=SITE_HTML,
+        status="ready",
+        user_id="user-a",
+    )
+    site_b = store.create(
+        prompt="Second site",
+        title="Second Site",
+        html=SITE_HTML,
+        status="ready",
+        user_id="user-b",
+    )
+    store.add_watch(
+        site_a["id"], "user-a", name="Bundle A", url="https://example.com/a"
+    )
+    store.add_watch(
+        site_b["id"], "user-b", name="Bundle B", url="https://example.com/b"
+    )
+    monkeypatch.setattr(
+        sale_watch,
+        "fetch_product_page",
+        lambda url, fetcher=None: ProductPrice(3000, "USD", "$30.00", False, "json-ld"),
+    )
+
+    def gateway_for_user(user_id: str):
+        if user_id == "user-a":
+            raise RuntimeError("gateway down")
+        return FakeGateway()
+
+    results = check_all_sites(store, gateway_for_user=gateway_for_user)
+    assert len(results) == 1
+    assert results[0]["site"]["id"] == site_b["id"]

@@ -93,6 +93,12 @@ def _watch(row: Any) -> dict[str, Any]:
     data["price_cents"] = (
         int(data["price_cents"]) if data.get("price_cents") is not None else None
     )
+    data["applied_on_sale"] = bool(data.get("applied_on_sale"))
+    data["applied_price_cents"] = (
+        int(data["applied_price_cents"])
+        if data.get("applied_price_cents") is not None
+        else None
+    )
     data["last_error"] = data.get("last_error") or None
     return data
 
@@ -421,7 +427,9 @@ class BuiltSiteStore:
                 connection.execute(
                     "UPDATE built_site_watches SET name = ?, url = ?,"
                     " price_cents = NULL, currency = '', price_text = '',"
-                    " on_sale = 0, source = '', last_checked_at = NULL,"
+                    " on_sale = 0, applied_price_cents = NULL,"
+                    " applied_currency = '', applied_price_text = '',"
+                    " applied_on_sale = 0, source = '', last_checked_at = NULL,"
                     " last_error = '', updated_at = ?"
                     " WHERE id = ? AND site_id = ? AND user_id = ?",
                     (name, url, timestamp, watch_id, site_id, user_id),
@@ -456,14 +464,43 @@ class BuiltSiteStore:
         checked_at: str,
         error: str = "",
         update_price: bool = False,
+        update_applied: bool | None = None,
         price_cents: int | None = None,
         currency: str = "",
         price_text: str = "",
         on_sale: bool = False,
         source: str = "",
     ) -> None:
+        if update_applied is None:
+            update_applied = update_price
         with closing(connect(self.path)) as connection:
-            if update_price:
+            if update_price and update_applied:
+                connection.execute(
+                    "UPDATE built_site_watches SET price_cents = ?, currency = ?,"
+                    " price_text = ?, on_sale = ?, applied_price_cents = ?,"
+                    " applied_currency = ?, applied_price_text = ?,"
+                    " applied_on_sale = ?, source = ?, last_checked_at = ?,"
+                    " last_error = ?, updated_at = ?"
+                    " WHERE id = ? AND site_id = ? AND user_id = ?",
+                    (
+                        price_cents,
+                        currency,
+                        price_text,
+                        1 if on_sale else 0,
+                        price_cents,
+                        currency,
+                        price_text,
+                        1 if on_sale else 0,
+                        source,
+                        checked_at,
+                        error or "",
+                        checked_at,
+                        watch_id,
+                        site_id,
+                        user_id,
+                    ),
+                )
+            elif update_price:
                 connection.execute(
                     "UPDATE built_site_watches SET price_cents = ?, currency = ?,"
                     " price_text = ?, on_sale = ?, source = ?, last_checked_at = ?,"
@@ -490,6 +527,37 @@ class BuiltSiteStore:
                     " WHERE id = ? AND site_id = ? AND user_id = ?",
                     (checked_at, error or "", checked_at, watch_id, site_id, user_id),
                 )
+            connection.commit()
+
+    def record_watch_applied(
+        self,
+        watch_id: str,
+        site_id: str,
+        user_id: str,
+        *,
+        price_cents: int | None,
+        currency: str = "",
+        price_text: str = "",
+        on_sale: bool = False,
+        updated_at: str,
+    ) -> None:
+        with closing(connect(self.path)) as connection:
+            connection.execute(
+                "UPDATE built_site_watches SET applied_price_cents = ?,"
+                " applied_currency = ?, applied_price_text = ?,"
+                " applied_on_sale = ?, updated_at = ?"
+                " WHERE id = ? AND site_id = ? AND user_id = ?",
+                (
+                    price_cents,
+                    currency,
+                    price_text,
+                    1 if on_sale else 0,
+                    updated_at,
+                    watch_id,
+                    site_id,
+                    user_id,
+                ),
+            )
             connection.commit()
 
     def record_watch_change(

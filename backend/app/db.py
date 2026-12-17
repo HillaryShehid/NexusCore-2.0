@@ -408,6 +408,10 @@ CREATE TABLE IF NOT EXISTS built_site_watches (
     currency TEXT NOT NULL DEFAULT '',
     price_text TEXT NOT NULL DEFAULT '',
     on_sale INTEGER NOT NULL DEFAULT 0,
+    applied_price_cents INTEGER,
+    applied_currency TEXT NOT NULL DEFAULT '',
+    applied_price_text TEXT NOT NULL DEFAULT '',
+    applied_on_sale INTEGER NOT NULL DEFAULT 0,
     source TEXT NOT NULL DEFAULT '',
     last_checked_at TEXT,
     last_error TEXT NOT NULL DEFAULT '',
@@ -986,6 +990,25 @@ def _initialize(path: str | Path) -> None:
                 connection.execute(
                     f"ALTER TABLE built_sites ADD COLUMN {name} {definition}"
                 )
+        watch_columns = _columns(connection, "built_site_watches")
+        added_applied = "applied_price_cents" not in watch_columns
+        for name, definition in (
+            ("applied_price_cents", "INTEGER"),
+            ("applied_currency", "TEXT NOT NULL DEFAULT ''"),
+            ("applied_price_text", "TEXT NOT NULL DEFAULT ''"),
+            ("applied_on_sale", "INTEGER NOT NULL DEFAULT 0"),
+        ):
+            if name not in watch_columns:
+                connection.execute(
+                    f"ALTER TABLE built_site_watches ADD COLUMN {name} {definition}"
+                )
+        if added_applied:
+            connection.execute(
+                "UPDATE built_site_watches SET applied_price_cents = price_cents,"
+                " applied_currency = currency, applied_price_text = price_text,"
+                " applied_on_sale = on_sale"
+                " WHERE applied_price_cents IS NULL AND price_cents IS NOT NULL"
+            )
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_built_sites_worker_name"
             " ON built_sites (worker_name)"

@@ -52,9 +52,7 @@ logger = logging.getLogger(__name__)
 
 WATCH_NAME_LIMIT = 120
 WATCH_URL_LIMIT = 2048
-MAX_WATCHES_PER_SITE = 20
 SALE_WATCH_INTERVAL_SECONDS = 6 * 60 * 60
-MAX_CHANGE_HISTORY = 20
 
 _CURRENCY_CODES = (
     "CAD",
@@ -106,10 +104,35 @@ _TITLE_RE = re.compile(r"<title\b[^>]*>(.*?)</title\s*>", re.IGNORECASE | re.DOT
 _H1_RE = re.compile(r"<h1\b[^>]*>(.*?)</h1\s*>", re.IGNORECASE | re.DOTALL)
 _OLD_ELEMENT_RE = re.compile(
     r"<(del|s|strike)\b[^>]*>(.*?)</\1\s*>"
-    r"|<(span|div|p|small|b|strong|em)\b[^>]*class\s*=\s*[\"'][^\"']*"
-    r"(?:old|was|compare|strike|strikethrough|regular|original|list)[-_]?"
-    r"(?:price|at)?[^\"']*[\"'][^>]*>(.*?)</\3\s*>",
+    r"|<(span|div|p|small|b|strong|em)\b[^>]*class\s*=\s*[\"']([^\"']*)[\"'][^>]*>"
+    r"(.*?)</\3\s*>",
     re.IGNORECASE | re.DOTALL,
+)
+_OLD_CLASS_TOKENS = {
+    "old",
+    "was",
+    "compare",
+    "strike",
+    "strikethrough",
+    "regular",
+    "original",
+    "list",
+    "old-price",
+    "was-price",
+    "compare-at-price",
+    "strikethrough-price",
+    "regular-price",
+    "list-price",
+    "original-price",
+}
+_OLD_CLASS_PREFIXES = (
+    "old-price",
+    "was-price",
+    "compare-at",
+    "strikethrough",
+    "regular-price",
+    "list-price",
+    "original-price",
 )
 _SCRIPT_STYLE_RE = re.compile(
     r"<(script|style|noscript|svg)\b[^>]*>.*?</\1\s*>",
@@ -268,14 +291,23 @@ def _extract_title(html: str) -> str:
     )
 
 
-def _iter_json_nodes(node: Any):
+def _iter_price_nodes(node: Any, parent_kind: str = ""):
+    """Yield product/offer nodes without reading offers from events or other types."""
     if isinstance(node, list):
         for item in node:
-            yield from _iter_json_nodes(item)
+            yield from _iter_price_nodes(item, parent_kind)
     elif isinstance(node, dict):
-        yield node
-        for value in node.values():
-            yield from _iter_json_nodes(value)
+        kind = _json_type(node)
+        is_product = "product" in kind
+        is_offer = "offer" in kind and (
+            not parent_kind or "product" in parent_kind or "offer" in parent_kind
+        )
+        if is_product or is_offer:
+            yield node
+        for key, value in node.items():
+            if key == "offers" and is_product:
+                continue
+            yield from _iter_price_nodes(value, kind)
 
 
 def _json_type(node: Mapping[str, Any]) -> str:
@@ -352,10 +384,9 @@ def _parse_json_ld(html: str) -> ProductPrice | None:
             data = json.loads(raw)
         except (ValueError, TypeError):
             continue
-        for node in _iter_json_nodes(data):
+        for node in _iter_price_nodes(data):
             if not isinstance(node, dict):
                 continue
-            kind = _json_type(node)
             offers = node.get("offers")
             if isinstance(offers, Mapping):
                 offers = [offers]
@@ -367,10 +398,9 @@ def _parse_json_ld(html: str) -> ProductPrice | None:
                     if parsed is not None:
                         return parsed
             if "price" in node or "salePrice" in node or "lowPrice" in node:
-                if "product" in kind or "offer" in kind or "price" in node:
-                    parsed = _offer_price(node)
-                    if parsed is not None:
-                        return parsed
+                parsed = _offer_price(node)
+                if parsed is not None:
+                    return parsed
     return None
 
 
@@ -453,7 +483,21 @@ def _strip_old_price_elements(html: str) -> tuple[str, list[dict[str, Any]]]:
     old_prices: list[dict[str, Any]] = []
 
     def replace(match: re.Match[str]) -> str:
-        inner = match.group(2) or match.group(4) or ""
+        if match.group(1):
+            inner = match.group(2) or ""
+        else:
+            classes = {
+                token.lower()
+                for token in re.split(r"\s+", match.group(4) or "")
+                if token
+            }
+            if not any(
+                token in _OLD_CLASS_TOKENS
+                or token.startswith(_OLD_CLASS_PREFIXES)
+                for token in classes
+            ):
+                return match.group(0)
+            inner = match.group(5) or ""
         text = html_lib.unescape(_TAG_RE.sub(" ", inner))
         old_prices.extend(_find_prices(text))
         return " "
@@ -660,14 +704,38 @@ def _watch_instruction(
 
 
 def _html_mentions_price(html: str, cents: int, currency: str) -> bool:
-    lower = (html or "").lower()
+    text = _visible_text(html)
     amount = Decimal(int(cents)) / Decimal(100)
-    candidates = {
-        format_price(cents, currency).lower(),
-        f"{amount:.2f}",
-        f"{amount:g}",
-    }
-    return any(candidate and candidate in lower for candidate in candidates)
+    variants = {f"{amount:.2f}", f"{amount:,.2f}"}
+    if amount == amount.to_integral():
+        variants.add(str(int(amount)))
+    code = (currency or "").strip().upper()
+    if code:
+        symbols: list[str] = []
+        mapped = _CURRENCY_SYMBOLS.get(code)
+        if mapped:
+            symbols.append(mapped)
+        if code in {"USD", "CAD", "AUD", "NZD"}:
+            symbols.append("$")
+        tokens = [re.escape(symbol) for symbol in dict.fromkeys(symbols)]
+        tokens.append(rf"\b{re.escape(code)}\b")
+        for variant in variants:
+            escaped = re.escape(variant)
+            for token in tokens:
+                if re.search(rf"(?:{token})\s*{escaped}(?![\d.])", text, re.I):
+                    return True
+                if re.search(rf"(?<![\d.]){escaped}\s*(?:{token})", text, re.I):
+                    return True
+        return False
+    return any(
+        re.search(rf"(?<![\d.]){re.escape(variant)}(?![\d.])", text)
+        for variant in variants
+        if "." in variant
+    )
+
+
+def _html_mentions_sale(html: str) -> bool:
+    return bool(_SALE_WORD_RE.search(_visible_text(html)))
 
 
 def revise_site_for_watch(
@@ -729,6 +797,10 @@ def revise_site_for_watch(
         raise SaleWatchError(
             "The builder did not include the new price in the revised site."
         )
+    if bool(change.get("new_on_sale")) and not _html_mentions_sale(html):
+        raise SaleWatchError(
+            "The builder did not mark the product as on sale in the revised site."
+        )
     return html, provider, model
 
 
@@ -736,6 +808,21 @@ def _default_republish(store: BuiltSiteStore, site_id: str, user_id: str):
     from app.api.built_sites import republish_site_for_watch
 
     return republish_site_for_watch(store, site_id, user_id)
+
+
+def _watch_baseline(watch: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the price/sale state currently applied to the live site."""
+    if watch.get("applied_price_cents") is not None:
+        return {
+            **watch,
+            "price_cents": watch.get("applied_price_cents"),
+            "currency": watch.get("applied_currency") or "",
+            "price_text": watch.get("applied_price_text") or "",
+            "on_sale": bool(watch.get("applied_on_sale")),
+        }
+    if watch.get("price_cents") is not None:
+        return dict(watch)
+    return {**watch, "price_cents": None}
 
 
 def check_site_watches(
@@ -799,20 +886,33 @@ def check_site_watches(
             )
             errors.append(f"{watch['name']}: {message}")
             continue
-        change = detect_change(watch, observed)
+        baseline = _watch_baseline(watch)
+        change = detect_change(baseline, observed)
+        # Keep the last observed value even if the builder revise later fails.
+        store.record_watch_check(
+            str(watch["id"]),
+            site_id,
+            user_id,
+            checked_at=checked_at,
+            error="",
+            update_price=True,
+            update_applied=False,
+            price_cents=observed.price_cents,
+            currency=observed.currency,
+            price_text=observed.price_text,
+            on_sale=observed.on_sale,
+            source=observed.source,
+        )
         if change is None:
-            store.record_watch_check(
+            store.record_watch_applied(
                 str(watch["id"]),
                 site_id,
                 user_id,
-                checked_at=checked_at,
-                error="",
-                update_price=True,
                 price_cents=observed.price_cents,
                 currency=observed.currency,
                 price_text=observed.price_text,
                 on_sale=observed.on_sale,
-                source=observed.source,
+                updated_at=checked_at,
             )
             continue
         changed += 1
@@ -901,18 +1001,15 @@ def check_site_watches(
             )
             errors.append(f"{watch['name']}: {message}")
             continue
-        store.record_watch_check(
+        store.record_watch_applied(
             str(watch["id"]),
             site_id,
             user_id,
-            checked_at=checked_at,
-            error="",
-            update_price=True,
             price_cents=observed.price_cents,
             currency=observed.currency,
             price_text=observed.price_text,
             on_sale=observed.on_sale,
-            source=observed.source,
+            updated_at=checked_at,
         )
         store.record_watch_change(
             site_id,
@@ -999,8 +1096,8 @@ def check_all_sites(
         site = store.get(site_id, user_id)
         if site is None or site["status"] != "ready" or not site.get("watches"):
             continue
-        gateway = gateway_for_user(user_id) if gateway_for_user else None
         try:
+            gateway = gateway_for_user(user_id) if gateway_for_user else None
             result = check_site_watches(
                 store,
                 site_id,
