@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 from contextlib import closing
 from datetime import datetime, timezone
+from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -120,56 +121,56 @@ class EmailInboxStore:
         initialize(self.path)
 
     # --------------------------------------------------------------- matching
+    @staticmethod
+    def _address(value: Any) -> str:
+        """Return one normalized email address for exact comparison."""
+        raw = str(value or "").strip()
+        if not raw:
+            return ""
+        _, parsed = parseaddr(raw)
+        return (parsed or raw).strip().lower()
+
     def _company_by_email(self, email: str) -> dict[str, Any] | None:
-        cleaned = (email or "").strip().lower()
+        cleaned = self._address(email)
         if not cleaned:
             return None
         with closing(connect(self.path)) as connection:
-            row = connection.execute(
-                "SELECT id, company_name, user_id FROM business_companies"
-                " WHERE lower(trim(email)) = ?"
-                " ORDER BY last_touched_at DESC, created_at DESC LIMIT 1",
-                (cleaned,),
-            ).fetchone()
-            if row is None:
-                row = connection.execute(
-                    "SELECT id, company_name, user_id FROM business_companies"
-                    " WHERE lower(email) LIKE ?"
-                    " ORDER BY last_touched_at DESC, created_at DESC LIMIT 1",
-                    (f"%{cleaned}%",),
-                ).fetchone()
-        if row is None:
-            return None
-        return {
-            "company_id": row["id"],
-            "company_name": row["company_name"] or "",
-            "user_id": row["user_id"] or LOCAL_USER_ID,
-        }
+            rows = connection.execute(
+                "SELECT id, company_name, user_id, email FROM business_companies"
+                " ORDER BY last_touched_at DESC, created_at DESC"
+            ).fetchall()
+        for row in rows:
+            if self._address(row["email"]) == cleaned:
+                return {
+                    "company_id": row["id"],
+                    "company_name": row["company_name"] or "",
+                    "user_id": row["user_id"] or LOCAL_USER_ID,
+                }
+        return None
 
     def _email_match(self, *, thread_id: str | None, recipient: str | None) -> dict[str, Any] | None:
         with closing(connect(self.path)) as connection:
-            row = None
-            if thread_id:
-                row = connection.execute(
-                    "SELECT user_id, company_id, company_name FROM emails"
-                    " WHERE thread_id = ? ORDER BY updated_at DESC LIMIT 1",
-                    (thread_id,),
-                ).fetchone()
-            if row is None and recipient:
-                cleaned = recipient.strip().lower()
-                row = connection.execute(
-                    "SELECT user_id, company_id, company_name FROM emails"
-                    " WHERE lower(recipient) = ? OR lower(recipient) LIKE ?"
-                    " ORDER BY updated_at DESC LIMIT 1",
-                    (cleaned, f"%{cleaned}%"),
-                ).fetchone()
-        if row is None:
-            return None
-        return {
-            "company_id": row["company_id"],
-            "company_name": row["company_name"] or "",
-            "user_id": row["user_id"] or LOCAL_USER_ID,
-        }
+            rows = connection.execute(
+                "SELECT user_id, company_id, company_name, thread_id, recipient"
+                " FROM emails ORDER BY updated_at DESC"
+            ).fetchall()
+        cleaned = self._address(recipient)
+        for row in rows:
+            if thread_id and row["thread_id"] == thread_id:
+                return {
+                    "company_id": row["company_id"],
+                    "company_name": row["company_name"] or "",
+                    "user_id": row["user_id"] or LOCAL_USER_ID,
+                }
+        if cleaned:
+            for row in rows:
+                if self._address(row["recipient"]) == cleaned:
+                    return {
+                        "company_id": row["company_id"],
+                        "company_name": row["company_name"] or "",
+                        "user_id": row["user_id"] or LOCAL_USER_ID,
+                    }
+        return None
 
     def match_recipient(self, recipient: str) -> dict[str, Any]:
         """Match an outgoing recipient to a lead/customer record when possible."""
@@ -182,22 +183,28 @@ class EmailInboxStore:
         return {"company_id": None, "company_name": "", "user_id": LOCAL_USER_ID}
 
     def match_inbound(self, *, thread_id: str, from_email: str) -> dict[str, Any]:
-        """Match an inbound sender by existing thread, company email or history."""
+        """Match an inbound sender by company email, existing thread or history."""
+        # Resolve the sender's company first so an existing unmatched or old
+        # thread picks up a lead/customer added after the first email.
+        company = self._company_by_email(from_email)
+        if company:
+            return company
         existing = self.get_thread_row(thread_id)
-        if existing is not None and (
-            existing["matched_company_id"] or existing["matched_user_id"]
-        ):
+        if existing is not None and existing["matched_company_id"]:
             return {
                 "company_id": existing["matched_company_id"],
                 "company_name": existing["matched_company_name"] or "",
                 "user_id": existing["matched_user_id"] or LOCAL_USER_ID,
             }
-        company = self._company_by_email(from_email)
-        if company:
-            return company
         prior = self._email_match(thread_id=thread_id, recipient=from_email)
         if prior:
             return prior
+        if existing is not None and existing["matched_user_id"]:
+            return {
+                "company_id": None,
+                "company_name": "",
+                "user_id": existing["matched_user_id"],
+            }
         return {"company_id": None, "company_name": "", "user_id": LOCAL_USER_ID}
 
     # ---------------------------------------------------------------- threads
@@ -311,7 +318,7 @@ class EmailInboxStore:
         now = _now()
         try:
             with closing(connect(self.path)) as connection:
-                connection.execute(
+                cursor = connection.execute(
                     "INSERT OR IGNORE INTO email_messages"
                     " (id, message_id, thread_id, direction, from_email, from_name,"
                     "  to_emails, subject, body, preview, timestamp, in_reply_to,"
@@ -341,6 +348,11 @@ class EmailInboxStore:
                     ),
                 )
                 connection.commit()
+                if cursor.rowcount == 0:
+                    # Another poll inserted the same provider message first.
+                    existing = self.get_message(message_id)
+                    if existing is not None:
+                        return existing, False
         except Exception:
             # A concurrent poll may have inserted the same provider message.
             existing = self.get_message(message_id)

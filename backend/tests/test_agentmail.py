@@ -234,12 +234,32 @@ async def test_legacy_per_user_account_stays_readable_when_shared_mail_is_active
 
     async with make_client() as client:
         response = await client.get("/api/email/settings")
+        blocked_save = await client.put(
+            "/api/email/settings",
+            json={
+                "provider": "resend",
+                "api_key": "re_replacement_key_123456",
+                "from_email": "new@example.com",
+                "from_name": "New Owner",
+            },
+        )
+        blocked_delete = await client.delete("/api/email/settings")
 
     body = response.json()
     assert body["provider"] == "agentmail"
     assert body["shared"] is True
     assert body["legacy_configured"] is True
     assert body["from_email"] == "tzhhmsites@agentmail.to"
+    assert body["host"] == ""
+    assert body["password_set"] is False
+    assert body["legacy"]["provider"] == "resend"
+    assert body["legacy"]["from_email"] == "legacy@example.com"
+    assert body["legacy"]["from_name"] == "Legacy Owner"
+    assert "…" in body["legacy"]["masked_key"]
+    assert "re_legacy_secret_key_123456" not in response.text
+    assert blocked_save.status_code == 409
+    assert "read-only" in blocked_save.json()["detail"]
+    assert blocked_delete.status_code == 409
     legacy = accounts.read("local-owner")
     assert legacy is not None
     assert legacy["provider"] == "resend"
@@ -735,3 +755,83 @@ def test_agentmail_parse_address_and_list_helpers() -> None:
     text = agentmail_service.html_to_text(html)
     assert "Hello" in text and "Sam" in text and "Line two" in text
     assert "alert" not in text
+
+
+def test_inbound_matching_uses_exact_email_and_rematches_existing_threads(
+    tmp_path,
+) -> None:
+    db = tmp_path / "matching.db"
+    store = EmailInboxStore(db)
+    companies = BusinessFoundationStore(db)
+    companies.create_company(
+        "local-owner", {"company_name": "Alpha Co", "email": "axb@example.com"}
+    )
+
+    # SQL LIKE wildcards must not let a_b match axb.
+    wrong = store.match_inbound(thread_id="thr-1", from_email="a_b@example.com")
+    assert wrong["company_id"] is None
+
+    # An outbound thread stored before the customer existed still re-matches
+    # once a company with that sender email is added.
+    store.record_outbound(
+        thread_id="thr-buyer",
+        message_id="out-1",
+        from_email="tzhhmsites@agentmail.to",
+        to=["buyer@example.com"],
+        subject="Your quote",
+        body="Hello buyer",
+    )
+    assert (
+        store.match_inbound(thread_id="thr-buyer", from_email="buyer@example.com")[
+            "company_id"
+        ]
+        is None
+    )
+    buyer = companies.create_company(
+        "local-owner", {"company_name": "Buyer Studio", "email": "Buyer@Example.com"}
+    )
+    matched = store.match_inbound(
+        thread_id="thr-buyer", from_email="buyer@example.com"
+    )
+    assert matched["company_id"] == buyer["id"]
+    assert matched["company_name"] == "Buyer Studio"
+
+
+def test_record_inbound_duplicate_does_not_double_count_unread(tmp_path) -> None:
+    store = EmailInboxStore(tmp_path / "dupe.db")
+    message = _normalize_inbound(inbound_detail("in-dup"), inbound_detail("in-dup"))
+    match = {"company_id": None, "company_name": "", "user_id": "local-owner"}
+    first, created_first = store.record_inbound(message, match)
+    second, created_second = store.record_inbound(message, match)
+    assert created_first is True
+    assert created_second is False
+    assert second["message_id"] == first["message_id"]
+    thread = store.get_thread("thr-1")
+    assert thread is not None
+    assert thread["unread_count"] == 1
+    assert len(thread["messages"]) == 1
+
+
+@pytest.mark.anyio
+async def test_skipped_inbound_message_cannot_be_sent_to_nexus_reply(
+    tmp_path, monkeypatch, agentmail_key
+) -> None:
+    gateway = FakeGateway([REPLY_JSON])
+    _, _, _, inbox_store = wire(tmp_path, gateway)
+    inbox_store.record_inbound(
+        _normalize_inbound(inbound_detail("in-skip"), inbound_detail("in-skip")),
+        {"company_id": None, "company_name": "", "user_id": "local-owner"},
+        auto_reply_status="skipped",
+    )
+    inbox_store.finish_auto_reply(
+        "in-skip", "skipped", error="The sender looks automated."
+    )
+    calls = install_fake_agentmail(monkeypatch)
+
+    async with make_client() as client:
+        response = await client.post("/api/email/messages/in-skip/reply")
+
+    assert response.status_code == 409
+    assert "skipped this email on purpose" in response.json()["detail"]
+    assert gateway.calls == []
+    assert calls == []

@@ -2475,6 +2475,13 @@ export type EmailAccountSettings = {
   shared?: boolean
   inbox_id?: string
   legacy_configured?: boolean
+  legacy?: {
+    provider: string
+    from_email: string
+    from_name: string
+    masked_key: string
+    updated_at: string | null
+  } | null
   ramp_limits?: Record<string, number>
   last_sync_at?: string | null
   last_sync_error?: string | null

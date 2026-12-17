@@ -793,6 +793,14 @@ describe('Shared AgentMail mailbox', () => {
       (request) => request.method === 'POST' && request.url === '/api/email/check',
     )
     expect(check).toBeTruthy()
+    const settingsReads = () =>
+      state.requests.filter(
+        (request) => request.method === 'GET' && request.url === '/api/email/settings',
+      ).length
+    expect(settingsReads()).toBeGreaterThanOrEqual(2)
+    const beforeRefresh = settingsReads()
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+    await waitFor(() => expect(settingsReads()).toBeGreaterThan(beforeRefresh))
 
     fireEvent.click(screen.getByRole('button', { name: /Sam Customer/i }))
     await waitFor(() =>
@@ -833,6 +841,62 @@ describe('Shared AgentMail mailbox', () => {
     expect(state.emails[0].provider_message_id).toBe('msg_auto_123')
     expect(state.emails[0].thread_id).toBe('thread-auto-1')
     expect(screen.getByText('Nexus sent')).toBeInTheDocument()
+    expect(screen.getByText('Provider message ID')).toBeInTheDocument()
+    expect(screen.getByText('msg_auto_123')).toBeInTheDocument()
+    expect(screen.getByText('Thread ID')).toBeInTheDocument()
+    expect(screen.getByText('thread-auto-1')).toBeInTheDocument()
+  })
+
+  it('shows old per-user sending details read-only when shared mail is active', async () => {
+    installFetch({
+      settings: {
+        ...SHARED,
+        legacy_configured: true,
+        legacy: {
+          provider: 'resend',
+          from_email: 'legacy@example.com',
+          from_name: 'Legacy Owner',
+          masked_key: 're_••••••••1234',
+          updated_at: '2026-12-15T09:00:00+00:00',
+        },
+      },
+    })
+    render(<EmailPage />)
+
+    expect(
+      await screen.findByText(/Legacy Owner <legacy@example.com>/),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/re_••••••••1234/)).toBeInTheDocument()
+    expect(screen.getByText(/old per-user account is read-only/i)).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /save sending account/i }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /remove sending account/i }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('does not offer Ask Nexus to reply on a deliberately skipped email', async () => {
+    const skippedThread = threadItem({
+      latest_auto_reply_status: 'skipped',
+      needs_attention: false,
+      messages: [
+        messageItem({
+          auto_reply_status: 'skipped',
+          auto_reply_error: 'The sender looks automated.',
+        }),
+      ],
+    })
+    installFetch({ settings: SHARED, threads: [skippedThread] })
+    render(<EmailPage />)
+
+    await screen.findByText('Sam Customer')
+    fireEvent.click(screen.getByRole('button', { name: /Sam Customer/i }))
+    expect((await screen.findAllByText('No auto reply')).length).toBeGreaterThan(0)
+    expect(screen.getByText(/The sender looks automated/i)).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Ask Nexus to reply' }),
+    ).not.toBeInTheDocument()
   })
 
   it('shows a plain AgentMail limit message when Nexus cannot auto-send', async () => {

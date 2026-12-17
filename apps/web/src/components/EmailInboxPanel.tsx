@@ -58,7 +58,7 @@ function replyBadgeClass(status: string): string {
 function canAskReply(message: EmailMessage): boolean {
   return (
     message.direction === 'inbound' &&
-    ['failed', 'pending', 'skipped'].includes(message.auto_reply_status)
+    ['failed', 'pending'].includes(message.auto_reply_status)
   )
 }
 
@@ -169,7 +169,7 @@ export default function EmailInboxPanel({
                 {syncError}
               </p>
             )}
-            {syncResult && (
+            {!syncError && syncResult && (
               <p
                 className={`rounded-xl border px-3 py-2 text-[11px] leading-relaxed ${
                   syncResult.ok

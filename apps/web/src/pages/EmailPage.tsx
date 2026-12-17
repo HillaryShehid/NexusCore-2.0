@@ -151,6 +151,21 @@ function EmailPage() {
     }
   }, [])
 
+  const refreshSettings = useCallback(async () => {
+    try {
+      const account = await getEmailSettings()
+      setSettings(account)
+      return account
+    } catch (cause) {
+      setLoadError(
+        (current) => current ?? message(cause, 'Could not read the sending account.'),
+      )
+      return null
+    } finally {
+      setSettingsLoading(false)
+    }
+  }, [])
+
   useEffect(() => {
     let cancelled = false
     void (async () => {
@@ -319,13 +334,15 @@ function EmailPage() {
     setReplyError(null)
     try {
       const result = await checkEmailNow()
-      setSyncResult(result)
-      if (!result.ok) {
+      if (result.ok) {
+        setSyncResult(result)
+      } else {
+        setSyncResult(null)
         setSyncError(
-          result.errors[0] || result.message || 'The mailbox check found a problem.',
+          result.errors.join(' ') || result.message || 'The mailbox check found a problem.',
         )
       }
-      await Promise.all([refreshThreads(), refreshEmails()])
+      await Promise.all([refreshThreads(), refreshEmails(), refreshSettings()])
     } catch (cause) {
       setSyncError(message(cause, 'Could not check the shared mailbox.'))
     } finally {
@@ -465,6 +482,10 @@ function EmailPage() {
         setTo(latest.to)
         setSubject(latest.subject)
         setBody(latest.body)
+        if (latest.status === 'failed' && latest.error) {
+          // The editor already shows this saved error under “Last attempt failed”.
+          setEditorError(null)
+        }
       }
     } finally {
       setBusyAction(null)
@@ -580,8 +601,7 @@ function EmailPage() {
         loading={threadsLoading}
         onCheckMail={() => void handleCheckMail()}
         onRefresh={() => {
-          void refreshThreads()
-          void refreshEmails()
+          void Promise.all([refreshThreads(), refreshEmails(), refreshSettings()])
         }}
         onReply={(item) => void handleReplyWithNexus(item)}
         onSelectThread={(thread) => void handleSelectThread(thread)}
@@ -753,13 +773,49 @@ function EmailPage() {
                 </label>
               </div>
 
-              {selected.status === 'failed' && selected.error && (
+              {selected.status === 'failed' && selected.error && !editorError && (
                 <p
                   className="mt-3 rounded-xl border border-rose-400/25 bg-rose-400/[0.07] px-3 py-2 text-[11px] leading-relaxed text-rose-200"
                   role="alert"
                 >
                   Last attempt failed: {selected.error}
                 </p>
+              )}
+
+              {(selected.provider_message_id ||
+                selected.thread_id ||
+                selected.status === 'sent') && (
+                <dl
+                  aria-label="Delivery log"
+                  className="mt-3 grid gap-2 rounded-xl border border-line bg-ink/35 px-3.5 py-3 text-[11px] sm:grid-cols-2"
+                >
+                  <div>
+                    <dt className="text-slate-500">Provider</dt>
+                    <dd className="mt-0.5 text-slate-200">
+                      {selected.provider || 'resend'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">Provider message ID</dt>
+                    <dd className="mt-0.5 break-all text-slate-200">
+                      {selected.provider_message_id || 'Not returned'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">Thread ID</dt>
+                    <dd className="mt-0.5 break-all text-slate-200">
+                      {selected.thread_id || 'Not returned'}
+                    </dd>
+                  </div>
+                  {selected.in_reply_to && (
+                    <div>
+                      <dt className="text-slate-500">Reply to message</dt>
+                      <dd className="mt-0.5 break-all text-slate-200">
+                        {selected.in_reply_to}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
               )}
 
               {editable && (

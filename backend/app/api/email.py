@@ -22,13 +22,11 @@ from pydantic import BaseModel, Field
 from app.api.auth import AuthUser, get_current_user
 from app.api.chat import get_gateway
 from app.core.config import settings
-from app.db import LOCAL_USER_ID
 from app.services import agentmail_service
 from app.services.agentmail_service import (
     AGENTMAIL_FROM_EMAIL,
     AGENTMAIL_FROM_NAME,
     AGENTMAIL_INBOX_ID,
-    AgentMailError,
     AgentMailRateLimitError,
     mask_secret,
     ramp_limits,
@@ -171,6 +169,14 @@ class EmailSettingsIn(BaseModel):
     tls: bool = True
 
 
+class LegacyEmailSummaryOut(BaseModel):
+    provider: str = "resend"
+    from_email: str = ""
+    from_name: str = ""
+    masked_key: str = ""
+    updated_at: str | None = None
+
+
 class EmailSettingsOut(BaseModel):
     configured: bool
     provider: Literal["agentmail", "resend", "smtp"] = "resend"
@@ -187,6 +193,7 @@ class EmailSettingsOut(BaseModel):
     shared: bool = False
     inbox_id: str = ""
     legacy_configured: bool = False
+    legacy: LegacyEmailSummaryOut | None = None
     ramp_limits: dict[str, int] = Field(default_factory=dict)
     last_sync_at: str | None = None
     last_sync_error: str | None = None
@@ -301,19 +308,28 @@ def _legacy_public(accounts: EmailAccountStore, user_id: str) -> dict[str, Any] 
 
 
 def _settings_payload(
-    accounts: EmailAccountStore,
+    accounts: EmailAccountStore | None,
     inbox_store: EmailInboxStore,
     user_id: str,
 ) -> dict[str, Any]:
     key = agentmail_service.agentmail_api_key()
     sync_state = inbox_store.get_sync_state()
     if key:
-        legacy: dict[str, Any] | None
         try:
-            legacy = accounts.public(user_id)
+            legacy = _legacy_public(accounts, user_id) if accounts is not None else None
         except KeyVaultError:
+            # A damaged legacy row must not hide the shared mailbox.
             legacy = None
-        base: dict[str, Any] = {
+        legacy_summary = None
+        if legacy and legacy.get("configured"):
+            legacy_summary = {
+                "provider": legacy.get("provider") or "resend",
+                "from_email": legacy.get("from_email") or "",
+                "from_name": legacy.get("from_name") or "",
+                "masked_key": legacy.get("masked_key") or "",
+                "updated_at": legacy.get("updated_at"),
+            }
+        return {
             "configured": True,
             "provider": "agentmail",
             "from_email": AGENTMAIL_FROM_EMAIL,
@@ -328,24 +344,28 @@ def _settings_payload(
             "masked_password": "",
             "shared": True,
             "inbox_id": AGENTMAIL_INBOX_ID,
-            "legacy_configured": bool(legacy and legacy.get("configured")),
+            "legacy_configured": legacy_summary is not None,
+            "legacy": legacy_summary,
             "ramp_limits": ramp_limits(),
             "last_sync_at": sync_state.get("last_checked_at"),
             "last_sync_error": sync_state.get("last_error"),
         }
-        if legacy and legacy.get("configured"):
-            base.update(
-                {
-                    "host": legacy.get("host") or "",
-                    "port": int(legacy.get("port") or 465),
-                    "username": legacy.get("username") or "",
-                    "tls": bool(legacy.get("tls", True)),
-                    "password_set": bool(legacy.get("password_set")),
-                    "masked_password": legacy.get("masked_password") or "",
-                }
-            )
-        return base
-    legacy = accounts.public(user_id)
+    legacy = accounts.public(user_id) if accounts is not None else None
+    if legacy is None:
+        legacy = {
+            "configured": False,
+            "provider": "resend",
+            "from_email": "",
+            "from_name": "",
+            "masked_key": "",
+            "updated_at": None,
+            "host": "",
+            "port": 465,
+            "username": "",
+            "tls": True,
+            "password_set": False,
+            "masked_password": "",
+        }
     return {
         **legacy,
         "shared": False,
@@ -594,19 +614,22 @@ def save_settings(
     inbox_store: EmailInboxStore = Depends(get_email_inbox_store),
     user: AuthUser = Depends(get_current_user),
 ) -> EmailSettingsOut:
+    if agentmail_service.agentmail_configured():
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Shared AgentMail is active and handles all Nexus email. Old per-user "
+                "sending account settings are read-only now."
+            ),
+        )
     if payload.provider == "agentmail":
-        if not agentmail_service.agentmail_configured():
-            raise HTTPException(
-                status_code=422,
-                detail=(
-                    "AgentMail is the shared mailbox and is not configured on this "
-                    "server. Set AGENTMAIL_API_KEY instead of saving a per-user account."
-                ),
-            )
-        try:
-            return EmailSettingsOut(**_settings_payload(accounts, inbox_store, user.id))
-        except KeyVaultError as exc:
-            raise HTTPException(status_code=500, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "AgentMail is the shared mailbox and is not configured on this "
+                "server. Set AGENTMAIL_API_KEY instead of saving a per-user account."
+            ),
+        )
     try:
         accounts.save(
             user.id,
@@ -632,6 +655,14 @@ def delete_settings(
     accounts: EmailAccountStore = Depends(get_email_account_store),
     user: AuthUser = Depends(get_current_user),
 ) -> None:
+    if agentmail_service.agentmail_configured():
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Shared AgentMail is active and handles all Nexus email. Old per-user "
+                "sending account settings are kept as read-only history."
+            ),
+        )
     try:
         accounts.remove(user.id)
     except KeyVaultError as exc:
@@ -751,12 +782,18 @@ def ask_nexus_to_reply(
         raise HTTPException(
             status_code=409, detail="Nexus is already writing a reply to this email."
         )
+    if status == "skipped":
+        reason = current.get("auto_reply_error") or "This email does not need an automatic reply."
+        raise HTTPException(
+            status_code=409,
+            detail=f"Nexus skipped this email on purpose: {reason}",
+        )
     updated = deliver_inbound_reply(
         store,
         inbox_store,
         current,
         gateway,
-        allow_statuses=("pending", "failed", "skipped"),
+        allow_statuses=("pending", "failed"),
     )
     return EmailMessageOut(**updated)
 

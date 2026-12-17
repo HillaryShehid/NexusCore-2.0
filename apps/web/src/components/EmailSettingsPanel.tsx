@@ -56,13 +56,15 @@ export default function EmailSettingsPanel({
   )
   const shared = Boolean(settings?.shared) || settings?.provider === 'agentmail'
   // The legacy form edits one per-user Resend/SMTP row. When the shared
-  // AgentMail mailbox is active, legacy_configured tells us whether an old row
-  // still exists for migration.
+  // AgentMail mailbox is active, an old row is shown read-only for migration.
+  const legacy = settings?.legacy ?? null
   const configured = shared
     ? Boolean(settings?.legacy_configured)
     : Boolean(settings?.configured)
   const savedProvider = shared
-    ? 'resend'
+    ? legacy?.provider === 'smtp'
+      ? 'smtp'
+      : 'resend'
     : settings?.provider === 'smtp'
       ? 'smtp'
       : 'resend'
@@ -272,6 +274,51 @@ export default function EmailSettingsPanel({
 
       {loading ? (
         <p className="mt-4 text-[11px] text-slate-500">Reading the sending account…</p>
+      ) : shared ? (
+        <div className="mt-4 space-y-3" data-testid="legacy-email-settings">
+          {configured ? (
+            <>
+              <dl className="grid gap-2 rounded-xl border border-line bg-ink/35 px-3.5 py-3 text-[11px] sm:grid-cols-2">
+                <div>
+                  <dt className="text-slate-500">Old sending method</dt>
+                  <dd className="mt-0.5 text-slate-200">
+                    {savedProvider === 'smtp' ? 'SMTP' : 'Resend'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500">Old from address</dt>
+                  <dd className="mt-0.5 break-words text-slate-200">
+                    {legacy?.from_name
+                      ? `${legacy.from_name} <${legacy.from_email}>`
+                      : legacy?.from_email || 'Saved'}
+                  </dd>
+                </div>
+                {legacy?.masked_key && (
+                  <div>
+                    <dt className="text-slate-500">Old saved key</dt>
+                    <dd className="mt-0.5 text-slate-300">{legacy.masked_key}</dd>
+                  </div>
+                )}
+                {legacy?.updated_at && (
+                  <div>
+                    <dt className="text-slate-500">Saved</dt>
+                    <dd className="mt-0.5 text-slate-300">{legacy.updated_at}</dd>
+                  </div>
+                )}
+              </dl>
+              <p className="text-[11px] leading-relaxed text-slate-500">
+                This old per-user account is read-only. Shared AgentMail handles
+                all sending and receiving now, so it is not required and cannot be
+                changed or removed here.
+              </p>
+            </>
+          ) : (
+            <p className="rounded-xl border border-line bg-ink/35 px-3.5 py-3 text-[11px] leading-relaxed text-slate-500">
+              No old per-user sending account is saved. Shared AgentMail handles
+              all sending and receiving for every Nexus account.
+            </p>
+          )}
+        </div>
       ) : (
         <form className="mt-4 space-y-3" onSubmit={submit}>
           <div>
