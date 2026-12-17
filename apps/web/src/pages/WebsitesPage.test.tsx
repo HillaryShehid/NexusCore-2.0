@@ -87,6 +87,11 @@ function summaryOf(site: BuiltSite): BuiltSiteSummary {
     domain_checked_at: site.domain_checked_at,
     domain_connected_at: site.domain_connected_at,
     domain_dns_records: site.domain_dns_records,
+    watch_count: site.watch_count ?? site.watches?.length ?? 0,
+    sale_watch_last_checked_at: site.sale_watch_last_checked_at,
+    sale_watch_error: site.sale_watch_error,
+    sale_watch_last_note: site.sale_watch_last_note,
+    sale_watch_last_changed_at: site.sale_watch_last_changed_at,
     created_at: site.created_at,
     updated_at: site.updated_at,
   }
@@ -108,6 +113,12 @@ type MockOptions = {
   domain?: (
     id: string,
     action: 'connect' | 'status' | 'remove',
+    body: Record<string, unknown>,
+  ) => Response | Promise<Response>
+  watch?: (
+    id: string,
+    action: 'add' | 'edit' | 'remove' | 'check',
+    watchId: string,
     body: Record<string, unknown>,
   ) => Response | Promise<Response>
 }
@@ -144,6 +155,7 @@ function installApi(options: MockOptions = {}) {
     const parts = url.split('/').filter(Boolean)
     const id = parts[2]
     const action = parts[3]
+    const watchId = parts[4]
     if (parts[0] !== 'api' || parts[1] !== 'built-sites') {
       return jsonResponse({ detail: 'Not found' }, 404)
     }
@@ -326,6 +338,129 @@ function installApi(options: MockOptions = {}) {
           error: null,
           checked_at: null,
         })
+      }
+    }
+    if (id && action === 'watches') {
+      const site = sites.find((item) => item.id === id)
+      if (!site) return jsonResponse({ detail: 'Missing site.' }, 404)
+      if (method === 'POST' && !watchId) {
+        if (options.watch) return options.watch(id, 'add', '', body ?? {})
+        const stamp = '2026-12-15T12:50:00+00:00'
+        const watch = {
+          id: `watch-${(site.watches?.length ?? 0) + 1}`,
+          site_id: id,
+          name: String(body?.name ?? 'Holiday Bundle'),
+          url: String(body?.url ?? ''),
+          price_cents: null,
+          currency: '',
+          price_text: '',
+          on_sale: false,
+          source: '',
+          last_checked_at: null,
+          last_error: null,
+          created_at: stamp,
+          updated_at: stamp,
+        }
+        const next = { ...site, watches: [...(site.watches ?? []), watch] }
+        sites = sites.map((item) => (item.id === id ? next : item))
+        return jsonResponse(next, 201)
+      }
+      if (method === 'POST' && watchId === 'check') {
+        if (options.watch) return options.watch(id, 'check', '', body ?? {})
+        const stamp = '2026-12-15T13:00:00+00:00'
+        const watches = (site.watches ?? []).map((watch) => {
+          if (watch.price_cents === null) {
+            return {
+              ...watch,
+              price_cents: 3000,
+              currency: 'USD',
+              price_text: '$30.00',
+              on_sale: false,
+              last_checked_at: stamp,
+              last_error: null,
+            }
+          }
+          if (watch.price_cents === 3000) {
+            return {
+              ...watch,
+              price_cents: 2400,
+              currency: 'USD',
+              price_text: '$24.00',
+              on_sale: true,
+              last_checked_at: stamp,
+              last_error: null,
+            }
+          }
+          return { ...watch, last_checked_at: stamp, last_error: null }
+        })
+        const changed = (site.watches ?? []).some((watch) => watch.price_cents === 3000)
+        const changes = changed
+          ? [
+              {
+                id: 1,
+                site_id: id,
+                watch_id: watches[0]?.id ?? 'watch-1',
+                product_name: watches[0]?.name ?? 'Holiday Bundle',
+                url: watches[0]?.url ?? '',
+                change_type: 'went_on_sale',
+                old_price_cents: 3000,
+                new_price_cents: 2400,
+                old_price_text: '$30.00',
+                new_price_text: '$24.00',
+                old_on_sale: false,
+                new_on_sale: true,
+                note: 'Holiday Bundle is now on sale at $24.00 (was $30.00).',
+                status: 'applied',
+                error: null,
+                created_at: stamp,
+              },
+              ...(site.watch_changes ?? []),
+            ]
+          : site.watch_changes ?? []
+        const next = {
+          ...site,
+          watches,
+          watch_changes: changes,
+          sale_watch_last_checked_at: stamp,
+          sale_watch_error: null,
+          updated_at: stamp,
+        }
+        sites = sites.map((item) => (item.id === id ? next : item))
+        return jsonResponse({
+          site: next,
+          checked: watches.length,
+          changed: changed ? 1 : 0,
+          applied: changed ? 1 : 0,
+          failed: 0,
+          errors: [],
+          message: changed
+            ? 'Checked 1 product(s). Updated 1 change(s) and republished.'
+            : 'Checked 1 product(s). No price changes.',
+        })
+      }
+      if (method === 'PATCH' && watchId) {
+        if (options.watch) return options.watch(id, 'edit', watchId, body ?? {})
+        const watches = (site.watches ?? []).map((watch) =>
+          watch.id === watchId
+            ? {
+                ...watch,
+                name: String(body?.name ?? watch.name),
+                url: String(body?.url ?? watch.url),
+              }
+            : watch,
+        )
+        const next = { ...site, watches }
+        sites = sites.map((item) => (item.id === id ? next : item))
+        return jsonResponse(next)
+      }
+      if (method === 'DELETE' && watchId) {
+        if (options.watch) return options.watch(id, 'remove', watchId, body ?? {})
+        const next = {
+          ...site,
+          watches: (site.watches ?? []).filter((watch) => watch.id !== watchId),
+        }
+        sites = sites.map((item) => (item.id === id ? next : item))
+        return jsonResponse(next)
       }
     }
     if (id && action === 'duplicate' && method === 'POST') {
@@ -903,5 +1038,92 @@ describe('Websites builder page', () => {
         'That domain is already connected to another site. Remove it there first.',
       ),
     ).toBeInTheDocument()
+  })
+
+  it('adds, edits, checks and removes watched products', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const site = makeSite({
+      watches: [
+        {
+          id: 'watch-1',
+          site_id: 'site-1',
+          name: 'Holiday Bundle',
+          url: 'https://example.com/bundle',
+          price_cents: 3000,
+          currency: 'USD',
+          price_text: '$30.00',
+          on_sale: false,
+          source: 'json-ld',
+          last_checked_at: '2026-12-15T09:00:00+00:00',
+          last_error: null,
+          created_at: '2026-12-15T08:00:00+00:00',
+          updated_at: '2026-12-15T09:00:00+00:00',
+        },
+      ],
+      watch_changes: [],
+    })
+    const { requests } = installApi({ initial: [site] })
+    render(<WebsitesPage />)
+    await screen.findByRole('heading', { level: 2, name: 'Harbor Coffee' })
+
+    expect(screen.getByText('Sale watch')).toBeInTheDocument()
+    expect(screen.getByText('Holiday Bundle')).toBeInTheDocument()
+    expect(screen.getByText('$30.00')).toBeInTheDocument()
+    expect(screen.getByText(/Checked/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Check now' }))
+    expect(await screen.findByText('$24.00')).toBeInTheDocument()
+    expect(screen.getByText('On sale')).toBeInTheDocument()
+    expect(
+      screen.getByText('Holiday Bundle is now on sale at $24.00 (was $30.00).'),
+    ).toBeInTheDocument()
+    expect(
+      requests.some(
+        (item) =>
+          item.method === 'POST' && item.url === '/api/built-sites/site-1/watches/check',
+      ),
+    ).toBe(true)
+
+    fireEvent.change(screen.getByLabelText('Product name'), {
+      target: { value: 'Winter Mug' },
+    })
+    fireEvent.change(screen.getByLabelText('Product URL'), {
+      target: { value: 'https://example.com/mug' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add watch' }))
+    expect(await screen.findByText('Product added to sale watch.')).toBeInTheDocument()
+    expect(screen.getByText('Winter Mug')).toBeInTheDocument()
+    expect(
+      requests.some(
+        (item) =>
+          item.method === 'POST' && item.url === '/api/built-sites/site-1/watches',
+      ),
+    ).toBe(true)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Holiday Bundle' }))
+    fireEvent.change(screen.getByLabelText('Edit product name'), {
+      target: { value: 'Holiday Coffee Bundle' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save watch' }))
+    expect(await screen.findByText('Watched product updated.')).toBeInTheDocument()
+    expect(screen.getByText('Holiday Coffee Bundle')).toBeInTheDocument()
+    expect(
+      requests.some(
+        (item) =>
+          item.method === 'PATCH' &&
+          item.url === '/api/built-sites/site-1/watches/watch-1',
+      ),
+    ).toBe(true)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Holiday Coffee Bundle' }))
+    expect(await screen.findByText('Watched product removed.')).toBeInTheDocument()
+    expect(screen.queryByText('Holiday Coffee Bundle')).not.toBeInTheDocument()
+    expect(
+      requests.some(
+        (item) =>
+          item.method === 'DELETE' &&
+          item.url === '/api/built-sites/site-1/watches/watch-1',
+      ),
+    ).toBe(true)
   })
 })

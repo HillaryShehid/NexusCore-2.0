@@ -68,6 +68,11 @@ def _summary(row: Any) -> dict[str, Any]:
     data["domain_error"] = data.get("domain_error") or None
     data["domain_checked_at"] = data.get("domain_checked_at")
     data["domain_connected_at"] = data.get("domain_connected_at")
+    data["watch_count"] = int(data.get("watch_count") or 0)
+    data["sale_watch_last_checked_at"] = data.get("sale_watch_last_checked_at")
+    data["sale_watch_error"] = data.get("sale_watch_error") or None
+    data["sale_watch_last_note"] = str(data.get("sale_watch_last_note") or "")
+    data["sale_watch_last_changed_at"] = data.get("sale_watch_last_changed_at")
     try:
         records = json.loads(str(data.get("domain_dns_records_json") or "[]"))
     except ValueError:
@@ -79,6 +84,26 @@ def _summary(row: Any) -> dict[str, Any]:
 def _site(row: Any) -> dict[str, Any]:
     data = _summary(row)
     data["html"] = str(data.get("html") or "")
+    return data
+
+
+def _watch(row: Any) -> dict[str, Any]:
+    data = dict(row)
+    data["on_sale"] = bool(data.get("on_sale"))
+    data["price_cents"] = (
+        int(data["price_cents"]) if data.get("price_cents") is not None else None
+    )
+    data["last_error"] = data.get("last_error") or None
+    return data
+
+
+def _watch_change(row: Any) -> dict[str, Any]:
+    data = dict(row)
+    data["old_on_sale"] = bool(data.get("old_on_sale"))
+    data["new_on_sale"] = bool(data.get("new_on_sale"))
+    for key in ("old_price_cents", "new_price_cents"):
+        data[key] = int(data[key]) if data.get(key) is not None else None
+    data["error"] = data.get("error") or None
     return data
 
 
@@ -102,7 +127,11 @@ class BuiltSiteStore:
                 " last_published_at, publish_error, custom_domain, domain_status,"
                 " domain_zone_id, domain_zone_name, domain_worker_domain_id,"
                 " domain_dns_records_json, domain_error, domain_checked_at,"
-                " domain_connected_at, created_at, updated_at"
+                " domain_connected_at, sale_watch_last_checked_at, sale_watch_error,"
+                " sale_watch_last_note, sale_watch_last_changed_at,"
+                " (SELECT COUNT(*) FROM built_site_watches w"
+                "  WHERE w.site_id = built_sites.id) AS watch_count,"
+                " created_at, updated_at"
                 " FROM built_sites WHERE user_id = ?"
                 " ORDER BY updated_at DESC, rowid DESC LIMIT 200",
                 (user_id,),
@@ -115,7 +144,13 @@ class BuiltSiteStore:
                 "SELECT * FROM built_sites WHERE id = ? AND user_id = ?",
                 (site_id, user_id),
             ).fetchone()
-        return _site(row) if row is not None else None
+        if row is None:
+            return None
+        site = _site(row)
+        site["watches"] = self.list_watches(site_id, user_id)
+        site["watch_count"] = len(site["watches"])
+        site["watch_changes"] = self.list_watch_changes(site_id, user_id)
+        return site
 
     def get_public(self, slug: str) -> dict[str, Any] | None:
         cleaned = (slug or "").strip().lower()
@@ -281,12 +316,255 @@ class BuiltSiteStore:
 
     def delete(self, site_id: str, user_id: str = LOCAL_USER_ID) -> bool:
         with closing(connect(self.path)) as connection:
+            connection.execute(
+                "DELETE FROM built_site_watch_changes WHERE site_id = ? AND user_id = ?",
+                (site_id, user_id),
+            )
+            connection.execute(
+                "DELETE FROM built_site_watches WHERE site_id = ? AND user_id = ?",
+                (site_id, user_id),
+            )
             cursor = connection.execute(
                 "DELETE FROM built_sites WHERE id = ? AND user_id = ?",
                 (site_id, user_id),
             )
             connection.commit()
         return cursor.rowcount > 0
+
+    def list_watches(
+        self, site_id: str, user_id: str = LOCAL_USER_ID
+    ) -> list[dict[str, Any]]:
+        with closing(connect(self.path)) as connection:
+            rows = connection.execute(
+                "SELECT * FROM built_site_watches"
+                " WHERE site_id = ? AND user_id = ?"
+                " ORDER BY created_at ASC, rowid ASC",
+                (site_id, user_id),
+            ).fetchall()
+        return [_watch(row) for row in rows]
+
+    def list_watch_changes(
+        self, site_id: str, user_id: str = LOCAL_USER_ID, *, limit: int = 20
+    ) -> list[dict[str, Any]]:
+        with closing(connect(self.path)) as connection:
+            rows = connection.execute(
+                "SELECT * FROM built_site_watch_changes"
+                " WHERE site_id = ? AND user_id = ?"
+                " ORDER BY id DESC LIMIT ?",
+                (site_id, user_id, max(1, min(int(limit), 100))),
+            ).fetchall()
+        return [_watch_change(row) for row in rows]
+
+    def list_watch_sites(self) -> list[dict[str, str]]:
+        with closing(connect(self.path)) as connection:
+            rows = connection.execute(
+                "SELECT DISTINCT site_id, user_id FROM built_site_watches"
+                " ORDER BY site_id ASC"
+            ).fetchall()
+        return [
+            {"site_id": str(row["site_id"]), "user_id": str(row["user_id"])}
+            for row in rows
+        ]
+
+    def add_watch(
+        self,
+        site_id: str,
+        user_id: str,
+        *,
+        name: str,
+        url: str,
+        max_watches: int = 20,
+    ) -> dict[str, Any]:
+        current = self.get(site_id, user_id)
+        if current is None:
+            raise LookupError("That site is not in your account.")
+        if current["status"] != "ready":
+            raise ValueError("Only a finished site can watch products.")
+        if len(current.get("watches") or []) >= max_watches:
+            raise ValueError(
+                f"A site can watch up to {max_watches} products. Remove one first."
+            )
+        timestamp = _now()
+        with closing(connect(self.path)) as connection:
+            connection.execute(
+                "INSERT INTO built_site_watches"
+                " (id, site_id, user_id, name, url, created_at, updated_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (uuid4().hex, site_id, user_id, name, url, timestamp, timestamp),
+            )
+            connection.commit()
+        return self.get(site_id, user_id)  # type: ignore[return-value]
+
+    def update_watch(
+        self,
+        watch_id: str,
+        site_id: str,
+        user_id: str,
+        *,
+        name: str,
+        url: str,
+    ) -> dict[str, Any]:
+        current = self.get(site_id, user_id)
+        if current is None:
+            raise LookupError("That site is not in your account.")
+        watch = next(
+            (item for item in current.get("watches") or [] if item["id"] == watch_id),
+            None,
+        )
+        if watch is None:
+            raise LookupError("That watched product is not on this site.")
+        timestamp = _now()
+        with closing(connect(self.path)) as connection:
+            if url != watch["url"]:
+                # A new URL is a new product baseline; do not compare its price
+                # with the old page's price.
+                connection.execute(
+                    "UPDATE built_site_watches SET name = ?, url = ?,"
+                    " price_cents = NULL, currency = '', price_text = '',"
+                    " on_sale = 0, source = '', last_checked_at = NULL,"
+                    " last_error = '', updated_at = ?"
+                    " WHERE id = ? AND site_id = ? AND user_id = ?",
+                    (name, url, timestamp, watch_id, site_id, user_id),
+                )
+            else:
+                connection.execute(
+                    "UPDATE built_site_watches SET name = ?, updated_at = ?"
+                    " WHERE id = ? AND site_id = ? AND user_id = ?",
+                    (name, timestamp, watch_id, site_id, user_id),
+                )
+            connection.commit()
+        return self.get(site_id, user_id)  # type: ignore[return-value]
+
+    def delete_watch(
+        self, watch_id: str, site_id: str, user_id: str
+    ) -> bool:
+        with closing(connect(self.path)) as connection:
+            cursor = connection.execute(
+                "DELETE FROM built_site_watches"
+                " WHERE id = ? AND site_id = ? AND user_id = ?",
+                (watch_id, site_id, user_id),
+            )
+            connection.commit()
+        return cursor.rowcount > 0
+
+    def record_watch_check(
+        self,
+        watch_id: str,
+        site_id: str,
+        user_id: str,
+        *,
+        checked_at: str,
+        error: str = "",
+        update_price: bool = False,
+        price_cents: int | None = None,
+        currency: str = "",
+        price_text: str = "",
+        on_sale: bool = False,
+        source: str = "",
+    ) -> None:
+        with closing(connect(self.path)) as connection:
+            if update_price:
+                connection.execute(
+                    "UPDATE built_site_watches SET price_cents = ?, currency = ?,"
+                    " price_text = ?, on_sale = ?, source = ?, last_checked_at = ?,"
+                    " last_error = ?, updated_at = ?"
+                    " WHERE id = ? AND site_id = ? AND user_id = ?",
+                    (
+                        price_cents,
+                        currency,
+                        price_text,
+                        1 if on_sale else 0,
+                        source,
+                        checked_at,
+                        error or "",
+                        checked_at,
+                        watch_id,
+                        site_id,
+                        user_id,
+                    ),
+                )
+            else:
+                connection.execute(
+                    "UPDATE built_site_watches SET last_checked_at = ?,"
+                    " last_error = ?, updated_at = ?"
+                    " WHERE id = ? AND site_id = ? AND user_id = ?",
+                    (checked_at, error or "", checked_at, watch_id, site_id, user_id),
+                )
+            connection.commit()
+
+    def record_watch_change(
+        self,
+        site_id: str,
+        user_id: str,
+        *,
+        watch: dict[str, Any],
+        change: dict[str, Any],
+        status: str,
+        error: str = "",
+        created_at: str,
+    ) -> dict[str, Any]:
+        with closing(connect(self.path)) as connection:
+            cursor = connection.execute(
+                "INSERT INTO built_site_watch_changes"
+                " (site_id, watch_id, user_id, product_name, url, change_type,"
+                " old_price_cents, new_price_cents, old_price_text, new_price_text,"
+                " old_on_sale, new_on_sale, note, status, error, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    site_id,
+                    str(watch["id"]),
+                    user_id,
+                    str(watch.get("name") or "Product"),
+                    str(watch.get("url") or ""),
+                    str(change.get("change_type") or "price_changed"),
+                    change.get("old_price_cents"),
+                    change.get("new_price_cents"),
+                    str(change.get("old_price_text") or ""),
+                    str(change.get("new_price_text") or ""),
+                    1 if change.get("old_on_sale") else 0,
+                    1 if change.get("new_on_sale") else 0,
+                    str(change.get("note") or ""),
+                    status,
+                    error or "",
+                    created_at,
+                ),
+            )
+            change_id = int(cursor.lastrowid or 0)
+            connection.execute(
+                "UPDATE built_sites SET sale_watch_last_note = ?,"
+                " sale_watch_last_changed_at = ?, updated_at = ?"
+                " WHERE id = ? AND user_id = ?",
+                (
+                    str(change.get("note") or ""),
+                    created_at,
+                    created_at,
+                    site_id,
+                    user_id,
+                ),
+            )
+            connection.commit()
+            row = connection.execute(
+                "SELECT * FROM built_site_watch_changes WHERE id = ?",
+                (change_id,),
+            ).fetchone()
+        return _watch_change(row) if row is not None else {}
+
+    def set_site_watch_status(
+        self,
+        site_id: str,
+        user_id: str,
+        *,
+        checked_at: str,
+        error: str = "",
+    ) -> None:
+        with closing(connect(self.path)) as connection:
+            connection.execute(
+                "UPDATE built_sites SET sale_watch_last_checked_at = ?,"
+                " sale_watch_error = ?, updated_at = ?"
+                " WHERE id = ? AND user_id = ?",
+                (checked_at, error or "", checked_at, site_id, user_id),
+            )
+            connection.commit()
 
     def publish(self, site_id: str, user_id: str = LOCAL_USER_ID) -> dict[str, Any]:
         current = self.get(site_id, user_id)

@@ -3449,6 +3449,11 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
       domain_checked_at: site.domain_checked_at ?? null,
       domain_connected_at: site.domain_connected_at ?? null,
       domain_dns_records: site.domain_dns_records ?? [],
+      watch_count: site.watches?.length ?? 0,
+      sale_watch_last_checked_at: site.sale_watch_last_checked_at ?? null,
+      sale_watch_error: site.sale_watch_error ?? null,
+      sale_watch_last_note: site.sale_watch_last_note ?? '',
+      sale_watch_last_changed_at: site.sale_watch_last_changed_at ?? null,
       created_at: site.created_at,
       updated_at: site.updated_at,
     })
@@ -3569,6 +3574,93 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
           notFound('built site')
         }
         return undefined
+      }
+      if (sub === 'watches' && method === 'POST' && !subId) {
+        const url = text(payload.url).trim()
+        if (!/^https?:\/\/[^\s]+$/i.test(url)) {
+          fail('Add a full http:// or https:// product URL.')
+        }
+        const stamp = nowIso()
+        const watch = {
+          id: nextStringId('watch'),
+          site_id: site.id,
+          name: text(payload.name).trim() || 'Watched product',
+          url,
+          price_cents: null,
+          currency: '',
+          price_text: '',
+          on_sale: false,
+          source: '',
+          last_checked_at: null,
+          last_error: null,
+          created_at: stamp,
+          updated_at: stamp,
+        }
+        site.watches = [...(site.watches ?? []), watch]
+        site.updated_at = stamp
+        return site
+      }
+      if (sub === 'watches' && subId === 'check' && method === 'POST') {
+        const stamp = nowIso()
+        const watches = site.watches ?? []
+        for (const watch of watches) {
+          if (watch.price_cents === null) {
+            watch.price_cents = 2400
+            watch.currency = 'USD'
+            watch.price_text = '$24.00'
+            watch.on_sale = false
+            watch.source = 'demo'
+          }
+          watch.last_checked_at = stamp
+          watch.last_error = null
+          watch.updated_at = stamp
+        }
+        site.sale_watch_last_checked_at = stamp
+        site.sale_watch_error = null
+        site.updated_at = stamp
+        return {
+          site,
+          checked: watches.length,
+          changed: 0,
+          applied: 0,
+          failed: 0,
+          errors: [],
+          message: watches.length
+            ? `Checked ${watches.length} product(s). No price changes.`
+            : 'No products are watched yet.',
+        }
+      }
+      if (sub === 'watches' && subId && method === 'PATCH') {
+        const watch = (site.watches ?? []).find((item) => item.id === subId)
+        if (!watch) {
+          notFound('watched product')
+        }
+        const url = text(payload.url).trim()
+        if (!/^https?:\/\/[^\s]+$/i.test(url)) {
+          fail('Add a full http:// or https:// product URL.')
+        }
+        if (url !== watch.url) {
+          watch.price_cents = null
+          watch.currency = ''
+          watch.price_text = ''
+          watch.on_sale = false
+          watch.last_checked_at = null
+          watch.last_error = null
+        }
+        watch.name = text(payload.name).trim() || watch.name
+        watch.url = url
+        watch.updated_at = nowIso()
+        site.updated_at = watch.updated_at
+        return site
+      }
+      if (sub === 'watches' && subId && method === 'DELETE') {
+        const before = (site.watches ?? []).length
+        site.watches = (site.watches ?? []).filter((item) => item.id !== subId)
+        if (site.watches.length === before) {
+          notFound('watched product')
+        }
+        site.updated_at = nowIso()
+        return site
       }
       if (sub && (method === 'POST' || sub === 'worker-name' || sub === 'domain')) {
         if (sub === 'duplicate') {

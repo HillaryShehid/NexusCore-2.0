@@ -36,6 +36,11 @@ from app.services.model_gateway import (
     ProviderBusyError,
     ProviderError,
 )
+from app.services.sale_watch import (
+    check_site_watches,
+    clean_watch_name,
+    clean_watch_url,
+)
 from app.services.site_builder import (
     AUDIT_TEXT_LIMIT,
     BUILD_MAX_TOKENS,
@@ -147,12 +152,69 @@ class BuiltSiteSummaryOut(BaseModel):
     domain_checked_at: str | None = None
     domain_connected_at: str | None = None
     domain_dns_records: list[dict[str, Any]] = Field(default_factory=list)
+    watch_count: int = 0
+    sale_watch_last_checked_at: str | None = None
+    sale_watch_error: str | None = None
+    sale_watch_last_note: str = ""
+    sale_watch_last_changed_at: str | None = None
     created_at: str
     updated_at: str
 
 
+class SiteWatchOut(BaseModel):
+    id: str
+    site_id: str
+    name: str
+    url: str
+    price_cents: int | None = None
+    currency: str = ""
+    price_text: str = ""
+    on_sale: bool = False
+    source: str = ""
+    last_checked_at: str | None = None
+    last_error: str | None = None
+    created_at: str
+    updated_at: str
+
+
+class SiteWatchChangeOut(BaseModel):
+    id: int
+    site_id: str
+    watch_id: str
+    product_name: str
+    url: str
+    change_type: str
+    old_price_cents: int | None = None
+    new_price_cents: int | None = None
+    old_price_text: str = ""
+    new_price_text: str = ""
+    old_on_sale: bool = False
+    new_on_sale: bool = False
+    note: str
+    status: str
+    error: str | None = None
+    created_at: str
+
+
 class BuiltSiteOut(BuiltSiteSummaryOut):
     html: str
+    watches: list[SiteWatchOut] = Field(default_factory=list)
+    watch_changes: list[SiteWatchChangeOut] = Field(default_factory=list)
+
+
+class SiteWatchIn(BaseModel):
+    name: str | None = Field(default=None, max_length=120)
+    url: str = Field(min_length=1, max_length=2048)
+
+
+class SiteWatchCheckOut(BaseModel):
+    site: BuiltSiteOut
+    checked: int
+    changed: int
+    applied: int
+    failed: int
+    errors: list[str] = Field(default_factory=list)
+    message: str
 
 
 class BuildSiteIn(BaseModel):
@@ -756,6 +818,27 @@ def _publish_to_cloudflare(
         last_published_at=_now(),
     )
     return _restore_domain_after_publish(store, updated, user_id)
+
+
+def republish_site_for_watch(
+    store: BuiltSiteStore, site_id: str, user_id: str
+) -> dict[str, Any]:
+    """Republish a site after a sale-watch revision, keeping Render fallback."""
+    site = _owned(store, site_id, user_id)
+    if not site.get("published"):
+        return site
+    if not cloudflare_service.cloudflare_configured():
+        return store.record_publish(
+            site_id,
+            user_id,
+            provider="render",
+            worker_name=str(site.get("worker_name") or ""),
+            worker_url=str(site.get("worker_url") or ""),
+            status="fallback",
+            error=None,
+            last_published_at=_now(),
+        )
+    return _publish_to_cloudflare(store, site, user_id)
 
 
 @router.get("", response_model=list[BuiltSiteSummaryOut])
@@ -1703,6 +1786,89 @@ def remove_site_domain(
             raise _cloudflare_http_error(exc) from exc
     updated = store.clear_domain(site_id, user.id)
     return _domain_response(updated, message="Custom domain removed.")
+
+
+@router.post("/{site_id}/watches", response_model=BuiltSiteOut, status_code=201)
+def add_site_watch(
+    site_id: str,
+    payload: SiteWatchIn,
+    store: BuiltSiteStore = Depends(get_built_site_store),
+    user: AuthUser = Depends(get_current_user),
+) -> BuiltSiteOut:
+    current = _owned(store, site_id, user.id)
+    if current["status"] != "ready":
+        raise HTTPException(
+            status_code=409, detail="Only a finished site can watch products."
+        )
+    try:
+        url = clean_watch_url(payload.url)
+        name = clean_watch_name(payload.name, url)
+        site = store.add_watch(site_id, user.id, name=name, url=url)
+    except (LookupError, ValueError) as exc:
+        _raise(exc)
+    return BuiltSiteOut(**site)
+
+
+@router.patch("/{site_id}/watches/{watch_id}", response_model=BuiltSiteOut)
+def update_site_watch(
+    site_id: str,
+    watch_id: str,
+    payload: SiteWatchIn,
+    store: BuiltSiteStore = Depends(get_built_site_store),
+    user: AuthUser = Depends(get_current_user),
+) -> BuiltSiteOut:
+    _owned(store, site_id, user.id)
+    try:
+        url = clean_watch_url(payload.url)
+        name = clean_watch_name(payload.name, url)
+        site = store.update_watch(
+            watch_id, site_id, user.id, name=name, url=url
+        )
+    except (LookupError, ValueError) as exc:
+        _raise(exc)
+    return BuiltSiteOut(**site)
+
+
+@router.delete("/{site_id}/watches/{watch_id}", response_model=BuiltSiteOut)
+def delete_site_watch(
+    site_id: str,
+    watch_id: str,
+    store: BuiltSiteStore = Depends(get_built_site_store),
+    user: AuthUser = Depends(get_current_user),
+) -> BuiltSiteOut:
+    _owned(store, site_id, user.id)
+    if not store.delete_watch(watch_id, site_id, user.id):
+        raise HTTPException(
+            status_code=404, detail="That watched product is not on this site."
+        )
+    return BuiltSiteOut(**store.get(site_id, user.id))  # type: ignore[arg-type]
+
+
+@router.post("/{site_id}/watches/check", response_model=SiteWatchCheckOut)
+def check_site_watches_now(
+    site_id: str,
+    store: BuiltSiteStore = Depends(get_built_site_store),
+    gateway: ModelGateway = Depends(get_gateway),
+    user: AuthUser = Depends(get_current_user),
+) -> SiteWatchCheckOut:
+    current = _owned(store, site_id, user.id)
+    if current["status"] != "ready":
+        raise HTTPException(
+            status_code=409, detail="Only a finished site can watch products."
+        )
+    try:
+        result = check_site_watches(
+            store,
+            site_id,
+            user.id,
+            gateway=gateway,
+            republish_fn=lambda updated: republish_site_for_watch(
+                store, site_id, user.id
+            ),
+        )
+    except (LookupError, ValueError) as exc:
+        _raise(exc)
+    return SiteWatchCheckOut(**result)
 
 
 @public_router.get("/s/{slug}", response_class=HTMLResponse)

@@ -53,6 +53,7 @@ from app.services.key_vault import EncryptedKeyCodec
 from app.services.email_inbox import run_email_scheduler
 from app.services.owner_jobs import run_owner_job_scheduler
 from app.services.reminders import run_reminder_scheduler
+from app.services.sale_watch import run_sale_watch_scheduler
 
 logger = logging.getLogger("nexuscore.startup")
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -238,12 +239,22 @@ async def lifespan(app: FastAPI):
             name="nexus-email-inbox",
         ).start()
 
+    stop_sale_watch = threading.Event()
+    if os.environ.get("NEXUS_SALE_WATCH_SCHEDULER", "1") != "0":
+        threading.Thread(
+            target=run_sale_watch_scheduler,
+            args=(stop_sale_watch, settings.database_path, app),
+            daemon=True,
+            name="nexus-sale-watch",
+        ).start()
+
     try:
         yield
     finally:
         stop_reminders.set()
         stop_owner_jobs.set()
         stop_email.set()
+        stop_sale_watch.set()
 
 
 def create_app(

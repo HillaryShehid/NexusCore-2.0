@@ -1987,6 +1987,51 @@ export type SiteDomainResult = {
   checked_at: string | null
 }
 
+export type SiteWatch = {
+  id: string
+  site_id: string
+  name: string
+  url: string
+  price_cents: number | null
+  currency: string
+  price_text: string
+  on_sale: boolean
+  source: string
+  last_checked_at: string | null
+  last_error: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type SiteWatchChange = {
+  id: number
+  site_id: string
+  watch_id: string
+  product_name: string
+  url: string
+  change_type: string
+  old_price_cents: number | null
+  new_price_cents: number | null
+  old_price_text: string
+  new_price_text: string
+  old_on_sale: boolean
+  new_on_sale: boolean
+  note: string
+  status: 'applied' | 'failed' | string
+  error: string | null
+  created_at: string
+}
+
+export type SiteWatchCheckResult = {
+  site: BuiltSite
+  checked: number
+  changed: number
+  applied: number
+  failed: number
+  errors: string[]
+  message: string
+}
+
 export type BuiltSiteSummary = {
   id: string
   title: string
@@ -2017,12 +2062,19 @@ export type BuiltSiteSummary = {
   domain_checked_at?: string | null
   domain_connected_at?: string | null
   domain_dns_records?: SiteDnsRecord[]
+  watch_count?: number
+  sale_watch_last_checked_at?: string | null
+  sale_watch_error?: string | null
+  sale_watch_last_note?: string
+  sale_watch_last_changed_at?: string | null
   created_at: string
   updated_at: string
 }
 
 export type BuiltSite = BuiltSiteSummary & {
   html: string
+  watches?: SiteWatch[]
+  watch_changes?: SiteWatchChange[]
 }
 
 /** Full shareable URL for a published site, pointed at the backend. */
@@ -2159,6 +2211,46 @@ export function getBuiltSiteDomainStatus(
 ): Promise<SiteDomainResult> {
   return request<SiteDomainResult>(
     `/api/built-sites/${encodeURIComponent(siteId)}/domain/status`,
+  )
+}
+
+export function addBuiltSiteWatch(
+  siteId: string,
+  input: { name?: string; url: string },
+): Promise<BuiltSite> {
+  return jsonPost<BuiltSite>(
+    `/api/built-sites/${encodeURIComponent(siteId)}/watches`,
+    input,
+  )
+}
+
+export function updateBuiltSiteWatch(
+  siteId: string,
+  watchId: string,
+  input: { name?: string; url: string },
+): Promise<BuiltSite> {
+  return jsonPatch<BuiltSite>(
+    `/api/built-sites/${encodeURIComponent(siteId)}/watches/${encodeURIComponent(watchId)}`,
+    input,
+  )
+}
+
+export function deleteBuiltSiteWatch(
+  siteId: string,
+  watchId: string,
+): Promise<BuiltSite> {
+  return request<BuiltSite>(
+    `/api/built-sites/${encodeURIComponent(siteId)}/watches/${encodeURIComponent(watchId)}`,
+    { method: 'DELETE' },
+  )
+}
+
+export function checkBuiltSiteWatches(
+  siteId: string,
+): Promise<SiteWatchCheckResult> {
+  return jsonPost<SiteWatchCheckResult>(
+    `/api/built-sites/${encodeURIComponent(siteId)}/watches/check`,
+    {},
   )
 }
 

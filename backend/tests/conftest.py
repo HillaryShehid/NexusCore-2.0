@@ -21,6 +21,7 @@ os.environ["TURSO_AUTH_TOKEN"] = ""
 os.environ["AGENTMAIL_API_KEY"] = ""
 os.environ["NEXUS_AGENTMAIL_KEY_FILE"] = "/nonexistent/agentmail-test-key.txt"
 os.environ["NEXUS_EMAIL_SCHEDULER"] = "0"
+os.environ["NEXUS_SALE_WATCH_SCHEDULER"] = "0"
 # Tests must never read the developer's real Cloudflare token or call the
 # live Workers API. Cloudflare tests opt in with monkeypatch.
 os.environ["CLOUDFLARE_API_TOKEN"] = ""

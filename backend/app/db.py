@@ -385,12 +385,61 @@ CREATE TABLE IF NOT EXISTS built_sites (
     domain_error TEXT NOT NULL DEFAULT '',
     domain_checked_at TEXT,
     domain_connected_at TEXT,
+    sale_watch_last_checked_at TEXT,
+    sale_watch_error TEXT NOT NULL DEFAULT '',
+    sale_watch_last_note TEXT NOT NULL DEFAULT '',
+    sale_watch_last_changed_at TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_built_sites_user_updated
     ON built_sites (user_id, updated_at DESC);
+
+-- Products a built site watches for price drops and sales. The checker stores
+-- the last applied price and keeps a short change history per site.
+CREATE TABLE IF NOT EXISTS built_site_watches (
+    id TEXT PRIMARY KEY,
+    site_id TEXT NOT NULL REFERENCES built_sites(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    name TEXT NOT NULL,
+    url TEXT NOT NULL,
+    price_cents INTEGER,
+    currency TEXT NOT NULL DEFAULT '',
+    price_text TEXT NOT NULL DEFAULT '',
+    on_sale INTEGER NOT NULL DEFAULT 0,
+    source TEXT NOT NULL DEFAULT '',
+    last_checked_at TEXT,
+    last_error TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_built_site_watches_site
+    ON built_site_watches (site_id, created_at ASC);
+
+CREATE TABLE IF NOT EXISTS built_site_watch_changes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    site_id TEXT NOT NULL REFERENCES built_sites(id) ON DELETE CASCADE,
+    watch_id TEXT NOT NULL,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    product_name TEXT NOT NULL,
+    url TEXT NOT NULL,
+    change_type TEXT NOT NULL,
+    old_price_cents INTEGER,
+    new_price_cents INTEGER,
+    old_price_text TEXT NOT NULL DEFAULT '',
+    new_price_text TEXT NOT NULL DEFAULT '',
+    old_on_sale INTEGER NOT NULL DEFAULT 0,
+    new_on_sale INTEGER NOT NULL DEFAULT 0,
+    note TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'applied',
+    error TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_built_site_watch_changes_site
+    ON built_site_watch_changes (site_id, id DESC);
 
 CREATE TABLE IF NOT EXISTS emails (
     id TEXT PRIMARY KEY,
@@ -928,6 +977,10 @@ def _initialize(path: str | Path) -> None:
             ("domain_error", "TEXT NOT NULL DEFAULT ''"),
             ("domain_checked_at", "TEXT"),
             ("domain_connected_at", "TEXT"),
+            ("sale_watch_last_checked_at", "TEXT"),
+            ("sale_watch_error", "TEXT NOT NULL DEFAULT ''"),
+            ("sale_watch_last_note", "TEXT NOT NULL DEFAULT ''"),
+            ("sale_watch_last_changed_at", "TEXT"),
         ):
             if name not in built_site_columns:
                 connection.execute(

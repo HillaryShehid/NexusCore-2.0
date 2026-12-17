@@ -1630,6 +1630,311 @@
   line-height: 1.45;
 }
 
+/* Sale watch: watched products, prices, sale badges and change history */
+.nx-app .wb-page .wb-watch-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid rgba(95, 240, 211, 0.18);
+  border-radius: 14px;
+  background: rgba(95, 240, 211, 0.035);
+}
+
+.nx-app .wb-page .wb-watch-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.nx-app .wb-page .wb-watch-title-wrap {
+  display: flex;
+  flex: 1 1 260px;
+  gap: 10px;
+  min-width: 0;
+}
+
+.nx-app .wb-page .wb-watch-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid rgba(95, 240, 211, 0.28);
+  border-radius: 12px;
+  background: rgba(95, 240, 211, 0.08);
+  color: var(--teal);
+}
+
+.nx-app .wb-page .wb-watch-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.nx-app .wb-page .wb-watch-head .wb-hint {
+  margin: 3px 0 0;
+}
+
+.nx-app .wb-page .wb-watch-head .wb-btn svg,
+.nx-app .wb-page .wb-watch-card-tools .wb-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.nx-app .wb-page .wb-watch-form,
+.nx-app .wb-page .wb-watch-edit {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+
+.nx-app .wb-page .wb-watch-form label,
+.nx-app .wb-page .wb-watch-edit label {
+  display: flex;
+  flex: 1 1 220px;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.nx-app .wb-page .wb-watch-form label > span,
+.nx-app .wb-page .wb-watch-edit label > span {
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.nx-app .wb-page .wb-watch-form input,
+.nx-app .wb-page .wb-watch-edit input {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 7px 11px;
+  border: 1px solid var(--line-soft);
+  border-radius: 9px;
+  background: rgba(4, 8, 10, 0.6);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.nx-app .wb-page .wb-watch-form input::placeholder,
+.nx-app .wb-page .wb-watch-edit input::placeholder {
+  color: var(--text-3);
+}
+
+.nx-app .wb-page .wb-watch-form input:focus-visible,
+.nx-app .wb-page .wb-watch-edit input:focus-visible {
+  border-color: rgba(95, 240, 211, 0.42);
+  outline: 2px solid rgba(95, 240, 211, 0.3);
+  outline-offset: 1px;
+}
+
+.nx-app .wb-page .wb-watch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nx-app .wb-page .wb-watch-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: rgba(4, 8, 10, 0.35);
+}
+
+.nx-app .wb-page .wb-watch-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+
+.nx-app .wb-page .wb-watch-card-title {
+  display: flex;
+  flex: 1 1 220px;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.nx-app .wb-page .wb-watch-card-title strong {
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 14px;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.nx-app .wb-page .wb-watch-card-title a {
+  color: var(--text-3);
+  font-size: 11px;
+  line-height: 1.4;
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.18);
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+
+.nx-app .wb-page .wb-watch-card-tools,
+.nx-app .wb-page .wb-watch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.nx-app .wb-page .wb-watch-card-tools .wb-btn {
+  min-height: 30px;
+  padding: 5px 10px;
+  font-size: 11px;
+}
+
+.nx-app .wb-page .wb-watch-card-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.nx-app .wb-page .wb-watch-price {
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.nx-app .wb-page .wb-watch-sale {
+  padding: 2px 8px;
+  border: 1px solid rgba(217, 179, 108, 0.35);
+  border-radius: 999px;
+  background: rgba(217, 179, 108, 0.09);
+  color: var(--warn-text);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.nx-app .wb-page .wb-watch-checked {
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.nx-app .wb-page .wb-watch-error {
+  margin: 0;
+  color: var(--bad-text);
+  font-size: 11.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.nx-app .wb-page .wb-watch-empty {
+  margin: 0;
+}
+
+.nx-app .wb-page .wb-watch-history {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.nx-app .wb-page .wb-watch-history ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nx-app .wb-page .wb-watch-history li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.nx-app .wb-page .wb-watch-history li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.nx-app .wb-page .wb-watch-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.nx-app .wb-page .wb-watch-history-pill {
+  padding: 2px 7px;
+  border: 1px solid rgba(95, 240, 211, 0.28);
+  border-radius: 999px;
+  background: rgba(95, 240, 211, 0.07);
+  color: var(--teal);
+  font-size: 9.5px;
+  font-weight: 600;
+}
+
+.nx-app .wb-page .wb-watch-history-pill.is-failed {
+  border-color: rgba(224, 139, 150, 0.28);
+  background: rgba(224, 139, 150, 0.06);
+  color: var(--bad-text);
+}
+
+.nx-app .wb-page .wb-watch-history-time {
+  color: var(--text-3);
+  font-size: 10.5px;
+}
+
+.nx-app .wb-page .wb-watch-history li > p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .nx-app .wb-page .wb-watch-form,
+  .nx-app .wb-page .wb-watch-edit {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .nx-app .wb-page .wb-watch-form .wb-btn,
+  .nx-app .wb-page .wb-watch-edit .wb-btn,
+  .nx-app .wb-page .wb-watch-head > .wb-btn {
+    flex: 1 1 auto;
+    width: 100%;
+  }
+
+  .nx-app .wb-page .wb-watch-card-tools {
+    width: 100%;
+  }
+
+  .nx-app .wb-page .wb-watch-card-tools .wb-btn {
+    flex: 1;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .nx-app .wb-page .wb-skeleton span,
   .nx-app .wb-page .wb-skeleton i {

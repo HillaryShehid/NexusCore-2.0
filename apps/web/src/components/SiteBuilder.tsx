@@ -9,10 +9,13 @@ import {
 import PageHeaderIcon from './PageHeaderIcon'
 import {
   ApiError,
+  addBuiltSiteWatch,
   buildBuiltSite,
   builtSitePublicUrl,
+  checkBuiltSiteWatches,
   connectBuiltSiteDomain,
   deleteBuiltSite,
+  deleteBuiltSiteWatch,
   disconnectBuiltSiteDomain,
   duplicateBuiltSite,
   getBuiltSite,
@@ -23,11 +26,13 @@ import {
   reviseBuiltSite,
   saveBuiltSite,
   unpublishBuiltSite,
+  updateBuiltSiteWatch,
   updateBuiltSiteWorkerName,
   type BuiltSite,
   type BuiltSiteSummary,
   type SiteDomainResult,
   type SiteDomainStatus,
+  type SiteWatch,
 } from '../lib/api'
 import {
   extractEditableText,
@@ -164,6 +169,11 @@ function summaryOf(site: BuiltSite): BuiltSiteSummary {
     domain_checked_at: site.domain_checked_at ?? null,
     domain_connected_at: site.domain_connected_at ?? null,
     domain_dns_records: site.domain_dns_records ?? [],
+    watch_count: site.watch_count ?? site.watches?.length ?? 0,
+    sale_watch_last_checked_at: site.sale_watch_last_checked_at ?? null,
+    sale_watch_error: site.sale_watch_error ?? null,
+    sale_watch_last_note: site.sale_watch_last_note ?? '',
+    sale_watch_last_changed_at: site.sale_watch_last_changed_at ?? null,
     created_at: site.created_at,
     updated_at: site.updated_at,
   }
@@ -346,6 +356,13 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
   const [domainBusy, setDomainBusy] = useState<'connect' | 'check' | 'remove' | null>(null)
   const [domainResult, setDomainResult] = useState<SiteDomainResult | null>(null)
   const [domainError, setDomainError] = useState<string | null>(null)
+  const [watchNameInput, setWatchNameInput] = useState('')
+  const [watchUrlInput, setWatchUrlInput] = useState('')
+  const [watchBusy, setWatchBusy] = useState<'add' | 'edit' | 'remove' | 'check' | null>(null)
+  const [watchError, setWatchError] = useState<string | null>(null)
+  const [editingWatchId, setEditingWatchId] = useState<string | null>(null)
+  const [editWatchName, setEditWatchName] = useState('')
+  const [editWatchUrl, setEditWatchUrl] = useState('')
   const abortRef = useRef<AbortController | null>(null)
   const openTokenRef = useRef(0)
   const checkTokenRef = useRef(0)
@@ -406,9 +423,26 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
       setDomainBusy(null)
       setDomainResult(null)
       setDomainError(null)
+      setWatchNameInput('')
+      setWatchUrlInput('')
+      setWatchBusy(null)
+      setWatchError(null)
+      setEditingWatchId(null)
+      setEditWatchName('')
+      setEditWatchUrl('')
       checkTokenRef.current += 1
     },
     [],
+  )
+
+  const applyWatchSite = useCallback(
+    (updated: BuiltSite) => {
+      setSelected(updated)
+      setSavedHtml(updated.html)
+      setWorkerNameInput(updated.worker_name ?? '')
+      upsertSummary(updated)
+    },
+    [upsertSummary],
   )
 
   const applyDomainResult = useCallback((result: SiteDomainResult) => {
@@ -1031,6 +1065,140 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
     }
   }
 
+  async function saveBeforeWatch(): Promise<BuiltSite | null> {
+    if (!selected || selected.status !== 'ready') return null
+    if (!dirty) return selected
+    return await saveCurrent(true)
+  }
+
+  async function handleAddWatch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!selected || selected.status !== 'ready' || watchBusy || busyAction || building) {
+      return
+    }
+    const url = watchUrlInput.trim()
+    if (!url) {
+      setWatchError('Add a product URL first.')
+      return
+    }
+    const latest = await saveBeforeWatch()
+    if (!latest) return
+    setWatchBusy('add')
+    setWatchError(null)
+    setNotice(null)
+    try {
+      const updated = await addBuiltSiteWatch(latest.id, {
+        name: watchNameInput.trim() || undefined,
+        url,
+      })
+      applyWatchSite(updated)
+      setWatchNameInput('')
+      setWatchUrlInput('')
+      setNotice('Product added to sale watch.')
+    } catch (cause) {
+      setWatchError(message(cause, 'Could not add that product.'))
+    } finally {
+      setWatchBusy(null)
+    }
+  }
+
+  function startEditWatch(watch: SiteWatch) {
+    setEditingWatchId(watch.id)
+    setEditWatchName(watch.name)
+    setEditWatchUrl(watch.url)
+    setWatchError(null)
+  }
+
+  function cancelEditWatch() {
+    setEditingWatchId(null)
+    setEditWatchName('')
+    setEditWatchUrl('')
+    setWatchError(null)
+  }
+
+  async function handleSaveWatch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (
+      !selected ||
+      selected.status !== 'ready' ||
+      !editingWatchId ||
+      watchBusy ||
+      busyAction ||
+      building
+    ) {
+      return
+    }
+    const url = editWatchUrl.trim()
+    if (!url) {
+      setWatchError('Add a product URL first.')
+      return
+    }
+    const latest = await saveBeforeWatch()
+    if (!latest) return
+    setWatchBusy('edit')
+    setWatchError(null)
+    setNotice(null)
+    try {
+      const updated = await updateBuiltSiteWatch(latest.id, editingWatchId, {
+        name: editWatchName.trim() || undefined,
+        url,
+      })
+      applyWatchSite(updated)
+      setEditingWatchId(null)
+      setEditWatchName('')
+      setEditWatchUrl('')
+      setNotice('Watched product updated.')
+    } catch (cause) {
+      setWatchError(message(cause, 'Could not update that product.'))
+    } finally {
+      setWatchBusy(null)
+    }
+  }
+
+  async function handleRemoveWatch(watch: SiteWatch) {
+    if (!selected || watchBusy || busyAction || building) return
+    if (!window.confirm(`Remove ${watch.name} from sale watch?`)) return
+    const latest = await saveBeforeWatch()
+    if (!latest) return
+    setWatchBusy('remove')
+    setWatchError(null)
+    setNotice(null)
+    try {
+      const updated = await deleteBuiltSiteWatch(latest.id, watch.id)
+      applyWatchSite(updated)
+      if (editingWatchId === watch.id) {
+        setEditingWatchId(null)
+        setEditWatchName('')
+        setEditWatchUrl('')
+      }
+      setNotice('Watched product removed.')
+    } catch (cause) {
+      setWatchError(message(cause, 'Could not remove that product.'))
+    } finally {
+      setWatchBusy(null)
+    }
+  }
+
+  async function handleCheckWatches() {
+    if (!selected || selected.status !== 'ready' || watchBusy || busyAction || building) {
+      return
+    }
+    const latest = await saveBeforeWatch()
+    if (!latest) return
+    setWatchBusy('check')
+    setWatchError(null)
+    setNotice(null)
+    try {
+      const result = await checkBuiltSiteWatches(latest.id)
+      applyWatchSite(result.site)
+      setNotice(result.message)
+    } catch (cause) {
+      setWatchError(message(cause, 'Could not check watched products.'))
+    } finally {
+      setWatchBusy(null)
+    }
+  }
+
   async function duplicateSite(site: BuiltSiteSummary) {
     if (busyAction || building) return
     if (selected && selected.status === 'ready' && dirty) {
@@ -1095,6 +1263,8 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
         : null
       : deriveDomainInfo(selected)
     : null
+  const watches = selected?.watches ?? []
+  const watchChanges = selected?.watch_changes ?? []
   const isBuilder = mode === 'builder'
   const titleId = isBuilder ? 'builder-title' : 'websites-title'
 
@@ -1937,6 +2107,252 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                   and connect domains.
                 </p>
               )}
+
+              <div className="wb-watch-block">
+                <div className="wb-watch-head">
+                  <div className="wb-watch-title-wrap">
+                    <span aria-hidden="true" className="wb-watch-icon">
+                      <svg fill="none" viewBox="0 0 24 24">
+                        <path
+                          d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z"
+                          stroke="currentColor"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth="1.6"
+                        />
+                        <circle cx="12" cy="12" r="2.7" stroke="currentColor" strokeWidth="1.6" />
+                      </svg>
+                    </span>
+                    <div>
+                      <p className="wb-published-label">Sale watch</p>
+                      <p className="wb-hint">
+                        Nexus checks these product pages and updates this site when a price
+                        drops or a sale starts or ends.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    className="wb-btn wb-btn-quiet"
+                    disabled={
+                      watchBusy !== null ||
+                      busyAction !== null ||
+                      building ||
+                      watches.length === 0
+                    }
+                    onClick={() => void handleCheckWatches()}
+                    type="button"
+                  >
+                    <svg aria-hidden="true" fill="none" viewBox="0 0 24 24">
+                      <path
+                        d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"
+                        stroke="currentColor"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth="1.7"
+                      />
+                    </svg>
+                    {watchBusy === 'check' ? 'Checking…' : 'Check now'}
+                  </button>
+                </div>
+                {selected.sale_watch_error && (
+                  <p className="wb-inline-error" role="alert">
+                    {selected.sale_watch_error}
+                  </p>
+                )}
+                {watchError && (
+                  <p className="wb-inline-error" role="alert">
+                    {watchError}
+                  </p>
+                )}
+                <form className="wb-watch-form" onSubmit={handleAddWatch}>
+                  <label htmlFor="wb-watch-name">
+                    <span>Product name</span>
+                    <input
+                      autoComplete="off"
+                      disabled={watchBusy !== null || busyAction !== null || building}
+                      id="wb-watch-name"
+                      maxLength={120}
+                      onChange={(event) => setWatchNameInput(event.target.value)}
+                      placeholder="Holiday coffee bundle"
+                      value={watchNameInput}
+                    />
+                  </label>
+                  <label htmlFor="wb-watch-url">
+                    <span>Product URL</span>
+                    <input
+                      autoComplete="off"
+                      disabled={watchBusy !== null || busyAction !== null || building}
+                      id="wb-watch-url"
+                      maxLength={2048}
+                      onChange={(event) => setWatchUrlInput(event.target.value)}
+                      placeholder="https://shop.example.com/holiday-bundle"
+                      spellCheck={false}
+                      value={watchUrlInput}
+                    />
+                  </label>
+                  <button
+                    className="wb-btn wb-btn-primary"
+                    disabled={
+                      watchBusy !== null ||
+                      busyAction !== null ||
+                      building ||
+                      !watchUrlInput.trim()
+                    }
+                    type="submit"
+                  >
+                    {watchBusy === 'add' ? 'Adding…' : 'Add watch'}
+                  </button>
+                </form>
+                {watches.length === 0 ? (
+                  <p className="wb-hint wb-watch-empty">
+                    No products watched yet. Add a product URL and Nexus will check it
+                    on the schedule or when you press Check now.
+                  </p>
+                ) : (
+                  <ul className="wb-watch-list">
+                    {watches.map((watch) => (
+                      <li className="wb-watch-card" key={watch.id}>
+                        {editingWatchId === watch.id ? (
+                          <form className="wb-watch-edit" onSubmit={handleSaveWatch}>
+                            <label htmlFor={`wb-watch-edit-name-${watch.id}`}>
+                              <span>Edit product name</span>
+                              <input
+                                autoComplete="off"
+                                disabled={watchBusy !== null}
+                                id={`wb-watch-edit-name-${watch.id}`}
+                                maxLength={120}
+                                onChange={(event) => setEditWatchName(event.target.value)}
+                                value={editWatchName}
+                              />
+                            </label>
+                            <label htmlFor={`wb-watch-edit-url-${watch.id}`}>
+                              <span>Edit product URL</span>
+                              <input
+                                autoComplete="off"
+                                disabled={watchBusy !== null}
+                                id={`wb-watch-edit-url-${watch.id}`}
+                                maxLength={2048}
+                                onChange={(event) => setEditWatchUrl(event.target.value)}
+                                spellCheck={false}
+                                value={editWatchUrl}
+                              />
+                            </label>
+                            <div className="wb-watch-actions">
+                              <button
+                                className="wb-btn wb-btn-primary"
+                                disabled={watchBusy !== null || !editWatchUrl.trim()}
+                                type="submit"
+                              >
+                                {watchBusy === 'edit' ? 'Saving…' : 'Save watch'}
+                              </button>
+                              <button
+                                className="wb-btn wb-btn-quiet"
+                                disabled={watchBusy !== null}
+                                onClick={cancelEditWatch}
+                                type="button"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </form>
+                        ) : (
+                          <>
+                            <div className="wb-watch-card-head">
+                              <div className="wb-watch-card-title">
+                                <strong>{watch.name}</strong>
+                                <a href={watch.url} rel="noreferrer" target="_blank">
+                                  {watch.url}
+                                </a>
+                              </div>
+                              <div className="wb-watch-card-tools">
+                                <button
+                                  aria-label={`Edit ${watch.name}`}
+                                  className="wb-btn wb-btn-quiet"
+                                  disabled={watchBusy !== null || busyAction !== null || building}
+                                  onClick={() => startEditWatch(watch)}
+                                  type="button"
+                                >
+                                  <svg aria-hidden="true" fill="none" viewBox="0 0 24 24">
+                                    <path
+                                      d="m4 20 4.2-1 10.6-10.6a2 2 0 0 0 0-2.8l-.4-.4a2 2 0 0 0-2.8 0L5 15.8 4 20Z"
+                                      stroke="currentColor"
+                                      strokeLinejoin="round"
+                                      strokeWidth="1.6"
+                                    />
+                                  </svg>
+                                  Edit
+                                </button>
+                                <button
+                                  aria-label={`Remove ${watch.name}`}
+                                  className="wb-btn wb-btn-quiet wb-btn-danger"
+                                  disabled={watchBusy !== null || busyAction !== null || building}
+                                  onClick={() => void handleRemoveWatch(watch)}
+                                  type="button"
+                                >
+                                  <svg aria-hidden="true" fill="none" viewBox="0 0 24 24">
+                                    <path
+                                      d="M4 7h16M9 7V4.8h6V7m-8 0 .8 12.2h8.4L17 7M10 11v5m4-5v5"
+                                      stroke="currentColor"
+                                      strokeLinecap="round"
+                                      strokeLinejoin="round"
+                                      strokeWidth="1.6"
+                                    />
+                                  </svg>
+                                  {watchBusy === 'remove' ? 'Removing…' : 'Remove'}
+                                </button>
+                              </div>
+                            </div>
+                            <div className="wb-watch-card-meta">
+                              <span className="wb-watch-price">
+                                {watch.price_text || 'No price yet'}
+                              </span>
+                              {watch.on_sale && <span className="wb-watch-sale">On sale</span>}
+                              <span className="wb-watch-checked">
+                                {watch.last_checked_at
+                                  ? `Checked ${when(watch.last_checked_at)}`
+                                  : 'Not checked yet'}
+                              </span>
+                            </div>
+                            {watch.last_error && (
+                              <p className="wb-watch-error" role="alert">
+                                {watch.last_error}
+                              </p>
+                            )}
+                          </>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {watchChanges.length > 0 && (
+                  <div className="wb-watch-history">
+                    <p className="wb-dns-title">Recent changes</p>
+                    <ul>
+                      {watchChanges.slice(0, 8).map((change) => (
+                        <li
+                          className={change.status === 'failed' ? 'is-failed' : ''}
+                          key={change.id}
+                        >
+                          <div className="wb-watch-history-head">
+                            <span className={`wb-watch-history-pill is-${change.status}`}>
+                              {change.status === 'applied' ? 'Updated' : 'Failed'}
+                            </span>
+                            <span className="wb-watch-history-time">
+                              {when(change.created_at)}
+                            </span>
+                          </div>
+                          <p>{change.note}</p>
+                          {change.error && (
+                            <p className="wb-watch-error" role="alert">
+                              {change.error}
+                            </p>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
 
               {dirty && (
                 <p className="wb-unsaved" role="status">
