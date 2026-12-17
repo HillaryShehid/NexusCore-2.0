@@ -248,7 +248,7 @@ BASE_PROVIDERS: list[dict[str, Any]] = [
         smart_model="Qwen3.5-397B-A17B",
         free_note="Free, no key. 2 requests per minute per IP and model.",
         no_tools=True,
-        timeout_seconds=120,
+        timeout_seconds=180,
     ),
     # ------------------------------------------------------- free tier
     _entry(

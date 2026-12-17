@@ -279,6 +279,23 @@ def test_keyless_fallback_keeps_chat_working_when_every_key_fails(tmp_path) -> N
     assert result["routing"]["fallback_used"] is True
 
 
+def test_keyless_provider_serves_any_listed_model_when_requested(tmp_path) -> None:
+    pool = make_pool(tmp_path, [ok("gemma site"), ok("legacy gemma")], keyless=True)
+    pool.enable_keyless_provider("ovh")
+    coding = [{"role": "user", "content": "Build a landing page with HTML and CSS"}]
+
+    for mode in ("task", "fast"):
+        result = pool.chat(
+            coding,
+            mode=mode,
+            compress=False,
+            requested_model="gemma-4-26b-a4b",
+        )
+        assert result["provider"] == "ovh"
+        assert result["model"] == "gemma-4-26b-a4b"
+        assert pool.calls[-1] == ("ovh", "gemma-4-26b-a4b")
+
+
 # ------------------------------------------------------------------ breakers
 
 

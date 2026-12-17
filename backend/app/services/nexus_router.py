@@ -4356,9 +4356,19 @@ class NexusRouter:
                     if chosen_mode == "smart"
                     else keyless_config.get("fast_model")
                 ) or keyless_config.get("fast_model") or keyless_config.get("smart_model")
-                if not keyless_model:
+                models = self._available_chat_models(
+                    provider_id, keyless_entry, keyless_config
+                )
+                ordered = list(
+                    dict.fromkeys(
+                        ([str(keyless_model)] if keyless_model else [])
+                        + [str(name) for name in models]
+                    )
+                )
+                if not ordered:
                     return
-                chosen.append((keyless_entry, keyless_config, str(keyless_model), False))
+                for name in ordered:
+                    chosen.append((keyless_entry, keyless_config, name, False))
                 added_keyless.add(provider_id)
 
             for provider_id in enabled_keyless:
@@ -4657,11 +4667,21 @@ class NexusRouter:
                 if task == "quick_chat"
                 else keyless_config.get("smart_model")
             ) or keyless_config.get("fast_model") or keyless_config.get("smart_model")
-            if not keyless_model:
-                return
-            keyless_candidates.append(
-                (keyless_entry, keyless_config, str(keyless_model), allow_open)
+            models = self._task_model_order(
+                task, provider_id, keyless_entry, keyless_config, capability
             )
+            ordered = list(
+                dict.fromkeys(
+                    ([str(keyless_model)] if keyless_model else [])
+                    + [str(name) for name in models]
+                )
+            )
+            if not ordered:
+                return
+            for name in ordered:
+                keyless_candidates.append(
+                    (keyless_entry, keyless_config, name, allow_open)
+                )
             added_keyless.add(provider_id)
 
         if capability == "chat":
