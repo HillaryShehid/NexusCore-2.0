@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   ApiError,
   addCustomProvider,
+  addCustomProviderModel,
   addRouterKey,
   deleteCustomProvider,
   deleteRouterKey,
@@ -9,6 +10,7 @@ import {
   getRouterModelLists,
   getRouterStats,
   grabFreeKeys,
+  refreshCustomProvider,
   resetRouterProviderUsage,
   setCustomProviderModel,
   setCustomProviderPrimary,
@@ -46,23 +48,31 @@ import {
 
 const REFRESH_MS = 5000
 
-const FREELMMAPI_HOSTED_URL = 'https://api.freellmapi.ai/v1'
+const FREELMMAPI_HOSTED_URL = 'https://freellmapi.co/v1'
 const FREELMMAPI_LOCAL_URL = 'http://localhost:3001/v1'
+const FREELMMAPI_DESKTOP_URL = 'http://localhost:31415/v1'
 
 const CUSTOM_PRESETS = [
   {
     id: 'hosted' as const,
-    label: 'FreeLLMAPI (hosted)',
-    name: 'FreeLLMAPI (hosted)',
+    label: 'FreeLLMAPI (hosted URL)',
+    name: 'FreeLLMAPI',
     baseUrl: FREELMMAPI_HOSTED_URL,
-    keyHint: 'Paste the key that starts with sk_live.',
+    keyHint: 'Paste your FreeLLMAPI instance key.',
   },
   {
     id: 'local' as const,
-    label: 'FreeLLMAPI (local)',
-    name: 'FreeLLMAPI (local)',
+    label: 'FreeLLMAPI (self-hosted)',
+    name: 'FreeLLMAPI (self-hosted)',
     baseUrl: FREELMMAPI_LOCAL_URL,
-    keyHint: 'Use any key. This preset works only when the backend runs on your own computer.',
+    keyHint: 'Use the key from your self-hosted FreeLLMAPI instance.',
+  },
+  {
+    id: 'desktop' as const,
+    label: 'FreeLLMAPI (desktop app)',
+    name: 'FreeLLMAPI (desktop app)',
+    baseUrl: FREELMMAPI_DESKTOP_URL,
+    keyHint: 'Use the key from the FreeLLMAPI desktop app.',
   },
 ]
 
@@ -181,13 +191,17 @@ export default function RouterPage() {
   const [customApiKey, setCustomApiKey] = useState('')
   const [customModels, setCustomModels] = useState('')
   const [customPrimary, setCustomPrimary] = useState(false)
-  const [customPreset, setCustomPreset] = useState<'hosted' | 'local' | null>(null)
+  const [customPreset, setCustomPreset] = useState<'hosted' | 'local' | 'desktop' | null>(null)
   const [savingCustom, setSavingCustom] = useState(false)
   const [testingCustom, setTestingCustom] = useState<string | null>(null)
+  const [refreshingCustom, setRefreshingCustom] = useState<string | null>(null)
+  const [addingCustomModel, setAddingCustomModel] = useState<string | null>(null)
   const [resettingUsage, setResettingUsage] = useState<string | null>(null)
   const [customNotice, setCustomNotice] = useState<string | null>(null)
   const [customError, setCustomError] = useState<string | null>(null)
   const [customModelChoice, setCustomModelChoice] = useState<Record<string, string>>({})
+  const [customAllModels, setCustomAllModels] = useState<Record<string, boolean>>({})
+  const [customNewModel, setCustomNewModel] = useState<Record<string, string>>({})
   const [customTestResults, setCustomTestResults] = useState<
     Record<string, RouterTestResult | string>
   >({})
@@ -345,13 +359,13 @@ export default function RouterPage() {
     }
   }
 
-  function applyCustomPreset(id: 'hosted' | 'local') {
+  function applyCustomPreset(id: 'hosted' | 'local' | 'desktop') {
     const preset = CUSTOM_PRESETS.find((item) => item.id === id)
     if (!preset) return
     setCustomPreset(id)
     setCustomName(preset.name)
     setCustomBaseUrl(preset.baseUrl)
-    setCustomModels('auto')
+    setCustomModels('')
     setCustomApiKey('')
     setCustomPrimary(false)
     setCustomError(null)
@@ -365,10 +379,6 @@ export default function RouterPage() {
     const models = modelsFromInput(customModels)
     if (!customName.trim() || !customBaseUrl.trim() || !customApiKey.trim()) {
       setCustomError('Add a name, base URL and key for the custom provider.')
-      return
-    }
-    if (!models.length) {
-      setCustomError('Add at least one model name, separated by commas.')
       return
     }
 
@@ -387,10 +397,13 @@ export default function RouterPage() {
       setCustomModels('')
       setCustomPrimary(false)
       setCustomPreset(null)
+      const count = created.model_count ?? created.models?.length ?? 0
       setCustomNotice(
         created.unreachable_reason
           ? `Saved ${created.label}. ${created.unreachable_reason}`
-          : `Saved ${created.label}. It is not tested yet; use Test before Nexus routes to it.`,
+          : created.models_error
+            ? `Saved ${created.label}, but the model list could not be fetched: ${created.models_error}`
+            : `Saved ${created.label} with ${count} model${count === 1 ? '' : 's'}. It is not tested yet; use Test before Nexus routes to it.`,
       )
       await refresh()
     } catch (cause) {
@@ -483,6 +496,48 @@ export default function RouterPage() {
       await refresh()
     } catch (cause) {
       setCustomError(message(cause, 'Could not change the custom model.'))
+    }
+  }
+
+  async function refreshCustomModels(provider: RouterKey) {
+    setCustomError(null)
+    setCustomNotice(null)
+    setRefreshingCustom(provider.id)
+    try {
+      const updated = await refreshCustomProvider(provider.id)
+      const count = updated.model_count ?? updated.models?.length ?? 0
+      setCustomNotice(`${provider.label} now lists ${count} model${count === 1 ? '' : 's'}.`)
+      await refresh()
+    } catch (cause) {
+      setCustomError(message(cause, 'Could not refresh the model list.'))
+      await refresh()
+    } finally {
+      setRefreshingCustom(null)
+    }
+  }
+
+  async function addCustomModelId(provider: RouterKey) {
+    const modelId = (customNewModel[provider.id] ?? '').trim()
+    if (!modelId) {
+      setCustomError('Type a model id first, for example gpt-6.2-astra.')
+      return
+    }
+    setCustomError(null)
+    setCustomNotice(null)
+    setAddingCustomModel(provider.id)
+    try {
+      const updated = await addCustomProviderModel(provider.id, modelId)
+      setCustomNewModel((current) => ({ ...current, [provider.id]: '' }))
+      setCustomNotice(`Added ${modelId} to ${provider.label}.`)
+      setCustomModelChoice((current) => ({ ...current, [provider.id]: modelId }))
+      await setCustomProviderModel(provider.id, modelId)
+      await refresh()
+      return updated
+    } catch (cause) {
+      setCustomError(message(cause, 'Could not add that model id.'))
+      return null
+    } finally {
+      setAddingCustomModel(null)
     }
   }
 
@@ -854,8 +909,10 @@ export default function RouterPage() {
                 ))}
               </div>
               <p className="router-muted">
-                FreeLLMAPI (hosted) needs a key that starts with sk_live. FreeLLMAPI (local)
-                accepts any key and works only when the backend runs on your own computer.
+                FreeLLMAPI is self-hosted: freellmapi.co is the project site, not a hosted chat
+                API. Paste your instance URL (for example a public tunnel to the desktop app on
+                port 31415) and its key. Leave models blank to fetch every model from
+                /v1/models.
               </p>
 
               <form className="router-custom-form" onSubmit={submitCustomProvider}>
@@ -893,10 +950,10 @@ export default function RouterPage() {
                   />
                 </label>
                 <label>
-                  <span>Models (comma-separated)</span>
+                  <span>Models (optional, comma-separated)</span>
                   <input
                     onChange={(event) => setCustomModels(event.target.value)}
-                    placeholder="auto, model-a, model-b"
+                    placeholder="Leave blank to fetch all models from /v1/models"
                     value={customModels}
                   />
                 </label>
@@ -917,9 +974,9 @@ export default function RouterPage() {
                     {savingCustom ? 'Saving…' : 'Add custom provider'}
                   </button>
                   <span className="router-muted">
-                    {customPreset === 'local'
-                      ? 'FreeLLMAPI (local) works only when the backend runs on your own computer.'
-                      : 'A localhost URL works only when Nexus runs on the same computer.'}
+                    {customPreset === 'local' || customPreset === 'desktop'
+                      ? 'A localhost URL works only when Nexus runs on the same computer or through a public tunnel.'
+                      : 'On Render, use a public URL or tunnel for a self-hosted FreeLLMAPI instance.'}
                   </span>
                 </div>
               </form>
@@ -995,6 +1052,9 @@ export default function RouterPage() {
                           <p>
                             Key{' '}
                             <span className="router-mono">{customProvider.masked_key}</span>
+                            {' · '}
+                            {customProvider.model_count ?? customProvider.models?.length ?? 0}{' '}
+                            models
                           </p>
                           <label>
                             <span>Model picker</span>
@@ -1012,6 +1072,78 @@ export default function RouterPage() {
                               ))}
                             </select>
                           </label>
+                        </div>
+
+                        <div className="router-custom-actions">
+                          <button
+                            className="router-quiet-button"
+                            disabled={refreshingCustom === customProvider.id}
+                            onClick={() => void refreshCustomModels(customProvider)}
+                            type="button"
+                          >
+                            {refreshingCustom === customProvider.id
+                              ? 'Refreshing…'
+                              : 'Refresh models'}
+                          </button>
+                          <button
+                            aria-expanded={Boolean(customAllModels[customProvider.id])}
+                            className="router-quiet-button"
+                            onClick={() =>
+                              setCustomAllModels((current) => ({
+                                ...current,
+                                [customProvider.id]: !current[customProvider.id],
+                              }))
+                            }
+                            type="button"
+                          >
+                            {customAllModels[customProvider.id]
+                              ? 'Hide all models'
+                              : `Show all ${customProvider.model_count ?? customProvider.models?.length ?? 0} models`}
+                          </button>
+                        </div>
+
+                        {customProvider.models_error && (
+                          <p className="router-inline-error">{customProvider.models_error}</p>
+                        )}
+
+                        {customAllModels[customProvider.id] && (
+                          <div
+                            aria-label={`All models from ${customProvider.label}`}
+                            className="router-model-chips router-custom-all-models"
+                          >
+                            {(customProvider.models ?? []).length ? (
+                              (customProvider.models ?? []).map((modelName) => (
+                                <code key={modelName}>{modelName}</code>
+                              ))
+                            ) : (
+                              <span className="router-muted">No models listed yet.</span>
+                            )}
+                          </div>
+                        )}
+
+                        <div className="router-custom-add-model">
+                          <label>
+                            <span>Add a custom model id</span>
+                            <input
+                              aria-label={`Add custom model id for ${customProvider.label}`}
+                              onChange={(event) =>
+                                setCustomNewModel((current) => ({
+                                  ...current,
+                                  [customProvider.id]: event.target.value,
+                                }))
+                              }
+                              placeholder="gpt-6.2-astra"
+                              value={customNewModel[customProvider.id] ?? ''}
+                            />
+                          </label>
+                          <button
+                            className="router-secondary-button"
+                            disabled={addingCustomModel === customProvider.id}
+                            onClick={() => void addCustomModelId(customProvider)}
+                            type="button"
+                          >
+                            {addingCustomModel === customProvider.id ? 'Adding…' : 'Add model'}
+                          </button>
                         </div>
 
                         {customProvider.usage && (

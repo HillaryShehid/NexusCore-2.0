@@ -89,6 +89,9 @@ export type RouterKey = {
   custom?: boolean
   base_url?: string | null
   models?: string[]
+  model_count?: number
+  models_source?: string | null
+  models_error?: string | null
   selected_model?: string
   primary?: boolean
   verified?: boolean
@@ -517,6 +520,7 @@ export type RouterTestResult = {
   mode: string
   latency_ms: number
   tokens: number
+  model_count?: number
 }
 
 export type CatalogProviderState = 'connected' | 'not_connected' | 'testing' | 'error'
@@ -545,6 +549,13 @@ export type RouterCatalogProvider = {
   key_url: string | null
   good_for: string
   models: string[]
+  model_count?: number
+  live_model_count?: number
+  custom_models?: string[]
+  base_url?: string
+  base_url_editable?: boolean
+  base_url_note?: string
+  allow_custom_models?: boolean
   free_note: string
   state: CatalogProviderState
   working: boolean
@@ -708,9 +719,43 @@ export type RouterCatalogAction = {
   error: string | null
   reply: string | null
   model: string | null
+  model_count?: number
+  live_model_count?: number
   latency_ms: number
   tokens: number
   message: string
+}
+
+export type RouterCatalogModelResult = {
+  provider_id: string
+  provider: RouterCatalogProvider
+  model: string
+  model_count: number
+  message: string
+}
+
+export type RouterPickerModel = {
+  id: string
+  provider: string
+  provider_name: string
+  label: string
+  free: boolean
+  keyless: boolean
+}
+
+export type RouterPickerProvider = {
+  id: string
+  name: string
+  keyless: boolean
+  connected: boolean
+  model_count: number
+  models: RouterPickerModel[]
+}
+
+export type RouterPicker = {
+  providers: RouterPickerProvider[]
+  models: RouterPickerModel[]
+  total_models: number
 }
 
 export type RouterCatalogRemove = {
@@ -2155,6 +2200,7 @@ export function buildBuiltSite(
     preset?: string | null
     vibe?: string | null
     source_quote_id?: string | null
+    model?: string | null
   },
   signal?: AbortSignal,
 ): Promise<BuiltSite> {
@@ -2177,7 +2223,11 @@ export type SiteReviewResult = {
 
 export function reviewBuiltSite(
   siteId: string,
-  input: { audit?: Record<string, unknown> | null; screenshot?: string | null },
+  input: {
+    audit?: Record<string, unknown> | null
+    screenshot?: string | null
+    model?: string | null
+  },
   signal?: AbortSignal,
 ): Promise<SiteReviewResult> {
   return request<SiteReviewResult>(
@@ -2201,9 +2251,9 @@ export function saveBuiltSite(
 export function reviseBuiltSite(
   siteId: string,
   input:
-    | { mode: 'different' }
-    | { mode: 'section'; section: string }
-    | { mode: 'followup'; instruction: string },
+    | { mode: 'different'; model?: string | null }
+    | { mode: 'section'; section: string; model?: string | null }
+    | { mode: 'followup'; instruction: string; model?: string | null },
 ): Promise<BuiltSite> {
   return jsonPost<BuiltSite>(
     `/api/built-sites/${encodeURIComponent(siteId)}/revise`,
@@ -2432,6 +2482,27 @@ export function testCustomProvider(
   )
 }
 
+export function refreshCustomProvider(providerId: string): Promise<RouterKey> {
+  return request<RouterKey>(
+    `/api/router/custom-providers/${encodeURIComponent(providerId)}/refresh`,
+    { method: 'POST' },
+  )
+}
+
+export function addCustomProviderModel(
+  providerId: string,
+  model: string,
+): Promise<RouterKey> {
+  return request<RouterKey>(
+    `/api/router/custom-providers/${encodeURIComponent(providerId)}/models`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model }),
+    },
+  )
+}
+
 export function setCustomProviderModel(
   providerId: string,
   model: string,
@@ -2502,6 +2573,7 @@ export function connectRouterProvider(
   apiKey: string,
   label?: string,
   model?: string,
+  baseUrl?: string,
 ): Promise<RouterCatalogAction> {
   return request<RouterCatalogAction>(
     `/api/router/catalog/providers/${encodeURIComponent(providerId)}/connect`,
@@ -2512,9 +2584,28 @@ export function connectRouterProvider(
         api_key: apiKey.trim(),
         label: label?.trim() || null,
         model: model?.trim() || null,
+        base_url: baseUrl?.trim() || null,
       }),
     },
   )
+}
+
+export function addRouterCatalogModel(
+  providerId: string,
+  model: string,
+): Promise<RouterCatalogModelResult> {
+  return request<RouterCatalogModelResult>(
+    `/api/router/catalog/providers/${encodeURIComponent(providerId)}/models`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: model.trim() }),
+    },
+  )
+}
+
+export function getRouterPicker(): Promise<RouterPicker> {
+  return request<RouterPicker>('/api/router/picker')
 }
 
 export function testRouterProvider(

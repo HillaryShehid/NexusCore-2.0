@@ -831,6 +831,7 @@ describe('Router page', () => {
       api_key: 'gsk_brand_new_key_9999',
       label: 'Zachariah — Groq 2',
       model: null,
+      base_url: null,
     })
     expect(screen.getByLabelText(/api key/i)).toHaveValue('')
   })
@@ -930,7 +931,7 @@ describe('Router page', () => {
     fireEvent.change(screen.getByLabelText(/custom provider key/i), {
       target: { value: 'sk-local-custom-123456789' },
     })
-    fireEvent.change(screen.getByLabelText(/models \(comma-separated\)/i), {
+    fireEvent.change(screen.getByLabelText(/models \(optional, comma-separated\)/i), {
       target: { value: 'model-a, model-b' },
     })
     fireEvent.click(screen.getByRole('button', { name: /add custom provider/i }))
@@ -957,40 +958,39 @@ describe('Router page', () => {
     render(<RouterPage />)
     await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
 
-    fireEvent.click(screen.getByRole('button', { name: 'FreeLLMAPI (hosted)' }))
-    expect(screen.getByLabelText(/provider name/i)).toHaveValue('FreeLLMAPI (hosted)')
+    fireEvent.click(screen.getByRole('button', { name: 'FreeLLMAPI (hosted URL)' }))
+    expect(screen.getByLabelText(/provider name/i)).toHaveValue('FreeLLMAPI')
     expect(screen.getByLabelText(/custom base url/i)).toHaveValue(
-      'https://api.freellmapi.ai/v1',
+      'https://freellmapi.co/v1',
     )
-    expect(screen.getByLabelText(/models \(comma-separated\)/i)).toHaveValue('auto')
-    expect(screen.getByPlaceholderText(/sk_live/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/models \(optional, comma-separated\)/i)).toHaveValue('')
 
     fireEvent.change(screen.getByLabelText(/custom provider key/i), {
-      target: { value: 'sk_live_hosted_key_123456' },
+      target: { value: 'flm_hosted_key_123456' },
     })
     fireEvent.click(screen.getByRole('button', { name: /add custom provider/i }))
 
     await waitFor(() =>
-      expect(screen.getByText(/Saved FreeLLMAPI \(hosted\)/)).toBeInTheDocument(),
+      expect(screen.getByText(/Saved FreeLLMAPI/)).toBeInTheDocument(),
     )
     const post = requests.find(
       (item) => item.method === 'POST' && item.url.endsWith('/custom-providers'),
     )
     expect(post?.body).toEqual({
-      name: 'FreeLLMAPI (hosted)',
-      base_url: 'https://api.freellmapi.ai/v1',
-      api_key: 'sk_live_hosted_key_123456',
-      models: ['auto'],
+      name: 'FreeLLMAPI',
+      base_url: 'https://freellmapi.co/v1',
+      api_key: 'flm_hosted_key_123456',
+      models: [],
       primary: false,
     })
 
-    fireEvent.click(screen.getByRole('button', { name: 'FreeLLMAPI (local)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'FreeLLMAPI (self-hosted)' }))
     expect(screen.getByLabelText(/custom base url/i)).toHaveValue(
       'http://localhost:3001/v1',
     )
-    expect(screen.getByLabelText(/models \(comma-separated\)/i)).toHaveValue('auto')
+    expect(screen.getByLabelText(/models \(optional, comma-separated\)/i)).toHaveValue('')
     expect(
-      screen.getByText('FreeLLMAPI (local) works only when the backend runs on your own computer.'),
+      screen.getByText(/A localhost URL works only when Nexus runs on the same computer/i),
     ).toBeInTheDocument()
   })
 
@@ -1046,14 +1046,21 @@ describe('Router page', () => {
 
     const panel = finderPanel()
     const rows = within(panel).getAllByRole('listitem')
-    expect(rows).toHaveLength(7)
+    expect(rows).toHaveLength(14)
 
     const links = [
       ['Groq', 'https://console.groq.com/keys'],
       ['Cerebras', 'https://cloud.cerebras.ai/'],
       ['Google Gemini', 'https://aistudio.google.com/apikey'],
-      ['Mistral', 'https://console.mistral.ai/api-keys'],
       ['OpenRouter', 'https://openrouter.ai/keys'],
+      ['NVIDIA NIM', 'https://build.nvidia.com/settings/api-keys'],
+      ['Cohere', 'https://dashboard.cohere.com/api-keys'],
+      ['SambaNova', 'https://cloud.sambanova.ai/apis'],
+      ['SiliconFlow', 'https://cloud.siliconflow.com/account/ak'],
+      ['DeepInfra', 'https://deepinfra.com/dash/keys'],
+      ['Z.ai (GLM)', 'https://z.ai/manage-apikey/apikey-list'],
+      ['Cloudflare Workers AI', 'https://dash.cloudflare.com/profile/api-tokens'],
+      ['FreeLLMAPI', 'https://freellmapi.co/'],
     ] as const
     for (const [name, url] of links) {
       const row = rows.find((item) => within(item).queryByRole('heading', { name }))
@@ -1104,7 +1111,7 @@ describe('Router page', () => {
     expect(within(panel).getByText(/no free provider matches/i)).toBeInTheDocument()
 
     fireEvent.change(search, { target: { value: '' } })
-    expect(within(panel).getAllByRole('listitem')).toHaveLength(7)
+    expect(within(panel).getAllByRole('listitem')).toHaveLength(14)
   })
 
   it('jumps from the Key pool pill to the free provider finder', async () => {
@@ -1112,7 +1119,7 @@ describe('Router page', () => {
     render(<RouterPage />)
     await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
 
-    fireEvent.click(screen.getByRole('button', { name: 'Free providers found · 7' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Free providers found · 14' }))
 
     expect(
       within(finderPanel()).getByRole('searchbox', { name: /search free providers/i }),

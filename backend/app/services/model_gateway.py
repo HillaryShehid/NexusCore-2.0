@@ -339,23 +339,37 @@ class ModelGateway:
         *,
         image: str | None,
         max_tokens: int | None,
+        requested_model: str | None = None,
     ) -> dict[str, Any]:
         """Call the pool with an optional reply budget, tolerating old fakes."""
         router = self.key_router
         if router is None:
             raise ProviderError("No model provider is configured.")
-        extra = {"max_tokens": int(max_tokens)} if max_tokens else {}
-        try:
-            if image:
-                return router.vision_chat(messages, **extra)
-            return router.chat(messages, compress=False, **extra)
-        except TypeError as exc:
-            message = str(exc)
-            if extra and "max_tokens" in message and "unexpected keyword" in message:
+        extra: dict[str, Any] = {}
+        if max_tokens:
+            extra["max_tokens"] = int(max_tokens)
+        if requested_model:
+            extra["requested_model"] = requested_model
+        variants: list[dict[str, Any]] = [dict(extra)]
+        if "requested_model" in extra:
+            variants.append({k: v for k, v in extra.items() if k != "requested_model"})
+        if extra:
+            variants.append({})
+        last_error: TypeError | None = None
+        for kwargs in variants:
+            try:
                 if image:
-                    return router.vision_chat(messages)
-                return router.chat(messages, compress=False)
-            raise
+                    return router.vision_chat(messages, **kwargs)
+                return router.chat(messages, compress=False, **kwargs)
+            except TypeError as exc:
+                message = str(exc)
+                if "unexpected keyword" not in message:
+                    raise
+                last_error = exc
+                continue
+        if last_error is not None:
+            raise last_error
+        raise ProviderError("No model provider is configured.")
 
     def reply(
         self,
@@ -366,6 +380,7 @@ class ModelGateway:
         skip_examples: bool = False,
         compress_enabled: bool = True,
         max_tokens: int | None = None,
+        requested_model: str | None = None,
     ) -> ModelReply:
         conversation = [
             {"role": item["role"], "content": item["content"]}
@@ -397,7 +412,10 @@ class ModelGateway:
             try:
                 try:
                     result = self._pool_reply(
-                        messages, image=image, max_tokens=max_tokens
+                        messages,
+                        image=image,
+                        max_tokens=max_tokens,
+                        requested_model=requested_model,
                     )
                 except RouterError as exc:
                     if isinstance(exc, RouterCooldownError) or not changed:
@@ -413,7 +431,10 @@ class ModelGateway:
                     messages = original_messages
                     compression = self._fallback_compression(compression)
                     result = self._pool_reply(
-                        original_messages, image=image, max_tokens=max_tokens
+                        original_messages,
+                        image=image,
+                        max_tokens=max_tokens,
+                        requested_model=requested_model,
                     )
             except RouterCooldownError as exc:
                 # The keyless free tier sets its own retry time. Do not fall
@@ -467,10 +488,11 @@ class ModelGateway:
         from app.services.nexus_router import clamp_reply_budget, lowered_reply_budget
 
         provider = _gateway_provider(self.base_url)
-        budget = clamp_reply_budget(provider, self.model, max_tokens)
-        token_field = _gateway_token_limit_field(self.model, self.base_url)
+        model = (requested_model or "").strip() or self.model
+        budget = clamp_reply_budget(provider, model, max_tokens)
+        token_field = _gateway_token_limit_field(model, self.base_url)
         payload: dict[str, Any] = {
-            "model": self.model,
+            "model": model,
             "messages": messages,
             "temperature": 0.4,
         }
@@ -611,13 +633,13 @@ class ModelGateway:
                 strategy="gateway",
                 provider="gateway",
                 provider_name="Model gateway",
-                model=self.model,
+                model=model,
             ),
             usage=[
                 {
                     "provider": "gateway",
                     "provider_name": "Model gateway",
-                    "model": self.model,
+                    "model": model,
                     "requests": 1,
                     "tokens_in": counts["tokens_in"],
                     "tokens_out": counts["tokens_out"],

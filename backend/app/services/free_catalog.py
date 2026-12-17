@@ -54,25 +54,123 @@ KEYLESS_TEXT = KEYLESS_ENDPOINTS[0]
 # Curated free-tier models. They are replaced by the live list as soon as a key
 # for that provider is in the pool.
 DEFAULT_FREE_MODELS: dict[str, list[str]] = {
-    "gemini": ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"],
+    "gemini": [
+        "gemini-4-hydrogen",
+        "gemini-3.8-flash",
+        "gemini-3.6-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+        "gemma-4",
+    ],
     "groq": [
+        "openai/gpt-oss-120b",
+        "openai/gpt-oss-20b",
+        "qwen/qwen3.8-27b",
         "llama-3.3-70b-versatile",
         "llama-3.1-8b-instant",
-        "meta-llama/llama-4-scout-17b-16e-instruct",
     ],
-    "cerebras": ["llama-3.3-70b", "qwen-3-32b", "llama3.1-8b"],
+    "cerebras": ["gpt-oss-120b", "qwen-3.8-27b", "inkling-2-small"],
+    "openrouter": [
+        "z-ai/glm-5.3:free",
+        "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "nvidia/nemotron-3.5-lightning:free",
+        "nvidia/nemotron-3.5-super-vl:free",
+        "recursive/flint-v1.1:free",
+        "google/gemma-4-31b-it:free",
+        "google/gemma-4-26b-a4b-it:free",
+    ],
+    "cohere": [
+        "command-a-plus",
+        "command-a-03-2025",
+        "command-a-reasoning-08-2025",
+        "command-a-vision-07-2025",
+        "north-mini-code",
+        "command-r7b-12-2024",
+    ],
+    "nvidia": [
+        "moonshotai/kimi-k3.1-pro",
+        "z-ai/glm-5.3-flash",
+        "nvidia/nemotron-3-ultra-550b-a55b",
+        "nvidia/nemotron-3.5-lightning-30b-a3b",
+        "nvidia/nemotron-3.5-super-vl-120b-a12b",
+        "minimaxai/minimax-m3.1-flash",
+        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+        "nvidia/nemotron-3.5-bolt-e4b",
+        "poolside/laguna-xs-2.1",
+        "stepfun-ai/step-5-preview",
+        "qwen/qwen4-35b-a3b",
+        "bigcode/starcoder2-15b",
+    ],
+    "sambanova": ["GLM-5.3", "MiniMax-M3.1-Flash", "gemma-4-31B-it", "gpt-oss-120b"],
+    "siliconflow": [
+        "THUDM/GLM-Z1-9B-0414",
+        "Qwen/Qwen3-8B",
+        "Qwen/Qwen3.5-4B",
+        "deepseek-ai/DeepSeek-R1-0528-Qwen3-8B",
+        "Qwen/Qwen3.5-397B-A17B",
+        "deepseek-ai/DeepSeek-V3.2",
+    ],
+    "deepinfra": [
+        "Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo",
+        "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+        "zai-org/GLM-5.3",
+        "moonshotai/Kimi-K3.1-Pro",
+        "ByteDance/Seed-2.0-code",
+        "Qwen/Qwen3.8-Max",
+        "openai/gpt-oss-120b",
+    ],
+    "zai": ["glm-4.7-flash", "glm-4.5-flash", "glm-4.6v-flash"],
+    "cloudflare": [
+        "@cf/qwen/qwen3.8-27b",
+        "@cf/openai/gpt-oss-120b",
+        "@cf/zai-org/glm-4.7-flash",
+        "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+        "@cf/google/gemma-4-26b-a4b-it",
+        "@cf/meta/llama-4-scout-17b-16e-instruct",
+    ],
+    "freellmapi": [
+        "auto",
+        "auto:coding",
+        "gpt-6.2-astra",
+        "glm-5.3:free",
+        "qwen3-coder-free",
+        "deepseek-v4.1-flash",
+        "gemini-3.8-flash",
+        "qwen/qwen3.8-max:free",
+        "qwen3-coder-30-a3b-instruct",
+        "qwen3-next-80b-a3b-instruct-free",
+        "deepseek-v4-flash",
+        "qwen/qwen3.8-27b",
+    ],
     "mistral": ["mistral-small-latest", "mistral-large-latest", "pixtral-12b-2409"],
+    "huggingface": [
+        "Qwen/Qwen3-Coder-Next",
+        "Qwen/Qwen3-Coder-480B-A35B-Instruct",
+        "moonshotai/Kimi-K2.7-Code",
+        "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+        "zai-org/GLM-5.3",
+        "Qwen/Qwen3.8-27B",
+    ],
+    "deepseek": ["deepseek-v4-flash", "deepseek-v4-pro", "deepseek-flash"],
 }
 
 # Vision-capable free models per provider. OpenRouter's list is built from the
 # catalog itself; the others are curated and trimmed to the live list when one
 # is available.
 DEFAULT_VISION_MODELS: dict[str, list[str]] = {
-    "gemini": ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"],
+    "gemini": ["gemini-3.8-flash", "gemini-4-hydrogen", "gemma-4"],
     "groq": ["meta-llama/llama-4-scout-17b-16e-instruct"],
     "mistral": ["pixtral-12b-2409"],
     "cerebras": [],
     "openrouter": [],
+    "cohere": ["command-a-vision-07-2025"],
+    "nvidia": ["nvidia/nemotron-3.5-super-vl-120b-a12b"],
+    "zai": ["glm-4.6v-flash"],
+    "cloudflare": [
+        "@cf/google/gemma-4-26b-a4b-it",
+        "@cf/meta/llama-4-scout-17b-16e-instruct",
+    ],
+    "freellmapi": ["gemini-3.8-flash"],
 }
 
 PROVIDER_MODEL_URLS = {
@@ -80,6 +178,15 @@ PROVIDER_MODEL_URLS = {
     "cerebras": "https://api.cerebras.ai/v1/models",
     "mistral": "https://api.mistral.ai/v1/models",
     "gemini": "https://generativelanguage.googleapis.com/v1beta/models",
+    "cohere": "https://api.cohere.com/compatibility/v1/models",
+    "nvidia": "https://integrate.api.nvidia.com/v1/models",
+    "sambanova": "https://api.sambanova.ai/v1/models",
+    "siliconflow": "https://api.siliconflow.com/v1/models",
+    "deepinfra": "https://api.deepinfra.com/v1/openai/models",
+    "huggingface": "https://router.huggingface.co/v1/models",
+    "zai": "https://api.z.ai/api/paas/v4/models",
+    "deepseek": "https://api.deepseek.com/models",
+    "freellmapi": "https://freellmapi.co/v1/models",
 }
 
 _CATALOG_LOCK = threading.RLock()
@@ -208,10 +315,39 @@ def _model_names(payload: Any, provider: str) -> list[str]:
     return sorted(set(names))
 
 
+def fetch_openai_models(
+    base_url: str, api_key: str, timeout: float = 20.0
+) -> tuple[list[str], str | None]:
+    """Fetch every model id from an OpenAI-compatible /models endpoint."""
+    url = base_url.rstrip("/") + "/models"
+    headers = {"Authorization": f"Bearer {api_key}"}
+    try:
+        response = httpx.get(url, headers=headers, timeout=timeout)
+    except httpx.HTTPError as exc:
+        return [], f"Model list unreachable ({exc.__class__.__name__})."
+    if response.status_code in (401, 403):
+        return [], "The endpoint rejected that key."
+    if response.status_code >= 400:
+        return [], f"Model list returned {response.status_code}."
+    try:
+        payload = response.json()
+    except ValueError:
+        return [], "Model list was not JSON."
+    names = _model_names(payload, "openai")
+    if not names:
+        return [], "The endpoint returned an empty model list."
+    return names, None
+
+
 def fetch_provider_models(
-    provider: str, api_key: str, timeout: float = 20.0
+    provider: str,
+    api_key: str,
+    timeout: float = 20.0,
+    base_url: str | None = None,
 ) -> tuple[list[str], str | None]:
     url = PROVIDER_MODEL_URLS.get(provider)
+    if provider == "freellmapi" and base_url:
+        url = base_url.rstrip("/") + "/models"
     if not url:
         return [], "That provider has no live model list."
     headers = {"Authorization": f"Bearer {api_key}"}
@@ -400,9 +536,11 @@ def sync_catalog(
     keys_by_provider: dict[str, str] | None = None,
     *,
     timeout: float = 20.0,
+    base_urls: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Fetch every free source and save the catalog. Never raises for network."""
     keys = keys_by_provider or {}
+    urls = base_urls or {}
     previous = read_catalog(path) or {}
     previous_providers = previous.get("providers") or {}
     errors: list[str] = []
@@ -421,7 +559,12 @@ def sync_catalog(
         provider_error: str | None = None
         vision_models = list(curated_vision)
         if api_key:
-            models, provider_error = fetch_provider_models(provider, api_key, timeout=timeout)
+            models, provider_error = fetch_provider_models(
+                provider,
+                api_key,
+                timeout=timeout,
+                base_url=urls.get(provider),
+            )
             if provider_error or not models:
                 errors.append(provider_error or f"{provider} returned no models.")
                 # Keep the last good live list, else the curated one.

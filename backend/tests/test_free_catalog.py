@@ -110,7 +110,7 @@ def test_live_sync_replaces_stale_vision_models(tmp_path, monkeypatch) -> None:
             {
                 "providers": {
                     "gemini": {
-                        "models": ["gemini-2.5-flash"],
+                        "models": ["gemini-3.8-flash"],
                         "vision_models": ["gemini-old-vision"],
                         "source": "live",
                     }
@@ -126,7 +126,7 @@ def test_live_sync_replaces_stale_vision_models(tmp_path, monkeypatch) -> None:
             {
                 "models": [
                     {
-                        "name": "models/gemini-2.5-flash",
+                        "name": "models/gemini-3.8-flash",
                         "supportedGenerationMethods": ["generateContent"],
                     }
                 ]
@@ -139,7 +139,7 @@ def test_live_sync_replaces_stale_vision_models(tmp_path, monkeypatch) -> None:
 
     vision = catalog["providers"]["gemini"]["vision_models"]
     assert "gemini-old-vision" not in vision
-    assert vision == ["gemini-2.5-flash"]
+    assert vision == ["gemini-3.8-flash"]
 
 
 def test_a_keyed_provider_gets_its_live_free_list(tmp_path, monkeypatch) -> None:
@@ -154,7 +154,7 @@ def test_a_keyed_provider_gets_its_live_free_list(tmp_path, monkeypatch) -> None
                 {
                     "models": [
                         {
-                            "name": "models/gemini-2.5-flash",
+                            "name": "models/gemini-3.8-flash",
                             "supportedGenerationMethods": ["generateContent"],
                         },
                         {
@@ -174,7 +174,7 @@ def test_a_keyed_provider_gets_its_live_free_list(tmp_path, monkeypatch) -> None
     )
 
     assert catalog["providers"]["gemini"]["source"] == "live"
-    assert catalog["providers"]["gemini"]["models"] == ["gemini-2.5-flash"]
+    assert catalog["providers"]["gemini"]["models"] == ["gemini-3.8-flash"]
     assert catalog["providers"]["groq"]["models"] == ["llama-3.3-70b-versatile"]
 
 
@@ -234,7 +234,7 @@ def test_openrouter_free_models_drive_routing(tmp_path) -> None:
                 "providers": {
                     "openrouter": {
                         "models": [
-                            "meta-llama/llama-3.3-70b-instruct:free",
+                            "z-ai/glm-5.3:free",
                             "google/gemma-4-31b-it:free",
                         ],
                         "source": "live",
@@ -251,7 +251,7 @@ def test_openrouter_free_models_drive_routing(tmp_path) -> None:
 
         def _send(self, provider, base_url, api_key, model, messages):
             self.calls.append(model)
-            if model == "meta-llama/llama-3.3-70b-instruct:free":
+            if model == "z-ai/glm-5.3:free":
                 return 400, None, "not available"
             return 200, {"choices": [{"message": {"content": "Free model."}}]}, None
 
@@ -262,7 +262,7 @@ def test_openrouter_free_models_drive_routing(tmp_path) -> None:
 
     assert result["model"] == "google/gemma-4-31b-it:free"
     assert pool.calls == [
-        "meta-llama/llama-3.3-70b-instruct:free",
+        "z-ai/glm-5.3:free",
         "google/gemma-4-31b-it:free",
     ]
 
@@ -393,7 +393,7 @@ def test_catalog_models_are_tried_when_the_primary_fails(tmp_path) -> None:
 
         def _send(self, provider, base_url, api_key, model, messages):
             self.calls.append(model)
-            if model == "llama-3.3-70b-versatile":
+            if model == "llama-3.1-8b-instant":
                 return 400, None, "model unavailable"
             return 200, {"choices": [{"message": {"content": "Fallback model."}}]}, None
 
@@ -402,8 +402,8 @@ def test_catalog_models_are_tried_when_the_primary_fails(tmp_path) -> None:
 
     result = pool.chat([{"role": "user", "content": "Hello"}], compress=False, mode="fast")
 
-    assert result["model"] == "llama-3.1-8b-instant"
-    assert pool.calls[:2] == ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]
+    assert result["model"] == "llama-3.3-70b-versatile"
+    assert pool.calls[:2] == ["llama-3.1-8b-instant", "llama-3.3-70b-versatile"]
 
 
 def test_live_free_list_replaces_the_curated_list(tmp_path) -> None:
@@ -673,9 +673,9 @@ def test_curated_list_is_used_when_live_fetch_fails(tmp_path, monkeypatch) -> No
     result = pool.chat([{"role": "user", "content": "Hello"}], compress=False)
 
     assert result["model"] in {
-        "meta-llama/llama-3.3-70b-instruct:free",
-        "qwen/qwen3-coder:free",
-        "qwen/qwen2.5-vl-72b-instruct:free",
+        "z-ai/glm-5.3:free",
+        "nvidia/nemotron-3.5-lightning:free",
+        "nvidia/nemotron-3-ultra-550b-a55b:free",
     }
     assert result["reply"] == "Curated."
 

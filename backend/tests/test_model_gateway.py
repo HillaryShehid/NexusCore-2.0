@@ -51,6 +51,40 @@ def test_pool_reply_carries_builder_max_tokens_and_finish_reason() -> None:
     assert reply.finish_reason == "length"
 
 
+def test_pool_reply_passes_the_requested_model() -> None:
+    class RecordingPool:
+        def __init__(self) -> None:
+            self.kwargs = {}
+
+        def has_keys(self):
+            return True
+
+        def chat(self, messages, compress=True, **kwargs):
+            self.kwargs = {"compress": compress, **kwargs}
+            return {
+                "reply": "<html>ok</html>",
+                "provider": "freellmapi",
+                "provider_name": "FreeLLMAPI",
+                "model": "gpt-6.2-astra",
+            }
+
+    pool = RecordingPool()
+    gateway = ModelGateway(
+        base_url="",
+        api_key="",
+        model="",
+        key_router=pool,  # type: ignore[arg-type]
+    )
+    reply = gateway.reply(
+        [{"role": "user", "content": "Build a site"}],
+        requested_model="gpt-6.2-astra",
+    )
+
+    assert pool.kwargs["requested_model"] == "gpt-6.2-astra"
+    assert reply.routing is not None
+    assert reply.routing["model"] == "gpt-6.2-astra"
+
+
 def test_gateway_sends_gpt_oss_token_budget_as_max_completion_tokens(monkeypatch) -> None:
     captured: dict = {}
 

@@ -505,7 +505,7 @@ def test_near_limit_provider_is_preferred_last_not_first(tmp_path) -> None:
     pool_low.refresh_quota_cache()
     result_low = pool_low.chat(coding, compress=False)
     assert result_low["provider"] == "openrouter"
-    assert result_low["model"] == "qwen/qwen3-coder:free"
+    assert result_low["model"] == "z-ai/glm-5.3:free"
 
 
 def test_quota_survives_a_new_router_instance_and_tokens_near_limit(tmp_path) -> None:

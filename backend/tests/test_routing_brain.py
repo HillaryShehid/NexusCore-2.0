@@ -152,12 +152,12 @@ def test_each_task_picks_its_preferred_model_and_exposes_metadata(tmp_path) -> N
         add(pool, provider)
 
     cases = [
-        ("Write a Python function that reverses a list", "coding", "openrouter", "qwen/qwen3-coder:free"),
-        ("Build a landing page with HTML and CSS", "website", "openrouter", "qwen/qwen3-coder:free"),
-        ("Draft a polite email to a client about a late invoice", "writing", "gemini", "gemini-2.5-pro"),
+        ("Write a Python function that reverses a list", "coding", "openrouter", "z-ai/glm-5.3:free"),
+        ("Build a landing page with HTML and CSS", "website", "openrouter", "z-ai/glm-5.3:free"),
+        ("Draft a polite email to a client about a late invoice", "writing", "gemini", "gemini-3.8-flash"),
         ("Hello there", "quick_chat", "groq", "llama-3.1-8b-instant"),
-        ("Research the latest trends in solar panels and cite sources", "research", "gemini", "gemini-2.5-pro"),
-        ("Calculate the integral of x^2 from 0 to 3 step by step", "reasoning", "gemini", "gemini-2.5-pro"),
+        ("Research the latest trends in solar panels and cite sources", "research", "gemini", "gemini-3.8-flash"),
+        ("Calculate the integral of x^2 from 0 to 3 step by step", "reasoning", "gemini", "gemini-3.8-flash"),
     ]
     for prompt, task, provider, model in cases:
         result = pool.chat(
@@ -178,7 +178,7 @@ def test_each_task_picks_its_preferred_model_and_exposes_metadata(tmp_path) -> N
     vision = pool.vision("What is this?", ["https://example.test/a.png"])
     assert vision["task"] == "vision"
     assert vision["provider"] == "gemini"
-    assert vision["model"] == "gemini-2.5-flash"
+    assert vision["model"] == "gemini-3.8-flash"
     assert vision["routing"]["capability"] == "vision"
     assert vision["routing"]["fallback_used"] is False
 
@@ -221,7 +221,7 @@ def test_vision_never_routes_images_to_a_text_only_model(tmp_path) -> None:
     result = pool2.vision("What is this?", ["https://example.test/b.png"])
     assert result["provider"] == "mistral"
     assert result["model"] == "pixtral-12b-2409"
-    assert pool2.calls[0] == ("gemini", "gemini-2.5-flash")
+    assert pool2.calls[0] == ("gemini", "gemini-3.8-flash")
     assert all(provider != "cerebras" for provider, _ in pool2.calls)
 
 
@@ -247,14 +247,14 @@ def test_fallback_goes_to_next_best_then_any_connected_then_keyless(tmp_path) ->
     )
 
     assert pool.calls == [
-        ("openrouter", "qwen/qwen3-coder:free"),
-        ("cerebras", "zai-glm-4.7"),
+        ("openrouter", "z-ai/glm-5.3:free"),
+        ("cerebras", "qwen-3.8-27b"),
+        ("openrouter", "nvidia/nemotron-3-ultra-550b-a55b:free"),
+        ("openrouter", "nvidia/nemotron-3.5-lightning:free"),
         ("cerebras", "gpt-oss-120b"),
-        ("openrouter", "meta-llama/llama-3.3-70b-instruct:free"),
-        ("openrouter", "qwen/qwen2.5-vl-72b-instruct:free"),
     ]
-    assert result["provider"] == "openrouter"
-    assert result["model"] == "qwen/qwen2.5-vl-72b-instruct:free"
+    assert result["provider"] == "cerebras"
+    assert result["model"] == "gpt-oss-120b"
     assert result["routing"]["attempts"] == 5
     assert result["routing"]["fallback_used"] is True
 
@@ -357,7 +357,7 @@ def test_rate_limit_429_skips_provider_without_retry_loop(tmp_path) -> None:
     assert first["routing"]["fallback_used"] is True
     assert pool.calls == [
         ("groq", "llama-3.1-8b-instant"),
-        ("gemini", "gemini-2.5-flash-lite"),
+        ("gemini", "gemini-3.5-flash-lite"),
     ]
     health = pool.get_provider_health("groq")
     assert health["state"] == "rate_limited"
@@ -415,8 +415,8 @@ def test_account_strategies_priority_cheapest_and_round_robin(tmp_path) -> None:
     task_pick = cheapest.chat(
         [{"role": "user", "content": "Write a Python function"}], compress=False
     )
-    assert task_pick["provider"] == "openai"
-    assert task_pick["model"] == "gpt-5.4"
+    assert task_pick["provider"] == "mistral"
+    assert task_pick["model"] == "devstral-2512"
     cheapest.set_mode("cheapest")
     cheap_pick = cheapest.chat(
         [{"role": "user", "content": "Write a Python function"}], compress=False
@@ -456,7 +456,7 @@ def test_gateway_and_router_overview_expose_task_choice_and_health(tmp_path) -> 
     assert reply.routing is not None
     assert reply.routing["task"] == "coding"
     assert reply.routing["provider"] == "openrouter"
-    assert reply.routing["model"] == "qwen/qwen3-coder:free"
+    assert reply.routing["model"] == "z-ai/glm-5.3:free"
 
     stats = pool.get_dashboard_stats()
     assert stats["mode"] == "task"
@@ -471,9 +471,9 @@ def test_gateway_and_router_overview_expose_task_choice_and_health(tmp_path) -> 
     picks = {item["id"]: item for item in stats["routing"]["tasks"]}
     assert set(picks) == set(routing_brain.TASKS)
     assert picks["coding"]["provider"] == "openrouter"
-    assert picks["coding"]["model"] == "qwen/qwen3-coder:free"
+    assert picks["coding"]["model"] == "z-ai/glm-5.3:free"
     assert picks["quick_chat"]["model"] == "llama-3.1-8b-instant"
-    assert picks["vision"]["model"] == "gemini-2.5-flash"
+    assert picks["vision"]["model"] == "gemini-3.8-flash"
     assert "OpenRouter" in picks["coding"]["summary"]
 
     catalog = pool.get_provider_catalog()
@@ -524,7 +524,7 @@ def test_stream_switches_before_first_token_but_never_after(tmp_path, monkeypatc
     monkeypatch.setattr(nexus_router.httpx, "stream", fake_stream)
     chunks = list(pool.chat(MESSAGES, stream=True, compress=False))
     assert "".join(chunks) == "Fallback"
-    assert calls == ["llama-3.1-8b-instant", "gemini-2.5-flash-lite"]
+    assert calls == ["llama-3.1-8b-instant", "gemini-3.5-flash-lite"]
 
     # Now fail after the first visible token: no second provider may restart it.
     pool_after = make_pool(tmp_path / "after", [])
@@ -598,7 +598,7 @@ def test_phase1_fast_mode_migrates_to_task_aware_and_explicit_legacy_stays(tmp_p
     legacy = pool.chat(MESSAGES, compress=False)
     assert legacy["mode"] == "smart"
     assert legacy["provider"] == "gemini"
-    assert legacy["model"] == "gemini-2.5-pro"
+    assert legacy["model"] == "gemini-3.8-flash"
 
 
 def test_cheapest_orders_free_and_keyless_before_paid_and_overview_matches(tmp_path) -> None:

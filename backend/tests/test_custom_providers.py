@@ -264,3 +264,107 @@ def test_a_custom_provider_without_streaming_falls_back_to_a_plain_reply(
     monkeypatch.setattr(pool, "_send", lambda *args, **kwargs: ok("Plain reply"))
 
     assert "".join(pool.chat(MESSAGES, stream=True)) == "Plain reply"
+
+
+def test_custom_provider_without_models_fetches_them_from_the_endpoint(
+    tmp_path, monkeypatch
+) -> None:
+    from app.services import free_catalog
+
+    calls: list[tuple[str, str]] = []
+
+    def fake_fetch(base_url, api_key, timeout=20.0):
+        calls.append((base_url, api_key))
+        return ["auto", "gpt-6.2-astra", "glm-5.3:free"], None
+
+    monkeypatch.setattr(free_catalog, "fetch_openai_models", fake_fetch)
+    pool = NexusRouter(tmp_path / "keys.json", env={})
+
+    created = pool.add_custom_provider(
+        "My FreeLLMAPI", "https://freellmapi.co/v1", CUSTOM_KEY, []
+    )
+
+    assert calls == [("https://freellmapi.co/v1", CUSTOM_KEY)]
+    assert created["models"] == ["auto", "gpt-6.2-astra", "glm-5.3:free"]
+    assert created["models_source"] == "live"
+    assert created["model_count"] == 3
+    assert created["selected_model"] == "auto"
+
+
+def test_custom_provider_refreshes_models_and_accepts_a_custom_id(
+    tmp_path, monkeypatch
+) -> None:
+    from app.services import free_catalog
+
+    pool = NexusRouter(tmp_path / "keys.json", env={})
+    created = pool.add_custom_provider(
+        "My FreeLLMAPI", "https://freellmapi.co/v1", CUSTOM_KEY, ["model-a"]
+    )
+
+    monkeypatch.setattr(
+        free_catalog,
+        "fetch_openai_models",
+        lambda base_url, api_key, timeout=20.0: (["model-a", "model-b"], None),
+    )
+    refreshed = pool.refresh_custom_models(created["id"])
+    assert refreshed["models"] == ["model-a", "model-b"]
+    assert refreshed["models_source"] == "live"
+    assert refreshed["model_count"] == 2
+
+    added = pool.add_custom_model(created["id"], "gpt astra 6.2")
+    assert "gpt astra 6.2" in added["models"]
+    assert added["model_count"] == 3
+
+
+def test_freellmapi_connect_uses_editable_base_url_and_lists_live_models(
+    tmp_path, monkeypatch
+) -> None:
+    from app.services import free_catalog
+
+    seen: dict = {}
+
+    def fake_provider_models(provider, api_key, timeout=20.0, base_url=None):
+        seen.update(provider=provider, api_key=api_key, base_url=base_url)
+        return ["auto", "auto:coding", "gpt-6.2-astra", "glm-5.3:free"], None
+
+    monkeypatch.setattr(free_catalog, "fetch_provider_models", fake_provider_models)
+    pool = FakeRouter(tmp_path / "keys.json", [ok("OK")])
+
+    result = pool.connect_catalog_provider(
+        "freellmapi",
+        "flm_live_key_123456789",
+        base_url="https://my-freellmapi.example/v1/",
+    )
+
+    assert result["worked"] is True
+    assert seen["provider"] == "freellmapi"
+    assert seen["base_url"] == "https://my-freellmapi.example/v1"
+    provider = result["provider"]
+    assert provider["state"] == "connected"
+    assert provider["base_url"] == "https://my-freellmapi.example/v1"
+    assert provider["model_count"] == 4
+    assert provider["live_model_count"] == 4
+    assert "gpt-6.2-astra" in provider["models"]
+    assert pool.calls[0]["base_url"] == "https://my-freellmapi.example/v1"
+
+    added = pool.add_catalog_model("freellmapi", "gpt astra 6.2")
+    assert added["model"] == "gpt astra 6.2"
+    assert added["model_count"] == 5
+    assert "gpt astra 6.2" in added["provider"]["models"]
+
+    picker = pool.get_model_picker()
+    freellmapi = next(item for item in picker["providers"] if item["id"] == "freellmapi")
+    assert freellmapi["model_count"] == 5
+    assert any(row["id"] == "gpt astra 6.2" for row in freellmapi["models"])
+    assert any(row["id"] == "gpt-6.2-astra" for row in picker["models"])
+
+
+def test_freellmapi_connect_rejects_a_local_url_when_hosted(tmp_path) -> None:
+    pool = NexusRouter(tmp_path / "keys.json", env={}, hosted=True)
+
+    with pytest.raises(ValueError, match="local URL"):
+        pool.connect_catalog_provider(
+            "freellmapi",
+            "flm_live_key_123456789",
+            base_url="http://localhost:3001/v1",
+        )

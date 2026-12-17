@@ -88,7 +88,7 @@ def test_smart_mode_uses_the_smart_model_and_gemini_first(tmp_path):
     result = pool.chat(MESSAGES)
 
     assert result["provider"] == "gemini"
-    assert result["model"] == "gemini-2.5-pro"
+    assert result["model"] == "gemini-3.8-flash"
     assert result["mode"] == "smart"
 
 

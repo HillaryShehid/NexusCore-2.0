@@ -133,6 +133,7 @@ class FakeGateway:
         skip_examples=False,
         compress_enabled=True,
         max_tokens=None,
+        requested_model=None,
     ):
         self.calls.append(
             {
@@ -141,6 +142,7 @@ class FakeGateway:
                 "skip_examples": skip_examples,
                 "image": image,
                 "max_tokens": max_tokens,
+                "requested_model": requested_model,
             }
         )
         if not self.replies:
@@ -268,6 +270,25 @@ async def test_build_uses_nexusroute_pool_and_saves_ready_site(tmp_path) -> None
         "updated_at",
     } <= columns
     assert store.get(site["id"], "local-owner")["html"] == site["html"]
+
+
+@pytest.mark.anyio
+async def test_build_passes_the_selected_coding_model_to_the_gateway(tmp_path) -> None:
+    gateway = FakeGateway([GOOD_HTML])
+    app, _, _, _ = build_app(tmp_path, gateway=gateway)
+
+    async with client_for(app) as client:
+        response = await client.post(
+            "/api/built-sites",
+            json={
+                "prompt": "A landing page for a coffee shop",
+                "model": "gpt-6.2-astra",
+            },
+        )
+        assert response.status_code == 201, response.text
+        assert response.json()["status"] == "ready"
+
+    assert gateway.calls[0]["requested_model"] == "gpt-6.2-astra"
 
 
 @pytest.mark.anyio

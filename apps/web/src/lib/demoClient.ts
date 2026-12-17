@@ -53,6 +53,7 @@ import type {
   RouterCombos,
   RouterKey,
   RouterModelLists,
+  RouterPicker,
   RouterRequestLogRow,
   RouterRequestProviderStats,
   RouterRequests,
@@ -567,13 +568,13 @@ function demoRoutingOverview(): RoutingOverview {
     strategy_label: strategy?.label ?? 'Task-aware',
     strategies: DEMO_ROUTING_STRATEGIES.map((item) => ({ ...item })),
     tasks: [
-      pick('Coding', 'OpenRouter · qwen/qwen3-coder:free'),
-      pick('Website building', 'OpenRouter · qwen/qwen3-coder:free'),
-      pick('Writing', 'Google Gemini · gemini-2.5-pro'),
+      pick('Coding', 'OpenRouter · z-ai/glm-5.3:free'),
+      pick('Website building', 'OpenRouter · z-ai/glm-5.3:free'),
+      pick('Writing', 'Google Gemini · gemini-3.8-flash'),
       pick('Quick chat', 'Groq · llama-3.1-8b-instant'),
-      pick('Research and long context', 'Google Gemini · gemini-2.5-pro'),
-      pick('Reasoning and math', 'Google Gemini · gemini-2.5-pro'),
-      pick('Vision', 'Google Gemini · gemini-2.5-flash'),
+      pick('Research and long context', 'Google Gemini · gemini-3.8-flash'),
+      pick('Reasoning and math', 'Google Gemini · gemini-3.8-flash'),
+      pick('Vision', 'Google Gemini · gemini-3.8-flash'),
     ],
     provider_health: {},
   }
@@ -811,6 +812,30 @@ const DEMO_CATALOG_PROVIDERS = [
     base_url: 'https://oai.aihorde.net/v1',
   },
   {
+    id: 'kilo',
+    name: 'Kilo Gateway',
+    tier: 'keyless',
+    tier_label: 'Keyless',
+    keyless: true,
+    key_url: null,
+    good_for: 'Free keyless gateway with strong coding models and a free auto router.',
+    models: ['kilo-auto/free', 'nvidia/nemotron-3-ultra-550b-a55b:free', 'nvidia/nemotron-3.5-lightning:free'],
+    free_note: 'Free, no key. About 200 requests per hour per IP.',
+    base_url: 'https://ai-gateway.kilo.ai/api/v1',
+  },
+  {
+    id: 'ovh',
+    name: 'OVHcloud AI Endpoints',
+    tier: 'keyless',
+    tier_label: 'Keyless',
+    keyless: true,
+    key_url: null,
+    good_for: 'EU-hosted open coding models with no account or key.',
+    models: ['Qwen3.5-397B-A17B', 'Qwen3.8-27B', 'DeepSeek-V4.1-Flash-1017'],
+    free_note: 'Free, no key. 2 requests per minute per IP and model.',
+    base_url: 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1',
+  },
+  {
     id: 'groq',
     name: 'Groq',
     tier: 'free',
@@ -818,7 +843,7 @@ const DEMO_CATALOG_PROVIDERS = [
     keyless: false,
     key_url: 'https://console.groq.com/keys',
     good_for: 'Very fast open models and Whisper speech-to-text.',
-    models: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'],
+    models: ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant'],
     free_note: 'Free plan with per-model daily token limits.',
     base_url: 'https://api.groq.com/openai/v1',
   },
@@ -830,7 +855,7 @@ const DEMO_CATALOG_PROVIDERS = [
     keyless: false,
     key_url: 'https://cloud.cerebras.ai/',
     good_for: 'Ultra-fast inference for open models with a free starting credit.',
-    models: ['gpt-oss-120b', 'zai-glm-4.7'],
+    models: ['gpt-oss-120b', 'qwen-3.8-27b', 'inkling-2-small'],
     free_note: 'One-time $5 starting credit; sign in and open API Keys in the console.',
     base_url: 'https://api.cerebras.ai/v1',
   },
@@ -842,21 +867,9 @@ const DEMO_CATALOG_PROVIDERS = [
     keyless: false,
     key_url: 'https://aistudio.google.com/apikey',
     good_for: 'Large-context chat, vision and video with a Google AI Studio key.',
-    models: ['gemini-2.5-flash', 'gemini-2.5-pro'],
+    models: ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen'],
     free_note: 'Free tier through Google AI Studio; daily and regional limits apply.',
     base_url: 'https://generativelanguage.googleapis.com/v1beta/openai',
-  },
-  {
-    id: 'mistral',
-    name: 'Mistral',
-    tier: 'free',
-    tier_label: 'Free tier',
-    keyless: false,
-    key_url: 'https://console.mistral.ai/api-keys',
-    good_for: 'General chat, coding and vision with the Mistral API.',
-    models: ['mistral-small-latest', 'mistral-large-latest'],
-    free_note: 'Free Experiment tier: rate-limited access; limits can change.',
-    base_url: 'https://api.mistral.ai/v1',
   },
   {
     id: 'openrouter',
@@ -866,9 +879,83 @@ const DEMO_CATALOG_PROVIDERS = [
     keyless: false,
     key_url: 'https://openrouter.ai/keys',
     good_for: 'One key for many models, including a rotating set of $0 :free models.',
-    models: ['meta-llama/llama-3.3-70b-instruct:free', 'qwen/qwen3-coder:free'],
+    models: ['z-ai/glm-5.3:free', 'nvidia/nemotron-3-ultra-550b-a55b:free', 'nvidia/nemotron-3.5-lightning:free'],
     free_note: 'Free models use the :free suffix with daily request limits.',
     base_url: 'https://openrouter.ai/api/v1',
+  },
+  {
+    id: 'nvidia',
+    name: 'NVIDIA NIM',
+    tier: 'free',
+    tier_label: 'Free tier',
+    keyless: false,
+    key_url: 'https://build.nvidia.com/settings/api-keys',
+    good_for: 'Hosted open coding models on NVIDIA\'s developer API.',
+    models: ['moonshotai/kimi-k3.1-pro', 'z-ai/glm-5.3-flash', 'nvidia/nemotron-3-ultra-550b-a55b'],
+    free_note: 'Free developer access with about 40 requests per minute.',
+    base_url: 'https://integrate.api.nvidia.com/v1',
+  },
+  {
+    id: 'deepinfra',
+    name: 'DeepInfra',
+    tier: 'free',
+    tier_label: 'Free tier',
+    keyless: false,
+    key_url: 'https://deepinfra.com/dash/keys',
+    good_for: 'Hosted open coding models with OpenAI-compatible chat and reasoning.',
+    models: ['Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo', 'deepseek-ai/DeepSeek-V4.1-Flash-1214', 'zai-org/GLM-5.3'],
+    free_note: 'Free signup credits for API testing and model exploration.',
+    base_url: 'https://api.deepinfra.com/v1/openai',
+  },
+  {
+    id: 'zai',
+    name: 'Z.ai (GLM)',
+    tier: 'free',
+    tier_label: 'Free tier',
+    keyless: false,
+    key_url: 'https://z.ai/manage-apikey/apikey-list',
+    good_for: 'Free GLM Flash coding models with a standard Z.ai API key.',
+    models: ['glm-4.7-flash', 'glm-4.5-flash', 'glm-4.6v-flash'],
+    free_note: 'GLM Flash models are free; no card required.',
+    base_url: 'https://api.z.ai/api/paas/v4',
+  },
+  {
+    id: 'cloudflare',
+    name: 'Cloudflare Workers AI',
+    tier: 'free',
+    tier_label: 'Free tier',
+    keyless: false,
+    key_url: 'https://dash.cloudflare.com/profile/api-tokens',
+    good_for: 'Free daily Workers AI allowance with Qwen, GLM, GPT-OSS and DeepSeek.',
+    models: ['@cf/qwen/qwen3.8-27b', '@cf/openai/gpt-oss-120b', '@cf/zai-org/glm-4.7-flash'],
+    free_note: '10,000 Neurons per day free. Replace {account_id} in the base URL with your Cloudflare account ID.',
+    base_url: 'https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1',
+    base_url_editable: true,
+    base_url_note: 'Replace {account_id} with your Cloudflare account ID.',
+  },
+  {
+    id: 'sambanova',
+    name: 'SambaNova',
+    tier: 'free',
+    tier_label: 'Free tier',
+    keyless: false,
+    key_url: 'https://cloud.sambanova.ai/apis',
+    good_for: 'Fast GLM, MiniMax and other open models on SambaNova Cloud.',
+    models: ['GLM-5.3', 'MiniMax-M3.1-Flash', 'gpt-oss-120b'],
+    free_note: '$5 free credits on signup for 30 days; no card required.',
+    base_url: 'https://api.sambanova.ai/v1',
+  },
+  {
+    id: 'cohere',
+    name: 'Cohere',
+    tier: 'free',
+    tier_label: 'Free tier',
+    keyless: false,
+    key_url: 'https://dashboard.cohere.com/api-keys',
+    good_for: 'Command models for chat, reasoning and retrieval-friendly answers.',
+    models: ['command-a-03-2025', 'north-mini-code', 'command-r7b-12-2024'],
+    free_note: 'Free trial key: 1,000 API calls per month for testing.',
+    base_url: 'https://api.cohere.com/compatibility/v1',
   },
   {
     id: 'freellmapi',
@@ -876,11 +963,14 @@ const DEMO_CATALOG_PROVIDERS = [
     tier: 'free',
     tier_label: 'Free tier',
     keyless: false,
-    key_url: 'https://freellmapi.ai/dashboard',
-    good_for: 'Free access to GLM, Qwen and Kimi models through one OpenAI-compatible key.',
-    models: ['glm-5.2', 'glm-5.1', 'glm-4.7', 'qwen3.8-max-preview', 'kimi-k3'],
-    free_note: 'Free tier with one API key; per-minute and daily limits apply.',
-    base_url: 'https://api.freellmapi.ai/v1',
+    key_url: 'https://freellmapi.co/',
+    good_for: 'One self-hosted key for hundreds of free models, including GPT Astra 6.2 and coding routers.',
+    models: ['auto', 'auto:coding', 'gpt-6.2-astra', 'glm-5.3:free', 'qwen3-coder-free', 'deepseek-v4.1-flash', 'gemini-3.8-flash'],
+    free_note: 'Self-hosted router: one key exposes all models from your instance. Edit the base URL to your instance.',
+    base_url: 'https://freellmapi.co/v1',
+    base_url_editable: true,
+    base_url_note: 'FreeLLMAPI is self-hosted. freellmapi.co has no hosted chat API; paste your instance URL.',
+    allow_custom_models: true,
   },
   {
     id: 'openai',
@@ -906,6 +996,18 @@ const DEMO_CATALOG_PROVIDERS = [
     free_note: 'Paid API usage; add credits to the xAI console.',
     base_url: 'https://api.x.ai/v1',
   },
+  {
+    id: 'mistral',
+    name: 'Mistral',
+    tier: 'paid',
+    tier_label: 'Paid',
+    keyless: false,
+    key_url: 'https://console.mistral.ai/api-keys',
+    good_for: 'General chat, coding and vision with the Mistral API.',
+    models: ['mistral-small-latest', 'mistral-large-latest', 'devstral-2512'],
+    free_note: "Paid API; Mistral's free API ended in November 2026.",
+    base_url: 'https://api.mistral.ai/v1',
+  },
 ]
 
 const DEMO_TASK_DEFS: Array<{ id: string; label: string; detail: string }> = [
@@ -920,32 +1022,34 @@ const DEMO_TASK_DEFS: Array<{ id: string; label: string; detail: string }> = [
 const DEMO_TASK_DEFAULTS: Record<string, Array<[string, string]>> = {
   quick_chat: [
     ['groq', 'llama-3.1-8b-instant'],
-    ['gemini', 'gemini-2.5-flash'],
-    ['openrouter', 'meta-llama/llama-3.3-70b-instruct:free'],
+    ['gemini', 'gemini-3.5-flash-lite'],
+    ['cerebras', 'gpt-oss-120b'],
   ],
   coding: [
-    ['groq', 'llama-3.3-70b-versatile'],
-    ['cerebras', 'gpt-oss-120b'],
-    ['openrouter', 'qwen/qwen3-coder:free'],
+    ['freellmapi', 'auto:coding'],
+    ['openrouter', 'z-ai/glm-5.3:free'],
+    ['nvidia', 'moonshotai/kimi-k3.1-pro'],
+    ['deepinfra', 'Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo'],
   ],
   writing: [
-    ['gemini', 'gemini-2.5-flash'],
-    ['groq', 'llama-3.3-70b-versatile'],
-    ['mistral', 'mistral-large-latest'],
+    ['gemini', 'gemini-3.8-flash'],
+    ['freellmapi', 'auto'],
+    ['openrouter', 'z-ai/glm-5.3:free'],
   ],
   research: [
-    ['gemini', 'gemini-2.5-flash'],
-    ['openrouter', 'meta-llama/llama-3.3-70b-instruct:free'],
-    ['mistral', 'mistral-large-latest'],
+    ['gemini', 'gemini-3.8-flash'],
+    ['freellmapi', 'auto'],
+    ['nvidia', 'moonshotai/kimi-k3.1-pro'],
   ],
   reasoning: [
-    ['gemini', 'gemini-2.5-pro'],
-    ['groq', 'llama-3.3-70b-versatile'],
-    ['openrouter', 'qwen/qwen3-coder:free'],
+    ['gemini', 'gemini-3.8-flash'],
+    ['freellmapi', 'auto'],
+    ['nvidia', 'moonshotai/kimi-k3.1-pro'],
   ],
   vision: [
-    ['gemini', 'gemini-2.5-flash'],
-    ['mistral', 'mistral-small-latest'],
+    ['gemini', 'gemini-3.8-flash'],
+    ['openrouter', 'nvidia/nemotron-3.5-super-vl:free'],
+    ['nvidia', 'nvidia/nemotron-3.5-super-vl-120b-a12b'],
   ],
 }
 
@@ -1161,8 +1265,17 @@ function demoCatalogProvider(
       lastError = matching[0].last_error ?? 'The provider key did not work.'
     }
   }
+  const customModels = matching.flatMap((key) => key.models ?? [])
+  const models = Array.from(new Set([...seed.models, ...customModels]))
   return {
     ...seed,
+    models,
+    model_count: models.length,
+    live_model_count: seed.id === 'freellmapi' && matching.length ? models.length : 0,
+    custom_models: Array.from(new Set(customModels)),
+    base_url_editable: Boolean((seed as { base_url_editable?: boolean }).base_url_editable),
+    base_url_note: String((seed as { base_url_note?: string }).base_url_note ?? ''),
+    allow_custom_models: Boolean((seed as { allow_custom_models?: boolean }).allow_custom_models),
     state: providerState,
     working: providerState === 'connected',
     masked_key: maskedKey,
@@ -1272,6 +1385,45 @@ function routerProviderCatalog() {
   }
 }
 
+function demoPicker(): RouterPicker {
+  const providers: RouterPicker['providers'] = []
+  const flat: RouterPicker['models'] = []
+  const add = (
+    id: string,
+    name: string,
+    keyless: boolean,
+    models: string[],
+  ) => {
+    const rows = models.map((model) => ({
+      id: model,
+      provider: id,
+      provider_name: name,
+      label: `${name} · ${model}`,
+      free: true,
+      keyless,
+    }))
+    providers.push({
+      id,
+      name,
+      keyless,
+      connected: true,
+      model_count: rows.length,
+      models: rows,
+    })
+    flat.push(...rows)
+  }
+  for (const seed of DEMO_CATALOG_PROVIDERS) {
+    const provider = demoCatalogProvider(seed)
+    if (!provider.working) continue
+    add(seed.id, seed.name, seed.keyless, provider.models)
+  }
+  for (const custom of state.customProviders) {
+    if (custom.status === 'invalid' || custom.status === 'untested') continue
+    add(custom.provider, custom.label, false, custom.models ?? [])
+  }
+  return { providers, models: flat, total_models: flat.length }
+}
+
 function demoCatalogAction(
   providerId: string,
   action: string,
@@ -1308,6 +1460,7 @@ function demoCatalogAction(
     const existing = state.keys.filter(
       (key) => !key.custom && key.provider === seed.id,
     ).length
+    const customModels = text(payload.model).trim() ? [text(payload.model).trim()] : []
     state.keys.push({
       id: nextStringId('key'),
       label:
@@ -1324,6 +1477,8 @@ function demoCatalogAction(
       last_error: null,
       read_only: false,
       selected_model: chosenModel,
+      models: customModels,
+      model_count: seed.models.length + customModels.length,
     })
     const provider = demoCatalogProvider(seed)
     return {
@@ -1333,9 +1488,32 @@ function demoCatalogAction(
       error: null,
       reply: 'OK',
       model: chosenModel,
+      model_count: provider.model_count,
+      live_model_count: provider.live_model_count,
       latency_ms: 240,
       tokens: 4,
       message: `Connected ${seed.name}. Test worked.`,
+    }
+  }
+  if (action === 'models') {
+    const modelId = text(payload.model).trim()
+    if (!modelId) {
+      fail('Type a model id first.')
+    }
+    const matching = state.keys.filter((key) => !key.custom && key.provider === seed.id)
+    if (!matching.length) {
+      fail(`Connect ${seed.name} first.`)
+    }
+    matching.forEach((key) => {
+      key.models = Array.from(new Set([...(key.models ?? []), modelId]))
+    })
+    const provider = demoCatalogProvider(seed)
+    return {
+      provider_id: seed.id,
+      provider,
+      model: modelId,
+      model_count: provider.model_count,
+      message: `Added ${modelId} to ${seed.name}.`,
     }
   }
   if (action === 'test') {
@@ -1350,6 +1528,8 @@ function demoCatalogAction(
       error: null,
       reply: 'OK',
       model: seed.models[0],
+      model_count: provider.model_count,
+      live_model_count: provider.live_model_count,
       latency_ms: 220,
       tokens: 4,
       message: `${seed.name} works. The key is in your pool.`,
@@ -4235,6 +4415,9 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
     if (id === 'models' && method === 'GET') {
       return routerModelLists()
     }
+    if (id === 'picker' && method === 'GET') {
+      return demoPicker()
+    }
     if (id === 'keys' && !sub && method === 'POST') {
       const apiKey = text(payload.api_key).trim()
       if (!apiKey) {
@@ -4290,9 +4473,9 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
       if (!name || !baseUrl || !apiKey) {
         fail('Add a name, base URL and key for the custom provider.')
       }
-      if (models.length === 0) {
-        fail('Add at least one model name, separated by commas.')
-      }
+      const fetched = models.length
+        ? models
+        : ['auto', 'auto:coding', 'gpt-6.2-astra', 'glm-5.3:free', 'qwen3-coder-free']
       const primary = Boolean(payload.primary)
       if (primary) {
         state.customProviders.forEach((item) => {
@@ -4314,8 +4497,11 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
         read_only: false,
         custom: true,
         base_url: baseUrl,
-        models,
-        selected_model: models[0],
+        models: fetched,
+        model_count: fetched.length,
+        models_source: models.length ? 'manual' : 'live',
+        models_error: null,
+        selected_model: fetched[0],
         primary,
         verified: false,
         unreachable_reason: null,
@@ -4336,7 +4522,42 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
         provider.last_latency_ms = 360
         provider.last_error = null
         provider.unreachable_reason = null
-        return testResultFor(provider.label, provider.label, 'custom', chosen, 360, 'Sample reply from the custom provider.')
+        return {
+          ...testResultFor(provider.label, provider.label, 'custom', chosen, 360, 'Sample reply from the custom provider.'),
+          model_count: provider.models?.length ?? 0,
+        }
+      }
+      if (subId === 'refresh' && method === 'POST') {
+        if (!provider) {
+          notFound('custom provider')
+        }
+        provider.models = Array.from(
+          new Set([
+            ...(provider.models ?? []),
+            'auto',
+            'auto:coding',
+            'gpt-6.2-astra',
+            'glm-5.3:free',
+            'qwen3-coder-free',
+          ]),
+        )
+        provider.model_count = provider.models.length
+        provider.models_source = 'live'
+        provider.models_error = null
+        return provider
+      }
+      if (subId === 'models' && method === 'POST') {
+        if (!provider) {
+          notFound('custom provider')
+        }
+        const modelId = text(payload.model).trim()
+        if (!modelId) {
+          fail('Type a model id first.')
+        }
+        provider.models = Array.from(new Set([...(provider.models ?? []), modelId]))
+        provider.model_count = provider.models.length
+        provider.selected_model = modelId
+        return provider
       }
       if (!subId && method === 'DELETE') {
         const before = state.customProviders.length

@@ -674,6 +674,7 @@ describe('Websites builder page', () => {
       ).toEqual({
         mode: 'section',
         section: 'Slow-roasted coffee from the harbor',
+        model: null,
       }),
     )
     expect(await screen.findByText(/Regenerated “Slow-roasted coffee from the harbor”/)).toBeInTheDocument()
@@ -685,7 +686,7 @@ describe('Websites builder page', () => {
     await waitFor(() =>
       expect(
         requests.filter((item) => item.url.endsWith('/revise')).at(-1)?.body,
-      ).toEqual({ mode: 'different' }),
+      ).toEqual({ mode: 'different', model: null }),
     )
     expect(await screen.findByText(/A fresh version is ready/)).toBeInTheDocument()
     expect(screen.getByTitle('Preview of Harbor Coffee').getAttribute('srcdoc')).toContain(

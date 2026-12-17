@@ -232,7 +232,7 @@ def test_vision_sends_image_blocks_to_a_vision_model(tmp_path) -> None:
         "type": "image_url",
         "image_url": {"url": "https://example.test/shot.png"},
     }
-    assert call["model"] == "gemini-2.5-flash"
+    assert call["model"] == "gemini-3.8-flash"
     assert result["reply"] == "A blue orb."
 
 
@@ -266,7 +266,7 @@ def test_vision_chat_keeps_history_and_selects_a_vision_model(tmp_path) -> None:
     result = pool.vision_chat(messages)
 
     assert result["reply"] == "It is a roof."
-    assert pool.calls[0]["model"] == "gemini-2.5-flash"
+    assert pool.calls[0]["model"] == "gemini-3.8-flash"
     assert pool.calls[0]["messages"][0]["content"] == "You are Nexus."
 
 

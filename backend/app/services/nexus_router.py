@@ -72,7 +72,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_COOLDOWN_SECONDS = 60
 DEFAULT_TIMEOUT_SECONDS = 60
 CUSTOM_TEST_PROMPT = "Reply with exactly one word: OK"
-CUSTOM_MAX_MODELS = 20
+CUSTOM_MAX_MODELS = 2000
 ROUTING_STRATEGIES = ("task", "priority", "cheapest", "round_robin")
 LEGACY_MODES = ("fast", "smart")
 MODES = ROUTING_STRATEGIES + LEGACY_MODES
@@ -90,8 +90,8 @@ PROVIDER_CONFIGS: dict[str, dict[str, Any]] = {
     "groq": {
         "name": "Groq",
         "base_url": "https://api.groq.com/openai/v1",
-        "fast_model": "llama-3.3-70b-versatile",
-        "smart_model": "llama-3.3-70b-versatile",
+        "fast_model": "llama-3.1-8b-instant",
+        "smart_model": "openai/gpt-oss-120b",
         "vision_model": free_catalog.DEFAULT_VISION_MODELS["groq"][0],
         "audio_model": "whisper-large-v3-turbo",
     },
@@ -99,15 +99,15 @@ PROVIDER_CONFIGS: dict[str, dict[str, Any]] = {
         "name": "Cerebras",
         "base_url": "https://api.cerebras.ai/v1",
         "fast_model": "gpt-oss-120b",
-        "smart_model": "zai-glm-4.7",
+        "smart_model": "qwen-3.8-27b",
     },
     "gemini": {
         "name": "Google Gemini",
         "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
-        "fast_model": "gemini-2.5-flash",
-        "smart_model": "gemini-2.5-pro",
+        "fast_model": "gemini-3.5-flash-lite",
+        "smart_model": "gemini-3.8-flash",
         "vision_model": free_catalog.DEFAULT_VISION_MODELS["gemini"][0],
-        "video_model": "gemini-2.5-flash",
+        "video_model": "gemini-3.8-flash",
     },
     "mistral": {
         "name": "Mistral",
@@ -119,9 +119,9 @@ PROVIDER_CONFIGS: dict[str, dict[str, Any]] = {
     "openrouter": {
         "name": "OpenRouter",
         "base_url": "https://openrouter.ai/api/v1",
-        "fast_model": "meta-llama/llama-3.3-70b-instruct:free",
-        "smart_model": "qwen/qwen3-coder:free",
-        "vision_model": "qwen/qwen2.5-vl-72b-instruct:free",
+        "fast_model": "nvidia/nemotron-3.5-lightning:free",
+        "smart_model": "z-ai/glm-5.3:free",
+        "vision_model": "nvidia/nemotron-3.5-super-vl:free",
     },
     "custom": {
         "name": "Custom endpoint",
@@ -164,8 +164,34 @@ for _catalog_provider in omniroute_catalog.BASE_PROVIDERS:
     if _catalog_provider.get("video_model"):
         PROVIDER_CONFIGS[_catalog_id]["video_model"] = _catalog_provider["video_model"]
 
-FAST_ORDER = ["groq", "cerebras", "gemini", "mistral", "openrouter", "custom"]
-SMART_ORDER = ["gemini", "mistral", "openrouter", "cerebras", "groq", "custom"]
+FAST_ORDER = [
+    "groq",
+    "cerebras",
+    "gemini",
+    "openrouter",
+    "zai",
+    "cloudflare",
+    "nvidia",
+    "deepinfra",
+    "sambanova",
+    "freellmapi",
+    "mistral",
+    "custom",
+]
+SMART_ORDER = [
+    "freellmapi",
+    "openrouter",
+    "nvidia",
+    "deepinfra",
+    "cloudflare",
+    "zai",
+    "gemini",
+    "cerebras",
+    "groq",
+    "sambanova",
+    "mistral",
+    "custom",
+]
 
 # Weighted round robin: the mode's strongest providers get more turns, but no
 # provider with a healthy key is ever left out. A weight of 1 is the default.
@@ -182,6 +208,20 @@ ENV_KEY_NAMES = {
     "gemini": "GEMINI_API_KEY",
     "mistral": "MISTRAL_API_KEY",
     "openrouter": "OPENROUTER_API_KEY",
+    "nvidia": "NVIDIA_API_KEY",
+    "deepinfra": "DEEPINFRA_API_KEY",
+    "cloudflare": "CLOUDFLARE_API_KEY",
+    "zai": "ZAI_API_KEY",
+    "sambanova": "SAMBANOVA_API_KEY",
+    "cohere": "COHERE_API_KEY",
+    "siliconflow": "SILICONFLOW_API_KEY",
+    "huggingface": "HF_TOKEN",
+    "deepseek": "DEEPSEEK_API_KEY",
+    "freellmapi": "FREELLMAPI_API_KEY",
+    "openai": "OPENAI_API_KEY",
+    "xai": "XAI_API_KEY",
+    "perplexity": "PERPLEXITY_API_KEY",
+    "together": "TOGETHER_API_KEY",
     "custom": "NEXUS_CUSTOM_API_KEY",
 }
 
@@ -336,6 +376,8 @@ def _normalise_custom_url(value: str) -> str:
         raise ValueError("A custom provider base URL cannot have a query or fragment.")
     if port is not None and not 1 <= port <= 65535:
         raise ValueError("That custom provider port is not valid.")
+    if parsed.path in ("", "/"):
+        cleaned = f"{cleaned}/v1"
     return cleaned
 
 
@@ -361,7 +403,9 @@ def _is_local_url(value: str) -> bool:
     )
 
 
-def _normalise_models(values: Sequence[str]) -> list[str]:
+def _normalise_models(
+    values: Sequence[str], *, allow_empty: bool = False
+) -> list[str]:
     models: list[str] = []
     for value in values:
         cleaned = str(value).strip()
@@ -371,7 +415,7 @@ def _normalise_models(values: Sequence[str]) -> list[str]:
             raise ValueError("A custom model name must be 120 characters or fewer.")
         if cleaned not in models:
             models.append(cleaned)
-    if not models:
+    if not models and not allow_empty:
         raise ValueError("Add at least one model for the custom provider.")
     if len(models) > CUSTOM_MAX_MODELS:
         raise ValueError(f"Use no more than {CUSTOM_MAX_MODELS} custom models.")
@@ -757,7 +801,7 @@ class NexusRouter:
             entries.append(
                 {
                     "id": key_id,
-                    "label": f"{PROVIDER_CONFIGS[provider]['name']} (.env)",
+                    "label": f"{(self._provider_config(provider) or {}).get('name') or provider} (.env)",
                     "provider": provider,
                     "api_key": value,
                     "requests": 0,
@@ -810,6 +854,10 @@ class NexusRouter:
             if entry:
                 if entry.get("name"):
                     merged["name"] = str(entry["name"])
+                if entry.get("base_url"):
+                    merged["base_url"] = str(entry["base_url"])
+                if isinstance(entry.get("models"), list) and entry.get("models"):
+                    merged["models"] = [str(name) for name in entry["models"]]
                 if "no_tools" in entry:
                     merged["no_tools"] = bool(entry.get("no_tools"))
                 if entry.get("timeout_seconds") not in (None, ""):
@@ -1027,7 +1075,17 @@ class NexusRouter:
         cleaned_key = (api_key or "").strip()
         if not cleaned_key or any(character.isspace() for character in cleaned_key):
             raise ValueError("The custom provider key is empty or contains spaces.")
-        chosen_models = _normalise_models(models)
+        manual_models = _normalise_models(models, allow_empty=True)
+        fetched: list[str] = []
+        models_error: str | None = None
+        if not manual_models:
+            fetched, error = free_catalog.fetch_openai_models(
+                base, cleaned_key, timeout=min(self.timeout_seconds, 10.0)
+            )
+            if error:
+                models_error = f"Could not fetch models: {error}"
+        chosen_models = _normalise_models([*manual_models, *fetched], allow_empty=True)
+        models_source = "live" if fetched else ("manual" if manual_models else "none")
 
         with self._lock:
             state = self._read()
@@ -1044,7 +1102,9 @@ class NexusRouter:
                 "api_key": cleaned_key,
                 "base_url": base,
                 "models": chosen_models,
-                "selected_model": chosen_models[0],
+                "selected_model": chosen_models[0] if chosen_models else "",
+                "models_source": models_source,
+                "models_error": models_error,
                 "custom": True,
                 "primary": bool(primary),
                 "verified": False,
@@ -1058,6 +1118,79 @@ class NexusRouter:
             state["keys"].append(entry)
             self._write(state)
         return self._sanitize(entry)
+
+    def refresh_custom_models(self, provider_id: str) -> dict[str, Any]:
+        """Fetch /models for a saved custom provider and merge the ids."""
+        state, _ = self._entries()
+        entry = next(
+            (
+                item
+                for item in state["keys"]
+                if item.get("id") == provider_id and item.get("custom")
+            ),
+            None,
+        )
+        if entry is None:
+            raise ValueError("That custom provider is not in this account.")
+        base = str(entry.get("base_url") or "")
+        key = str(entry.get("api_key") or "")
+        fetched, error = free_catalog.fetch_openai_models(
+            base, key, timeout=min(self.timeout_seconds, 10.0)
+        )
+        if error or not fetched:
+            message = error or "The endpoint returned an empty model list."
+            with self._lock:
+                fresh = self._read()
+                for item in fresh["keys"]:
+                    if item.get("id") == provider_id:
+                        item["models_error"] = message
+                self._write(fresh)
+            raise RouterError(message)
+        with self._lock:
+            fresh = self._read()
+            target = next(
+                (
+                    item
+                    for item in fresh["keys"]
+                    if item.get("id") == provider_id and item.get("custom")
+                ),
+                None,
+            )
+            if target is None:
+                raise ValueError("That custom provider is not in this account.")
+            existing = _models_from_entry(target)
+            merged = _normalise_models([*existing, *fetched], allow_empty=True)
+            target["models"] = merged
+            target["models_source"] = "live"
+            target["models_error"] = None
+            if str(target.get("selected_model") or "") not in merged:
+                target["selected_model"] = merged[0] if merged else ""
+            self._write(fresh)
+        return self._sanitize(target)
+
+    def add_custom_model(self, provider_id: str, model: str) -> dict[str, Any]:
+        """Add one custom model id to a saved custom provider."""
+        chosen = _normalise_models([model])[0]
+        with self._lock:
+            fresh = self._read()
+            target = next(
+                (
+                    item
+                    for item in fresh["keys"]
+                    if item.get("id") == provider_id and item.get("custom")
+                ),
+                None,
+            )
+            if target is None:
+                raise ValueError("That custom provider is not in this account.")
+            existing = _models_from_entry(target)
+            if chosen not in existing:
+                existing.append(chosen)
+            target["models"] = _normalise_models(existing, allow_empty=True)
+            if not str(target.get("selected_model") or ""):
+                target["selected_model"] = chosen
+            self._write(fresh)
+        return self._sanitize(target)
 
     def test_custom_provider(
         self, provider_id: str, model: str | None = None
@@ -1128,6 +1261,7 @@ class NexusRouter:
             "mode": state["mode"],
             "latency_ms": latency_ms,
             "tokens": tokens,
+            "model_count": len(models),
         }
 
     def set_custom_model(self, provider_id: str, model: str) -> dict[str, Any]:
@@ -1262,6 +1396,7 @@ class NexusRouter:
         selected_model = str(entry.get("selected_model") or "").strip()
         if selected_model not in custom_models:
             selected_model = custom_models[0] if custom_models else ""
+        model_count = len(custom_models) if custom else len(self._provider_models(provider))
         return {
             "id": entry.get("id", ""),
             "label": entry.get("label", ""),
@@ -1278,11 +1413,27 @@ class NexusRouter:
             "custom": custom,
             "base_url": str(entry.get("base_url") or "") if custom else None,
             "models": custom_models,
+            "model_count": model_count,
+            "models_source": str(entry.get("models_source") or "") if custom else None,
+            "models_error": entry.get("models_error") if custom else None,
             "selected_model": selected_model,
             "primary": bool(entry.get("primary")) if custom else False,
             "verified": bool(entry.get("verified", not custom)),
             "unreachable_reason": unreachable_reason,
         }
+
+    def _provider_models(self, provider: str) -> list[str]:
+        provider = (provider or "").strip().lower()
+        config = self._provider_config(provider) or {}
+        models: list[str] = []
+        for name in config.get("models") or []:
+            value = str(name or "").strip()
+            if value and value not in models:
+                models.append(value)
+        for name in self._saved_live_models(provider):
+            if name not in models:
+                models.append(name)
+        return models
 
     def free_models(self) -> dict[str, list[str]]:
         """Free model lists from the synced catalog, cached by file time."""
@@ -1374,7 +1525,7 @@ class NexusRouter:
         return time.time() - stamp > LIVE_MODEL_REFRESH_SECONDS
 
     def _refresh_provider_live_models(
-        self, provider: str, api_key: str = ""
+        self, provider: str, api_key: str = "", base_url: str | None = None
     ) -> list[str] | None:
         """Fetch and save one provider's live list; return None on failure."""
         provider = (provider or "").strip().lower()
@@ -1405,8 +1556,13 @@ class NexusRouter:
             else:
                 if not api_key:
                     return None
+                chosen_base = (base_url or "").strip()
+                if not chosen_base and provider == "freellmapi":
+                    chosen_base = str(
+                        (self._catalog_provider("freellmapi") or {}).get("base_url") or ""
+                    )
                 models, error = free_catalog.fetch_provider_models(
-                    provider, api_key, timeout=timeout
+                    provider, api_key, timeout=timeout, base_url=chosen_base or None
                 )
                 if error or not models:
                     logger.warning(
@@ -1424,7 +1580,12 @@ class NexusRouter:
         return self._saved_live_models(provider) or models
 
     def _ensure_live_models(
-        self, provider: str, api_key: str = "", *, force: bool = False
+        self,
+        provider: str,
+        api_key: str = "",
+        *,
+        force: bool = False,
+        base_url: str | None = None,
     ) -> list[str]:
         """Return the live model list, refreshing it on demand when needed."""
         provider = (provider or "").strip().lower()
@@ -1442,7 +1603,7 @@ class NexusRouter:
             if last is not None and now - last < LIVE_MODEL_REFRESH_BACKOFF_SECONDS:
                 return saved
         self._live_refresh_attempts[provider] = now
-        fetched = self._refresh_provider_live_models(provider, api_key)
+        fetched = self._refresh_provider_live_models(provider, api_key, base_url)
         return fetched if fetched else saved
 
     def _refresh_live_models_from_entries(
@@ -1475,8 +1636,17 @@ class NexusRouter:
             if provider == "openrouter":
                 self._refresh_provider_live_models(provider)
                 continue
+            base_url = next(
+                (
+                    str(entry.get("base_url") or "").strip()
+                    for entry in entries
+                    if str(entry.get("provider") or "").strip().lower() == provider
+                    and str(entry.get("base_url") or "").strip()
+                ),
+                None,
+            )
             for api_key in keys:
-                if self._refresh_provider_live_models(provider, api_key):
+                if self._refresh_provider_live_models(provider, api_key, base_url):
                     break
 
     def _append_live_candidates(
@@ -1502,7 +1672,9 @@ class NexusRouter:
         if provider != "openrouter" and provider not in free_catalog.PROVIDER_MODEL_URLS:
             return
         fetched = self._refresh_provider_live_models(
-            provider, str(entry.get("api_key") or "")
+            provider,
+            str(entry.get("api_key") or ""),
+            str(entry.get("base_url") or "").strip() or None,
         )
         if not fetched:
             return
@@ -1537,23 +1709,54 @@ class NexusRouter:
             changed = free_catalog.prune_free_model(self.catalog_file, provider, model)
         except Exception as exc:  # noqa: BLE001 - prune is best effort
             logger.warning("Could not prune unavailable model %s/%s: %s", provider, model, exc)
-            return
+            changed = False
         if changed:
             self._catalog_cache = ({}, None)
             self._catalog_vision_cache = ({}, None)
+        try:
+            with self._lock:
+                state = self._read()
+                removed = False
+                for entry in state["keys"]:
+                    if str(entry.get("provider") or "").strip().lower() != provider:
+                        continue
+                    custom_models = entry.get("custom_models")
+                    if isinstance(custom_models, list) and model in custom_models:
+                        entry["custom_models"] = [
+                            str(name) for name in custom_models if str(name) != model
+                        ]
+                        removed = True
+                if removed:
+                    self._write(state)
+        except Exception as exc:  # noqa: BLE001 - prune is best effort
+            logger.warning("Could not prune custom model %s/%s: %s", provider, model, exc)
 
     @staticmethod
     def _is_model_unavailable(status: int, detail: str | None) -> bool:
         text = (detail or "").lower()
         if status == 404:
-            return "model is unavailable" in text or "use this slug instead" in text
+            return (
+                "model is unavailable" in text
+                or "use this slug instead" in text
+                or "model not found" in text
+                or "no such model" in text
+                or "model_not_found" in text
+                or "does not exist" in text
+            )
         if status == 400:
-            return "invalid model or alias" in text
+            return (
+                "invalid model or alias" in text
+                or "unknown model" in text
+                or "invalid model" in text
+                or "not a valid model" in text
+                or "model_not_found" in text
+            )
         return False
 
     def sync_free_catalog(self) -> dict[str, Any]:
         """Fetch OpenRouter $0 models, keyless endpoints and provider lists."""
         keys: dict[str, str] = {}
+        base_urls: dict[str, str] = {}
         for entry in self._entries()[1]:
             provider = str(entry.get("provider") or "")
             api_key = str(entry.get("api_key") or "")
@@ -1561,8 +1764,13 @@ class NexusRouter:
             # are fetched too.
             if provider and api_key:
                 keys.setdefault(provider, api_key)
+            if provider and entry.get("base_url"):
+                base_urls.setdefault(provider, str(entry["base_url"]))
         result = free_catalog.sync_catalog(
-            self.catalog_file, keys, timeout=self.timeout_seconds
+            self.catalog_file,
+            keys,
+            timeout=self.timeout_seconds,
+            base_urls=base_urls,
         )
         self._catalog_cache = ({}, None)
         self._catalog_vision_cache = ({}, None)
@@ -1857,6 +2065,34 @@ class NexusRouter:
         if entry is not None and not keyless:
             masked_key = self._sanitize(dict(entry))["masked_key"]
         tier = str(provider.get("tier") or "paid")
+        curated_models = [
+            str(model) for model in provider.get("models") or [] if str(model).strip()
+        ]
+        live_models = self._saved_live_models(provider_id)
+        custom_models: list[str] = []
+        for item in matches:
+            raw_custom = item.get("custom_models")
+            if isinstance(raw_custom, list):
+                for name in raw_custom:
+                    value = str(name or "").strip()
+                    if value and value not in custom_models:
+                        custom_models.append(value)
+        allow_custom = bool(provider.get("allow_custom_models")) or provider_id == "freellmapi"
+        if provider_id == "freellmapi":
+            models = list(custom_models)
+            for name in (live_models or curated_models):
+                if name not in models:
+                    models.append(name)
+        else:
+            models = list(live_models) if live_models else list(curated_models)
+            for name in custom_models:
+                if name not in models:
+                    models.append(name)
+        base_url = str(
+            (entry or {}).get("base_url")
+            or provider.get("base_url")
+            or ""
+        )
         return {
             "id": provider_id,
             "name": str(provider.get("name") or provider_id),
@@ -1869,7 +2105,14 @@ class NexusRouter:
             "keyless": keyless,
             "key_url": None if keyless else provider.get("key_url"),
             "good_for": str(provider.get("good_for") or ""),
-            "models": [str(model) for model in provider.get("models") or []],
+            "models": models,
+            "model_count": len(models),
+            "live_model_count": len(live_models),
+            "custom_models": custom_models,
+            "base_url": base_url,
+            "base_url_editable": bool(provider.get("base_url_editable")) or provider_id == "freellmapi",
+            "base_url_note": str(provider.get("base_url_note") or ""),
+            "allow_custom_models": allow_custom,
             "free_note": str(provider.get("free_note") or ""),
             "state": status,
             "working": status == "connected",
@@ -2193,20 +2436,29 @@ class NexusRouter:
                 value = str(name or "").strip()
                 if value and value not in known:
                     known.append(value)
+        allow_custom = bool(provider.get("allow_custom_models")) or provider_id == "freellmapi"
         chosen = (model or "").strip()
         if chosen:
-            if known and chosen not in known:
+            if known and chosen not in known and not allow_custom:
                 raise ValueError(f"That model is not listed for {provider.get('name') or provider_id}.")
             return chosen
+        preferred = [
+            str(config.get("fast_model") or "").strip(),
+            str(config.get("smart_model") or "").strip(),
+            str(provider.get("fast_model") or "").strip(),
+            str(provider.get("smart_model") or "").strip(),
+        ]
         if live and available:
+            for candidate in preferred:
+                if candidate and candidate in available:
+                    return candidate
             return available[0]
-        fallback = (
-            str(provider.get("fast_model") or "").strip()
-            or str(config.get("fast_model") or "").strip()
-        )
-        if fallback:
-            return fallback
-        return available[0] if available else (models[0] if models else "")
+        for candidate in preferred:
+            if candidate and (not known or candidate in known):
+                return candidate
+        if available:
+            return available[0]
+        return models[0] if models else ""
 
     def _mark_provider_test_failure(self, entry: dict[str, Any], detail: str) -> None:
         if entry.get("read_only"):
@@ -2345,6 +2597,8 @@ class NexusRouter:
             "error": outcome.get("error"),
             "reply": outcome.get("reply"),
             "model": outcome.get("model"),
+            "model_count": int(payload.get("model_count") or 0),
+            "live_model_count": int(payload.get("live_model_count") or 0),
             "latency_ms": int(outcome.get("latency_ms") or 0),
             "tokens": int(outcome.get("tokens") or 0),
             "message": message,
@@ -2357,6 +2611,7 @@ class NexusRouter:
         *,
         label: str | None = None,
         model: str | None = None,
+        base_url: str | None = None,
     ) -> dict[str, Any]:
         provider = self._catalog_provider(provider_id)
         if provider is None:
@@ -2367,6 +2622,19 @@ class NexusRouter:
         cleaned = (api_key or "").strip()
         if len(cleaned) < 8 or any(character.isspace() for character in cleaned):
             raise ValueError("That API key is too short or contains spaces.")
+        chosen_base = (base_url or "").strip()
+        editable = bool(provider.get("base_url_editable")) or str(provider.get("id")) == "freellmapi"
+        if chosen_base:
+            if not editable:
+                raise ValueError(f"{name} uses a fixed base URL.")
+            chosen_base = _normalise_custom_url(chosen_base)
+            if self.hosted and _is_local_url(chosen_base):
+                raise ValueError(
+                    "A local URL is not reachable from a hosted Nexus server. "
+                    "Use a public URL or tunnel for your FreeLLMAPI instance."
+                )
+        else:
+            chosen_base = str(provider.get("base_url") or "").strip()
         chosen_model = self._resolve_provider_model(provider, model)
         if not chosen_model:
             raise ValueError(f"{name} has no model configured in the catalog yet.")
@@ -2383,6 +2651,7 @@ class NexusRouter:
             display_name,
             str(provider.get("id")),
             cleaned,
+            base_url=chosen_base or None,
             model=(model or "").strip() or None,
         )
         with self._lock:
@@ -2395,11 +2664,23 @@ class NexusRouter:
                 ),
                 None,
             )
+            if raw_entry is not None and editable:
+                custom_models = list(raw_entry.get("custom_models") or [])
+                requested = (model or "").strip()
+                if requested and requested not in custom_models:
+                    custom_models.append(requested)
+                raw_entry["custom_models"] = custom_models
+                if chosen_base:
+                    raw_entry["base_url"] = chosen_base
+                self._write(stored_state)
         if raw_entry is None:
             raise RouterError("The provider key could not be saved.")
         try:
             self._ensure_live_models(
-                str(provider.get("id") or ""), cleaned, force=True
+                str(provider.get("id") or ""),
+                cleaned,
+                force=True,
+                base_url=chosen_base or None,
             )
         except Exception as exc:  # noqa: BLE001 - catalog refresh must not block connect
             logger.warning("Could not refresh live models on connect: %s", exc)
@@ -2413,6 +2694,43 @@ class NexusRouter:
         else:
             message = f"{name} failed the test: {outcome['error']}"
         return self._catalog_action_result(provider, outcome, message=message)
+
+    def add_catalog_model(self, provider_id: str, model: str) -> dict[str, Any]:
+        """Add one custom model id to a connected catalog provider key."""
+        provider = self._catalog_provider(provider_id)
+        if provider is None:
+            raise ValueError("That provider is not in the catalog.")
+        allow_custom = bool(provider.get("allow_custom_models")) or str(provider.get("id")) == "freellmapi"
+        if not allow_custom:
+            raise ValueError(
+                f"{provider.get('name') or provider_id} does not accept custom model ids."
+            )
+        chosen = _normalise_models([model])[0]
+        with self._lock:
+            state = self._read()
+            targets = [
+                entry
+                for entry in state["keys"]
+                if not entry.get("custom")
+                and entry.get("provider") == str(provider.get("id"))
+            ]
+            if not targets:
+                raise ValueError(f"Connect {provider.get('name') or provider_id} first.")
+            for entry in targets:
+                custom_models = list(entry.get("custom_models") or [])
+                if chosen not in custom_models:
+                    custom_models.append(chosen)
+                entry["custom_models"] = custom_models
+            self._write(state)
+        state, entries = self._entries()
+        payload = self._catalog_provider_payload(provider, state, entries)
+        return {
+            "provider_id": str(provider.get("id") or ""),
+            "provider": payload,
+            "model": chosen,
+            "model_count": int(payload.get("model_count") or 0),
+            "message": f"Added {chosen} to {provider.get('name') or provider_id}.",
+        }
 
     def test_catalog_provider(
         self, provider_id: str, *, model: str | None = None
@@ -2453,6 +2771,7 @@ class NexusRouter:
                     provider_key,
                     str(entry.get("api_key") or ""),
                     force=True,
+                    base_url=str(entry.get("base_url") or "").strip() or None,
                 )
             except Exception as exc:  # noqa: BLE001 - catalog refresh must not block test
                 logger.warning("Could not refresh live models on test: %s", exc)
@@ -2693,6 +3012,9 @@ class NexusRouter:
                 add(provider_id, model)
         for entry in entries:
             if not entry.get("custom"):
+                provider_id = str(entry.get("provider") or "").strip().lower()
+                for model in entry.get("custom_models") or []:
+                    add(provider_id, str(model))
                 continue
             provider_id = str(entry.get("provider") or "")
             provider_name = str(entry.get("provider_name") or entry.get("label") or provider_id)
@@ -2869,6 +3191,8 @@ class NexusRouter:
         for entry in entries:
             provider_id = str(entry.get("provider") or "")
             for model in _models_from_entry(entry):
+                add(provider_id, model)
+            for model in entry.get("custom_models") or []:
                 add(provider_id, model)
             add(provider_id, entry.get("model"))
             add(provider_id, entry.get("selected_model"))
@@ -3104,6 +3428,7 @@ class NexusRouter:
         mode: str | None = None,
         *,
         max_tokens: int | None = None,
+        requested_model: str | None = None,
     ) -> dict[str, Any]:
         """Route a conversation that already carries image blocks.
 
@@ -3139,6 +3464,7 @@ class NexusRouter:
                 "vision",
                 decision=decision,
                 meta=log_meta,
+                requested_model=requested_model,
                 max_tokens=max_tokens,
             )
         except RouterError as exc:
@@ -3602,13 +3928,32 @@ class NexusRouter:
         catalog_models = [
             str(name) for name in provider_def.get("models") or [] if str(name).strip()
         ]
+        custom_models = [
+            str(name).strip()
+            for name in (entry or {}).get("custom_models") or []
+            if str(name).strip()
+        ]
         override = str((entry or {}).get("model") or "").strip()
         if live:
-            # A discovered live list is authoritative. Per-key overrides and
-            # the curated fallback are used only when no live list exists.
-            return list(live)
+            # A discovered live list is authoritative, but keep the curated
+            # preference order and any custom ids the person added.
+            ordered = list(dict.fromkeys(custom_models))
+            for source in (
+                catalog_models,
+                defaults,
+                [config.get("fast_model"), config.get("smart_model"), override],
+            ):
+                for name in source:
+                    value = str(name or "").strip()
+                    if value and value in live and value not in ordered:
+                        ordered.append(value)
+            for name in live:
+                if name not in ordered:
+                    ordered.append(name)
+            return ordered
         ordered = []
         for source in (
+            custom_models,
             catalog_models,
             defaults,
             [config.get("fast_model"), config.get("smart_model"), override],
@@ -4035,12 +4380,15 @@ class NexusRouter:
         tick: int,
         now: float,
     ) -> list[tuple[dict[str, Any], dict[str, Any], str, bool]]:
-        enabled_keyless = [
-            provider
-            for provider in self._keyless_providers(state)
-            if self._keyless_enabled(provider, state)
-            and (self._catalog_provider(provider) or {}).get("keyless")
-        ]
+        enabled_keyless = sorted(
+            [
+                provider
+                for provider in self._keyless_providers(state)
+                if self._keyless_enabled(provider, state)
+                and (self._catalog_provider(provider) or {}).get("keyless")
+            ],
+            key=lambda provider: self._task_provider_rank(task, provider),
+        )
         has_keyless = bool(enabled_keyless) or self._pollinations_fallback(state)
 
         if not entries and not has_keyless:
@@ -4493,6 +4841,93 @@ class NexusRouter:
             "tasks": tasks,
             "provider_health": health,
         }
+
+    def get_model_picker(self) -> dict[str, Any]:
+        """Connected providers and every model the Builder picker can request."""
+        state, entries = self._entries()
+        providers: list[dict[str, Any]] = []
+        flat: list[dict[str, Any]] = []
+        seen: set[tuple[str, str]] = set()
+
+        def add_provider(
+            provider_id: str,
+            name: str,
+            *,
+            keyless: bool,
+            connected: bool,
+            models: Sequence[str],
+        ) -> None:
+            rows: list[dict[str, Any]] = []
+            for raw in models:
+                model = str(raw or "").strip()
+                if not model or (provider_id, model) in seen:
+                    continue
+                seen.add((provider_id, model))
+                row = {
+                    "id": model,
+                    "provider": provider_id,
+                    "provider_name": name,
+                    "label": f"{name} · {model}",
+                    "free": True,
+                    "keyless": keyless,
+                }
+                rows.append(row)
+                flat.append(row)
+            if rows or connected:
+                providers.append(
+                    {
+                        "id": provider_id,
+                        "name": name,
+                        "keyless": keyless,
+                        "connected": connected,
+                        "model_count": len(rows),
+                        "models": rows,
+                    }
+                )
+
+        for provider in omniroute_catalog.effective_catalog(self.catalog_file):
+            provider_id = str(provider.get("id") or "").strip().lower()
+            if not provider_id:
+                continue
+            name = str(provider.get("name") or provider_id)
+            if provider.get("keyless"):
+                if not self._keyless_enabled(provider_id, state):
+                    continue
+                config = self._provider_config(provider_id) or {}
+                models = self._available_chat_models(provider_id, None, config)
+                add_provider(provider_id, name, keyless=True, connected=True, models=models)
+                continue
+            matches = [
+                entry
+                for entry in entries
+                if not entry.get("custom")
+                and entry.get("provider") == provider_id
+                and entry.get("status") not in {"invalid", "untested"}
+                and not self._custom_unreachable_reason(entry)
+            ]
+            if not matches:
+                continue
+            config = self._provider_config(provider_id) or {}
+            models = self._available_chat_models(provider_id, matches[0], config)
+            add_provider(provider_id, name, keyless=False, connected=True, models=models)
+
+        for entry in entries:
+            if not entry.get("custom"):
+                continue
+            if entry.get("status") in {"invalid", "untested"}:
+                continue
+            if self._custom_unreachable_reason(entry):
+                continue
+            provider_id = str(entry.get("provider") or entry.get("id") or "")
+            name = str(entry.get("provider_name") or entry.get("label") or provider_id)
+            add_provider(
+                provider_id,
+                name,
+                keyless=False,
+                connected=True,
+                models=_models_from_entry(entry),
+            )
+        return {"providers": providers, "models": flat, "total_models": len(flat)}
 
     def _keyless_wait_seconds(self) -> int:
         remaining = float(self._keyless_entry().get("cooldown_until", 0) or 0) - time.time()

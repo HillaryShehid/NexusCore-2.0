@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   ApiError,
+  addRouterCatalogModel,
   connectRouterProvider,
   deleteRouterProviderKey,
   enableRouterProvider,
@@ -32,6 +33,7 @@ type Feedback = {
   error?: string | null
   reply?: string | null
   model?: string | null
+  model_count?: number
   latency_ms?: number
 }
 
@@ -169,6 +171,9 @@ export default function RouterProviderCatalog({
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [keyInput, setKeyInput] = useState('')
   const [labelInput, setLabelInput] = useState('')
+  const [baseUrlInput, setBaseUrlInput] = useState('')
+  const [customModelInput, setCustomModelInput] = useState('')
+  const [showAllModels, setShowAllModels] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<Record<string, Feedback>>({})
   const [actionError, setActionError] = useState<string | null>(null)
@@ -267,6 +272,9 @@ export default function RouterProviderCatalog({
     setSelectedId(provider.id)
     setKeyInput('')
     setLabelInput('')
+    setBaseUrlInput(provider.base_url ?? '')
+    setCustomModelInput('')
+    setShowAllModels(false)
     setActionError(null)
     setNotice(null)
   }
@@ -275,6 +283,9 @@ export default function RouterProviderCatalog({
     setSelectedId(null)
     setKeyInput('')
     setLabelInput('')
+    setBaseUrlInput('')
+    setCustomModelInput('')
+    setShowAllModels(false)
   }
 
   async function reload(quiet = true) {
@@ -332,15 +343,23 @@ export default function RouterProviderCatalog({
     }
     setBusy(`${provider.id}:connect`)
     try {
-      const result = await connectRouterProvider(provider.id, keyInput, labelInput)
+      const result = await connectRouterProvider(
+        provider.id,
+        keyInput,
+        labelInput,
+        customModelInput.trim() || undefined,
+        provider.base_url_editable ? baseUrlInput.trim() || undefined : undefined,
+      )
       setKeyInput('')
       setLabelInput('')
+      setCustomModelInput('')
       setProviderFeedback(provider.id, {
         worked: result.worked,
         message: result.message,
         error: result.error,
         reply: result.reply,
         model: result.model,
+        model_count: result.model_count,
         latency_ms: result.latency_ms,
       })
       await refreshAfterAction()
@@ -364,6 +383,7 @@ export default function RouterProviderCatalog({
         error: result.error,
         reply: result.reply,
         model: result.model,
+        model_count: result.model_count,
         latency_ms: result.latency_ms,
       })
       await refreshAfterAction()
@@ -429,6 +449,37 @@ export default function RouterProviderCatalog({
       setActionError(errorMessage(cause, 'Could not delete that key.'))
     } finally {
       setKeyBusy(null)
+    }
+  }
+
+  async function handleAddCatalogModel(provider: RouterCatalogProvider) {
+    const modelId = customModelInput.trim()
+    if (!modelId) {
+      setProviderFeedback(provider.id, {
+        worked: false,
+        message: 'Type a model id first, for example gpt-6.2-astra.',
+        error: 'Type a model id first, for example gpt-6.2-astra.',
+      })
+      return
+    }
+    setActionError(null)
+    setNotice(null)
+    setBusy(`${provider.id}:model`)
+    try {
+      const result = await addRouterCatalogModel(provider.id, modelId)
+      setCustomModelInput('')
+      setProviderFeedback(provider.id, {
+        worked: true,
+        message: result.message,
+        model: result.model,
+        model_count: result.model_count,
+      })
+      await refreshAfterAction()
+    } catch (cause) {
+      const message = errorMessage(cause, 'Could not add that model id.')
+      setProviderFeedback(provider.id, { worked: false, message, error: message })
+    } finally {
+      setBusy(null)
     }
   }
 
@@ -575,7 +626,10 @@ export default function RouterProviderCatalog({
                           </span>
                         )}
                         <div className="router-provider-foot">
-                          <span className="router-provider-tier">{provider.tier_label}</span>
+                          <span className="router-provider-tier">
+                            {provider.tier_label}
+                            {provider.model_count ? ` · ${provider.model_count} models` : ''}
+                          </span>
                           <button
                             className="router-test-button"
                             disabled={busy === `${provider.id}:test`}
@@ -643,16 +697,57 @@ export default function RouterProviderCatalog({
                 <p className="router-detail-note">{selected.free_note}</p>
 
                 <div className="router-detail-block">
-                  <h4>Models</h4>
+                  <h4>
+                    Models{' '}
+                    <span className="router-muted">
+                      {selected.model_count ?? selected.models.length}
+                      {selected.live_model_count
+                        ? ` (${selected.live_model_count} live from this key)`
+                        : ''}
+                    </span>
+                  </h4>
                   <div className="router-model-chips">
                     {selected.models.length ? (
-                      selected.models.map((modelName) => (
-                        <code key={modelName}>{modelName}</code>
-                      ))
+                      (showAllModels ? selected.models : selected.models.slice(0, 12)).map(
+                        (modelName) => <code key={modelName}>{modelName}</code>,
+                      )
                     ) : (
                       <span className="router-muted">No models listed yet.</span>
                     )}
                   </div>
+                  {selected.models.length > 12 && (
+                    <button
+                      aria-expanded={showAllModels}
+                      className="router-quiet-button"
+                      onClick={() => setShowAllModels((current) => !current)}
+                      type="button"
+                    >
+                      {showAllModels
+                        ? 'Show fewer models'
+                        : `Show all ${selected.models.length} models`}
+                    </button>
+                  )}
+                  {selected.allow_custom_models && (
+                    <div className="router-custom-add-model">
+                      <label>
+                        <span>Add a custom model id</span>
+                        <input
+                          aria-label={`Add custom model id for ${selected.name}`}
+                          onChange={(event) => setCustomModelInput(event.target.value)}
+                          placeholder="gpt-6.2-astra"
+                          value={customModelInput}
+                        />
+                      </label>
+                      <button
+                        className="router-secondary-button"
+                        disabled={busy === `${selected.id}:model`}
+                        onClick={() => void handleAddCatalogModel(selected)}
+                        type="button"
+                      >
+                        {busy === `${selected.id}:model` ? 'Adding…' : 'Add model'}
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <div className="router-detail-block">
@@ -780,6 +875,19 @@ export default function RouterProviderCatalog({
                         value={labelInput}
                       />
                     </label>
+                    {selected.base_url_editable && (
+                      <label>
+                        <span>Base URL</span>
+                        <input
+                          onChange={(event) => setBaseUrlInput(event.target.value)}
+                          placeholder="https://your-freellmapi.example/v1"
+                          value={baseUrlInput}
+                        />
+                        {selected.base_url_note && (
+                          <small className="router-muted">{selected.base_url_note}</small>
+                        )}
+                      </label>
+                    )}
                     <label>
                       <span>API key</span>
                       <input
@@ -790,6 +898,16 @@ export default function RouterProviderCatalog({
                         value={keyInput}
                       />
                     </label>
+                    {selected.allow_custom_models && (
+                      <label>
+                        <span>Custom model id (optional)</span>
+                        <input
+                          onChange={(event) => setCustomModelInput(event.target.value)}
+                          placeholder="gpt-6.2-astra"
+                          value={customModelInput}
+                        />
+                      </label>
+                    )}
                     <div className="router-connect-actions">
                       <button
                         className="router-primary-button"
@@ -837,6 +955,9 @@ export default function RouterProviderCatalog({
                       <p>
                         Reply “{selectedFeedback.reply}” from{' '}
                         {selectedFeedback.model ?? 'the provider'}
+                        {selectedFeedback.model_count
+                          ? ` · ${selectedFeedback.model_count} models from this key`
+                          : ''}
                         {selectedFeedback.latency_ms
                           ? ` · ${selectedFeedback.latency_ms} ms`
                           : ''}

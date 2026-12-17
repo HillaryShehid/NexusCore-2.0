@@ -319,7 +319,7 @@ async def test_v1_models_lists_auto_and_catalog_models(tmp_path, monkeypatch) ->
         ids = [row["id"] for row in body["data"]]
         assert ids[0] == "auto"
         assert "llama-3.3-70b-versatile" in ids
-        assert "glm-5.2" in ids
+        assert "glm-5.3:free" in ids
         assert all(row["object"] == "model" for row in body["data"])
         assert response.headers["x-ratelimit-limit"] == "60"
         assert int(response.headers["x-ratelimit-remaining"]) == 59
@@ -398,7 +398,7 @@ async def test_v1_explicit_model_and_error_shapes(tmp_path, monkeypatch) -> None
         unavailable = await client.post(
             "/v1/chat/completions",
             headers=headers,
-            json={"model": "gemini-2.5-flash", "messages": MESSAGES},
+            json={"model": "gemini-3.8-flash", "messages": MESSAGES},
         )
         assert unavailable.status_code == 503
         assert unavailable.json()["error"]["code"] == "model_not_available"
@@ -1014,17 +1014,17 @@ async def test_task_combos_save_reorder_reset_and_respect_strategy(tmp_path, mon
         ]
         coding = next(item for item in data["tasks"] if item["id"] == "coding")
         assert coding["customized"] is False
-        assert coding["chain"][0]["provider"] == "openrouter"
+        assert coding["chain"][0]["provider"] == "freellmapi"
         options = {(item["provider"], item["model"]) for item in data["options"]}
         assert ("groq", "llama-3.3-70b-versatile") in options
-        assert ("gemini", "gemini-2.5-pro") in options
+        assert ("gemini", "gemini-3.8-flash") in options
         assert all(item["provider"] not in {"pollinations", "aihorde"} for item in data["options"])
 
         saved = await client.put(
             "/api/router/combos/coding",
             json={
                 "chain": [
-                    {"provider": "gemini", "model": "gemini-2.5-pro"},
+                    {"provider": "gemini", "model": "gemini-3.8-flash"},
                     {"provider": "groq", "model": "openai/gpt-oss-120b"},
                 ]
             },
@@ -1033,14 +1033,14 @@ async def test_task_combos_save_reorder_reset_and_respect_strategy(tmp_path, mon
         coding = next(item for item in saved.json()["tasks"] if item["id"] == "coding")
         assert coding["customized"] is True
         assert [(step["provider"], step["model"]) for step in coding["chain"]] == [
-            ("gemini", "gemini-2.5-pro"),
+            ("gemini", "gemini-3.8-flash"),
             ("groq", "openai/gpt-oss-120b"),
         ]
         assert coding["chain"][0]["available"] is True
 
         first = pool.chat(CODING, compress=False)
         assert first["provider"] == "gemini"
-        assert first["model"] == "gemini-2.5-pro"
+        assert first["model"] == "gemini-3.8-flash"
         assert first["reply"] == "gemini first"
 
         # Reorder: groq now comes first.
@@ -1051,7 +1051,7 @@ async def test_task_combos_save_reorder_reset_and_respect_strategy(tmp_path, mon
             json={
                 "chain": [
                     {"provider": "groq", "model": "openai/gpt-oss-120b"},
-                    {"provider": "gemini", "model": "gemini-2.5-pro"},
+                    {"provider": "gemini", "model": "gemini-3.8-flash"},
                 ]
             },
         )
@@ -1066,7 +1066,7 @@ async def test_task_combos_save_reorder_reset_and_respect_strategy(tmp_path, mon
         pool.script.extend([(500, None, "gemini down"), ok("groq default")])
         await client.put(
             "/api/router/combos/coding",
-            json={"chain": [{"provider": "gemini", "model": "gemini-2.5-pro"}]},
+            json={"chain": [{"provider": "gemini", "model": "gemini-3.8-flash"}]},
         )
         fallback = pool.chat(CODING, compress=False)
         assert fallback["provider"] == "groq"
@@ -1076,7 +1076,7 @@ async def test_task_combos_save_reorder_reset_and_respect_strategy(tmp_path, mon
         # Strategy chips still win over the saved task chain.
         saved_chain = await client.put(
             "/api/router/combos/coding",
-            json={"chain": [{"provider": "gemini", "model": "gemini-2.5-pro"}]},
+            json={"chain": [{"provider": "gemini", "model": "gemini-3.8-flash"}]},
         )
         assert saved_chain.status_code == 200
         pool.set_mode("priority")
@@ -1092,7 +1092,7 @@ async def test_task_combos_save_reorder_reset_and_respect_strategy(tmp_path, mon
         assert reset.status_code == 200
         coding = next(item for item in reset.json()["tasks"] if item["id"] == "coding")
         assert coding["customized"] is False
-        assert coding["chain"][0]["provider"] == "openrouter"
+        assert coding["chain"][0]["provider"] == "freellmapi"
 
         bad_task = await client.put(
             "/api/router/combos/nope", json={"chain": []}
@@ -1116,7 +1116,7 @@ def test_task_combos_are_saved_per_account(tmp_path) -> None:
     bob.add_key("Gemini", "gemini", "gm_bob_key_123456789")
 
     alice.set_task_combo(
-        "coding", [{"provider": "gemini", "model": "gemini-2.5-pro"}]
+        "coding", [{"provider": "gemini", "model": "gemini-3.8-flash"}]
     )
     alice_coding = next(item for item in alice.get_task_combos()["tasks"] if item["id"] == "coding")
     bob_coding = next(item for item in bob.get_task_combos()["tasks"] if item["id"] == "coding")
@@ -1180,7 +1180,7 @@ async def test_request_log_records_routes_and_stats_filters(tmp_path, monkeypatc
         assert older["status"] == "success"
         assert older["task"] == "coding"
         assert older["provider"] == "gemini"
-        assert older["model"] == "gemini-2.5-pro"
+        assert older["model"] == "gemini-3.8-flash"
         assert older["tokens_in"] == 10 and older["tokens_out"] == 5
         assert older["latency_ms"] >= 0
         assert older["compressed_percent"] == 0
@@ -1303,11 +1303,14 @@ def test_freellmapi_is_in_free_catalog_and_hosted_only() -> None:
     assert entry["name"] == "FreeLLMAPI"
     assert entry["tier"] == "free"
     assert entry["keyless"] is False
-    assert entry["base_url"] == "https://api.freellmapi.ai/v1"
-    assert entry["key_url"] == "https://freellmapi.ai/dashboard"
+    assert entry["base_url"] == "https://freellmapi.co/v1"
+    assert entry["key_url"] == "https://freellmapi.co/"
+    assert entry["base_url_editable"] is True
+    assert entry["allow_custom_models"] is True
     assert entry["fast_model"] in entry["models"]
     assert entry["smart_model"] in entry["models"]
-    assert "glm-5.2" in entry["models"]
+    assert "glm-5.3:free" in entry["models"]
+    assert "gpt-6.2-astra" in entry["models"]
     urlsplit(entry["key_url"])
     assert entry["source"] == "curated"
     errors = oc.validate_catalog(oc.effective_catalog())

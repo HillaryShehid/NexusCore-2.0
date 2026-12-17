@@ -95,10 +95,12 @@ def test_catalog_integrity_groups_and_key_urls() -> None:
         tier: sum(1 for item in providers if item["tier"] == tier)
         for tier in oc.GROUP_ORDER
     }
-    assert counts == {"keyless": 2, "free": 13, "paid": 4}
+    assert counts == {"keyless": 4, "free": 12, "paid": 7}
     assert {item["id"] for item in providers if item["keyless"]} == {
         "pollinations",
         "aihorde",
+        "kilo",
+        "ovh",
     }
 
     for provider in providers:
@@ -640,7 +642,7 @@ async def test_catalog_api_connects_lists_keyless_and_removes(tmp_path) -> None:
             "Free tier — add a key",
             "Paid — add a key",
         ]
-        assert body["counts"] == {"keyless": 2, "free": 13, "paid": 4, "total": 19}
+        assert body["counts"] == {"keyless": 4, "free": 12, "paid": 7, "total": 23}
         assert "MIT" in body["notice"]
         assert body["source"]["license"] == "MIT"
         assert body["can_manage"] is True
@@ -740,3 +742,54 @@ async def test_catalog_sync_endpoint_reports_diff(tmp_path, monkeypatch) -> None
             assert catalog_provider(after.json(), "groq")["tier"] == "paid"
     finally:
         monkeypatch.setattr(catalog_module.httpx, "get", original_get)
+
+
+@pytest.mark.anyio
+async def test_freellmapi_api_connect_custom_model_and_picker(tmp_path, monkeypatch) -> None:
+    from app.services import free_catalog
+
+    monkeypatch.setattr(
+        free_catalog,
+        "fetch_provider_models",
+        lambda provider, api_key, timeout=20.0, base_url=None: (
+            ["auto", "auto:coding", "gpt-6.2-astra", "glm-5.3:free"],
+            None,
+        ),
+    )
+    pool = make_router(tmp_path, [ok("OK")])
+    app.dependency_overrides[get_key_pool] = lambda: pool
+    app.dependency_overrides[get_current_user] = lambda: AuthUser(
+        id="owner", display_name="Owner", email="owner@example.com", is_admin=True, local=True
+    )
+
+    async with make_client() as client:
+        connected = await client.post(
+            "/api/router/catalog/providers/freellmapi/connect",
+            json={
+                "api_key": "flm_api_key_123456789",
+                "base_url": "https://my-freellmapi.example/v1",
+            },
+        )
+        assert connected.status_code == 200, connected.text
+        body = connected.json()
+        assert body["worked"] is True
+        assert body["model_count"] == 4
+        assert body["live_model_count"] == 4
+        assert body["provider"]["base_url"] == "https://my-freellmapi.example/v1"
+        assert "gpt-6.2-astra" in body["provider"]["models"]
+
+        added = await client.post(
+            "/api/router/catalog/providers/freellmapi/models",
+            json={"model": "gpt astra 6.2"},
+        )
+        assert added.status_code == 200, added.text
+        assert added.json()["model"] == "gpt astra 6.2"
+        assert added.json()["model_count"] == 5
+
+        picker = await client.get("/api/router/picker")
+        assert picker.status_code == 200, picker.text
+        payload = picker.json()
+        freellmapi = next(item for item in payload["providers"] if item["id"] == "freellmapi")
+        assert freellmapi["model_count"] == 5
+        assert any(row["id"] == "gpt astra 6.2" for row in payload["models"])
+        assert payload["total_models"] >= 5

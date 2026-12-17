@@ -489,6 +489,7 @@ describe('Router provider catalog', () => {
       api_key: 'gsk_new_secret_key_999999',
       label: 'My Groq key',
       model: null,
+      base_url: null,
     })
   })
 

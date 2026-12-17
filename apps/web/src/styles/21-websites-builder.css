@@ -1940,6 +1940,56 @@
   }
 }
 
+.nx-app .wb-page .wb-model-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.nx-app .wb-page .wb-model-row select {
+  flex: 1 1 280px;
+  min-height: 36px;
+  padding: 7px 11px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.nx-app .wb-page .wb-model-all {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 190px;
+  margin-top: 10px;
+  padding: 9px;
+  overflow: auto;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.nx-app .wb-page .wb-model-option {
+  padding: 5px 9px;
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.nx-app .wb-page .wb-model-option.is-active,
+.nx-app .wb-page .wb-model-option[aria-pressed='true'] {
+  border-color: rgba(95, 240, 211, 0.46);
+  background: rgba(95, 240, 211, 0.11);
+  color: #e2fdf7;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .nx-app .wb-page .wb-skeleton span,
   .nx-app .wb-page .wb-skeleton i {

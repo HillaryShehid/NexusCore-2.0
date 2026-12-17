@@ -226,6 +226,7 @@ class BuildSiteIn(BaseModel):
     preset: str | None = Field(default=None, max_length=PRESET_LIMIT)
     vibe: str | None = Field(default=None, max_length=VIBE_LIMIT)
     source_quote_id: str | None = Field(default=None, max_length=64)
+    model: str | None = Field(default=None, max_length=160)
 
 
 class SiteEditIn(BaseModel):
@@ -269,11 +270,13 @@ class SiteReviseIn(BaseModel):
     mode: Literal["different", "section", "followup"]
     section: str | None = Field(default=None, max_length=SECTION_LIMIT)
     instruction: str | None = Field(default=None, max_length=INSTRUCTION_LIMIT)
+    model: str | None = Field(default=None, max_length=160)
 
 
 class SiteReviewIn(BaseModel):
     audit: dict[str, Any] | None = None
     screenshot: str | None = Field(default=None, max_length=SCREENSHOT_LIMIT)
+    model: str | None = Field(default=None, max_length=160)
 
 
 class SiteReviewOut(BaseModel):
@@ -313,15 +316,21 @@ def _ask_model(
     *,
     context: str = WEBSITE_BUILDING_RULES,
     image: str | None = None,
+    requested_model: str | None = None,
 ) -> _AskResult:
     """Ask through NexusRoute for one complete HTML document."""
     try:
+        kwargs: dict[str, Any] = {
+            "context": context,
+            "image": image,
+            "skip_examples": True,
+            "max_tokens": BUILD_MAX_TOKENS,
+        }
+        if requested_model:
+            kwargs["requested_model"] = requested_model
         reply = gateway.reply(
             [{"role": "user", "content": prompt_text}],
-            context=context,
-            image=image,
-            skip_examples=True,
-            max_tokens=BUILD_MAX_TOKENS,
+            **kwargs,
         )
     except ProviderBusyError as exc:
         return _AskResult(None, "", "", 429, provider_failure_message(exc))
@@ -908,8 +917,12 @@ async def build_site(
 
     # The provider call is blocking; keep it off the event loop and check for a
     # cancelled request before saving a late result as a site.
+    requested_model = (payload.model or "").strip() or None
     answer = await run_in_threadpool(
-        _ask_model, gateway, build_prompt(prompt, preset, vibe)
+        _ask_model,
+        gateway,
+        build_prompt(prompt, preset, vibe),
+        requested_model=requested_model,
     )
     if await request.is_disconnected():
         return Response(status_code=499)
@@ -1012,7 +1025,11 @@ def revise_built_site(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    answer = _ask_model(gateway, prompt_text)
+    answer = _ask_model(
+        gateway,
+        prompt_text,
+        requested_model=(payload.model or "").strip() or None,
+    )
     if answer.error is not None or answer.text is None:
         raise HTTPException(
             status_code=answer.status_code, detail=answer.error or EMPTY_REPLY_MESSAGE
@@ -1106,11 +1123,13 @@ def review_built_site(
         static_issues=static_issues,
         has_image=bool(screenshot),
     )
+    requested_model = (payload.model or "").strip() or None
     answer = _ask_model(
         gateway,
         prompt_text,
         context=SITE_REVIEW_RULES,
         image=screenshot,
+        requested_model=requested_model,
     )
     html = (
         extract_html(answer.text)
@@ -1137,6 +1156,7 @@ def review_built_site(
             gateway,
             prompt_text,
             context=SITE_REVIEW_RULES,
+            requested_model=requested_model,
         )
         html = (
             extract_html(answer.text)
@@ -1173,6 +1193,7 @@ def review_built_site(
             gateway,
             retry_prompt,
             context=SITE_REVIEW_RULES,
+            requested_model=requested_model,
         )
         retry_html = (
             extract_html(retry.text)

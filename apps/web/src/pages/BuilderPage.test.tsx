@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import BuilderPage from './BuilderPage'
 import type { BuiltSite, BuiltSiteSummary } from '../lib/api'
@@ -120,6 +120,27 @@ function installApi(initial: BuiltSite[] = []) {
     const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined
     requests.push({ url, method, body })
 
+    if (url === '/api/router/picker' && method === 'GET') {
+      const models = [
+        { id: 'auto', provider: 'freellmapi', provider_name: 'FreeLLMAPI', label: 'FreeLLMAPI · auto', free: true, keyless: false },
+        { id: 'gpt-6.2-astra', provider: 'freellmapi', provider_name: 'FreeLLMAPI', label: 'FreeLLMAPI · gpt-6.2-astra', free: true, keyless: false },
+        { id: 'gpt astra 6.2', provider: 'freellmapi', provider_name: 'FreeLLMAPI', label: 'FreeLLMAPI · gpt astra 6.2', free: true, keyless: false },
+      ]
+      return jsonResponse({
+        providers: [
+          {
+            id: 'freellmapi',
+            name: 'FreeLLMAPI',
+            keyless: false,
+            connected: true,
+            model_count: models.length,
+            models,
+          },
+        ],
+        models,
+        total_models: models.length,
+      })
+    }
     if (url === '/api/built-sites' && method === 'GET') {
       return jsonResponse(sites.map(summaryOf))
     }
@@ -262,7 +283,11 @@ describe('Builder page', () => {
     await waitFor(() =>
       expect(
         requests.find((item) => item.url.endsWith('/revise'))?.body,
-      ).toEqual({ mode: 'followup', instruction: 'Make the hero bigger and change colors' }),
+      ).toEqual({
+        mode: 'followup',
+        instruction: 'Make the hero bigger and change colors',
+        model: null,
+      }),
     )
     expect(
       await screen.findByText(/Applied “Make the hero bigger and change colors”/),
@@ -289,6 +314,35 @@ describe('Builder page', () => {
         (item) => item.method === 'POST' && item.url === '/api/built-sites/built-new/publish',
       ),
     ).toBe(true)
+  })
+
+  it('lists all models from a connected key and sends the chosen coding model', async () => {
+    checkMock.mockResolvedValue(passingCheck())
+    const requests = installApi()
+    render(<BuilderPage />)
+    await screen.findByText(/No sites yet/i)
+    expect(await screen.findByRole('option', { name: 'gpt-6.2-astra' })).toBeInTheDocument()
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Show all 3 models from FreeLLMAPI' }),
+    )
+    const allModels = screen.getByLabelText('All models from FreeLLMAPI')
+    fireEvent.click(within(allModels).getByRole('button', { name: 'gpt astra 6.2' }))
+
+    fireEvent.change(screen.getByLabelText('Describe the website'), {
+      target: { value: 'A coffee site for a small roastery.' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Build site' }))
+    await screen.findByRole('heading', { level: 2, name: 'Harbor Coffee' })
+
+    const buildRequest = requests.find(
+      (item) => item.method === 'POST' && item.url === '/api/built-sites',
+    )
+    expect(buildRequest?.body).toMatchObject({ model: 'gpt astra 6.2' })
+    const reviewRequest = requests.find(
+      (item) => item.method === 'POST' && item.url === '/api/built-sites/built-new/review',
+    )
+    expect(reviewRequest?.body).toMatchObject({ model: 'gpt astra 6.2' })
   })
 
   it('runs a second review pass when browser audit issues remain', async () => {

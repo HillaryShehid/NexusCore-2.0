@@ -20,6 +20,7 @@ import {
   duplicateBuiltSite,
   getBuiltSite,
   getBuiltSiteDomainStatus,
+  getRouterPicker,
   listBuiltSites,
   publishBuiltSite,
   reviewBuiltSite,
@@ -30,6 +31,8 @@ import {
   updateBuiltSiteWorkerName,
   type BuiltSite,
   type BuiltSiteSummary,
+  type RouterPicker,
+  type RouterPickerModel,
   type SiteDomainResult,
   type SiteDomainStatus,
   type SiteWatch,
@@ -337,6 +340,10 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
   const [prompt, setPrompt] = useState('')
   const [preset, setPreset] = useState<string | null>(null)
   const [vibe, setVibe] = useState<string>('editorial')
+  const [picker, setPicker] = useState<RouterPicker | null>(null)
+  const [pickerError, setPickerError] = useState<string | null>(null)
+  const [selectedModel, setSelectedModel] = useState('')
+  const [showAllModels, setShowAllModels] = useState(false)
   const [building, setBuilding] = useState(false)
   const [buildStage, setBuildStage] = useState<BuildStage>(null)
   const [reviewSummary, setReviewSummary] = useState<ReviewSummary | null>(null)
@@ -516,6 +523,19 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
     return () => window.removeEventListener('keydown', onKey)
   }, [editOpen])
 
+  const loadPicker = useCallback(async () => {
+    try {
+      setPicker(await getRouterPicker())
+      setPickerError(null)
+    } catch (cause) {
+      setPickerError(message(cause, 'Could not read the connected models.'))
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadPicker()
+  }, [loadPicker])
+
   async function saveCurrent(silent = false): Promise<BuiltSite | null> {
     if (!selected || selected.status !== 'ready') return selected
     if (selected.html === savedHtml) return selected
@@ -584,6 +604,7 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
   async function selfReviewSite(
     draft: BuiltSite,
     signal: AbortSignal,
+    requestedModel: string | null = null,
   ): Promise<{
     site: BuiltSite
     review: ReviewSummary | null
@@ -611,6 +632,7 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
             ? (capture.audit as unknown as Record<string, unknown>)
             : {},
           screenshot: capture?.screenshot ?? null,
+          model: requestedModel,
         },
         signal,
       )
@@ -632,6 +654,7 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
               {
                 audit: recapture.audit as unknown as Record<string, unknown>,
                 screenshot: recapture.screenshot ?? null,
+                model: requestedModel,
               },
               signal,
             )
@@ -697,6 +720,7 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
           prompt: cleaned,
           preset: presetValue,
           vibe,
+          ...(selectedModel ? { model: selectedModel } : {}),
           ...(sourceQuoteId ? { source_quote_id: sourceQuoteId } : {}),
         },
         controller.signal,
@@ -717,7 +741,11 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
         return
       }
 
-      const reviewed = await selfReviewSite(created, controller.signal)
+      const reviewed = await selfReviewSite(
+        created,
+        controller.signal,
+        selectedModel || null,
+      )
       if (abortRef.current === controller) abortRef.current = null
       const finalSite = reviewed.site
       setBuilding(false)
@@ -822,10 +850,10 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
       const updated = await reviseBuiltSite(
         latest.id,
         reviseMode === 'section'
-          ? { mode: 'section', section: sectionKey }
+          ? { mode: 'section', section: sectionKey, model: selectedModel || null }
           : reviseMode === 'followup'
-            ? { mode: 'followup', instruction }
-            : { mode: 'different' },
+            ? { mode: 'followup', instruction, model: selectedModel || null }
+            : { mode: 'different', model: selectedModel || null },
       )
       let finalSite = updated
       let review: ReviewSummary | null = null
@@ -835,7 +863,11 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
         const controller = new AbortController()
         abortRef.current = controller
         try {
-          const reviewed = await selfReviewSite(updated, controller.signal)
+          const reviewed = await selfReviewSite(
+            updated,
+            controller.signal,
+            selectedModel || null,
+          )
           finalSite = reviewed.site
           review = reviewed.review
           reviewNote = reviewed.note
@@ -1292,6 +1324,16 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
   const watchChanges = selected?.watch_changes ?? []
   const isBuilder = mode === 'builder'
   const titleId = isBuilder ? 'builder-title' : 'websites-title'
+  const pickerProviders = picker?.providers ?? []
+  const activePickerProvider =
+    pickerProviders.find((provider) =>
+      provider.models.some((item) => item.id === selectedModel),
+    ) ??
+    pickerProviders.find((provider) => provider.id === 'freellmapi') ??
+    pickerProviders[0] ??
+    null
+  const activePickerModels: RouterPickerModel[] =
+    activePickerProvider?.models ?? picker?.models ?? []
 
   return (
     <section aria-labelledby={titleId} className="section-page wb-page">
@@ -1367,6 +1409,72 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                 </button>
               ))}
             </div>
+          </fieldset>
+          <fieldset className="wb-presets wb-model-picker">
+            <legend>Coding model</legend>
+            <div className="wb-model-row">
+              <select
+                aria-label="Coding model"
+                onChange={(event) => setSelectedModel(event.target.value)}
+                value={selectedModel}
+              >
+                <option value="">Auto — best coding model for the task</option>
+                {pickerProviders.map((provider) => (
+                  <optgroup
+                    key={provider.id}
+                    label={`${provider.name} (${provider.model_count})`}
+                  >
+                    {provider.models.map((item) => (
+                      <option key={`${provider.id}:${item.id}`} value={item.id}>
+                        {item.id}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+              <button
+                aria-expanded={showAllModels}
+                className="wb-btn wb-btn-quiet"
+                onClick={() => setShowAllModels((current) => !current)}
+                type="button"
+              >
+                {showAllModels
+                  ? 'Hide all models'
+                  : `Show all ${activePickerProvider?.model_count ?? picker?.total_models ?? 0} models from ${activePickerProvider?.name ?? 'this key'}`}
+              </button>
+            </div>
+            {pickerError && <p className="wb-hint">{pickerError}</p>}
+            {!picker && !pickerError && (
+              <p className="wb-hint">Reading connected models…</p>
+            )}
+            {picker && !picker.total_models && (
+              <p className="wb-hint">
+                Connect a provider in NexusRoute to pick a model. Auto still routes through
+                the best connected model.
+              </p>
+            )}
+            {showAllModels && activePickerModels.length > 0 && (
+              <div
+                aria-label={`All models from ${activePickerProvider?.name ?? 'this key'}`}
+                className="wb-model-all"
+              >
+                {activePickerModels.map((item) => (
+                  <button
+                    aria-pressed={selectedModel === item.id}
+                    className={`wb-model-option${selectedModel === item.id ? ' is-active' : ''}`}
+                    key={`${item.provider}:${item.id}`}
+                    onClick={() => setSelectedModel(item.id)}
+                    type="button"
+                  >
+                    {item.id}
+                  </button>
+                ))}
+              </div>
+            )}
+            <p className="wb-hint">
+              Auto picks the best connected coding model for each step. Choose a model to
+              force it for the build, review and changes.
+            </p>
           </fieldset>
           <label className="field wb-prompt-field" htmlFor="wb-prompt">
             <span>Describe the website</span>

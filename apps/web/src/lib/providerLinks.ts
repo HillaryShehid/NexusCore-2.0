@@ -67,14 +67,69 @@ export const PROVIDER_KEY_PAGES: Record<string, ProviderKeyPage> = {
     signupUrl: OPENROUTER_SIGNUP_URL,
     signupLabel: 'Create a free OpenRouter account',
   },
+  nvidia: {
+    name: 'NVIDIA NIM',
+    keyUrl: 'https://build.nvidia.com/settings/api-keys',
+    keyLabel: 'Open NVIDIA API keys',
+    baseUrl: 'https://integrate.api.nvidia.com/v1',
+  },
+  cohere: {
+    name: 'Cohere',
+    keyUrl: 'https://dashboard.cohere.com/api-keys',
+    keyLabel: 'Open Cohere API keys',
+    baseUrl: 'https://api.cohere.com/compatibility/v1',
+  },
+  sambanova: {
+    name: 'SambaNova',
+    keyUrl: 'https://cloud.sambanova.ai/apis',
+    keyLabel: 'Open SambaNova API keys',
+    baseUrl: 'https://api.sambanova.ai/v1',
+  },
+  siliconflow: {
+    name: 'SiliconFlow',
+    keyUrl: 'https://cloud.siliconflow.com/account/ak',
+    keyLabel: 'Open SiliconFlow API keys',
+    baseUrl: 'https://api.siliconflow.com/v1',
+  },
+  deepinfra: {
+    name: 'DeepInfra',
+    keyUrl: 'https://deepinfra.com/dash/keys',
+    keyLabel: 'Open DeepInfra API keys',
+    baseUrl: 'https://api.deepinfra.com/v1/openai',
+  },
+  zai: {
+    name: 'Z.ai (GLM)',
+    keyUrl: 'https://z.ai/manage-apikey/apikey-list',
+    keyLabel: 'Open Z.ai API keys',
+    baseUrl: 'https://api.z.ai/api/paas/v4',
+  },
+  cloudflare: {
+    name: 'Cloudflare Workers AI',
+    keyUrl: 'https://dash.cloudflare.com/profile/api-tokens',
+    keyLabel: 'Open Cloudflare API tokens',
+    baseUrl: 'https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1',
+  },
+  freellmapi: {
+    name: 'FreeLLMAPI',
+    keyUrl: 'https://freellmapi.co/',
+    keyLabel: 'Open FreeLLMAPI',
+    baseUrl: 'https://freellmapi.co/v1',
+  },
 }
 
 const CLOUD_FREE_PROVIDERS: readonly { id: string; description: string }[] = [
   { id: 'groq', description: 'Free-tier key for fast chat models.' },
   { id: 'cerebras', description: 'Free-tier key for fast open models.' },
   { id: 'gemini', description: 'Free key from Google AI Studio.' },
-  { id: 'mistral', description: 'Free-tier key from the Mistral console.' },
   { id: 'openrouter', description: 'Free key for the free OpenRouter models.' },
+  { id: 'nvidia', description: 'Free developer key for Kimi, GLM and Nemotron coding models.' },
+  { id: 'cohere', description: 'Free trial key for Command models.' },
+  { id: 'sambanova', description: 'Free signup credits for GLM, MiniMax and GPT-OSS.' },
+  { id: 'siliconflow', description: 'Free credits and $0 open models.' },
+  { id: 'deepinfra', description: 'Free signup credits for Qwen Coder and DeepSeek.' },
+  { id: 'zai', description: 'Free GLM Flash coding models.' },
+  { id: 'cloudflare', description: 'Free daily Workers AI allowance.' },
+  { id: 'freellmapi', description: 'Self-hosted router: one key for hundreds of free models.' },
 ]
 
 /**

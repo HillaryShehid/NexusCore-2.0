@@ -41,6 +41,9 @@ class KeyOut(BaseModel):
     custom: bool = False
     base_url: str | None = None
     models: list[str] = []
+    model_count: int = 0
+    models_source: str | None = None
+    models_error: str | None = None
     selected_model: str = ""
     primary: bool = False
     verified: bool = True
@@ -239,6 +242,13 @@ class CatalogProviderOut(BaseModel):
     key_url: str | None = None
     good_for: str = ""
     models: list[str] = []
+    model_count: int = 0
+    live_model_count: int = 0
+    custom_models: list[str] = []
+    base_url: str = ""
+    base_url_editable: bool = False
+    base_url_note: str = ""
+    allow_custom_models: bool = False
     free_note: str = ""
     state: Literal["connected", "not_connected", "testing", "error"]
     working: bool = False
@@ -305,6 +315,7 @@ class CatalogConnectRequest(BaseModel):
     api_key: str = Field(min_length=8, max_length=4096)
     label: str | None = Field(default=None, max_length=60)
     model: str | None = Field(default=None, max_length=120)
+    base_url: str | None = Field(default=None, max_length=500)
 
 
 class CatalogTestRequest(BaseModel):
@@ -322,9 +333,47 @@ class CatalogActionOut(BaseModel):
     error: str | None = None
     reply: str | None = None
     model: str | None = None
+    model_count: int = 0
+    live_model_count: int = 0
     latency_ms: int = 0
     tokens: int = 0
     message: str = ""
+
+
+class CatalogModelCreate(BaseModel):
+    model: str = Field(min_length=1, max_length=120)
+
+
+class CatalogModelOut(BaseModel):
+    provider_id: str
+    provider: CatalogProviderOut
+    model: str
+    model_count: int = 0
+    message: str = ""
+
+
+class RouterPickerModelOut(BaseModel):
+    id: str
+    provider: str
+    provider_name: str
+    label: str = ""
+    free: bool = True
+    keyless: bool = False
+
+
+class RouterPickerProviderOut(BaseModel):
+    id: str
+    name: str
+    keyless: bool = False
+    connected: bool = False
+    model_count: int = 0
+    models: list[RouterPickerModelOut] = []
+
+
+class RouterPickerOut(BaseModel):
+    providers: list[RouterPickerProviderOut] = []
+    models: list[RouterPickerModelOut] = []
+    total_models: int = 0
 
 
 class CatalogRemoveOut(BaseModel):
@@ -451,7 +500,7 @@ class CustomProviderCreate(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     base_url: str = Field(min_length=1, max_length=500)
     api_key: str = Field(min_length=1, max_length=4096)
-    models: list[str] = Field(min_length=1, max_length=20)
+    models: list[str] = Field(default_factory=list, max_length=2000)
     primary: bool = False
 
 
@@ -529,6 +578,7 @@ class TestResult(BaseModel):
     mode: str
     latency_ms: int
     tokens: int
+    model_count: int = 0
     task: str | None = None
     task_label: str | None = None
     task_reason: str | None = None
@@ -628,6 +678,7 @@ def connect_provider(
             payload.api_key,
             label=payload.label,
             model=payload.model,
+            base_url=payload.base_url,
         )
     except ValueError as exc:
         raise _catalog_value_error(exc) from exc
@@ -653,6 +704,21 @@ def test_provider(
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     background_tasks.add_task(_record_pool_usage_background, pool, result)
     return CatalogActionOut(**result)
+
+
+@router.post("/catalog/providers/{provider_id}/models", response_model=CatalogModelOut)
+def add_catalog_model(
+    provider_id: str,
+    payload: CatalogModelCreate,
+    pool: NexusRouter = Depends(get_key_pool),
+) -> CatalogModelOut:
+    try:
+        result = pool.add_catalog_model(provider_id, payload.model)
+    except ValueError as exc:
+        raise _catalog_value_error(exc) from exc
+    except (RouterError, KeyVaultError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return CatalogModelOut(**result)
 
 
 @router.post("/catalog/providers/{provider_id}/enable", response_model=CatalogActionOut)
@@ -882,6 +948,41 @@ def test_custom_provider(
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     background_tasks.add_task(_record_pool_usage_background, pool, result)
     return TestResult(**result)
+
+
+@router.post("/custom-providers/{provider_id}/refresh", response_model=KeyOut)
+def refresh_custom_provider(
+    provider_id: str, pool: NexusRouter = Depends(get_key_pool)
+) -> KeyOut:
+    try:
+        entry = pool.refresh_custom_models(provider_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except RouterError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return KeyOut(**entry)
+
+
+@router.post("/custom-providers/{provider_id}/models", response_model=KeyOut)
+def add_custom_provider_model(
+    provider_id: str,
+    payload: CustomProviderModel,
+    pool: NexusRouter = Depends(get_key_pool),
+) -> KeyOut:
+    try:
+        entry = pool.add_custom_model(provider_id, payload.model)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return KeyOut(**entry)
+
+
+@router.get("/picker", response_model=RouterPickerOut)
+def router_picker(pool: NexusRouter = Depends(get_key_pool)) -> RouterPickerOut:
+    """Connected providers and every model the Builder picker can request."""
+    try:
+        return RouterPickerOut(**pool.get_model_picker())
+    except (RouterError, KeyVaultError) as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
 @router.post("/custom-providers/{provider_id}/model", response_model=KeyOut)
