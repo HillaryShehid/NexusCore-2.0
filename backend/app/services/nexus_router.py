@@ -839,7 +839,13 @@ class NexusRouter:
         raw = state.get("nexusroute_imports") if isinstance(state, Mapping) else None
         if not isinstance(raw, list):
             return []
-        return [dict(item) for item in raw if isinstance(item, Mapping) and item.get("id")]
+        return [
+            dict(item)
+            for item in raw
+            if isinstance(item, Mapping)
+            and item.get("id")
+            and omniroute_catalog.is_hosted_chat_provider(dict(item))
+        ]
 
     def _provider_config(self, provider: str) -> dict[str, Any] | None:
         entry = self._catalog_provider(provider)

@@ -793,3 +793,103 @@ async def test_freellmapi_api_connect_custom_model_and_picker(tmp_path, monkeypa
         assert freellmapi["model_count"] == 5
         assert any(row["id"] == "gpt astra 6.2" for row in payload["models"])
         assert payload["total_models"] >= 5
+
+
+def test_overlay_and_imports_hide_unhosted_or_empty_providers(tmp_path) -> None:
+    catalog_file = tmp_path / "free_catalog.json"
+    state = oc._empty_sync_state()
+    state["overlay"] = {
+        "duckduckgo-web": {
+            "id": "duckduckgo-web",
+            "name": "DuckDuckGo AI Chat",
+            "tier": "keyless",
+            "keyless": True,
+            "base_url": "https://duckduckgo.com",
+            "models": ["gpt-4o-mini"],
+        },
+        "empty-gateway": {
+            "id": "empty-gateway",
+            "name": "Empty gateway",
+            "tier": "free",
+            "keyless": False,
+            "key_url": "https://example.test/keys",
+            "base_url": "https://api.example.test/v1",
+            "models": [],
+        },
+        "real-gateway": {
+            "id": "real-gateway",
+            "name": "Real gateway",
+            "tier": "free",
+            "keyless": False,
+            "key_url": "https://example.test/keys",
+            "base_url": "https://api.example.test/v1",
+            "models": ["coder-1"],
+        },
+    }
+    oc._write_sync_state(catalog_file, state)
+    ids = {item["id"] for item in oc.effective_catalog(catalog_file)}
+    assert "duckduckgo-web" not in ids
+    assert "empty-gateway" not in ids
+    assert "real-gateway" in ids
+
+    pool = NexusRouter(
+        tmp_path / "keys.json", env={}, catalog_file=catalog_file
+    )
+    pool_state = pool._read()
+    pool_state["nexusroute_imports"] = [
+        {
+            "id": "duckduckgo-web",
+            "name": "DuckDuckGo AI Chat",
+            "tier": "keyless",
+            "keyless": True,
+            "base_url": "",
+            "models": [],
+        },
+        {
+            "id": "veoaifree-web",
+            "name": "Veo AI Free",
+            "tier": "keyless",
+            "keyless": True,
+            "base_url": "https://veoaifree.com",
+            "models": ["veo-3.1"],
+        },
+        {
+            "id": "bilibili-index-translate",
+            "name": "Bilibili Index-Translate",
+            "tier": "keyless",
+            "keyless": True,
+            "base_url": "https://index-translate.bilibili.com",
+            "models": ["bilibili-index-translate"],
+        },
+        {
+            "id": "openai-compatible-chat-empty",
+            "name": "Empty",
+            "tier": "free",
+            "keyless": False,
+            "base_url": "https://api.example.test/v1",
+            "models": [],
+        },
+        {
+            "id": "imported-gateway",
+            "name": "Imported gateway",
+            "tier": "free",
+            "keyless": False,
+            "base_url": "https://api.imported.test/v1",
+            "models": ["coder-2"],
+        },
+    ]
+    pool_state["nexusroute_provider_ids"] = [
+        "duckduckgo-web",
+        "veoaifree-web",
+        "bilibili-index-translate",
+        "openai-compatible-chat-empty",
+        "imported-gateway",
+    ]
+    pool._write(pool_state)
+    catalog = pool.get_provider_catalog()
+    ids = {item["id"] for item in catalog["providers"]}
+    assert "duckduckgo-web" not in ids
+    assert "veoaifree-web" not in ids
+    assert "bilibili-index-translate" not in ids
+    assert "openai-compatible-chat-empty" not in ids
+    assert "imported-gateway" in ids

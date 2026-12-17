@@ -679,6 +679,37 @@ def _write_sync_state(catalog_file: str | Path, state: dict[str, Any]) -> None:
         raise
 
 
+def is_hosted_chat_provider(provider: dict[str, Any]) -> bool:
+    """True only for a real hosted chat provider with a key or no key.
+
+    Imported and overlay-added entries must follow the same hosted-only rule as
+    the curated catalog: an HTTPS API base URL, at least one model and no web,
+    browser, translation, playground or local bridge type.
+    """
+    provider_id = str(provider.get("id") or "").strip().lower()
+    if not provider_id or provider_id in EXCLUDED_PROVIDER_IDS:
+        return False
+    if not _valid_https_url(provider.get("base_url")):
+        return False
+    models = [str(model).strip() for model in provider.get("models") or [] if str(model).strip()]
+    if not models:
+        return False
+    if provider.get("is_local_cli") or provider.get("browser_backed"):
+        return False
+    kinds = [str(kind).lower() for kind in provider.get("service_kinds") or []]
+    if kinds and "llm" not in kinds:
+        return False
+    lowered = provider_id.replace("_", "-")
+    if (
+        lowered.endswith("-web")
+        or lowered.startswith("web-")
+        or "playground" in lowered
+        or "translate" in lowered
+    ):
+        return False
+    return True
+
+
 def _merge_catalog_overlay(overlay: dict[str, Any]) -> list[dict[str, Any]]:
     """Merge one owner overlay on top of the immutable curated base."""
     providers = copy.deepcopy(BASE_PROVIDERS)
@@ -706,6 +737,8 @@ def _merge_catalog_overlay(overlay: dict[str, Any]) -> list[dict[str, Any]]:
         entry = copy.deepcopy(changes)
         entry.setdefault("id", provider_id)
         entry.setdefault("source", "omniroute-sync")
+        if not is_hosted_chat_provider(entry):
+            continue
         providers.append(entry)
     return providers
 
