@@ -6,13 +6,13 @@ import {
   getCallSummary,
   getLeaderboard,
   getPaymentSummary,
-  listAppSpecs,
+  listBuiltSites,
   listCalls,
   listConversations,
   listMemories,
   listReminders,
   listWebsites,
-  type AppSpec,
+  type BuiltSiteSummary,
   type CallRecord,
   type CallSummary,
   type ConversationSummary,
@@ -83,14 +83,14 @@ function OverviewPage() {
   const [memories, setMemories] = useState<Memory[]>([])
   const [payments, setPayments] = useState<PaymentSummary | null>(null)
   const [websites, setWebsites] = useState<Website[]>([])
-  const [specs, setSpecs] = useState<AppSpec[]>([])
+  const [builtSites, setBuiltSites] = useState<BuiltSiteSummary[]>([])
   const [secondary, setSecondary] = useState({
     paymentsLoaded: false,
     paymentsFailed: false,
     websitesLoaded: false,
     websitesFailed: false,
-    specsLoaded: false,
-    specsFailed: false,
+    buildsLoaded: false,
+    buildsFailed: false,
   })
   const [loadError, setLoadError] = useState<string | null>(null)
   const pageRef = useRef<HTMLDivElement | null>(null)
@@ -151,19 +151,19 @@ function OverviewPage() {
     void Promise.allSettled([
       getPaymentSummary(),
       listWebsites(),
-      listAppSpecs(),
-    ]).then(([payResult, siteResult, specResult]) => {
+      listBuiltSites(),
+    ]).then(([payResult, siteResult, buildResult]) => {
       if (cancelled) return
       if (payResult.status === 'fulfilled') setPayments(payResult.value)
       if (siteResult.status === 'fulfilled') setWebsites(siteResult.value)
-      if (specResult.status === 'fulfilled') setSpecs(specResult.value)
+      if (buildResult.status === 'fulfilled') setBuiltSites(buildResult.value)
       setSecondary({
         paymentsLoaded: true,
         paymentsFailed: payResult.status === 'rejected',
         websitesLoaded: true,
         websitesFailed: siteResult.status === 'rejected',
-        specsLoaded: true,
-        specsFailed: specResult.status === 'rejected',
+        buildsLoaded: true,
+        buildsFailed: buildResult.status === 'rejected',
       })
     })
 
@@ -412,15 +412,15 @@ function OverviewPage() {
             <p className="nx-tile-label">Website builds</p>
             <span className="nx-tile-tag">Builder + Websites</span>
           </div>
-          {!secondary.specsLoaded ? (
-            <p className="nx-tile-empty">Reading app specs…</p>
-          ) : specs.length === 0 ? (
+          {!secondary.buildsLoaded ? (
+            <p className="nx-tile-empty">Reading built sites…</p>
+          ) : builtSites.length === 0 ? (
             <p className="nx-tile-empty">
-              {secondary.specsFailed ? (
-                'App specs could not be read.'
+              {secondary.buildsFailed ? (
+                'Built sites could not be read.'
               ) : (
                 <>
-                  No app specs saved yet.{' '}
+                  No built sites yet.{' '}
                   <Link className="inline-link" to="/builder" viewTransition={vt}>
                     Describe one in Builder.
                   </Link>
@@ -429,12 +429,21 @@ function OverviewPage() {
             </p>
           ) : (
             <ul className="nx-build-list">
-              {specs.slice(0, 2).map((spec) => (
-                <li key={spec.id}>
-                  <span className="nx-build-name">{spec.title}</span>
-                  <span className={`nx-chip nx-chip-${spec.status}`}>{spec.status}</span>
-                </li>
-              ))}
+              {builtSites.slice(0, 2).map((site) => {
+                const chip = site.published
+                  ? 'ready'
+                  : site.status === 'failed'
+                    ? 'archived'
+                    : 'draft'
+                return (
+                  <li key={site.id}>
+                    <span className="nx-build-name">{site.title}</span>
+                    <span className={`nx-chip nx-chip-${chip}`}>
+                      {site.published ? 'published' : site.status}
+                    </span>
+                  </li>
+                )
+              })}
             </ul>
           )}
           <p className="nx-tile-foot">

@@ -132,7 +132,7 @@ describe('public /demo route', () => {
     expect(screen.getByText('Models ready')).toBeInTheDocument()
     expect(screen.getByText('Latest activity')).toBeInTheDocument()
     expect(screen.getByText('Website builds')).toBeInTheDocument()
-    expect(await screen.findByText('Roastery wholesale portal')).toBeInTheDocument()
+    expect((await screen.findAllByText('Willow & Stone Coffee')).length).toBeGreaterThan(0)
     expect(screen.getByText(/4 up · 1 down · 1 unchecked/)).toBeInTheDocument()
     expect(screen.getByText('Every page is live')).toBeInTheDocument()
     expect(fetchMock).not.toHaveBeenCalled()
@@ -182,7 +182,7 @@ describe('public /demo route', () => {
     ['/demo/team-chat', 'Preview link is live — feedback by Friday please.'],
     ['/demo/team', 'jordan@example.com'],
     ['/demo/leaderboard', '592'],
-    ['/demo/builder', 'Roastery wholesale portal'],
+    ['/demo/builder', 'Plan behind this build'],
     ['/demo/research', 'How should a small studio price wholesale coffee packaging?'],
     ['/demo/websites', /A warm landing page for Willow & Stone Coffee/],
     ['/demo/business', 'Wholesale ordering page'],

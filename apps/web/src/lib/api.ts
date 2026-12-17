@@ -2011,7 +2011,10 @@ export function saveBuiltSite(
 
 export function reviseBuiltSite(
   siteId: string,
-  input: { mode: 'different' | 'section'; section?: string },
+  input:
+    | { mode: 'different' }
+    | { mode: 'section'; section: string }
+    | { mode: 'followup'; instruction: string },
 ): Promise<BuiltSite> {
   return jsonPost<BuiltSite>(
     `/api/built-sites/${encodeURIComponent(siteId)}/revise`,

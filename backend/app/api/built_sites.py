@@ -30,6 +30,7 @@ from app.services.model_gateway import (
 from app.services.site_builder import (
     EMPTY_REPLY_MESSAGE,
     HTML_LIMIT,
+    INSTRUCTION_LIMIT,
     INVALID_HTML_MESSAGE,
     NO_PROVIDER_MESSAGE,
     PRESET_LIMIT,
@@ -39,6 +40,7 @@ from app.services.site_builder import (
     WEBSITE_BUILDING_RULES,
     build_prompt,
     clean_prompt,
+    clean_instruction,
     clean_preset,
     clean_section,
     extract_html,
@@ -123,8 +125,9 @@ class SiteEditIn(BaseModel):
 
 
 class SiteReviseIn(BaseModel):
-    mode: Literal["different", "section"]
+    mode: Literal["different", "section", "followup"]
     section: str | None = Field(default=None, max_length=SECTION_LIMIT)
+    instruction: str | None = Field(default=None, max_length=INSTRUCTION_LIMIT)
 
 
 def _raise(exc: Exception) -> NoReturn:
@@ -282,6 +285,7 @@ def revise_built_site(
             current["prompt"],
             mode=payload.mode,
             section=section,
+            instruction=payload.instruction,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

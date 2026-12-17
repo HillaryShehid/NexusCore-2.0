@@ -13,6 +13,7 @@ from typing import Any, Final
 PROMPT_LIMIT: Final = 4000
 PRESET_LIMIT: Final = 60
 SECTION_LIMIT: Final = 160
+INSTRUCTION_LIMIT: Final = 1000
 TITLE_LIMIT: Final = 120
 HTML_LIMIT: Final = 250_000
 
@@ -42,7 +43,9 @@ WEBSITE_BUILDING_RULES: Final = (
     "testimonials, pricing, contact and footer. Write specific, useful copy for the "
     "brief. Never use lorem ipsum, placeholder text or emoji. Use semantic HTML, a "
     "clear hierarchy, good contrast, readable type, a calm professional palette and "
-    "generous spacing. Make it work well on a phone as well as a desktop. If you "
+    "generous spacing. Include <meta name=\"viewport\" content=\"width=device-width, "
+    "initial-scale=1\"> in the head. Make it work well on a phone as well as a "
+    "desktop, with no sideways scrolling at 390px wide. If you "
     "use three.js, lazy-load the scene only when needed, cap devicePixelRatio at 2, "
     "stop the loop when the tab is hidden or the element is off screen, and respect "
     "prefers-reduced-motion. Keep forms local: do not submit data to unknown "
@@ -80,6 +83,15 @@ def clean_section(value: str | None) -> str | None:
     return cleaned[:SECTION_LIMIT]
 
 
+def clean_instruction(value: str | None) -> str:
+    cleaned = " ".join((value or "").split())
+    if not cleaned:
+        raise ValueError("Describe the change you want first.")
+    if len(cleaned) > INSTRUCTION_LIMIT:
+        raise ValueError(f"Keep the change under {INSTRUCTION_LIMIT} characters.")
+    return cleaned
+
+
 def fallback_title(prompt: str, preset: str | None = None) -> str:
     cleaned = " ".join((prompt or "").split())
     preset_name = clean_preset(preset)
@@ -111,9 +123,18 @@ def revise_prompt(
     *,
     mode: str,
     section: str | None = None,
+    instruction: str | None = None,
 ) -> str:
     cleaned_prompt = clean_prompt(original_prompt)
-    if mode == "section":
+    if mode == "followup":
+        change = clean_instruction(instruction)
+        task = (
+            f"Apply this change from the owner to the current site: {change}. "
+            "Keep the rest of the site's content, structure and working scripts "
+            "unless the change requires touching them. Return the complete updated "
+            "HTML document, not only the changed part."
+        )
+    elif mode == "section":
         target = clean_section(section)
         if not target:
             raise ValueError("Choose a section to regenerate.")
@@ -130,7 +151,9 @@ def revise_prompt(
             "Return the complete updated HTML document."
         )
     else:
-        raise ValueError("Choose whether to redo one section or make the site different.")
+        raise ValueError(
+            "Choose whether to apply a change, redo one section or make the site different."
+        )
 
     return (
         "You are updating an existing complete static website.\n\n"

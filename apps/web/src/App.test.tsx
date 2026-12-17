@@ -222,9 +222,9 @@ describe('NexusCore navigation', () => {
     expect(screen.getByText('Every page is live')).toBeInTheDocument()
     // Optional tiles fail honestly when their endpoints are missing.
     expect(await screen.findByText('Payments could not be read')).toBeInTheDocument()
-    expect(await screen.findByText('App specs could not be read.')).toBeInTheDocument()
+    expect(await screen.findByText('Built sites could not be read.')).toBeInTheDocument()
     expect(await screen.findByText('Websites could not be read')).toBeInTheDocument()
-    expect(screen.queryByText(/No app specs saved yet/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/No built sites yet/)).not.toBeInTheDocument()
     expect(screen.queryByText(/no data source/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/planned/i)).not.toBeInTheDocument()
   })

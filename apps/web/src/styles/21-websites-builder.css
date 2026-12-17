@@ -5,9 +5,9 @@
    ======================================================================= */
 
 .nx-app .wb-page .wb-prompt-panel .panel-tag {
-  border-color: rgba(139, 124, 246, 0.26);
-  background: rgba(139, 124, 246, 0.08);
-  color: #cbc5ff;
+  border-color: rgba(95, 240, 211, 0.26);
+  background: rgba(95, 240, 211, 0.07);
+  color: #b9f7eb;
 }
 
 .nx-app .wb-page .wb-presets {
@@ -828,6 +828,204 @@
 
 .nx-app .wb-page .wb-sheet-backdrop {
   display: none;
+}
+
+/* ------------------------------------------------- follow-up edits and check */
+
+.nx-app .wb-page .wb-followup {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin: 14px 0 0;
+  padding: 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.nx-app .wb-page .wb-followup label {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.nx-app .wb-page .wb-followup label > span {
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.nx-app .wb-page .wb-followup input {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 9px;
+  background: rgba(4, 8, 10, 0.6);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.nx-app .wb-page .wb-followup input::placeholder {
+  color: var(--text-3);
+}
+
+.nx-app .wb-page .wb-followup input:focus-visible {
+  border-color: rgba(95, 240, 211, 0.42);
+  outline: 2px solid rgba(95, 240, 211, 0.3);
+  outline-offset: 1px;
+}
+
+.nx-app .wb-page .wb-check {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid rgba(95, 240, 211, 0.22);
+  border-radius: 14px;
+  background: rgba(95, 240, 211, 0.045);
+}
+
+.nx-app .wb-page .wb-check.is-failed {
+  border-color: rgba(217, 179, 108, 0.32);
+  background: rgba(217, 179, 108, 0.055);
+}
+
+.nx-app .wb-page .wb-check-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 14px;
+}
+
+.nx-app .wb-page .wb-check-head strong {
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 14px;
+  letter-spacing: -0.02em;
+}
+
+.nx-app .wb-page .wb-check-head span {
+  color: var(--text-3);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+
+.nx-app .wb-page .wb-check ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nx-app .wb-page .wb-check li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.nx-app .wb-page .wb-check li > span {
+  flex: none;
+  min-width: 34px;
+  padding: 2px 5px;
+  border-radius: 4px;
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.nx-app .wb-page .wb-check li.is-ok > span {
+  background: rgba(95, 240, 211, 0.14);
+  color: var(--teal);
+}
+
+.nx-app .wb-page .wb-check li.is-bad > span {
+  background: rgba(217, 179, 108, 0.16);
+  color: var(--warn-text);
+}
+
+.nx-app .wb-page .wb-check li div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.nx-app .wb-page .wb-check li strong {
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.nx-app .wb-page .wb-check li small {
+  overflow-wrap: anywhere;
+  color: var(--text-3);
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+.nx-app .wb-page .wb-plan {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-soft);
+  border-radius: 4px 14px 14px 14px;
+  background: rgba(255, 255, 255, 0.018);
+}
+
+.nx-app .wb-page .wb-plan dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 18px;
+  margin: 8px 0 0;
+}
+
+.nx-app .wb-page .wb-plan dl > div {
+  min-width: 0;
+}
+
+.nx-app .wb-page .wb-plan dl > div:first-child {
+  grid-column: 1 / -1;
+}
+
+.nx-app .wb-page .wb-plan dt {
+  color: var(--text-3);
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.nx-app .wb-page .wb-plan dd {
+  margin: 2px 0 0;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .nx-app .wb-page .wb-followup {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .nx-app .wb-page .wb-check ul,
+  .nx-app .wb-page .wb-plan dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 980px) {

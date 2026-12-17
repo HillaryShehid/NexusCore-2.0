@@ -493,3 +493,36 @@ async def test_built_sites_and_public_serving_are_scoped_to_their_owner(tmp_path
         assert public.status_code == 200
         assert "<title>Harbor Coffee Roasters</title>" in public.text
         assert len(gateway.calls) == 1
+
+
+@pytest.mark.anyio
+async def test_followup_change_updates_the_real_site(tmp_path) -> None:
+    gateway = FakeGateway([GOOD_HTML, DIFFERENT_HTML])
+    app, _, _, _ = build_app(tmp_path, gateway=gateway)
+    async with client_for(app) as client:
+        created = (
+            await client.post("/api/built-sites", json={"prompt": "A coffee site"})
+        ).json()
+        site_id = created["id"]
+
+        missing = await client.post(
+            f"/api/built-sites/{site_id}/revise",
+            json={"mode": "followup", "instruction": "   "},
+        )
+        assert missing.status_code == 422
+
+        changed = await client.post(
+            f"/api/built-sites/{site_id}/revise",
+            json={"mode": "followup", "instruction": "Make the hero bigger and change colors"},
+        )
+        assert changed.status_code == 200, changed.text
+        body = changed.json()
+        assert "Your neighborhood coffee bar" in body["html"]
+        assert body["status"] == "ready"
+        prompt_text = gateway.calls[1]["history"][-1]["content"]
+        assert "Make the hero bigger and change colors" in prompt_text
+        assert "Apply this change from the owner" in prompt_text
+        assert "Slow-roasted coffee from the harbor" in prompt_text
+
+        saved = await client.get(f"/api/built-sites/{site_id}")
+        assert saved.json()["html"] == body["html"]

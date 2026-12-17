@@ -75,7 +75,7 @@ export const builderPage: PageDef = {
   label: 'Builder',
   path: '/builder',
   icon: 'blocks',
-  description: 'Turn a short prompt into a saved app spec with a plan and a status.',
+  description: 'Describe a website, preview the real build, ask for changes and publish.',
 }
 
 export const researchPage: PageDef = {

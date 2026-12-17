@@ -3533,7 +3533,39 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
             fail('This build failed. Build the site again instead.')
           }
           const mode = text(payload.mode)
-          if (mode === 'different') {
+          if (mode === 'followup') {
+            const instruction = text(payload.instruction).trim()
+            if (!instruction) {
+              fail('Describe the change you want first.')
+            }
+            const lower = instruction.toLowerCase()
+            const tweaks: string[] = []
+            if (lower.includes('color') || lower.includes('colour') || lower.includes('palette')) {
+              tweaks.push('body{background:#071a1c!important;color:#eef7f5!important}section{background:linear-gradient(135deg,#0b2b2c,#123f3d)!important;color:#eef7f5!important}h1,h2{color:#5ff0d3!important}')
+            }
+            if (lower.includes('hero') || lower.includes('bigger') || lower.includes('large')) {
+              tweaks.push('h1{font-size:clamp(3.2rem,8vw,6.5rem)!important;line-height:0.95!important}')
+            }
+            if (lower.includes('dark')) {
+              tweaks.push('body{background:#050b0d!important;color:#eef7f5!important}')
+            }
+            if (tweaks.length === 0) {
+              const note = instruction
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+              site.html = site.html.replace(
+                /<body([^>]*)>/i,
+                `<body$1><div data-followup-note style="margin:0;padding:14px 20px;background:#0b2b2c;color:#eef7f5;font:600 14px/1.4 system-ui,sans-serif;text-align:center;border-bottom:1px solid rgba(95,240,211,.35)">Demo change applied: ${note}</div>`,
+              )
+            } else {
+              site.html = site.html.replace(
+                '</head>',
+                `<style data-followup>${tweaks.join('')}</style></head>`,
+              )
+            }
+          } else if (mode === 'different') {
             site.html = demoBuiltSiteHtml(site.prompt, 'different direction')
           } else if (mode === 'section') {
             const section = text(payload.section).trim()

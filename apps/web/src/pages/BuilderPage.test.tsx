@@ -1,7 +1,18 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import BuilderPage from './BuilderPage'
-import type { AppSpec } from '../lib/api'
+import type { BuiltSite, BuiltSiteSummary } from '../lib/api'
+import type { SiteCheckResult } from '../lib/siteCheck'
+
+const checkMock = vi.fn()
+
+vi.mock('../lib/siteCheck', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/siteCheck')>()
+  return {
+    ...actual,
+    runSiteCheck: (...args: Parameters<typeof actual.runSiteCheck>) => checkMock(...args),
+  }
+})
 
 function jsonResponse(body: unknown, status = 200): Response {
   return {
@@ -12,54 +23,138 @@ function jsonResponse(body: unknown, status = 200): Response {
   } as unknown as Response
 }
 
-const filledSpec: AppSpec = {
-  id: 'spec-1',
-  title: 'Barber bookings',
-  prompt: 'Build a booking app for a barber shop',
-  plan: {
-    pages: ['Overview', 'Booking list', 'Record detail', 'Settings'],
-    data: ['Booking record', 'Account'],
-    steps: ['Define the fields', 'Build the views'],
-  },
-  status: 'draft',
-  created_at: '2026-12-14T10:00:00+00:00',
-  updated_at: '2026-12-14T10:00:00+00:00',
+function siteHtml(heading = 'Slow-roasted coffee from the harbor'): string {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Harbor Coffee</title></head>
+<body>
+  <section id="hero"><h1>${heading}</h1><p>Small batches roasted every Tuesday.</p></section>
+  <section id="menu"><h2>This week's menu</h2><p>House filter and oat cortado.</p></section>
+</body>
+</html>`
 }
 
-function installFetch(initial: AppSpec[]) {
-  let specs = [...initial]
+function makeSite(overrides: Partial<BuiltSite> = {}): BuiltSite {
+  const stamp = '2026-12-16T10:00:00+00:00'
+  return {
+    id: 'site-1',
+    title: 'Harbor Coffee',
+    prompt: 'A warm landing page for Harbor Coffee Roasters.',
+    html: siteHtml(),
+    model: 'test-model',
+    provider: 'groq',
+    status: 'ready',
+    error: null,
+    published: false,
+    slug: null,
+    published_at: null,
+    created_at: stamp,
+    updated_at: stamp,
+    ...overrides,
+  }
+}
+
+function summaryOf(site: BuiltSite): BuiltSiteSummary {
+  return {
+    id: site.id,
+    title: site.title,
+    prompt: site.prompt,
+    status: site.status,
+    error: site.error,
+    model: site.model,
+    provider: site.provider,
+    published: site.published,
+    slug: site.slug,
+    published_at: site.published_at,
+    created_at: site.created_at,
+    updated_at: site.updated_at,
+  }
+}
+
+function passingCheck(): SiteCheckResult {
+  const viewport = (label: string, width: number) => ({
+    label,
+    width,
+    passed: true,
+    loaded: true,
+    errors: [],
+    overflow: false,
+    scrollWidth: width,
+    innerWidth: width,
+    title: 'Harbor Coffee',
+    sections: 2,
+    textLength: 80,
+    viewportMeta: true,
+    detail: 'Renders cleanly.',
+  })
+  return {
+    passed: true,
+    checkedAt: '2026-12-16T10:05:00+00:00',
+    desktop: viewport('Desktop 1440px', 1440),
+    phone: viewport('Phone 390px', 390),
+    checks: [
+      { id: 'desktop', label: 'Desktop 1440px', passed: true, detail: 'Renders cleanly.' },
+      { id: 'phone', label: 'Phone 390px', passed: true, detail: 'Renders cleanly.' },
+      { id: 'console', label: 'No console errors', passed: true, detail: 'No errors in either width.' },
+      { id: 'overflow', label: 'No sideways scroll', passed: true, detail: 'Fits both widths.' },
+    ],
+  }
+}
+
+function installApi(initial: BuiltSite[] = []) {
+  let sites = initial.map((site) => ({ ...site }))
   const requests: { url: string; method: string; body?: unknown }[] = []
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
-    const method = init?.method ?? 'GET'
-    const body = init?.body ? JSON.parse(String(init.body)) : undefined
+    const method = (init?.method ?? 'GET').toUpperCase()
+    const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined
     requests.push({ url, method, body })
 
-    if (url === '/api/builder/specs' && method === 'GET') {
-      return jsonResponse(specs)
+    if (url === '/api/built-sites' && method === 'GET') {
+      return jsonResponse(sites.map(summaryOf))
     }
-    if (url === '/api/builder/specs' && method === 'POST') {
-      const created: AppSpec = {
-        ...filledSpec,
-        id: `spec-${specs.length + 1}`,
-        title: String(body.prompt),
-        prompt: String(body.prompt),
-        status: 'draft',
-      }
-      specs = [created, ...specs]
+    if (url === '/api/built-sites' && method === 'POST') {
+      const stamp = '2026-12-16T11:00:00+00:00'
+      const created = makeSite({
+        id: 'built-new',
+        prompt: String(body?.prompt ?? ''),
+        created_at: stamp,
+        updated_at: stamp,
+      })
+      sites = [created, ...sites]
       return jsonResponse(created, 201)
     }
-    if (url.startsWith('/api/builder/specs/') && method === 'PATCH') {
-      const id = url.split('/').pop()
-      specs = specs.map((spec) =>
-        spec.id === id ? { ...spec, ...(body as Partial<AppSpec>) } : spec,
-      )
-      return jsonResponse(specs.find((spec) => spec.id === id))
+    const parts = url.split('/').filter(Boolean)
+    const id = parts[2]
+    const action = parts[3]
+    if (parts[0] !== 'api' || parts[1] !== 'built-sites') {
+      return jsonResponse({ detail: 'Not found' }, 404)
     }
-    if (url.startsWith('/api/builder/specs/') && method === 'DELETE') {
-      const id = url.split('/').pop()
-      specs = specs.filter((spec) => spec.id !== id)
-      return jsonResponse({}, 204)
+    const site = sites.find((item) => item.id === id)
+    if (!site) return jsonResponse({ detail: 'Missing site.' }, 404)
+    if (id && !action && method === 'GET') return jsonResponse(site)
+    if (id && action === 'revise' && method === 'POST') {
+      const next: BuiltSite = {
+        ...site,
+        html: siteHtml(
+          body?.mode === 'followup'
+            ? 'Bigger hero, fresh colors'
+            : 'Your neighborhood coffee bar',
+        ),
+        updated_at: '2026-12-16T12:10:00+00:00',
+      }
+      sites = sites.map((item) => (item.id === id ? next : item))
+      return jsonResponse(next)
+    }
+    if (id && action === 'publish' && method === 'POST') {
+      const next: BuiltSite = {
+        ...site,
+        published: true,
+        slug: 'builder-site-1',
+        published_at: '2026-12-16T12:20:00+00:00',
+      }
+      sites = sites.map((item) => (item.id === id ? next : item))
+      return jsonResponse(next)
     }
     return jsonResponse({ detail: 'Not found' }, 404)
   })
@@ -69,49 +164,83 @@ function installFetch(initial: AppSpec[]) {
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
+  vi.clearAllMocks()
 })
 
-describe('Builder', () => {
-  it('shows an honest empty state and saves the first prompt as a spec', async () => {
-    const requests = installFetch([])
+describe('Builder page', () => {
+  it('builds a real site, previews it, applies a follow-up, checks it and publishes', async () => {
+    checkMock.mockResolvedValue(passingCheck())
+    const requests = installApi()
     render(<BuilderPage />)
 
-    expect(await screen.findByText(/No app specs yet/i)).toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('What should the app do?'), {
-      target: { value: 'A booking app for a barber shop' },
+    expect(await screen.findByText(/No sites yet/i)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Builder' })).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Describe the website'), {
+      target: { value: 'A warm landing page for Harbor Coffee Roasters.' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Generate spec' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Build site' }))
 
-    expect(await screen.findByText(/Saved “A booking app for a barber shop”/)).toBeInTheDocument()
-    expect(screen.getAllByText('A booking app for a barber shop').length).toBeGreaterThan(0)
-    const post = requests.find(
-      (item) => item.method === 'POST' && item.url === '/api/builder/specs',
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Harbor Coffee' }),
+    ).toBeInTheDocument()
+    const buildRequest = requests.find(
+      (item) => item.method === 'POST' && item.url === '/api/built-sites',
     )
-    expect(post?.body).toEqual({ prompt: 'A booking app for a barber shop' })
-  })
-
-  it('shows a saved spec with its plan and changes its status', async () => {
-    const requests = installFetch([filledSpec])
-    render(<BuilderPage />)
-
-    expect(await screen.findByText('Barber bookings')).toBeInTheDocument()
-    expect(screen.getByText('Build a booking app for a barber shop')).toBeInTheDocument()
-    expect(screen.getByText('Booking list')).toBeInTheDocument()
-    expect(screen.getByText('Define the fields')).toBeInTheDocument()
-
-    fireEvent.change(screen.getByLabelText('Status for Barber bookings'), {
-      target: { value: 'ready' },
+    expect(buildRequest?.body).toEqual({
+      prompt: 'A warm landing page for Harbor Coffee Roasters.',
+      preset: null,
     })
+    const frame = screen.getByTitle('Preview of Harbor Coffee')
+    expect(frame.tagName).toBe('IFRAME')
+    expect(frame).toHaveAttribute('sandbox', 'allow-scripts')
+    expect(frame.getAttribute('srcdoc')).toContain('Slow-roasted coffee from the harbor')
+
+    expect(screen.getByText('Plan behind this build')).toBeInTheDocument()
+    expect(screen.getByText('groq / test-model')).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Ask for a change'), {
+      target: { value: 'Make the hero bigger and change colors' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Apply change' }))
     await waitFor(() =>
       expect(
-        requests.some(
-          (item) =>
-            item.method === 'PATCH' &&
-            item.url === '/api/builder/specs/spec-1' &&
-            (item.body as { status?: string }).status === 'ready',
-        ),
-      ).toBe(true),
+        requests.find((item) => item.url.endsWith('/revise'))?.body,
+      ).toEqual({ mode: 'followup', instruction: 'Make the hero bigger and change colors' }),
     )
+    expect(
+      await screen.findByText(/Applied “Make the hero bigger and change colors”/),
+    ).toBeInTheDocument()
+    expect(screen.getByTitle('Preview of Harbor Coffee').getAttribute('srcdoc')).toContain(
+      'Bigger hero, fresh colors',
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Check site' }))
+    expect(await screen.findByText('Check passed')).toBeInTheDocument()
+    expect(checkMock).toHaveBeenCalledWith(expect.stringContaining('Bigger hero, fresh colors'))
+    expect(screen.getByText('Passed at 1440px and 390px')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+    const link = await screen.findByRole('link', { name: /\/s\/builder-site-1$/ })
+    expect(link).toHaveAttribute('href', expect.stringMatching(/\/s\/builder-site-1$/))
+    expect(
+      requests.some(
+        (item) => item.method === 'POST' && item.url === '/api/built-sites/built-new/publish',
+      ),
+    ).toBe(true)
+  })
+
+  it('opens the latest saved site and shows its plan and check status', async () => {
+    installApi([makeSite()])
+    render(<BuilderPage />)
+
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Harbor Coffee' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Plan behind this build')).toBeInTheDocument()
+    expect(
+      screen.getAllByText('A warm landing page for Harbor Coffee Roasters.').length,
+    ).toBeGreaterThan(0)
+    expect(screen.getByText('Not checked yet')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Your built sites' })).toBeInTheDocument()
   })
 })
