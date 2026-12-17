@@ -2974,6 +2974,7 @@ class NexusRouter:
             fresh = self._read()
             fresh["combos"] = combos
             fresh["mode"] = "task"
+            fresh["role_setup"] = role_id
             self._write(fresh)
         return {
             "role": role_id,
@@ -6528,7 +6529,7 @@ def _build_pool(app, user: AuthUser) -> NexusRouter:
     # Environment provider keys belong only to the unsigned local owner. A
     # hosted person starts empty and can only use keys they add themselves.
     hosted = bool(app.state.auth_required)
-    return NexusRouter(
+    pool = NexusRouter(
         None,
         store=DatabaseKeyStore(database_path, user.id, codec),
         keyless=True,
@@ -6539,6 +6540,22 @@ def _build_pool(app, user: AuthUser) -> NexusRouter:
         user_id=user.id,
         timezone_name=user.timezone,
     )
+    # The local owner starts with the Both role from the database migration.
+    # Apply its free starting setup once; later pool builds keep the person's
+    # own edits because role_setup is already recorded in the pool state.
+    # Hosted accounts apply role setup at signup and role change only, so an
+    # existing hosted chain is never overwritten on a later pool build.
+    role = str(getattr(user, "role", "") or "").strip().lower()
+    if (
+        not hosted
+        and role
+        and str(pool._read().get("role_setup") or "") != role
+    ):
+        try:
+            pool.apply_role_setup(role)
+        except Exception as exc:  # noqa: BLE001 - pool build must still work
+            logger.warning("Role starting setup failed: %s", exc)
+    return pool
 
 
 def get_key_pool(

@@ -208,6 +208,7 @@
 
 .account-form-role {
   align-items: stretch;
+  margin-top: 18px;
 }
 
 .account-role-fieldset {
@@ -307,6 +308,10 @@
 }
 
 /* ---------------------------------------------------------------- Link all wizard */
+
+.router-link-all {
+  scroll-margin-top: 96px;
+}
 
 .router-link-all-head {
   align-items: flex-start;
@@ -672,6 +677,10 @@
 
   .link-all-step-copy strong {
     white-space: normal;
+  }
+
+  .router-link-all-head {
+    flex-direction: column;
   }
 
   .router-link-all-actions {

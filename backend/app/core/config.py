@@ -69,6 +69,15 @@ class Settings(BaseSettings):
         default="", validation_alias="NEXUS_PUBLIC_BACKEND_URL"
     )
 
+    # Public web origin that OAuth returns to. The callback always lands on
+    # this origin's root so static hosts serve index.html; the app then routes
+    # to /router and reads the Link all query params. Set NEXUS_PUBLIC_WEB_URL
+    # if the web app is hosted on a different origin.
+    public_web_url: str = Field(
+        default="https://nexus-web-guvo.onrender.com",
+        validation_alias="NEXUS_PUBLIC_WEB_URL",
+    )
+
     # Web Push. All three are needed; without them phone ringing is off.
     vapid_public_key: str = Field(default="", validation_alias="VAPID_PUBLIC_KEY")
     vapid_private_key: str = Field(default="", validation_alias="VAPID_PRIVATE_KEY")

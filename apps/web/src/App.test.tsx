@@ -601,6 +601,9 @@ describe('NexusCore navigation', () => {
     fireEvent.change(screen.getByLabelText('Display name'), {
       target: { value: 'Hilal' },
     })
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Save name' })).toBeEnabled(),
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Save name' }))
 
     expect(await screen.findByText('Name saved.')).toBeInTheDocument()
@@ -667,6 +670,9 @@ describe('NexusCore navigation', () => {
     fireEvent.change(screen.getByLabelText('Nexus personality'), {
       target: { value: 'You are Nova. You are terse.' },
     })
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Save personality' })).toBeEnabled(),
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Save personality' }))
 
     expect(await screen.findByText('Personality saved.')).toBeInTheDocument()

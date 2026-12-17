@@ -1439,7 +1439,6 @@ const DEMO_LINK_ALL_SPECS = [
   { id: 'sambanova', name: 'SambaNova', method: 'key_page', key_url: 'https://cloud.sambanova.ai/apis', description: 'Open SambaNova API keys, create a key, then paste it here.' },
   { id: 'deepinfra', name: 'DeepInfra', method: 'key_page', key_url: 'https://deepinfra.com/dash/keys', description: 'Open DeepInfra keys, create a key, then paste it here.' },
   { id: 'zai', name: 'Z.ai (GLM)', method: 'key_page', key_url: 'https://z.ai/manage-apikey/apikey-list', description: 'Open Z.ai API keys, create a key, then paste it here.' },
-  { id: 'cloudflare', name: 'Cloudflare Workers AI', method: 'key_page', key_url: 'https://dash.cloudflare.com/profile/api-tokens', description: 'Open Cloudflare API tokens, create a Workers AI token, then paste it here.' },
 ] as const
 
 function demoLinkAllStatus() {
@@ -1482,7 +1481,7 @@ function demoLinkAllStatus() {
     total: steps.length,
     oauth: {
       openrouter: {
-        ready: true,
+        ready: false,
         callback_path: '/api/router/link-all/oauth/openrouter/callback',
         callback_url: '',
         note: 'OAuth consent needs the hosted app. The demo uses the key-page steps.',

@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ApiError,
+  completeLinkAllOAuth,
   connectLinkAllKey,
   getLinkAllStatus,
   retryLinkAllProvider,
@@ -27,6 +28,8 @@ const METHOD_LABELS: Record<LinkAllStep['method'], string> = {
   oauth: 'OAuth consent',
   key_page: 'Key page',
 }
+
+const OAUTH_STORAGE_KEY = 'nexus_link_all_oauth'
 
 function errorMessage(cause: unknown, fallback: string): string {
   return cause instanceof ApiError ? cause.message : fallback
@@ -63,6 +66,8 @@ export default function RouterLinkAll({ onPoolChanged }: Props) {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [actionNotice, setActionNotice] = useState<string | null>(null)
+  const onPoolChangedRef = useRef(onPoolChanged)
+  onPoolChangedRef.current = onPoolChanged
 
   const load = useCallback(async (quiet = false) => {
     try {
@@ -98,6 +103,8 @@ export default function RouterLinkAll({ onPoolChanged }: Props) {
     if (!provider) return
     const linkStatus = params.get('link_status')
     const linkError = params.get('link_error')
+    const oauthState = params.get('oauth_state')
+    const oauthCode = params.get('oauth_code')
     setOpen(true)
     setCurrentId(provider)
     if (linkStatus === 'linked') {
@@ -110,13 +117,61 @@ export default function RouterLinkAll({ onPoolChanged }: Props) {
     params.delete('link_all')
     params.delete('link_status')
     params.delete('link_error')
+    params.delete('oauth_state')
+    params.delete('oauth_code')
     const query = params.toString()
     window.history.replaceState(
       {},
       '',
       `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`,
     )
-    void load(false)
+    if (!oauthState || !oauthCode) return
+    let stored: { provider?: string; state?: string } | null = null
+    try {
+      stored = JSON.parse(
+        window.sessionStorage.getItem(OAUTH_STORAGE_KEY) || 'null',
+      ) as { provider?: string; state?: string } | null
+    } catch {
+      stored = null
+    }
+    try {
+      window.sessionStorage.removeItem(OAUTH_STORAGE_KEY)
+    } catch {
+      // Storage can be blocked; the mismatch below shows a clear error.
+    }
+    if (!stored || stored.provider !== provider || stored.state !== oauthState) {
+      setActionError(
+        'That OAuth sign-in expired or is not valid. Start Link all again.',
+      )
+      setActionNotice(null)
+      return
+    }
+    let cancelled = false
+    setBusy(`oauth:${provider}`)
+    void completeLinkAllOAuth(provider, oauthState, oauthCode)
+      .then(async (next) => {
+        if (cancelled) return
+        setStatus(next)
+        setActionNotice('That provider is linked and tested.')
+        setActionError(null)
+        const nextId = nextOpenAfter(next, provider)
+        if (nextId) setCurrentId(nextId)
+        await onPoolChangedRef.current?.()
+      })
+      .catch((cause) => {
+        if (cancelled) return
+        setActionError(
+          errorMessage(cause, 'That link step failed. Retry it below.'),
+        )
+        setActionNotice(null)
+        void load(true)
+      })
+      .finally(() => {
+        if (!cancelled) setBusy(null)
+      })
+    return () => {
+      cancelled = true
+    }
   }, [load])
 
   const current = useMemo(() => {
@@ -163,8 +218,20 @@ export default function RouterLinkAll({ onPoolChanged }: Props) {
     try {
       const result = await startLinkAllOAuth(
         step.id,
-        `${window.location.origin}/router`,
+        `${window.location.origin}/`,
       )
+      try {
+        window.sessionStorage.setItem(
+          OAUTH_STORAGE_KEY,
+          JSON.stringify({ provider: result.provider, state: result.state }),
+        )
+      } catch {
+        setActionError(
+          'Browser storage is blocked. Allow site data and try again.',
+        )
+        setBusy(null)
+        return
+      }
       window.location.assign(result.authorize_url)
     } catch (cause) {
       setActionError(errorMessage(cause, 'Could not start the OAuth consent flow.'))

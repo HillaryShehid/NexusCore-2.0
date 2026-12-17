@@ -32,6 +32,3 @@ export function roleLabel(role: string | null | undefined): string {
   return ACCOUNT_ROLES.find((item) => item.id === role)?.label ?? 'Not set'
 }
 
-export function roleOption(role: AccountRole): RoleOption {
-  return ACCOUNT_ROLES.find((item) => item.id === role) ?? ACCOUNT_ROLES[0]
-}

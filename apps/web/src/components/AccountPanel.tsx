@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   ApiError,
   listToolRuns,
@@ -82,20 +82,34 @@ function AccountPanel() {
   const [roleState, setRoleState] = useState<SaveState>('idle')
   const [roleError, setRoleError] = useState<string | null>(null)
   const [toolRuns, setToolRuns] = useState<ToolRun[]>([])
+  const syncedName = useRef(current)
+  const syncedPersonality = useRef(currentPersonality)
+  const syncedTimezone = useRef(currentTimezone)
+  const syncedRole = useRef(currentRole)
 
+  // Sync only when the account value really changes. Resetting on mount can
+  // overwrite a choice the person made before the first effect ran.
   useEffect(() => {
+    if (syncedName.current === current) return
+    syncedName.current = current
     setName(current)
   }, [current])
 
   useEffect(() => {
+    if (syncedPersonality.current === currentPersonality) return
+    syncedPersonality.current = currentPersonality
     setPersonality(currentPersonality)
   }, [currentPersonality])
 
   useEffect(() => {
+    if (syncedTimezone.current === currentTimezone) return
+    syncedTimezone.current = currentTimezone
     setTimezone(currentTimezone)
   }, [currentTimezone])
 
   useEffect(() => {
+    if (syncedRole.current === currentRole) return
+    syncedRole.current = currentRole
     setRole(currentRole)
   }, [currentRole])
 

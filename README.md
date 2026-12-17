@@ -67,6 +67,7 @@ Render:
   - `NEXUS_SETUP_TOKEN` if the first account must enter a code. Without it, the first visitor claims the install.
   - `NEXUS_AUTH_COOKIE_SECURE=1` when the page and API are on different sites, or when the TLS proxy does not send `X-Forwarded-Proto`.
   - `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` so data survives a free Render restart. See [Durable hosted database](#durable-hosted-database-with-turso).
+  - `NEXUS_PUBLIC_WEB_URL` only if the web page host differs from `https://nexus-web-guvo.onrender.com`, and `NEXUS_PUBLIC_BACKEND_URL` only if the API host differs from the request host. Link all OAuth returns to these origins. No OAuth client id or client secret is needed.
   - `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` to turn on phone ringing. See [Ring my phone with Web Push](#ring-my-phone-with-web-push).
   - `TAVILY_API_KEY` and `JINA_API_KEY` if you want the better search and page-rendering limits. Both are optional; search works and pages still load without them.
 - Use `/api/health` as the health check path.

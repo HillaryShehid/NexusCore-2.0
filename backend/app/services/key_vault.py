@@ -120,6 +120,7 @@ def _empty_state() -> dict[str, Any]:
         "keyless_disabled": [],
         "combos": {},
         "link_all": {"skipped": [], "errors": {}},
+        "role_setup": "",
     }
 
 
@@ -219,6 +220,7 @@ def _shape(raw: Any) -> dict[str, Any]:
             "keyless_disabled": [],
             "combos": {},
             "link_all": {"skipped": [], "errors": {}},
+            "role_setup": "",
         }
     if not isinstance(raw, dict) or not isinstance(raw.get("keys", []), list):
         raise KeyVaultError("The old key pool has an unexpected shape.")
@@ -244,6 +246,7 @@ def _shape(raw: Any) -> dict[str, Any]:
         "keyless_disabled": _normalize_provider_list(raw.get("keyless_disabled")),
         "combos": _normalize_combos(raw.get("combos")),
         "link_all": _normalize_link_all(raw.get("link_all")),
+        "role_setup": str(raw.get("role_setup") or "").strip().lower()[:16],
         "nexusroute_imports": [
             dict(item) for item in imports if isinstance(item, dict)
         ]

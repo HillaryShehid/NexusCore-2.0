@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import RouterLinkAll from './RouterLinkAll'
 import type { LinkAllStatus, LinkAllStep } from '../lib/api'
@@ -119,6 +119,17 @@ function installFetch() {
       })
       return jsonResponse(status)
     }
+    if (url.endsWith('/api/router/link-all/oauth/openrouter/complete') && method === 'POST') {
+      status = makeStatus({
+        openrouter: {
+          status: 'linked',
+          masked_key: 'sk-or-…1234',
+          connected_keys: 1,
+          message: 'Linked and tested.',
+        },
+      })
+      return jsonResponse(status)
+    }
     return jsonResponse({ detail: 'Not found' }, 404)
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -132,6 +143,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  window.sessionStorage.clear()
   window.history.replaceState({}, '', '/')
 })
 
@@ -261,5 +273,47 @@ describe('Router Link all', () => {
     expect(screen.getByRole('heading', { name: 'OpenRouter' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Retry OAuth consent' })).toBeInTheDocument()
     expect(window.location.search).toBe('')
+  })
+
+  it('finishes an OAuth return in the app and checks the stored state', async () => {
+    installFetch()
+    const onPoolChanged = vi.fn()
+    window.sessionStorage.setItem(
+      'nexus_link_all_oauth',
+      JSON.stringify({ provider: 'openrouter', state: 'state-123' }),
+    )
+    window.history.replaceState(
+      {},
+      '',
+      '/router?link_all=openrouter&oauth_state=state-123&oauth_code=code-456',
+    )
+    render(<RouterLinkAll onPoolChanged={onPoolChanged} />)
+
+    expect(await screen.findByText('That provider is linked and tested.')).toBeInTheDocument()
+    const complete = requests.find((item) =>
+      item.url.endsWith('/api/router/link-all/oauth/openrouter/complete'),
+    )
+    expect(complete?.method).toBe('POST')
+    expect(complete?.body).toEqual({ state: 'state-123', code: 'code-456' })
+    expect(window.location.search).toBe('')
+    expect(window.sessionStorage.getItem('nexus_link_all_oauth')).toBeNull()
+    await waitFor(() => expect(onPoolChanged).toHaveBeenCalled())
+  })
+
+  it('rejects an OAuth return that does not match this browser session', async () => {
+    installFetch()
+    window.history.replaceState(
+      {},
+      '',
+      '/router?link_all=openrouter&oauth_state=other&oauth_code=code-456',
+    )
+    render(<RouterLinkAll />)
+
+    expect(
+      await screen.findByText(/OAuth sign-in expired or is not valid/i),
+    ).toBeInTheDocument()
+    expect(
+      requests.some((item) => item.url.endsWith('/api/router/link-all/oauth/openrouter/complete')),
+    ).toBe(false)
   })
 })

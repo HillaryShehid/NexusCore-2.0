@@ -2872,13 +2872,28 @@ export function getLinkAllStatus(): Promise<LinkAllStatus> {
 export function startLinkAllOAuth(
   providerId: string,
   returnUrl: string,
-): Promise<{ provider: string; authorize_url: string }> {
-  return request<{ provider: string; authorize_url: string }>(
+): Promise<{ provider: string; authorize_url: string; state: string }> {
+  return request<{ provider: string; authorize_url: string; state: string }>(
     `/api/router/link-all/oauth/${encodeURIComponent(providerId)}/start`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ return_url: returnUrl }),
+    },
+  )
+}
+
+export function completeLinkAllOAuth(
+  providerId: string,
+  state: string,
+  code: string,
+): Promise<LinkAllStatus> {
+  return request<LinkAllStatus>(
+    `/api/router/link-all/oauth/${encodeURIComponent(providerId)}/complete`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ state, code }),
     },
   )
 }

@@ -47,6 +47,7 @@ def _empty_state() -> dict[str, Any]:
         "keyless_disabled": [],
         "combos": {},
         "link_all": {"skipped": [], "errors": {}},
+        "role_setup": "",
     }
 
 

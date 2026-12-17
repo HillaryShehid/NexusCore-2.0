@@ -106,13 +106,6 @@ LINK_PROVIDERS: tuple[dict[str, Any], ...] = (
         "key_url": "https://z.ai/manage-apikey/apikey-list",
         "description": "Open Z.ai API keys, create a key, then paste it here.",
     },
-    {
-        "id": "cloudflare",
-        "name": "Cloudflare Workers AI",
-        "method": "key_page",
-        "key_url": "https://dash.cloudflare.com/profile/api-tokens",
-        "description": "Open Cloudflare API tokens, create a Workers AI token, then paste it here.",
-    },
 )
 
 LINK_PROVIDER_MAP: dict[str, dict[str, Any]] = {
@@ -187,8 +180,8 @@ def create_oauth_state(
     return state
 
 
-def consume_oauth_state(database_path: str, state: str) -> dict[str, Any] | None:
-    """Return and delete one unexpired OAuth state row."""
+def get_oauth_state(database_path: str, state: str) -> dict[str, Any] | None:
+    """Return one unexpired OAuth state row without consuming it."""
     if not state:
         return None
     initialize(database_path)
@@ -200,11 +193,11 @@ def consume_oauth_state(database_path: str, state: str) -> dict[str, Any] | None
             " FROM oauth_states WHERE state_hash = ?",
             (key,),
         ).fetchone()
-        connection.execute("DELETE FROM oauth_states WHERE state_hash = ?", (key,))
-        connection.commit()
+        if row is not None and float(row["created_at"] or 0) < now - OAUTH_STATE_TTL_SECONDS:
+            connection.execute("DELETE FROM oauth_states WHERE state_hash = ?", (key,))
+            connection.commit()
+            row = None
     if row is None:
-        return None
-    if float(row["created_at"] or 0) < now - OAUTH_STATE_TTL_SECONDS:
         return None
     return {
         "user_id": str(row["user_id"]),
@@ -212,6 +205,22 @@ def consume_oauth_state(database_path: str, state: str) -> dict[str, Any] | None
         "code_verifier": str(row["code_verifier"]),
         "return_url": str(row["return_url"] or ""),
     }
+
+
+def consume_oauth_state(database_path: str, state: str) -> dict[str, Any] | None:
+    """Return and delete one unexpired OAuth state row. A state works once."""
+    saved = get_oauth_state(database_path, state)
+    if saved is None:
+        return None
+    key = _state_hash(state)
+    with closing(connect(database_path)) as connection:
+        cursor = connection.execute(
+            "DELETE FROM oauth_states WHERE state_hash = ?", (key,)
+        )
+        connection.commit()
+        if cursor.rowcount == 0:
+            return None
+    return saved
 
 
 def exchange_openrouter_code(

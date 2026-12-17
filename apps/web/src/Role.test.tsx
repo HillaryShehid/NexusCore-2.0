@@ -151,6 +151,8 @@ function renderAt(path: string) {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  window.sessionStorage.clear()
+  window.history.replaceState({}, '', '/')
 })
 
 describe('Signup role question', () => {
@@ -259,6 +261,39 @@ describe('Existing account role prompt', () => {
   })
 })
 
+describe('Link all OAuth return path', () => {
+  it('sends a root callback with Link all params to the Router page', async () => {
+    baseFetch({
+      user: {
+        id: 'person-1',
+        email: 'sam@example.com',
+        display_name: 'Sam',
+        local: false,
+        is_admin: false,
+        role: 'builder',
+        role_prompted: true,
+        tour_status: 'done',
+        tour_step: 8,
+      },
+    })
+    window.history.replaceState({}, '', '/?link_all=openrouter&link_status=linked')
+    renderAt('/?link_all=openrouter&link_status=linked')
+
+    expect(
+      await screen.findByRole('heading', { name: 'NexusRoute' }),
+    ).toBeInTheDocument()
+    const section = document.getElementById('router-link-all') as HTMLElement
+    expect(section).not.toBeNull()
+    expect(
+      await within(section).findByRole('heading', { name: 'OpenRouter' }),
+    ).toBeInTheDocument()
+    expect(
+      within(section).getByRole('button', { name: /Connect with OpenRouter/i }),
+    ).toBeInTheDocument()
+    window.history.replaceState({}, '', '/')
+  })
+})
+
 describe('Settings role and Link all OAuth info', () => {
   it('shows the current role, saves a new role and explains the OAuth setup', async () => {
     const session = {
@@ -284,6 +319,15 @@ describe('Settings role and Link all OAuth info', () => {
     expect(await screen.findByText('Current role: Builder.')).toBeInTheDocument()
     const group = screen.getByRole('group', { name: 'Account role' })
     fireEvent.click(within(group).getByRole('button', { name: /Caller/i }))
+    await waitFor(() =>
+      expect(within(group).getByRole('button', { name: /Caller/i })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      ),
+    )
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Save role' })).toBeEnabled(),
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Save role' }))
 
     expect(

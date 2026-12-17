@@ -14,7 +14,7 @@ from app.api.status import get_status_gateway
 from app.core.config import settings
 from app.main import create_app
 from app.services import link_all, nexus_router
-from app.services.auth_store import UserStore
+from app.services.auth_store import LOCAL_USER_ID, UserStore
 from app.services.chat_store import ChatStore
 from app.services.memory_store import MemoryStore
 from app.services.model_gateway import ModelGateway, ModelReply
@@ -190,6 +190,7 @@ def test_link_all_lists_oauth_and_key_page_steps_and_tracks_progress(tmp_path) -
     assert by_id["openrouter"]["method"] == "oauth"
     assert by_id["gemini"]["method"] == "key_page"
     assert by_id["gemini"]["key_url"].startswith("https://aistudio.google.com")
+    assert "cloudflare" not in by_id
     assert status["oauth"]["openrouter"]["ready"] is True
 
     skipped = pool.skip_link_provider("gemini")
@@ -330,12 +331,12 @@ async def test_openrouter_oauth_start_and_callback_create_and_test_a_key(
         headers = {"Authorization": f"Bearer {token}"}
         started = await client.post(
             "/api/router/link-all/oauth/openrouter/start",
-            json={"return_url": "https://nexus-web.example/router"},
+            json={"return_url": "https://nexus-web-guvo.onrender.com/router"},
             headers=headers,
         )
         gemini_start = await client.post(
             "/api/router/link-all/oauth/gemini/start",
-            json={"return_url": "https://nexus-web.example/router"},
+            json={"return_url": "https://nexus-web-guvo.onrender.com/router"},
             headers=headers,
         )
         assert started.status_code == 200, started.text
@@ -348,13 +349,24 @@ async def test_openrouter_oauth_start_and_callback_create_and_test_a_key(
             "/api/router/link-all/oauth/openrouter/callback"
         )
         assert query["code_challenge"][0]
+        assert started.json()["state"] == state
 
         callback = await client.get(
             "/api/router/link-all/oauth/openrouter/callback",
             params={"code": "real-code", "state": state},
             follow_redirects=False,
         )
-        reused = await client.get(
+        completed = await client.post(
+            "/api/router/link-all/oauth/openrouter/complete",
+            json={"state": state, "code": "real-code"},
+            headers=headers,
+        )
+        reused = await client.post(
+            "/api/router/link-all/oauth/openrouter/complete",
+            json={"state": state, "code": "real-code"},
+            headers=headers,
+        )
+        replayed_callback = await client.get(
             "/api/router/link-all/oauth/openrouter/callback",
             params={"code": "real-code", "state": state},
             follow_redirects=False,
@@ -363,13 +375,18 @@ async def test_openrouter_oauth_start_and_callback_create_and_test_a_key(
     assert gemini_start.status_code == 409
     assert callback.status_code == 303
     location = callback.headers["location"]
-    assert location.startswith("https://nexus-web.example/router?")
-    assert "link_all=openrouter" in location
-    assert "link_status=linked" in location
+    assert location.startswith("https://nexus-web-guvo.onrender.com/?")
+    callback_query = parse_qs(urlsplit(location).query)
+    assert callback_query["link_all"] == ["openrouter"]
+    assert callback_query["oauth_state"] == [state]
+    assert callback_query["oauth_code"] == ["real-code"]
+    assert completed.status_code == 200, completed.text
     assert captured["provider"] == "openrouter"
     assert captured["key"].startswith("sk-or-v1-real-code-")
     assert captured["label"] == "OpenRouter (OAuth)"
     assert reused.status_code == 400
+    assert replayed_callback.status_code == 303
+    assert "link_status=error" in replayed_callback.headers["location"]
 
     with closing(sqlite3.connect(database)) as connection:
         remaining = connection.execute("SELECT COUNT(*) FROM oauth_states").fetchone()[0]
@@ -398,7 +415,7 @@ async def test_openrouter_oauth_callback_records_a_failed_test(tmp_path, monkeyp
         headers = {"Authorization": f"Bearer {created['token']}"}
         started = await client.post(
             "/api/router/link-all/oauth/openrouter/start",
-            json={"return_url": "https://nexus-web.example/router"},
+            json={"return_url": "https://nexus-web-guvo.onrender.com/router"},
             headers=headers,
         )
         state = parse_qs(urlsplit(started.json()["authorize_url"]).query)["state"][0]
@@ -407,10 +424,148 @@ async def test_openrouter_oauth_callback_records_a_failed_test(tmp_path, monkeyp
             params={"code": "code", "state": state},
             follow_redirects=False,
         )
+        completed = await client.post(
+            "/api/router/link-all/oauth/openrouter/complete",
+            json={"state": state, "code": "code"},
+            headers=headers,
+        )
         status = await client.get("/api/router/link-all", headers=headers)
 
     assert callback.status_code == 303
-    assert "link_status=error" in callback.headers["location"]
+    assert "oauth_state=" in callback.headers["location"]
+    assert completed.status_code == 400
+    assert "failed the test" in completed.text.lower()
     openrouter = {s["id"]: s for s in status.json()["steps"]}["openrouter"]
     assert openrouter["status"] == "error"
     assert "failed the test" in openrouter["message"].lower()
+
+
+@pytest.mark.anyio
+async def test_openrouter_oauth_binds_state_to_user_and_safe_return_url(
+    tmp_path, monkeypatch
+) -> None:
+    app, _ = build_hosted(tmp_path)
+    async with client_for(app) as client:
+        alice = await signup(client, "oauth-alice@example.com", role="builder")
+        bob = await signup(client, "oauth-bob@example.com", role="builder")
+    pool = pool_for_user_id(app, alice["user"]["id"])
+    captured: list[str] = []
+    monkeypatch.setattr(
+        pool,
+        "complete_link_key",
+        lambda provider_id, api_key, *, label=None: (
+            captured.append(api_key)
+            or {"action": {"worked": True}, "link_all": pool.get_link_all_status()}
+        ),
+    )
+    monkeypatch.setattr(
+        link_all, "exchange_openrouter_code", lambda code, verifier: "sk-or-v1-safe-key"
+    )
+    headers_a = {"Authorization": f"Bearer {alice['token']}"}
+    headers_b = {"Authorization": f"Bearer {bob['token']}"}
+
+    async with client_for(app) as browser:
+        invalid = await browser.get(
+            "/api/router/link-all/oauth/openrouter/callback",
+            params={"code": "code", "state": "not-a-real-state"},
+            follow_redirects=False,
+        )
+        assert invalid.status_code == 303
+        assert invalid.headers["location"].startswith(
+            "https://nexus-web-guvo.onrender.com/?"
+        )
+        assert "link_status=error" in invalid.headers["location"]
+
+        started = await browser.post(
+            "/api/router/link-all/oauth/openrouter/start",
+            json={"return_url": "https://evil.example/router"},
+            headers=headers_a,
+        )
+        state = started.json()["state"]
+        callback = await browser.get(
+            "/api/router/link-all/oauth/openrouter/callback",
+            params={"code": "code", "state": state},
+            follow_redirects=False,
+        )
+        assert callback.status_code == 303
+        assert callback.headers["location"].startswith(
+            "https://nexus-web-guvo.onrender.com/?"
+        )
+        assert "evil.example" not in callback.headers["location"]
+
+        # Another signed-in account cannot finish Alice's state.
+        stolen = await browser.post(
+            "/api/router/link-all/oauth/openrouter/complete",
+            json={"state": state, "code": "code"},
+            headers=headers_b,
+        )
+        assert stolen.status_code == 400
+        assert captured == []
+
+        # The allowed origin is normalized to its root.
+        second = await browser.post(
+            "/api/router/link-all/oauth/openrouter/start",
+            json={"return_url": "https://nexus-web-guvo.onrender.com/router"},
+            headers=headers_a,
+        )
+        state2 = second.json()["state"]
+        callback2 = await browser.get(
+            "/api/router/link-all/oauth/openrouter/callback",
+            params={"code": "code2", "state": state2},
+            follow_redirects=False,
+        )
+        assert callback2.status_code == 303
+        assert callback2.headers["location"].startswith(
+            "https://nexus-web-guvo.onrender.com/?"
+        )
+        query2 = parse_qs(urlsplit(callback2.headers["location"]).query)
+        assert query2["oauth_state"] == [state2]
+        assert query2["oauth_code"] == ["code2"]
+        completed = await browser.post(
+            "/api/router/link-all/oauth/openrouter/complete",
+            json={"state": state2, "code": "code2"},
+            headers=headers_a,
+        )
+
+    assert completed.status_code == 200, completed.text
+    assert captured == ["sk-or-v1-safe-key"]
+
+
+@pytest.mark.anyio
+async def test_existing_hosted_custom_chain_survives_pool_rebuild(tmp_path) -> None:
+    app, _ = build_hosted(tmp_path)
+    async with client_for(app) as client:
+        created = await signup(client, "kept-chain@example.com", role="builder")
+    user_id = created["user"]["id"]
+    pool = pool_for_user_id(app, user_id)
+    pool.set_task_combo("coding", [{"provider": "pollinations", "model": "openai"}])
+    state = pool._read()
+    state["role_setup"] = ""
+    pool._write(state)
+
+    nexus_router._user_pools.clear()
+    rebuilt = pool_for_user_id(app, user_id)
+    coding = _task_map(rebuilt)["coding"]
+    assert coding["customized"] is True
+    assert [step["provider"] for step in coding["chain"]] == ["pollinations"]
+    assert rebuilt._read().get("role_setup") == ""
+
+
+def test_local_owner_gets_the_both_role_starting_setup(tmp_path) -> None:
+    app = create_app([], auth_required=False)
+    app.state.keys_dir = str(tmp_path / "keys")
+    database = tmp_path / "local.db"
+    app.state.database_path = str(database)
+    UserStore(database)
+
+    pool = pool_for_user_id(app, LOCAL_USER_ID)
+    tasks = _task_map(pool)
+    for task_id in ("coding", "website", "quick_chat", "research", "writing"):
+        assert tasks[task_id]["customized"] is True
+        assert tasks[task_id]["chain"]
+        assert all(step["connected"] for step in tasks[task_id]["chain"])
+    connected = _connected_providers(pool)
+    catalog = pool.get_provider_catalog()["providers"]
+    keyless = {provider["id"] for provider in catalog if provider["keyless"]}
+    assert keyless <= connected
+    assert pool._read().get("role_setup") == "both"

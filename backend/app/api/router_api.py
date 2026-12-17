@@ -384,6 +384,12 @@ class LinkAllOAuthStartRequest(BaseModel):
 class LinkAllOAuthStartOut(BaseModel):
     provider: str
     authorize_url: str
+    state: str
+
+
+class LinkAllOAuthCompleteRequest(BaseModel):
+    state: str = Field(min_length=16, max_length=512)
+    code: str = Field(min_length=1, max_length=4096)
 
 
 class LinkAllKeyRequest(BaseModel):
@@ -784,7 +790,40 @@ def _oauth_callback_url(request: Request) -> str:
     return f"{base}/api/router/link-all/oauth/openrouter/callback"
 
 
+def _web_root_url() -> str:
+    base = (settings.public_web_url or "").strip().rstrip("/")
+    if not base:
+        return ""
+    parsed = urlsplit(base)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        return ""
+    return f"{parsed.scheme}://{parsed.netloc}/"
+
+
+def _allowed_web_origins() -> set[str]:
+    origins: set[str] = set()
+    root = _web_root_url()
+    if root:
+        origins.add(root.rstrip("/").lower())
+    origins.update(
+        {
+            "http://localhost:3000",
+            "http://127.0.0.1:3000",
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+            "http://localhost:5174",
+            "http://127.0.0.1:5174",
+        }
+    )
+    return origins
+
+
 def _safe_return_url(value: str | None) -> str:
+    """Allow only the configured web origin or local dev, and land on root.
+
+    Static hosts serve index.html at the root. The app then routes to /router
+    and reads the Link all query params, so a deep path never 404s.
+    """
     cleaned = (value or "").strip()
     if not cleaned:
         return ""
@@ -794,7 +833,11 @@ def _safe_return_url(value: str | None) -> str:
         return ""
     if parsed.scheme not in {"http", "https"} or not parsed.netloc:
         return ""
-    return cleaned[:500]
+    origin = f"{parsed.scheme}://{parsed.netloc}".lower()
+    host = (parsed.hostname or "").lower()
+    if origin not in _allowed_web_origins() and host not in {"localhost", "127.0.0.1"}:
+        return ""
+    return f"{parsed.scheme}://{parsed.netloc}/"
 
 
 def _redirect_with(return_url: str, params: dict[str, str]) -> str:
@@ -865,7 +908,9 @@ def link_all_oauth_start(
         code_challenge=challenge,
         key_label="NexusCore",
     )
-    return LinkAllOAuthStartOut(provider=provider_id, authorize_url=authorize_url)
+    return LinkAllOAuthStartOut(
+        provider=provider_id, authorize_url=authorize_url, state=state
+    )
 
 
 @router.get("/link-all/oauth/{provider}/callback")
@@ -875,58 +920,106 @@ def link_all_oauth_callback(
     code: str | None = Query(default=None, max_length=4096),
     state: str | None = Query(default=None, max_length=512),
     error: str | None = Query(default=None, max_length=500),
-):
-    """Exchange the OAuth code for a real key, add it, test it, then return."""
+) -> Response:
+    """Return the browser to the web app. The app finishes the key exchange.
+
+    The callback does not need a cookie, so it works when the web app and API
+    are on different sites and privacy browsers block third-party cookies.
+    """
     from app.services import link_all
 
     provider_id = (provider or "").strip().lower()
     database_path = str(
         getattr(request.app.state, "database_path", settings.database_path)
     )
-    saved = link_all.consume_oauth_state(database_path, state or "")
-    if saved is None or saved.get("provider") != provider_id:
+    web_root = _web_root_url()
+    saved = link_all.get_oauth_state(database_path, state or "")
+    if saved is not None and saved.get("provider") == provider_id:
+        target = _safe_return_url(saved.get("return_url")) or web_root
+    else:
+        target = web_root
+        saved = None
+    if not target:
         return JSONResponse(
             status_code=400,
-            content={"detail": "That OAuth sign-in expired or is not valid. Start Link all again."},
+            content={"detail": "That OAuth sign-in expired or is not valid."},
         )
-    return_url = _safe_return_url(saved.get("return_url"))
-    user_id = str(saved.get("user_id") or "")
-    try:
-        pool = pool_for_user_id(request.app, user_id)
-    except RouterError as exc:
-        return JSONResponse(status_code=404, content={"detail": str(exc)})
+    params = {"link_all": provider_id}
+    if saved is None:
+        params["link_status"] = "error"
+        params["link_error"] = (
+            "That OAuth sign-in expired or is not valid. Start Link all again."
+        )
+    elif error:
+        params["link_status"] = "error"
+        params["link_error"] = (
+            f"OpenRouter consent was cancelled or refused: {error}"[:300]
+        )
+    elif not code:
+        params["link_status"] = "error"
+        params["link_error"] = "OpenRouter did not return an authorization code."
+    else:
+        params["oauth_state"] = str(state or "")
+        params["oauth_code"] = str(code)
+    return RedirectResponse(_redirect_with(target, params), status_code=303)
 
-    def finish(status: str, message: str = "") -> Response:
-        params = {"link_all": provider_id, "link_status": status}
-        if message:
-            params["link_error"] = message[:300]
-        if return_url:
-            return RedirectResponse(_redirect_with(return_url, params), status_code=303)
-        return JSONResponse(content={"provider": provider_id, "status": status, "message": message})
 
-    if error:
-        message = f"OpenRouter consent was cancelled or refused: {error}"
-        pool.mark_link_error(provider_id, message)
-        return finish("error", message)
-    if not code:
-        message = "OpenRouter did not return an authorization code."
-        pool.mark_link_error(provider_id, message)
-        return finish("error", message)
+@router.post("/link-all/oauth/{provider}/complete", response_model=LinkAllOut)
+def link_all_oauth_complete(
+    provider: str,
+    payload: LinkAllOAuthCompleteRequest,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    pool: NexusRouter = Depends(get_key_pool),
+    user: AuthUser = Depends(get_current_user),
+) -> LinkAllOut:
+    """Exchange the OAuth code for a real key after the browser returns."""
+    from app.services import link_all
+
+    provider_id = (provider or "").strip().lower()
+    spec = link_all.LINK_PROVIDER_MAP.get(provider_id)
+    if spec is None:
+        raise HTTPException(status_code=404, detail="That provider is not in Link all.")
+    if spec.get("method") != "oauth" or provider_id != "openrouter":
+        raise HTTPException(
+            status_code=409,
+            detail="This provider does not support API-key creation through OAuth. Use its key page step.",
+        )
+    database_path = str(
+        getattr(request.app.state, "database_path", settings.database_path)
+    )
+    saved = link_all.consume_oauth_state(database_path, payload.state)
+    if (
+        saved is None
+        or saved.get("provider") != provider_id
+        or saved.get("user_id") != user.id
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="That OAuth sign-in expired or is not valid. Start Link all again.",
+        )
     try:
-        api_key = link_all.exchange_openrouter_code(code, str(saved.get("code_verifier") or ""))
-        result = pool.complete_link_key(provider_id, api_key, label="OpenRouter (OAuth)")
-    except Exception as exc:  # noqa: BLE001 - return a clear status to the browser
+        api_key = link_all.exchange_openrouter_code(
+            payload.code, str(saved.get("code_verifier") or "")
+        )
+        result = pool.complete_link_key(
+            provider_id, api_key, label="OpenRouter (OAuth)"
+        )
+    except Exception as exc:  # noqa: BLE001 - return a clear error to the app
         message = str(exc) or "OpenRouter could not be linked."
         pool.mark_link_error(provider_id, message)
-        return finish("error", message)
+        raise HTTPException(status_code=400, detail=message) from exc
     action = result.get("action") or {}
-    if action.get("worked"):
-        return finish("linked")
-    message = str(
-        action.get("error") or action.get("message") or "The new key failed the test."
-    )
-    pool.mark_link_error(provider_id, message)
-    return finish("error", message)
+    if not action.get("worked"):
+        message = str(
+            action.get("error")
+            or action.get("message")
+            or "The new key failed the test."
+        )
+        pool.mark_link_error(provider_id, message)
+        raise HTTPException(status_code=400, detail=message)
+    background_tasks.add_task(_record_pool_usage_background, pool, action)
+    return LinkAllOut(**_link_all_payload(request, pool))
 
 
 @router.post("/link-all/{provider}/skip", response_model=LinkAllOut)

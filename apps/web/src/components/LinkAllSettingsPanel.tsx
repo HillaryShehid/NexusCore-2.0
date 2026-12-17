@@ -49,12 +49,21 @@ export default function LinkAllSettingsPanel() {
       <dl className="link-all-settings-list">
         <div>
           <dt>OpenRouter OAuth</dt>
-          <dd>{oauth?.ready ? 'Ready. Built in, no setup needed.' : 'Checking…'}</dd>
+          <dd>
+            {oauth?.ready
+              ? 'Ready. Built in, no setup needed.'
+              : status
+                ? 'Not available in demo mode.'
+                : 'Checking…'}
+          </dd>
         </div>
         <div>
           <dt>Callback URL</dt>
           <dd>
-            <code>{oauth?.callback_url || 'Loading…'}</code>
+            <code>
+              {oauth?.callback_url ||
+                (status ? 'Not available in demo mode.' : 'Loading…')}
+            </code>
           </dd>
         </div>
         <div>
@@ -66,11 +75,13 @@ export default function LinkAllSettingsPanel() {
           </dd>
         </div>
         <div>
-          <dt>Optional Render variable</dt>
+          <dt>Optional Render variables</dt>
           <dd>
             Set <code>NEXUS_PUBLIC_BACKEND_URL</code> only if the public backend
-            origin differs from the request origin. The callback URL above is
-            what OpenRouter returns to.
+            origin differs from the request origin. Set{' '}
+            <code>NEXUS_PUBLIC_WEB_URL</code> only if the web app origin differs
+            from the default. The callback URL above is what OpenRouter returns
+            to.
           </dd>
         </div>
       </dl>

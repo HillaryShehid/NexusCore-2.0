@@ -54,6 +54,11 @@ function RealWorkspace() {
 
   const isHome = location.pathname === '/'
   const isLogin = location.pathname === '/login'
+  // OAuth callbacks land on the root so static hosts serve index.html. Send
+  // the Link all result to the Router page with the same query params.
+  if (isHome && new URLSearchParams(location.search).has('link_all')) {
+    return <Navigate replace to={`/router${location.search}`} />
+  }
   const returnPath = `${location.pathname}${location.search}${location.hash}`
   const landing = (
     <Suspense fallback={<LandingBoot />}>
