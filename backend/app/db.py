@@ -360,6 +360,10 @@ CREATE TABLE IF NOT EXISTS built_sites (
     html TEXT NOT NULL DEFAULT '',
     model TEXT NOT NULL DEFAULT '',
     provider TEXT NOT NULL DEFAULT '',
+    vibe TEXT NOT NULL DEFAULT 'editorial',
+    preset TEXT NOT NULL DEFAULT '',
+    reviewed INTEGER NOT NULL DEFAULT 0,
+    review_changed INTEGER NOT NULL DEFAULT 0,
     status TEXT NOT NULL DEFAULT 'ready'
         CHECK (status IN ('ready', 'failed')),
     error TEXT,
@@ -793,6 +797,26 @@ def _initialize(path: str | Path) -> None:
             connection.execute("ALTER TABLE emails ADD COLUMN send_token TEXT")
         if "send_started_at" not in _columns(connection, "emails"):
             connection.execute("ALTER TABLE emails ADD COLUMN send_started_at REAL")
+        # Older built sites predate the design vibe picker. Keep their rows and
+        # start them on the Editorial default.
+        if "vibe" not in _columns(connection, "built_sites"):
+            connection.execute(
+                "ALTER TABLE built_sites ADD COLUMN vibe TEXT NOT NULL"
+                " DEFAULT 'editorial'"
+            )
+        if "preset" not in _columns(connection, "built_sites"):
+            connection.execute(
+                "ALTER TABLE built_sites ADD COLUMN preset TEXT NOT NULL DEFAULT ''"
+            )
+        # Older rows predate the saved review flag; start them unreviewed.
+        if "reviewed" not in _columns(connection, "built_sites"):
+            connection.execute(
+                "ALTER TABLE built_sites ADD COLUMN reviewed INTEGER NOT NULL DEFAULT 0"
+            )
+        if "review_changed" not in _columns(connection, "built_sites"):
+            connection.execute(
+                "ALTER TABLE built_sites ADD COLUMN review_changed INTEGER NOT NULL DEFAULT 0"
+            )
         assign_first_admin(connection)
 
         # The CREATE TABLE above leaves an older memories table untouched, and

@@ -1963,6 +1963,10 @@ export type BuiltSiteSummary = {
   error: string | null
   model: string
   provider: string
+  vibe?: string | null
+  preset?: string | null
+  reviewed?: boolean
+  review_changed?: boolean
   published: boolean
   slug: string | null
   published_at: string | null
@@ -1991,7 +1995,7 @@ export function getBuiltSite(siteId: string): Promise<BuiltSite> {
 }
 
 export function buildBuiltSite(
-  input: { prompt: string; preset?: string | null },
+  input: { prompt: string; preset?: string | null; vibe?: string | null },
   signal?: AbortSignal,
 ): Promise<BuiltSite> {
   return request<BuiltSite>('/api/built-sites', {
@@ -2000,6 +2004,31 @@ export function buildBuiltSite(
     body: JSON.stringify(input),
     signal,
   })
+}
+
+export type SiteReviewResult = {
+  site: BuiltSite
+  reviewed: boolean
+  changed: boolean
+  notes: string[]
+  issues: string[]
+  used_vision: boolean
+}
+
+export function reviewBuiltSite(
+  siteId: string,
+  input: { audit?: Record<string, unknown> | null; screenshot?: string | null },
+  signal?: AbortSignal,
+): Promise<SiteReviewResult> {
+  return request<SiteReviewResult>(
+    `/api/built-sites/${encodeURIComponent(siteId)}/review`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+      signal,
+    },
+  )
 }
 
 export function saveBuiltSite(

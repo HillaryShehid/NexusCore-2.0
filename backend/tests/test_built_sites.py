@@ -22,10 +22,15 @@ from app.services.model_gateway import (
 )
 from app.services.nexus_router import get_key_pool
 from app.services.site_builder import (
+    DEFAULT_VIBE,
     INVALID_HTML_MESSAGE,
     NO_PROVIDER_MESSAGE,
+    SITE_REVIEW_RULES,
     WEBSITE_BUILDING_RULES,
+    build_prompt,
+    clean_vibe,
     extract_html,
+    html_quick_audit,
 )
 
 GOOD_HTML = """<!DOCTYPE html>
@@ -117,6 +122,7 @@ class FakeGateway:
                 "history": [dict(item) for item in history],
                 "context": context,
                 "skip_examples": skip_examples,
+                "image": image,
             }
         )
         if not self.replies:
@@ -195,6 +201,8 @@ async def test_build_uses_nexusroute_pool_and_saves_ready_site(tmp_path) -> None
         assert site["title"] == "Harbor Coffee Roasters"
         assert site["provider"] == "groq"
         assert site["model"] == "test-model"
+        assert site["vibe"] == "editorial"
+        assert site["preset"] == "restaurant"
         assert site["published"] is False
         assert site["slug"] is None
         assert site["error"] is None
@@ -222,6 +230,8 @@ async def test_build_uses_nexusroute_pool_and_saves_ready_site(tmp_path) -> None
     user_text = messages[-1]["content"]
     assert "Harbor Coffee Roasters" in user_text
     assert "Style preset: restaurant" in user_text
+    assert "Design vibe: Editorial" in user_text
+    assert "Plan quietly before writing code" in user_text
 
     with closing(sqlite3.connect(database)) as connection:
         columns = {row[1] for row in connection.execute("PRAGMA table_info(built_sites)")}
@@ -233,6 +243,8 @@ async def test_build_uses_nexusroute_pool_and_saves_ready_site(tmp_path) -> None
         "html",
         "model",
         "provider",
+        "vibe",
+        "preset",
         "created_at",
         "updated_at",
     } <= columns
@@ -493,6 +505,215 @@ async def test_built_sites_and_public_serving_are_scoped_to_their_owner(tmp_path
         assert public.status_code == 200
         assert "<title>Harbor Coffee Roasters</title>" in public.text
         assert len(gateway.calls) == 1
+
+
+@pytest.mark.anyio
+async def test_build_uses_chosen_vibe_and_self_review_fixes_from_screenshots(tmp_path) -> None:
+    polished_html = GOOD_HTML.replace(
+        "<h1>Slow-roasted coffee from the harbor</h1>",
+        "<h1>Roasted by hand, poured with care</h1>",
+    )
+    gateway = FakeGateway([GOOD_HTML, polished_html])
+    app, _, _, _ = build_app(tmp_path, gateway=gateway)
+    async with client_for(app) as client:
+        created = (
+            await client.post(
+                "/api/built-sites",
+                json={
+                    "prompt": "A 3D launch page for a mechanical keyboard",
+                    "preset": "product launch",
+                    "vibe": "award",
+                },
+            )
+        ).json()
+        assert created["status"] == "ready"
+        assert created["vibe"] == "award"
+        assert created["preset"] == "product launch"
+        build_text = gateway.calls[0]["history"][-1]["content"]
+        assert "Design vibe: 3D / award" in build_text
+        assert "MeshPhysicalMaterial" in build_text
+        assert "Style preset: product launch" in build_text
+        assert gateway.calls[0]["context"] == WEBSITE_BUILDING_RULES
+
+        screenshot = "data:image/jpeg;base64,ZmFrZS1jb250YWN0LXNoZWV0"
+        response = await client.post(
+            f"/api/built-sites/{created['id']}/review",
+            json={
+                "audit": {
+                    "issues": ["Phone 390px: sideways scroll (520px wide vs 390px)."],
+                    "desktop": {"width": 1440, "overflow": False},
+                    "phone": {"width": 390, "overflow": True, "scrollWidth": 520},
+                },
+                "screenshot": screenshot,
+            },
+        )
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["reviewed"] is True
+        assert body["changed"] is True
+        assert body["used_vision"] is True
+        assert "Roasted by hand, poured with care" in body["site"]["html"]
+        assert body["site"]["vibe"] == "award"
+        assert body["site"]["reviewed"] is True
+        assert body["site"]["review_changed"] is True
+        assert "screenshots" in body["notes"][0].lower()
+        assert any("sideways scroll" in issue for issue in body["issues"])
+
+        review_call = gateway.calls[1]
+        assert review_call["context"] == SITE_REVIEW_RULES
+        assert review_call["image"] == screenshot
+        review_text = review_call["history"][-1]["content"]
+        assert "contact sheet" in review_text.lower()
+        assert "sideways scroll" in review_text
+        assert "Design vibe: 3D / award" in review_text
+        assert "A 3D launch page for a mechanical keyboard" in review_text
+
+        saved = await client.get(f"/api/built-sites/{created['id']}")
+        assert saved.json()["html"] == body["site"]["html"]
+        assert saved.json()["vibe"] == "award"
+        assert saved.json()["reviewed"] is True
+        assert saved.json()["review_changed"] is True
+
+
+@pytest.mark.anyio
+async def test_review_falls_back_to_text_when_vision_is_rejected(tmp_path) -> None:
+    polished_html = GOOD_HTML.replace("Harbor Coffee Roasters</title>", "Harbor Coffee</title>")
+    gateway = FakeGateway(
+        [
+            GOOD_HTML,
+            ProviderError("This model does not accept images."),
+            polished_html,
+        ]
+    )
+    app, _, _, _ = build_app(tmp_path, gateway=gateway)
+    async with client_for(app) as client:
+        created = (
+            await client.post("/api/built-sites", json={"prompt": "A coffee site"})
+        ).json()
+        response = await client.post(
+            f"/api/built-sites/{created['id']}/review",
+            json={
+                "audit": {"issues": ["Phone 390px: tiny hero headline."]},
+                "screenshot": "data:image/jpeg;base64,ZmFrZQ==",
+            },
+        )
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["reviewed"] is True
+        assert body["used_vision"] is False
+        assert body["changed"] is True
+        assert "Harbor Coffee</title>" in body["site"]["html"]
+        assert "audit" in body["notes"][0].lower()
+        assert gateway.calls[1]["image"] == "data:image/jpeg;base64,ZmFrZQ=="
+        assert gateway.calls[2]["image"] is None
+        assert "Screenshots are not attached" in gateway.calls[2]["history"][-1]["content"]
+
+
+@pytest.mark.anyio
+async def test_review_falls_back_on_busy_or_non_html_vision_reply(tmp_path) -> None:
+    polished_html = GOOD_HTML.replace("Harbor Coffee Roasters</title>", "Harbor Coffee Bar</title>")
+    for index, vision_reply in enumerate(
+        [ProviderBusyError("Vision route is busy.", retry_after=12), "<html><body>partial page"]
+    ):
+        gateway = FakeGateway([GOOD_HTML, vision_reply, polished_html])
+        app, _, _, _ = build_app(tmp_path / f"case-{index}", gateway=gateway)
+        async with client_for(app) as client:
+            created = (
+                await client.post("/api/built-sites", json={"prompt": "A coffee site"})
+            ).json()
+            response = await client.post(
+                f"/api/built-sites/{created['id']}/review",
+                json={
+                    "audit": {"issues": ["Phone 390px: weak hierarchy."]},
+                    "screenshot": "data:image/jpeg;base64,ZmFrZQ==",
+                },
+            )
+            assert response.status_code == 200, response.text
+            body = response.json()
+            assert body["reviewed"] is True
+            assert body["used_vision"] is False
+            assert body["changed"] is True
+            assert "Harbor Coffee Bar</title>" in body["site"]["html"]
+            assert gateway.calls[1]["image"] == "data:image/jpeg;base64,ZmFrZQ=="
+            assert gateway.calls[2]["image"] is None
+
+
+@pytest.mark.anyio
+async def test_review_validates_input_and_rejects_failed_sites(tmp_path) -> None:
+    gateway = FakeGateway([GOOD_HTML])
+    app, _, _, _ = build_app(tmp_path, gateway=gateway)
+    async with client_for(app) as client:
+        created = (
+            await client.post("/api/built-sites", json={"prompt": "A coffee site"})
+        ).json()
+        bad = await client.post(
+            f"/api/built-sites/{created['id']}/review",
+            json={"screenshot": "data:text/html;base64,PHNjcmlwdD4="},
+        )
+        assert bad.status_code == 422
+        assert "data URL" in bad.json()["detail"]
+        assert len(gateway.calls) == 1
+
+    failed_app, _, _, _ = build_app(tmp_path / "failed", gateway=FakeGateway(["not html"]))
+    async with client_for(failed_app) as client:
+        failed = (
+            await client.post("/api/built-sites", json={"prompt": "A coffee site"})
+        ).json()
+        response = await client.post(
+            f"/api/built-sites/{failed['id']}/review", json={"audit": {}}
+        )
+        assert response.status_code == 409
+
+
+def test_legacy_built_sites_table_gains_new_columns(tmp_path) -> None:
+    database = tmp_path / "legacy.db"
+    with closing(sqlite3.connect(database)) as connection:
+        connection.execute(
+            "CREATE TABLE built_sites ("
+            "id TEXT PRIMARY KEY, user_id TEXT NOT NULL DEFAULT 'local-owner',"
+            "title TEXT NOT NULL, prompt TEXT NOT NULL, html TEXT NOT NULL DEFAULT '',"
+            "model TEXT NOT NULL DEFAULT '', provider TEXT NOT NULL DEFAULT '',"
+            "status TEXT NOT NULL DEFAULT 'ready', error TEXT, slug TEXT UNIQUE,"
+            "published INTEGER NOT NULL DEFAULT 0, published_at TEXT,"
+            "created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"
+        )
+        connection.commit()
+    BuiltSiteStore(database)
+    with closing(sqlite3.connect(database)) as connection:
+        columns = {
+            str(row[1]) for row in connection.execute("PRAGMA table_info(built_sites)")
+        }
+    assert {"vibe", "preset", "reviewed", "review_changed"} <= columns
+
+
+def test_design_prompt_defaults_and_static_audit_find_template_slop() -> None:
+    assert clean_vibe(None) == DEFAULT_VIBE == "editorial"
+    assert clean_vibe("something-else") == "editorial"
+    award = build_prompt("A live 3D product page", vibe="award")
+    assert "Design vibe: 3D / award" in award
+    assert "MeshPhysicalMaterial" in award
+    assert "Design vibe: Clean" in build_prompt("A quiet studio", vibe="clean")
+    assert "Style preset: agency" in build_prompt("A studio", preset="agency")
+
+    purple_slop = GOOD_HTML.replace(
+        "</style>",
+        ".hero { background: linear-gradient(135deg, #7c3aed, #a855f7); } "
+        "body { font-family: system-ui, sans-serif; } </style>",
+    ).replace(
+        "Small batches, roasted every Tuesday and delivered across the city.",
+        "Lorem ipsum dolor sit amet \U0001f680",
+    ).replace(
+        '<a href="#menu">Menu</a>', '<a href="#missing">Menu</a><img src="https://example.com/a.jpg">',
+    )
+    issues = html_quick_audit(purple_slop)
+    assert any("Purple/indigo" in issue for issue in issues)
+    assert any("Emoji" in issue for issue in issues)
+    assert any("filler copy" in issue.lower() for issue in issues)
+    assert any("system fonts" in issue for issue in issues)
+    assert any("prefers-reduced-motion" in issue for issue in issues)
+    assert any("missing an alt" in issue for issue in issues)
+    assert any("missing ids" in issue for issue in issues)
+    assert any("External image" in issue for issue in issues)
 
 
 @pytest.mark.anyio

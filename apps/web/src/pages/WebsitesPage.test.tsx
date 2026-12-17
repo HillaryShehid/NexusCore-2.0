@@ -1,7 +1,18 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import WebsitesPage from './WebsitesPage'
 import type { BuiltSite, BuiltSiteSummary } from '../lib/api'
+
+const reviewCaptureMock = vi.fn()
+
+vi.mock('../lib/siteReview', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/siteReview')>()
+  return {
+    ...actual,
+    runSiteReview: (...args: Parameters<typeof actual.runSiteReview>) =>
+      reviewCaptureMock(...args),
+  }
+})
 
 function jsonResponse(body: unknown, status = 200): Response {
   return {
@@ -128,6 +139,18 @@ function installApi(options: MockOptions = {}) {
       site.updated_at = '2026-12-15T12:00:00+00:00'
       return jsonResponse(site)
     }
+    if (id && action === 'review' && method === 'POST') {
+      const site = sites.find((item) => item.id === id)
+      if (!site) return jsonResponse({ detail: 'Missing site.' }, 404)
+      return jsonResponse({
+        site,
+        reviewed: true,
+        changed: false,
+        notes: ['Reviewed the 1440px and 390px screenshots; no layout fixes were needed.'],
+        issues: [],
+        used_vision: true,
+      })
+    }
     if (id && action === 'revise' && method === 'POST') {
       const site = sites.find((item) => item.id === id)
       if (!site) return jsonResponse({ detail: 'Missing site.' }, 404)
@@ -194,6 +217,18 @@ function installApi(options: MockOptions = {}) {
   return { requests, fetchMock }
 }
 
+beforeEach(() => {
+  reviewCaptureMock.mockResolvedValue({
+    audit: {
+      issues: [],
+      desktop: { label: 'Desktop 1440px', width: 1440 },
+      phone: { label: 'Phone 390px', width: 390 },
+      screenshot: true,
+    },
+    screenshot: 'data:image/jpeg;base64,review-contact-sheet',
+  })
+})
+
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -225,6 +260,7 @@ describe('Websites builder page', () => {
     expect(buildRequest?.body).toEqual({
       prompt: 'A warm landing page for Harbor Coffee Roasters.',
       preset: 'restaurant',
+      vibe: 'editorial',
     })
 
     const frame = screen.getByTitle('Preview of Harbor Coffee')

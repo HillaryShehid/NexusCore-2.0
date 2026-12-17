@@ -1,16 +1,26 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import BuilderPage from './BuilderPage'
 import type { BuiltSite, BuiltSiteSummary } from '../lib/api'
 import type { SiteCheckResult } from '../lib/siteCheck'
 
 const checkMock = vi.fn()
+const reviewCaptureMock = vi.fn()
 
 vi.mock('../lib/siteCheck', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/siteCheck')>()
   return {
     ...actual,
     runSiteCheck: (...args: Parameters<typeof actual.runSiteCheck>) => checkMock(...args),
+  }
+})
+
+vi.mock('../lib/siteReview', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/siteReview')>()
+  return {
+    ...actual,
+    runSiteReview: (...args: Parameters<typeof actual.runSiteReview>) =>
+      reviewCaptureMock(...args),
   }
 })
 
@@ -133,6 +143,22 @@ function installApi(initial: BuiltSite[] = []) {
     const site = sites.find((item) => item.id === id)
     if (!site) return jsonResponse({ detail: 'Missing site.' }, 404)
     if (id && !action && method === 'GET') return jsonResponse(site)
+    if (id && action === 'review' && method === 'POST') {
+      const next: BuiltSite = {
+        ...site,
+        html: site.html.replace('<body>', '<body data-reviewed="true">'),
+        updated_at: '2026-12-16T11:05:00+00:00',
+      }
+      sites = sites.map((item) => (item.id === id ? next : item))
+      return jsonResponse({
+        site: next,
+        reviewed: true,
+        changed: true,
+        notes: ['Looked at the 1440px and 390px screenshots and polished the site.'],
+        issues: ['Phone 390px: sideways scroll (520px wide vs 390px).'],
+        used_vision: true,
+      })
+    }
     if (id && action === 'revise' && method === 'POST') {
       const next: BuiltSite = {
         ...site,
@@ -162,6 +188,18 @@ function installApi(initial: BuiltSite[] = []) {
   return requests
 }
 
+beforeEach(() => {
+  reviewCaptureMock.mockResolvedValue({
+    audit: {
+      issues: ['Phone 390px: sideways scroll (520px wide vs 390px).'],
+      desktop: { label: 'Desktop 1440px', width: 1440 },
+      phone: { label: 'Phone 390px', width: 390 },
+      screenshot: true,
+    },
+    screenshot: 'data:image/jpeg;base64,review-contact-sheet',
+  })
+})
+
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.clearAllMocks()
@@ -189,14 +227,33 @@ describe('Builder page', () => {
     expect(buildRequest?.body).toEqual({
       prompt: 'A warm landing page for Harbor Coffee Roasters.',
       preset: null,
+      vibe: 'editorial',
     })
+    expect(screen.getByRole('button', { name: 'Editorial' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+
+    const reviewRequest = requests.find(
+      (item) => item.method === 'POST' && item.url === '/api/built-sites/built-new/review',
+    )
+    expect(reviewRequest?.body).toMatchObject({
+      screenshot: 'data:image/jpeg;base64,review-contact-sheet',
+      audit: expect.objectContaining({ screenshot: true }),
+    })
+    expect(await screen.findByText('Self-review polished this site')).toBeInTheDocument()
+    expect(screen.getByText(/reviewed at 1440px and 390px, and polished/)).toBeInTheDocument()
+
     const frame = screen.getByTitle('Preview of Harbor Coffee')
     expect(frame.tagName).toBe('IFRAME')
     expect(frame).toHaveAttribute('sandbox', 'allow-scripts')
     expect(frame.getAttribute('srcdoc')).toContain('Slow-roasted coffee from the harbor')
+    expect(frame.getAttribute('srcdoc')).toContain('data-reviewed="true"')
 
     expect(screen.getByText('Plan behind this build')).toBeInTheDocument()
     expect(screen.getByText('groq / test-model')).toBeInTheDocument()
+    expect(document.querySelector('.wb-plan')?.textContent).toContain('Editorial')
+    expect(screen.getByText('Polished after review')).toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText('Ask for a change'), {
       target: { value: 'Make the hero bigger and change colors' },
@@ -213,6 +270,11 @@ describe('Builder page', () => {
     expect(screen.getByTitle('Preview of Harbor Coffee').getAttribute('srcdoc')).toContain(
       'Bigger hero, fresh colors',
     )
+    expect(
+      requests.filter(
+        (item) => item.method === 'POST' && item.url === '/api/built-sites/built-new/review',
+      ),
+    ).toHaveLength(2)
 
     fireEvent.click(screen.getByRole('button', { name: 'Check site' }))
     expect(await screen.findByText('Check passed')).toBeInTheDocument()
@@ -229,6 +291,27 @@ describe('Builder page', () => {
     ).toBe(true)
   })
 
+  it('sends the chosen design vibe with the build', async () => {
+    checkMock.mockResolvedValue(passingCheck())
+    const requests = installApi()
+    render(<BuilderPage />)
+    await screen.findByText(/No sites yet/i)
+    fireEvent.click(screen.getByRole('button', { name: '3D / award' }))
+    expect(screen.getByRole('button', { name: '3D / award' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    fireEvent.change(screen.getByLabelText('Describe the website'), {
+      target: { value: 'A launch page for a mechanical keyboard.' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Build site' }))
+    await screen.findByRole('heading', { level: 2, name: 'Harbor Coffee' })
+    const buildRequest = requests.find(
+      (item) => item.method === 'POST' && item.url === '/api/built-sites',
+    )
+    expect(buildRequest?.body).toMatchObject({ vibe: 'award' })
+  })
+
   it('opens the latest saved site and shows its plan and check status', async () => {
     installApi([makeSite()])
     render(<BuilderPage />)
@@ -241,6 +324,17 @@ describe('Builder page', () => {
       screen.getAllByText('A warm landing page for Harbor Coffee Roasters.').length,
     ).toBeGreaterThan(0)
     expect(screen.getByText('Not checked yet')).toBeInTheDocument()
+    expect(screen.getByText('Not reviewed yet')).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 2, name: 'Your built sites' })).toBeInTheDocument()
+  })
+
+  it('keeps the saved review status in the plan after reopening a site', async () => {
+    installApi([makeSite({ reviewed: true, review_changed: true })])
+    render(<BuilderPage />)
+
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Harbor Coffee' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Polished after review')).toBeInTheDocument()
   })
 })

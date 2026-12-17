@@ -16,6 +16,7 @@ import {
   getBuiltSite,
   listBuiltSites,
   publishBuiltSite,
+  reviewBuiltSite,
   reviseBuiltSite,
   saveBuiltSite,
   unpublishBuiltSite,
@@ -30,9 +31,17 @@ import {
 } from '../lib/siteHtml'
 import { builderPage, websitesPage } from '../pages/destinations'
 import { runSiteCheck, type SiteCheckResult } from '../lib/siteCheck'
+import { runSiteReview } from '../lib/siteReview'
 import '../styles/21-websites-builder.css'
 
 type Device = 'desktop' | 'phone'
+type BuildStage = 'writing' | 'rendering' | 'reviewing' | null
+type ReviewSummary = {
+  notes: string[]
+  issues: string[]
+  changed: boolean
+  usedVision: boolean
+}
 type BusyAction =
   | 'save'
   | 'section'
@@ -50,6 +59,39 @@ const PRESETS = [
   { id: 'restaurant', label: 'Restaurant' },
   { id: 'agency', label: 'Agency' },
 ] as const
+
+const VIBES = [
+  {
+    id: 'editorial',
+    label: 'Editorial',
+    hint: 'Serif display, asymmetric magazine grids, warm paper and ink.',
+  },
+  {
+    id: 'award',
+    label: '3D / award',
+    hint: 'Procedural Three.js hero, scroll-directed camera, dark studio.',
+  },
+  {
+    id: 'bold',
+    label: 'Bold',
+    hint: 'Oversized type, high-contrast colour slabs, confident motion.',
+  },
+  {
+    id: 'clean',
+    label: 'Clean',
+    hint: 'Swiss grid, generous whitespace, one sharp accent.',
+  },
+] as const
+
+const BUILD_STEPS = [
+  { id: 'writing', label: 'Plan and write' },
+  { id: 'rendering', label: 'Render 1440 & 390' },
+  { id: 'reviewing', label: 'Look, critique, fix' },
+] as const
+
+function vibeLabel(value: string | null | undefined): string {
+  return VIBES.find((item) => item.id === value)?.label ?? 'Editorial'
+}
 
 function message(cause: unknown, fallback: string): string {
   return cause instanceof ApiError ? cause.message : fallback
@@ -84,6 +126,10 @@ function summaryOf(site: BuiltSite): BuiltSiteSummary {
     error: site.error,
     model: site.model,
     provider: site.provider,
+    vibe: site.vibe ?? 'editorial',
+    preset: site.preset ?? null,
+    reviewed: site.reviewed ?? false,
+    review_changed: site.review_changed ?? false,
     published: site.published,
     slug: site.slug,
     published_at: site.published_at,
@@ -120,7 +166,10 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
   const [openingId, setOpeningId] = useState<string | null>(null)
   const [prompt, setPrompt] = useState('')
   const [preset, setPreset] = useState<string | null>(null)
+  const [vibe, setVibe] = useState<string>('editorial')
   const [building, setBuilding] = useState(false)
+  const [buildStage, setBuildStage] = useState<BuildStage>(null)
+  const [reviewSummary, setReviewSummary] = useState<ReviewSummary | null>(null)
   const [buildError, setBuildError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [device, setDevice] = useState<Device>('desktop')
@@ -187,6 +236,7 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
       setCheckResult(null)
       setCheckError(null)
       setChecking(false)
+      setReviewSummary(null)
       checkTokenRef.current += 1
     },
     [],
@@ -299,6 +349,61 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
     void runCheckFor(html)
   }
 
+  async function selfReviewSite(
+    draft: BuiltSite,
+    signal: AbortSignal,
+  ): Promise<{
+    site: BuiltSite
+    review: ReviewSummary | null
+    note: string | null
+  }> {
+    if (draft.status !== 'ready' || !draft.html.trim()) {
+      return { site: draft, review: null, note: null }
+    }
+    setBuildStage('rendering')
+    let capture: Awaited<ReturnType<typeof runSiteReview>> | null = null
+    try {
+      capture = await runSiteReview(draft.html, { signal })
+    } catch {
+      capture = null
+    }
+    if (signal.aborted) {
+      return { site: draft, review: null, note: null }
+    }
+    setBuildStage('reviewing')
+    try {
+      const result = await reviewBuiltSite(
+        draft.id,
+        {
+          audit: capture
+            ? (capture.audit as unknown as Record<string, unknown>)
+            : {},
+          screenshot: capture?.screenshot ?? null,
+        },
+        signal,
+      )
+      return {
+        site: result.site,
+        review: {
+          notes: result.notes,
+          issues: result.issues,
+          changed: result.changed,
+          usedVision: result.used_vision,
+        },
+        note: result.notes[0] ?? null,
+      }
+    } catch (cause) {
+      if (isAbort(cause) || signal.aborted) {
+        return { site: draft, review: null, note: null }
+      }
+      return {
+        site: draft,
+        review: null,
+        note: message(cause, 'Self-review could not run this time.'),
+      }
+    }
+  }
+
   async function runBuild(promptText: string, presetValue: string | null) {
     const cleaned = promptText.replace(/\s+/g, ' ').trim()
     if (!cleaned || building) return
@@ -309,31 +414,64 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
     setBuildError(null)
     setNotice(null)
     setEditorError(null)
+    setReviewSummary(null)
     setBuilding(true)
+    setBuildStage('writing')
     const controller = new AbortController()
     abortRef.current = controller
     try {
       const created = await buildBuiltSite(
-        { prompt: cleaned, preset: presetValue },
+        { prompt: cleaned, preset: presetValue, vibe },
         controller.signal,
       )
+      if (created.status !== 'ready') {
+        if (abortRef.current === controller) abortRef.current = null
+        setBuilding(false)
+        setBuildStage(null)
+        upsertSummary(created)
+        showSite(created)
+        setPrompt('')
+        setPreset(null)
+        if (controller.signal.aborted) {
+          setNotice('The build had already finished, so it is saved below.')
+        } else {
+          setBuildError(created.error || 'Nexus could not build that site.')
+        }
+        return
+      }
+
+      const reviewed = await selfReviewSite(created, controller.signal)
       if (abortRef.current === controller) abortRef.current = null
+      const finalSite = reviewed.site
       setBuilding(false)
+      setBuildStage(null)
       upsertSummary(created)
-      showSite(created)
+      upsertSummary(finalSite)
+      showSite(finalSite)
       setPrompt('')
       setPreset(null)
       if (controller.signal.aborted) {
         setNotice('The build had already finished, so it is saved below.')
-      } else if (created.status === 'failed') {
-        setBuildError(created.error || 'Nexus could not build that site.')
+        autoCheck(finalSite.html)
+        return
+      }
+      if (reviewed.review) {
+        setReviewSummary(reviewed.review)
+        setNotice(
+          reviewed.review.changed
+            ? 'Site built, reviewed at 1440px and 390px, and polished.'
+            : 'Site built and reviewed at 1440px and 390px.',
+        )
+      } else if (reviewed.note) {
+        setNotice(`Site built. ${reviewed.note}`)
       } else {
         setNotice('Site built. Edit the text or ask for a change, then save.')
-        autoCheck(created.html)
       }
+      autoCheck(finalSite.html)
     } catch (cause) {
       if (abortRef.current === controller) abortRef.current = null
       setBuilding(false)
+      setBuildStage(null)
       if (isAbort(cause) || controller.signal.aborted) {
         setNotice('Build cancelled.')
         return
@@ -404,18 +542,49 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
             ? { mode: 'followup', instruction }
             : { mode: 'different' },
       )
-      showSite(updated)
-      upsertSummary(updated)
+      let finalSite = updated
+      let review: ReviewSummary | null = null
+      let reviewNote: string | null = null
+      if (updated.status === 'ready') {
+        setBuilding(true)
+        const controller = new AbortController()
+        abortRef.current = controller
+        try {
+          const reviewed = await selfReviewSite(updated, controller.signal)
+          finalSite = reviewed.site
+          review = reviewed.review
+          reviewNote = reviewed.note
+        } finally {
+          if (abortRef.current === controller) abortRef.current = null
+          setBuilding(false)
+          setBuildStage(null)
+        }
+      }
+      showSite(finalSite)
+      upsertSummary(finalSite)
+      if (review) setReviewSummary(review)
       if (reviseMode === 'followup') {
-        setNotice(`Applied “${instruction}”. The preview shows the new version.`)
+        setNotice(
+          review?.changed
+            ? `Applied “${instruction}” and polished it after review.`
+            : `Applied “${instruction}”. The preview shows the new version.`,
+        )
+      } else if (reviseMode === 'section') {
+        setNotice(
+          review?.changed
+            ? `Regenerated “${sectionKey}” and polished it after review.`
+            : `Regenerated “${sectionKey}”. Other sections are unchanged.`,
+        )
       } else {
         setNotice(
-          reviseMode === 'section'
-            ? `Regenerated “${sectionKey}”. Other sections are unchanged.`
-            : 'A fresh version is ready. Save or publish it when you like it.',
+          review?.changed
+            ? 'A fresh version is ready and polished after review. Save or publish it when you like it.'
+            : reviewNote
+              ? `A fresh version is ready. ${reviewNote}`
+              : 'A fresh version is ready. Save or publish it when you like it.',
         )
       }
-      autoCheck(updated.html)
+      autoCheck(finalSite.html)
     } catch (cause) {
       setEditorError(
         message(
@@ -428,6 +597,8 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
         ),
       )
     } finally {
+      setBuilding(false)
+      setBuildStage(null)
       setBusyAction(null)
     }
   }
@@ -579,8 +750,28 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
           <span className="panel-tag">Real HTML, CSS and JavaScript site</span>
         </div>
         <form onSubmit={submitBuild}>
+          <fieldset className="wb-presets wb-vibes">
+            <legend>Design vibe</legend>
+            <div className="wb-preset-row wb-vibe-row">
+              {VIBES.map((item) => (
+                <button
+                  aria-pressed={vibe === item.id}
+                  className="wb-preset wb-vibe"
+                  key={item.id}
+                  onClick={() => setVibe(item.id)}
+                  title={item.hint}
+                  type="button"
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <p className="wb-vibe-hint">
+              {VIBES.find((item) => item.id === vibe)?.hint}
+            </p>
+          </fieldset>
           <fieldset className="wb-presets">
-            <legend>Start from a taste</legend>
+            <legend>Optional taste</legend>
             <div className="wb-preset-row">
               {PRESETS.map((item) => (
                 <button
@@ -608,8 +799,9 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
           </label>
           <div className="wb-prompt-foot">
             <p className="wb-hint">
-              Nexus writes real sections and copy. A three.js centrepiece is only
-              added when the brief calls for it, and it loads after the page itself.
+              Nexus picks real type, one accent, custom section layouts and art.
+              After writing, it renders at 1440px and 390px, looks at the screenshots
+              and fixes weak spots before showing the result.
             </p>
             <div className="wb-prompt-actions">
               {building && (
@@ -650,11 +842,33 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
               <div className="wb-preview-title-wrap">
                 <p className="eyebrow">Building</p>
                 <h2 className="panel-title" id="wb-loading-title">
-                  Writing your site…
+                  {buildStage === 'rendering'
+                    ? 'Rendering at 1440 and 390…'
+                    : buildStage === 'reviewing'
+                      ? 'Reviewing screenshots and fixing weak spots…'
+                      : 'Writing your site…'}
                 </h2>
                 <p className="wb-meta">
-                  Nexus is writing the page, copy and styles through NexusRoute.
+                  {buildStage === 'rendering'
+                    ? 'Nexus renders the real site in hidden 1440px and 390px browsers and takes screenshots.'
+                    : buildStage === 'reviewing'
+                      ? 'Nexus looks at the screenshots and browser audit, then polishes layout, type and copy.'
+                      : 'Nexus is planning the layout, copy, type and art through NexusRoute.'}
                 </p>
+                <ol aria-label="Build stages" className="wb-build-steps">
+                  {BUILD_STEPS.map((step, index) => {
+                    const activeIndex =
+                      buildStage === 'rendering' ? 1 : buildStage === 'reviewing' ? 2 : 0
+                    const state =
+                      index < activeIndex ? 'is-done' : index === activeIndex ? 'is-active' : ''
+                    return (
+                      <li className={state} key={step.id}>
+                        <span>{index < activeIndex ? 'Done' : index + 1}</span>
+                        {step.label}
+                      </li>
+                    )
+                  })}
+                </ol>
               </div>
               <div aria-hidden="true" className="wb-skeleton">
                 <span className="wb-skeleton-bar" />
@@ -848,6 +1062,41 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                   {checkError}
                 </p>
               )}
+              {reviewSummary && (
+                <div
+                  className={`wb-review${reviewSummary.changed ? ' is-polished' : ''}`}
+                  role="status"
+                >
+                  <div className="wb-check-head">
+                    <strong>
+                      {reviewSummary.changed
+                        ? 'Self-review polished this site'
+                        : 'Self-review found no big fixes'}
+                    </strong>
+                    <span>
+                      {reviewSummary.usedVision
+                        ? 'Screenshots 1440 + 390'
+                        : 'Browser audit 1440 + 390'}
+                    </span>
+                  </div>
+                  {reviewSummary.notes.map((line) => (
+                    <p key={line}>{line}</p>
+                  ))}
+                  {reviewSummary.issues.length > 0 && (
+                    <details>
+                      <summary>
+                        {reviewSummary.issues.length} thing
+                        {reviewSummary.issues.length === 1 ? '' : 's'} checked
+                      </summary>
+                      <ul>
+                        {reviewSummary.issues.slice(0, 8).map((line) => (
+                          <li key={line}>{line}</li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                </div>
+              )}
               {checkResult && (
                 <div
                   className={`wb-check${checkResult.passed ? ' is-passed' : ' is-failed'}`}
@@ -880,6 +1129,10 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                       <dd>{selected.prompt}</dd>
                     </div>
                     <div>
+                      <dt>Vibe</dt>
+                      <dd>{vibeLabel(selected.vibe ?? 'editorial')}</dd>
+                    </div>
+                    <div>
                       <dt>Model</dt>
                       <dd>
                         {[selected.provider, selected.model].filter(Boolean).join(' / ') ||
@@ -889,6 +1142,20 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                     <div>
                       <dt>Sections</dt>
                       <dd>{sectionChoices.length}</dd>
+                    </div>
+                    <div>
+                      <dt>Review</dt>
+                      <dd>
+                        {reviewSummary
+                          ? reviewSummary.changed
+                            ? 'Polished after review'
+                            : 'Reviewed, no fixes needed'
+                          : selected.reviewed
+                            ? selected.review_changed
+                              ? 'Polished after review'
+                              : 'Reviewed, no fixes needed'
+                            : 'Not reviewed yet'}
+                      </dd>
                     </div>
                     <div>
                       <dt>Check</dt>

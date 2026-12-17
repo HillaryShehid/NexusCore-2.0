@@ -1155,6 +1155,136 @@
   }
 }
 
+/* Design vibe picker, build stage tracker and self-review summary */
+.nx-app .wb-page .wb-vibes {
+  margin-bottom: 14px;
+}
+
+.nx-app .wb-page .wb-vibe-row {
+  gap: 8px;
+}
+
+.nx-app .wb-page .wb-vibe {
+  padding-inline: 16px;
+  font-weight: 600;
+}
+
+.nx-app .wb-page .wb-vibe[aria-pressed='true'] {
+  border-color: rgba(95, 240, 211, 0.52);
+  background: rgba(95, 240, 211, 0.14);
+  color: #e9fffb;
+}
+
+.nx-app .wb-page .wb-vibe-hint {
+  margin: 8px 0 0;
+  color: var(--text-3);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.nx-app .wb-page .wb-build-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nx-app .wb-page .wb-build-steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px 4px 5px;
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  color: var(--text-3);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+.nx-app .wb-page .wb-build-steps li > span {
+  display: inline-grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-3);
+  font-family: var(--mono);
+  font-size: 8.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.nx-app .wb-page .wb-build-steps li.is-active {
+  border-color: rgba(95, 240, 211, 0.34);
+  background: rgba(95, 240, 211, 0.07);
+  color: #d9fbf4;
+}
+
+.nx-app .wb-page .wb-build-steps li.is-active > span {
+  background: rgba(95, 240, 211, 0.18);
+  color: var(--teal);
+}
+
+.nx-app .wb-page .wb-build-steps li.is-done {
+  border-color: rgba(95, 240, 211, 0.2);
+  color: var(--text-2);
+}
+
+.nx-app .wb-page .wb-build-steps li.is-done > span {
+  background: rgba(95, 240, 211, 0.14);
+  color: var(--teal);
+}
+
+.nx-app .wb-page .wb-review {
+  margin-top: 2px;
+  padding: 12px 14px;
+  border: 1px solid rgba(95, 240, 211, 0.22);
+  border-radius: 14px;
+  background: rgba(95, 240, 211, 0.045);
+}
+
+.nx-app .wb-page .wb-review.is-polished {
+  border-color: rgba(95, 240, 211, 0.34);
+  background: rgba(95, 240, 211, 0.065);
+}
+
+.nx-app .wb-page .wb-review p {
+  margin: 7px 0 0;
+  color: var(--text-2);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.nx-app .wb-page .wb-review details {
+  margin-top: 8px;
+}
+
+.nx-app .wb-page .wb-review summary {
+  color: var(--text-3);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.nx-app .wb-page .wb-review summary:focus-visible {
+  outline: 2px solid rgba(95, 240, 211, 0.42);
+  outline-offset: 2px;
+}
+
+.nx-app .wb-page .wb-review ul {
+  display: grid;
+  gap: 5px;
+  margin: 8px 0 0;
+  padding: 0 0 0 16px;
+  color: var(--text-3);
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .nx-app .wb-page .wb-skeleton span,
   .nx-app .wb-page .wb-skeleton i {

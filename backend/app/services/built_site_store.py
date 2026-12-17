@@ -17,8 +17,11 @@ from uuid import uuid4
 
 from app.db import LOCAL_USER_ID, connect, initialize
 from app.services.site_builder import (
+    DEFAULT_VIBE,
     TITLE_LIMIT,
+    clean_preset,
     clean_prompt,
+    clean_vibe,
     extract_html,
     extract_title,
     fallback_title,
@@ -39,6 +42,11 @@ def _clean_title(value: str | None, fallback: str) -> str:
 def _summary(row: Any) -> dict[str, Any]:
     data = dict(row)
     data["published"] = bool(data.get("published"))
+    data["reviewed"] = bool(data.get("reviewed"))
+    data["review_changed"] = bool(data.get("review_changed"))
+    data["vibe"] = clean_vibe(str(data.get("vibe") or DEFAULT_VIBE))
+    preset = clean_preset(str(data.get("preset") or ""))
+    data["preset"] = preset
     return data
 
 
@@ -63,7 +71,8 @@ class BuiltSiteStore:
         with closing(connect(self.path)) as connection:
             rows = connection.execute(
                 "SELECT id, user_id, title, prompt, status, error, model, provider,"
-                " slug, published, published_at, created_at, updated_at"
+                " vibe, preset, reviewed, review_changed, slug, published, published_at,"
+                " created_at, updated_at"
                 " FROM built_sites WHERE user_id = ?"
                 " ORDER BY updated_at DESC, rowid DESC LIMIT 200",
                 (user_id,),
@@ -98,11 +107,15 @@ class BuiltSiteStore:
         html: str = "",
         model: str = "",
         provider: str = "",
+        vibe: str | None = None,
+        preset: str | None = None,
         status: str = "ready",
         error: str | None = None,
         user_id: str = LOCAL_USER_ID,
     ) -> dict[str, Any]:
         cleaned_prompt = clean_prompt(prompt)
+        cleaned_vibe = clean_vibe(vibe)
+        cleaned_preset = clean_preset(preset) or ""
         if status not in STATUSES:
             raise ValueError("Choose ready or failed for the site status.")
         cleaned_html = (html or "").strip()
@@ -116,9 +129,9 @@ class BuiltSiteStore:
         with closing(connect(self.path)) as connection:
             connection.execute(
                 "INSERT INTO built_sites"
-                " (id, user_id, title, prompt, html, model, provider, status, error,"
-                " slug, published, published_at, created_at, updated_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, NULL, ?, ?)",
+                " (id, user_id, title, prompt, html, model, provider, vibe, preset,"
+                " status, error, slug, published, published_at, created_at, updated_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, NULL, ?, ?)",
                 (
                     site_id,
                     user_id,
@@ -127,6 +140,8 @@ class BuiltSiteStore:
                     cleaned_html if status == "ready" else "",
                     (model or "")[:120],
                     (provider or "")[:80],
+                    cleaned_vibe,
+                    cleaned_preset,
                     status,
                     (error or "").strip()[:500] if status == "failed" else None,
                     timestamp,
@@ -186,8 +201,8 @@ class BuiltSiteStore:
         with closing(connect(self.path)) as connection:
             connection.execute(
                 "UPDATE built_sites SET html = ?, title = ?, provider = ?, model = ?,"
-                " status = 'ready', error = NULL, updated_at = ?"
-                " WHERE id = ? AND user_id = ?",
+                " status = 'ready', error = NULL, reviewed = 0, review_changed = 0,"
+                " updated_at = ? WHERE id = ? AND user_id = ?",
                 (
                     cleaned_html,
                     title,
@@ -197,6 +212,21 @@ class BuiltSiteStore:
                     site_id,
                     user_id,
                 ),
+            )
+            connection.commit()
+        return self.get(site_id, user_id)  # type: ignore[return-value]
+
+    def mark_reviewed(
+        self, site_id: str, user_id: str, *, changed: bool
+    ) -> dict[str, Any]:
+        current = self.get(site_id, user_id)
+        if current is None:
+            raise LookupError("That site is not in your account.")
+        with closing(connect(self.path)) as connection:
+            connection.execute(
+                "UPDATE built_sites SET reviewed = 1, review_changed = ?"
+                " WHERE id = ? AND user_id = ?",
+                (1 if changed else 0, site_id, user_id),
             )
             connection.commit()
         return self.get(site_id, user_id)  # type: ignore[return-value]
@@ -212,6 +242,8 @@ class BuiltSiteStore:
             html=current["html"],
             model=current["model"],
             provider=current["provider"],
+            vibe=current.get("vibe"),
+            preset=current.get("preset"),
             status=current["status"],
             error=current["error"] if current["status"] == "failed" else None,
             user_id=user_id,
