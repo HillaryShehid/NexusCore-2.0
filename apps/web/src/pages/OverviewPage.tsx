@@ -30,6 +30,7 @@ import { chatPage, livePages } from './destinations'
 import DeferredChart from '../components/charts/DeferredChart'
 import AnimatedNumber from '../components/AnimatedNumber'
 import OverviewOrb from '../components/OverviewOrb'
+import NexusActivityPanel from '../components/NexusActivityPanel'
 
 const OUTCOME_LABELS: Record<string, string> = {
   connected: 'Connected',
@@ -616,6 +617,8 @@ function OverviewPage() {
             ))}
           </div>
         </article>
+
+        <NexusActivityPanel />
       </section>
     </div>
   )

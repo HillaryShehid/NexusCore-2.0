@@ -202,6 +202,35 @@ With **Ring my phone** on, the backend also sends a free Web Push to that accoun
 
 Limits: without **Ring my phone**, a closed page cannot show a notification or speak; on return a notice says the reminder reached you late and gives the due time. With it on, a closed page can ring, but the backend must be awake at the due time. A sleeping free Render service pauses the scheduler, so the reminder fires on wake with the late note and a late push. Reminders belong to the conversation where they were set and to the account that created them; the page restores the last conversation, so a reminder left in an older conversation may not appear until that conversation is reopened.
 
+## Autonomous 15-minute pass
+
+The owner-only endpoint `POST /api/autonomy/pass` runs one safe Nexus pass: it
+checks quotes, Researcher leads, Business follow-ups, the shared inbox, built
+sites/jobs, payments and recent errors. It drafts a Builder site for interested
+leads, marks email-handled follow-ups done, queues approved outreach within the
+AgentMail ramp, retries a failed sale-watch check once, and uses the existing
+safe auto-reply path for simple customer replies. It never publishes a site,
+deletes anything, sends money, or emails a business the owner has not approved.
+
+Each pass writes a short log row shown in the **Nexus activity** section on
+Overview, and creates at most one deduped notice per item. Notices also go to
+phone push when push is allowed. Quiet hours are 22:00 to 07:00
+America/Toronto, except urgent failures. A quiet pass sends no notice or push.
+
+To make the pass fire while the free Render backend is asleep, deploy the
+separate Cloudflare Worker in [`workers/nexus-cron`](workers/nexus-cron):
+
+1. Set a long random `NEXUS_CRON_SECRET` on the Render backend service.
+2. Set the same value as a Worker secret (`wrangler secret put NEXUS_CRON_SECRET`
+   from `workers/nexus-cron`).
+3. Deploy the separate Worker with `npx wrangler deploy`. It runs every 15
+   minutes and calls the authenticated pass endpoint, waking Render first. It is
+   not the main Nexus hosting Worker.
+
+The endpoint accepts that shared secret from the cron Worker or a signed-in
+owner session. An atomic database lock plus a process lock makes overlapping
+passes safe: the second one returns `skipped` instead of running twice.
+
 ## Ring my phone with Web Push
 
 This is the free version: no phone call and no paid service. The browser vendor's push service delivers the message, and the browser shows the notification. The website cannot choose a custom ringtone; the phone uses its notification sound and vibration. Keep the phone's sound on and Do Not Disturb off. Vibration is requested and Android Chrome honours it; iPhone may not vibrate for web notifications. `requireInteraction` keeps the notification on screen where supported; iPhone may still require a tap.

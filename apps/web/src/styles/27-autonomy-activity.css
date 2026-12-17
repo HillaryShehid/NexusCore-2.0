@@ -1,0 +1,372 @@
+/* ==========================================================================
+   27 - Autonomous 15-minute Nexus activity
+   Rounded friendly surfaces, teal #5ff0d3, readable at 1440 and 390.
+   ========================================================================== */
+
+.nx-app .nx-nexus-activity {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 22px;
+  border: 1px solid rgba(95, 240, 211, 0.16);
+  border-radius: 22px;
+  background:
+    radial-gradient(120% 140% at 100% 0%, rgba(95, 240, 211, 0.08), transparent 55%),
+    rgba(12, 26, 30, 0.72);
+}
+
+.nx-activity-head-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.nx-activity-refresh {
+  padding: 6px 11px;
+  border: 1px solid rgba(95, 240, 211, 0.3);
+  border-radius: 999px;
+  background: rgba(95, 240, 211, 0.08);
+  color: #d9fff7;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+  transition:
+    background 160ms ease,
+    border-color 160ms ease;
+}
+
+.nx-activity-refresh:hover {
+  border-color: rgba(95, 240, 211, 0.6);
+  background: rgba(95, 240, 211, 0.16);
+}
+
+.nx-activity-lede {
+  margin: 0;
+  max-width: 68ch;
+  color: #9fb4b0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.nx-activity-error {
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid rgba(255, 150, 130, 0.35);
+  border-radius: 12px;
+  background: rgba(255, 120, 100, 0.08);
+  color: #ffd4cb;
+  font-size: 12px;
+}
+
+.nx-activity-empty {
+  margin: 0;
+  color: #8fa5a2;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.nx-activity-sublabel {
+  margin: 0 0 7px;
+  color: #7f9794;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.nx-activity-notices {
+  display: flex;
+  flex-direction: column;
+}
+
+.nx-activity-notice-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nx-activity-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px 13px;
+  border: 1px solid rgba(238, 244, 242, 0.1);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.nx-activity-notice-urgent {
+  border-color: rgba(255, 150, 130, 0.42);
+  background: rgba(255, 120, 100, 0.075);
+}
+
+.nx-activity-notice-low {
+  border-color: rgba(238, 244, 242, 0.07);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.nx-activity-notice-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.nx-activity-notice-top strong {
+  color: #eef4f2;
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.nx-activity-notice-tag {
+  flex: none;
+  padding: 3px 8px;
+  border: 1px solid rgba(95, 240, 211, 0.3);
+  border-radius: 999px;
+  color: #9ff7e6;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.nx-activity-notice-urgent .nx-activity-notice-tag {
+  border-color: rgba(255, 150, 130, 0.45);
+  color: #ffc1b4;
+}
+
+.nx-activity-notice p {
+  margin: 0;
+  color: #a9bdb9;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.nx-activity-notice-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 1px;
+  color: #7f9794;
+  font-size: 10.5px;
+}
+
+.nx-activity-link {
+  color: #8ff3df;
+  font-size: 11px;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.nx-activity-link:hover {
+  text-decoration: underline;
+}
+
+.nx-activity-log {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nx-activity-log-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.nx-activity-last {
+  color: #8fa5a2;
+  font-size: 11px;
+}
+
+.nx-activity-pass-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nx-activity-pass {
+  min-width: 0;
+  border: 1px solid rgba(238, 244, 242, 0.09);
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.nx-activity-pass-latest {
+  padding: 12px 13px;
+  border-color: rgba(95, 240, 211, 0.24);
+  background: linear-gradient(135deg, rgba(95, 240, 211, 0.07), rgba(255, 255, 255, 0.025));
+}
+
+.nx-activity-pass-latest.is-error {
+  border-color: rgba(255, 150, 130, 0.42);
+}
+
+.nx-activity-pass > details {
+  padding: 0 13px;
+}
+
+.nx-activity-pass summary {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 10px 0;
+  color: #cfe0dc;
+  cursor: pointer;
+  list-style: none;
+}
+
+.nx-activity-pass summary::-webkit-details-marker {
+  display: none;
+}
+
+.nx-activity-pass summary::before {
+  content: '+';
+  flex: none;
+  width: 12px;
+  color: #6fe8d2;
+  font-weight: 700;
+}
+
+.nx-activity-pass details[open] summary::before {
+  content: '-';
+}
+
+.nx-activity-pass-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-bottom: 8px;
+}
+
+.nx-activity-pass-head time,
+.nx-activity-pass summary time {
+  flex: none;
+  color: #8ff3df;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.nx-activity-pass-summary {
+  color: #b6c9c5;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.nx-activity-pass-body {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 0 0 12px;
+}
+
+.nx-activity-pass-latest .nx-activity-pass-body {
+  padding: 0;
+}
+
+.nx-activity-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.nx-activity-chip {
+  padding: 4px 9px;
+  border: 1px solid rgba(238, 244, 242, 0.1);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.035);
+  color: #a9bdb9;
+  font-size: 10.5px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.nx-activity-chip strong {
+  color: #eef4f2;
+  font-weight: 700;
+}
+
+.nx-activity-group ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0 0 0 16px;
+  color: #b6c9c5;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.nx-activity-group li {
+  overflow-wrap: anywhere;
+}
+
+.nx-activity-group-needs ul {
+  color: #ffe1d9;
+}
+
+.nx-activity-quiet {
+  margin: 0;
+  color: #8fa5a2;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.nx-activity-notice a:focus-visible,
+.nx-activity-refresh:focus-visible,
+.nx-activity-pass summary:focus-visible {
+  outline: 2px solid #5ff0d3;
+  outline-offset: 2px;
+}
+
+@media (max-width: 760px) {
+  .nx-app .nx-nexus-activity {
+    padding: 16px 14px;
+    border-radius: 18px;
+  }
+
+  .nx-activity-notice-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .nx-activity-head-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+@media (max-width: 420px) {
+  .nx-app .nx-nexus-activity {
+    padding: 14px 12px;
+  }
+
+  .nx-activity-pass-latest {
+    padding: 11px 11px;
+  }
+
+  .nx-activity-pass > details {
+    padding: 0 11px;
+  }
+
+  .nx-activity-chip {
+    font-size: 10px;
+  }
+}

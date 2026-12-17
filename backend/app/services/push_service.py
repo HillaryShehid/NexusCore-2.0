@@ -1,8 +1,9 @@
-"""Web Push delivery for due reminders.
+"""Web Push delivery for due reminders and autonomous Nexus notices.
 
 Push is optional. It is enabled only when all three VAPID values are present and
 the subject is a mailto: address or an https:// URL. A missing setting never
-stops reminders: the in-page notification and speech remain the fallback.
+stops reminders or notices: the in-page notification and Nexus activity list
+remain the fallback.
 """
 
 from __future__ import annotations
@@ -75,6 +76,30 @@ def _payload(reminder: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _notice_payload(notice: dict[str, Any]) -> dict[str, Any]:
+    priority = str(notice.get("priority") or "normal")
+    urgent = priority == "urgent"
+    title = str(notice.get("title") or "Nexus")
+    body = str(notice.get("body") or title)
+    url = str(notice.get("action_url") or "/")
+    return {
+        "title": title,
+        "body": body,
+        "text": body,
+        "notice_id": notice.get("id"),
+        "priority": priority,
+        "url": url,
+        "tag": f"nexus-notice-{notice.get('id', 'new')}",
+        "icon": "/icons/icon-192.png",
+        "badge": "/icons/icon-192.png",
+        "requireInteraction": urgent,
+        "vibrate": [400, 200, 400] if urgent else [200],
+        "silent": False,
+        "renotify": True,
+        "timestamp": int(datetime.now(timezone.utc).timestamp() * 1000),
+    }
+
+
 class PushService:
     def __init__(self, path: str | Path) -> None:
         self.store = PushStore(path)
@@ -83,13 +108,8 @@ class PushService:
     def enabled(self) -> bool:
         return push_enabled()
 
-    def send_reminder(self, reminder: dict[str, Any]) -> int:
-        """Send one reminder to every subscription owned by its user."""
-        if not self.enabled:
-            return 0
-
-        user_id = str(reminder.get("user_id") or "")
-        if not user_id:
+    def _send(self, user_id: str, payload: dict[str, Any], *, urgency: str) -> int:
+        if not self.enabled or not user_id:
             return 0
 
         subscriptions = self.store.list_for_user(user_id)
@@ -97,7 +117,7 @@ class PushService:
             return 0
 
         _, private_key, subject = _vapid_values()
-        data = json.dumps(_payload(reminder), ensure_ascii=False)
+        data = json.dumps(payload, ensure_ascii=False)
         sent = 0
         for subscription in subscriptions:
             endpoint = str(subscription["endpoint"])
@@ -115,7 +135,7 @@ class PushService:
                     vapid_claims={"sub": subject},
                     ttl=PUSH_TTL_SECONDS,
                     timeout=PUSH_TIMEOUT_SECONDS,
-                    headers={"Urgency": "high"},
+                    headers={"Urgency": urgency},
                 )
                 sent += 1
             except WebPushException as exc:
@@ -141,3 +161,21 @@ class PushService:
             except Exception:  # noqa: BLE001 - one bad endpoint must not stop others
                 logger.exception("Push delivery failed for user %s.", user_id)
         return sent
+
+    def send_reminder(self, reminder: dict[str, Any]) -> int:
+        """Send one reminder to every subscription owned by its user."""
+        if not self.enabled:
+            return 0
+        return self._send(str(reminder.get("user_id") or ""), _payload(reminder), urgency="high")
+
+    def send_notice(self, notice: dict[str, Any]) -> int:
+        """Send one Nexus notice, urgent for failures and low for routine items."""
+        if not self.enabled:
+            return 0
+        priority = str(notice.get("priority") or "normal")
+        urgency = "high" if priority == "urgent" else "low"
+        return self._send(
+            str(notice.get("user_id") or ""),
+            _notice_payload(notice),
+            urgency=urgency,
+        )

@@ -1,0 +1,10 @@
+name = "nexus-autonomy-cron"
+main = "index.js"
+compatibility_date = "2026-12-17"
+
+# Every 15 minutes. This is a separate Worker from the main Nexus Worker.
+[triggers]
+crons = ["*/15 * * * *"]
+
+[vars]
+NEXUS_BACKEND_URL = "https://nexus-backend-rhaj.onrender.com"

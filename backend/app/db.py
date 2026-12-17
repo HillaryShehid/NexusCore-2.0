@@ -800,6 +800,47 @@ CREATE INDEX IF NOT EXISTS idx_owner_jobs_user_created
 
 CREATE INDEX IF NOT EXISTS idx_owner_jobs_status
     ON owner_jobs (status, created_at ASC);
+
+-- Autonomous 15-minute pass log. Each row is a short digest the owner can read
+-- in Nexus: what was checked, what Nexus did, and what still needs the owner.
+CREATE TABLE IF NOT EXISTS nexus_passes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL,
+    trigger TEXT NOT NULL DEFAULT 'cron',
+    status TEXT NOT NULL DEFAULT 'ok',
+    started_at TEXT NOT NULL,
+    finished_at TEXT NOT NULL,
+    checked_json TEXT NOT NULL DEFAULT '{}',
+    did_json TEXT NOT NULL DEFAULT '[]',
+    needs_json TEXT NOT NULL DEFAULT '[]',
+    notified INTEGER NOT NULL DEFAULT 0,
+    summary TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS idx_nexus_passes_user_finished
+    ON nexus_passes (user_id, finished_at DESC);
+
+-- Owner notices from autonomous passes. The unique key is what keeps one
+-- notice per item instead of repeating it every 15 minutes.
+CREATE TABLE IF NOT EXISTS nexus_notices (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL,
+    dedupe_key TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'info',
+    priority TEXT NOT NULL DEFAULT 'normal',
+    title TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    action_url TEXT NOT NULL DEFAULT '',
+    action_label TEXT NOT NULL DEFAULT '',
+    push_status TEXT NOT NULL DEFAULT 'pending',
+    pushed_at TEXT,
+    seen_at TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE (user_id, dedupe_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_nexus_notices_user_created
+    ON nexus_notices (user_id, created_at DESC);
 """
 
 

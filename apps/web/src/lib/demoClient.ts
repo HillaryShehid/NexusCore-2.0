@@ -2968,6 +2968,41 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
     }
   }
 
+  if (resource === 'autonomy' && id === 'activity' && sub === 'seen' && method === 'POST') {
+    return { ok: true, seen: 0 }
+  }
+
+  if (resource === 'autonomy' && id === 'activity' && method === 'GET') {
+    const finished = new Date(Date.now() - 4 * 60 * 1000).toISOString()
+    const started = new Date(Date.now() - 4 * 60 * 1000 - 12000).toISOString()
+    return {
+      passes: [
+        {
+          id: 1,
+          trigger: 'cron',
+          status: 'ok',
+          started_at: started,
+          finished_at: finished,
+          checked: {
+            quotes: 3,
+            researcher_leads: 12,
+            follow_ups: 2,
+            emails: 4,
+            built_sites: 5,
+            payments: 2,
+            errors: 0,
+          },
+          did: ['Queued 1 approved outreach email for the next AgentMail window.'],
+          needs: [],
+          notified: 0,
+          summary: 'Nexus checked everything. 1 action taken.',
+        },
+      ],
+      notices: [],
+      timezone: 'America/Toronto',
+    }
+  }
+
   if (resource === 'status' && method === 'GET') {
     const active = state.keys.filter((key) => key.status === 'active').length
     return {

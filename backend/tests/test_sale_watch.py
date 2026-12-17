@@ -415,6 +415,67 @@ def test_check_now_noop_does_not_revise_or_republish(tmp_path: Path, monkeypatch
     assert refreshed["watch_changes"] == []
 
 
+def test_check_without_republish_reports_price_change_without_publishing(
+    tmp_path: Path, monkeypatch
+) -> None:
+    store = make_store(tmp_path)
+    site = create_site(store)
+    site = store.publish(site["id"])
+    site = store.record_publish(
+        site["id"],
+        "local-owner",
+        provider="render",
+        worker_name="",
+        worker_url="",
+        status="fallback",
+        last_published_at="2026-12-17T09:00:00+00:00",
+    )
+    site = store.add_watch(
+        site["id"], "local-owner", name="Holiday Bundle", url="https://example.com/bundle"
+    )
+    watch = site["watches"][0]
+    store.record_watch_check(
+        watch["id"],
+        site["id"],
+        "local-owner",
+        checked_at="2026-12-17T09:00:00+00:00",
+        update_price=True,
+        price_cents=3000,
+        currency="USD",
+        price_text="$30.00",
+        on_sale=False,
+        source="json-ld",
+    )
+    gateway = FakeGateway()
+    monkeypatch.setattr(
+        sale_watch,
+        "fetch_product_page",
+        lambda url, fetcher=None: ProductPrice(2400, "USD", "$24.00", True, "json-ld"),
+    )
+    result = check_site_watches(
+        store,
+        site["id"],
+        "local-owner",
+        gateway=gateway,
+        allow_republish=False,
+        republish_fn=lambda current: (_ for _ in ()).throw(
+            AssertionError("must not republish")
+        ),
+        now="2026-12-17T10:00:00+00:00",
+    )
+    assert result["checked"] == 1
+    assert result["changed"] == 1
+    assert result["applied"] == 0
+    assert result["failed"] == 1
+    assert "review" in result["errors"][0].lower()
+    assert gateway.calls == []
+    refreshed = store.get(site["id"])
+    assert refreshed["html"] == SITE_HTML
+    assert refreshed["last_published_at"] == "2026-12-17T09:00:00+00:00"
+    assert "review" in (refreshed["sale_watch_error"] or "").lower()
+    assert refreshed["watch_changes"][-1]["status"] == "failed"
+
+
 def test_check_now_updates_site_and_republishes_on_price_drop(tmp_path: Path, monkeypatch) -> None:
     store = make_store(tmp_path)
     site = create_site(store)

@@ -83,6 +83,10 @@ class Settings(BaseSettings):
     vapid_private_key: str = Field(default="", validation_alias="VAPID_PRIVATE_KEY")
     vapid_subject: str = Field(default="", validation_alias="VAPID_SUBJECT")
 
+    # Shared secret for the external scheduler (Cloudflare Worker cron).
+    # When blank, only a signed-in owner can trigger a pass.
+    nexus_cron_secret: str = Field(default="", validation_alias="NEXUS_CRON_SECRET")
+
     @field_validator("auth_required", "auth_cookie_secure", mode="before")
     @classmethod
     def _blank_flag_is_off(cls, value: object) -> object:

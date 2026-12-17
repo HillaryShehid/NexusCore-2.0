@@ -833,6 +833,7 @@ def check_site_watches(
     gateway: ModelGateway | None = None,
     fetcher: SafeFetcher | None = None,
     republish_fn: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
+    allow_republish: bool = True,
     now: str | None = None,
 ) -> dict[str, Any]:
     """Check every watched product for one site and apply real changes."""
@@ -917,6 +918,27 @@ def check_site_watches(
             continue
         changed += 1
         change = {**change, "new_currency": observed.currency}
+        if not allow_republish:
+            message = "A product change needs your review before it can be published."
+            store.record_watch_change(
+                site_id,
+                user_id,
+                watch=watch,
+                change=change,
+                status="failed",
+                error=message,
+                created_at=checked_at,
+            )
+            store.record_watch_check(
+                str(watch["id"]),
+                site_id,
+                user_id,
+                checked_at=checked_at,
+                error=message,
+                update_price=False,
+            )
+            errors.append(f"{watch['name']}: {message}")
+            continue
         if gateway is None:
             message = "The builder is not available right now."
             store.record_watch_change(

@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.admin import router as admin_router
+from app.api.autonomy import router as autonomy_router
 from app.api.openai_compat import (
     openai_error_content,
     router as openai_compat_router,
@@ -381,6 +382,7 @@ def create_app(
     app.include_router(calls_router, prefix="/api")
     app.include_router(ledger_router, prefix="/api")
     app.include_router(business_router, prefix="/api")
+    app.include_router(autonomy_router, prefix="/api")
     app.include_router(researcher_router, prefix="/api")
     app.include_router(quotes_router, prefix="/api")
     app.include_router(builder_router, prefix="/api")

@@ -473,6 +473,16 @@ class EmailInboxStore:
             return None
         return _row_thread(row, self.messages_for_thread(thread_id))
 
+    def recent_messages(self, limit: int = 200) -> list[dict[str, Any]]:
+        """Newest stored inbox messages across threads, for scheduled checks."""
+        with closing(connect(self.path)) as connection:
+            rows = connection.execute(
+                "SELECT * FROM email_messages"
+                " ORDER BY updated_at DESC, rowid DESC LIMIT ?",
+                (max(1, min(int(limit), 500)),),
+            ).fetchall()
+        return [_row_message(row) for row in rows]
+
     def list_threads(self, limit: int = 50) -> list[dict[str, Any]]:
         with closing(connect(self.path)) as connection:
             rows = connection.execute(

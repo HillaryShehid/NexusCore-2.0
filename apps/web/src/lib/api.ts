@@ -3299,3 +3299,46 @@ export function testEmailSmtpConnection(input: {
 export function deleteEmailSettings(): Promise<void> {
   return request<void>('/api/email/settings', { method: 'DELETE' })
 }
+
+export type NexusPass = {
+  id: number
+  trigger: string
+  status: 'ok' | 'error'
+  started_at: string
+  finished_at: string
+  checked: Record<string, number>
+  did: string[]
+  needs: string[]
+  notified: number
+  summary: string
+}
+
+export type NexusNotice = {
+  id: number
+  kind: string
+  priority: 'low' | 'normal' | 'urgent'
+  title: string
+  body: string
+  action_url: string
+  action_label: string
+  push_status: string
+  pushed_at: string | null
+  seen_at: string | null
+  created_at: string
+}
+
+export type NexusActivity = {
+  passes: NexusPass[]
+  notices: NexusNotice[]
+  timezone: string
+}
+
+export function getNexusActivity(): Promise<NexusActivity> {
+  return request<NexusActivity>('/api/autonomy/activity')
+}
+
+export function markNexusActivitySeen(): Promise<{ ok: boolean; seen: number }> {
+  return request<{ ok: boolean; seen: number }>('/api/autonomy/activity/seen', {
+    method: 'POST',
+  })
+}

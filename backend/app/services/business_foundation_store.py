@@ -662,6 +662,32 @@ class BusinessFoundationStore:
             connection.commit()
 
     # ------------------------------------------------------------- follow-ups
+    def mark_follow_up_handled(self, user_id: str, call_id: str) -> bool:
+        """Clear a due follow-up after real email activity handled it."""
+        now = _now()
+        with connect(self.path) as connection:
+            row = connection.execute(
+                "SELECT company_id, next_follow_up FROM business_calls"
+                " WHERE id = ? AND user_id = ?",
+                (str(call_id), user_id),
+            ).fetchone()
+            if not row or not str(row["next_follow_up"] or "").strip():
+                return False
+            cursor = connection.execute(
+                "UPDATE business_calls SET next_follow_up = NULL,"
+                " check_follow_up_required = 0"
+                " WHERE id = ? AND user_id = ?",
+                (str(call_id), user_id),
+            )
+            if cursor.rowcount:
+                connection.execute(
+                    "UPDATE business_companies SET last_touched_at = ?"
+                    " WHERE id = ? AND user_id = ?",
+                    (now, row["company_id"], user_id),
+                )
+            connection.commit()
+        return bool(cursor.rowcount)
+
     def list_follow_ups(
         self,
         user_id: str = OWNER,
@@ -672,6 +698,7 @@ class BusinessFoundationStore:
         today_date = date.fromisoformat(_clean_date(today, "Today") or date.today().isoformat())
         follow_up_sql = """
             SELECT c.id AS call_id, c.company_id, c.outcome,
+                   c.called_at AS called_at,
                    c.next_follow_up AS due_date,
                    c.caller_id AS call_caller_id,
                    COALESCE(tc.name, c.caller_name) AS call_caller_name,
@@ -709,6 +736,7 @@ class BusinessFoundationStore:
             caller_name = row["call_caller_name"] or "Unassigned"
             items.append(
                 {
+                    "call_id": row["call_id"],
                     "company_id": row["company_id"],
                     "company_name": row["company_name"],
                     "company_status": row["company_status"],
@@ -716,6 +744,7 @@ class BusinessFoundationStore:
                     "caller_name": caller_name,
                     "last_caller_name": caller_name,
                     "outcome": row["outcome"],
+                    "called_at": row["called_at"],
                     "due_date": due_date.isoformat(),
                     "overdue": overdue,
                     "days_overdue": max(0, (today_date - due_date).days),
