@@ -161,6 +161,8 @@ class BuiltSiteSummaryOut(BaseModel):
     sale_watch_last_changed_at: str | None = None
     draft: bool = False
     source_quote_id: str | None = None
+    source_lead_id: str | None = None
+    source_thread_id: str | None = None
     created_at: str
     updated_at: str
 
@@ -226,6 +228,8 @@ class BuildSiteIn(BaseModel):
     preset: str | None = Field(default=None, max_length=PRESET_LIMIT)
     vibe: str | None = Field(default=None, max_length=VIBE_LIMIT)
     source_quote_id: str | None = Field(default=None, max_length=64)
+    source_lead_id: str | None = Field(default=None, max_length=64)
+    source_thread_id: str | None = Field(default=None, max_length=500)
     model: str | None = Field(default=None, max_length=160)
 
 
@@ -425,6 +429,37 @@ def _link_quote_after_build(
             "Could not link built site %s to quote %s",
             site.get("id"),
             source_quote_id,
+        )
+
+
+def _link_lead_after_build(
+    database_path: str | Path,
+    user_id: str,
+    source_lead_id: str | None,
+    site: dict[str, Any],
+) -> None:
+    """Point the Researcher lead at the finished site so its Open link stays valid."""
+    if not source_lead_id:
+        return
+    try:
+        from app.services.researcher_store import ResearcherStore
+
+        lead_store = ResearcherStore(database_path)
+        lead = lead_store.get_lead(user_id, source_lead_id)
+        if lead.get("built_site_id") == site["id"] and lead.get("draft_status") == "built":
+            return
+        lead_store.update_lead(
+            user_id,
+            source_lead_id,
+            built_site_id=site["id"],
+            draft_status="built",
+            draft_error="",
+        )
+    except Exception:  # noqa: BLE001 - the finished site must still be returned
+        logger.exception(
+            "Could not link built site %s to Researcher lead %s",
+            site.get("id"),
+            source_lead_id,
         )
 
 
@@ -912,6 +947,8 @@ async def build_site(
     preset = clean_preset(payload.preset)
     vibe = clean_vibe(payload.vibe)
     source_quote_id = (payload.source_quote_id or "").strip()[:64] or None
+    source_lead_id = (payload.source_lead_id or "").strip()[:64] or None
+    source_thread_id = (payload.source_thread_id or "").strip()[:500] or None
     if await request.is_disconnected():
         return Response(status_code=499)
 
@@ -968,9 +1005,12 @@ async def build_site(
         preset=preset,
         status="ready",
         source_quote_id=source_quote_id,
+        source_lead_id=source_lead_id,
+        source_thread_id=source_thread_id,
         user_id=user.id,
     )
     _link_quote_after_build(store.path, user.id, source_quote_id, site)
+    _link_lead_after_build(store.path, user.id, source_lead_id, site)
     return BuiltSiteOut(**site)
 
 

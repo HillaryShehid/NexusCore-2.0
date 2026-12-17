@@ -179,6 +179,8 @@ function summaryOf(site: BuiltSite): BuiltSiteSummary {
     sale_watch_last_changed_at: site.sale_watch_last_changed_at ?? null,
     draft: site.draft ?? false,
     source_quote_id: site.source_quote_id ?? null,
+    source_lead_id: site.source_lead_id ?? null,
+    source_thread_id: site.source_thread_id ?? null,
     created_at: site.created_at,
     updated_at: site.updated_at,
   }
@@ -316,8 +318,12 @@ function thumbnailTone(site: BuiltSiteSummary): string {
   return ['jade', 'clay', 'slate', 'moss'][hash % 4]
 }
 
+function draftSourceLabel(site: BuiltSiteSummary | BuiltSite): string {
+  return site.source_lead_id ? 'Draft from Researcher' : 'Draft from quote'
+}
+
 function statusLabel(site: BuiltSiteSummary): string {
-  if (site.draft) return 'Draft from quote'
+  if (site.draft) return draftSourceLabel(site)
   if (site.status === 'failed') return 'Failed'
   if (site.published) {
     return site.publish_status === 'failed' ? 'Fallback live' : 'Published'
@@ -714,6 +720,8 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
         (selected?.id === draftId ? selected : null))
       : null
     const sourceQuoteId = draftSite?.source_quote_id ?? null
+    const sourceLeadId = draftSite?.source_lead_id ?? null
+    const sourceThreadId = draftSite?.source_thread_id ?? null
     try {
       const created = await buildBuiltSite(
         {
@@ -722,6 +730,8 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
           vibe,
           ...(selectedModel ? { model: selectedModel } : {}),
           ...(sourceQuoteId ? { source_quote_id: sourceQuoteId } : {}),
+          ...(sourceLeadId ? { source_lead_id: sourceLeadId } : {}),
+          ...(sourceThreadId ? { source_thread_id: sourceThreadId } : {}),
         },
         controller.signal,
       )
@@ -1582,7 +1592,9 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
               className="panel wb-preview-panel wb-error-panel"
             >
               <div className="wb-preview-title-wrap">
-                <p className="eyebrow">{selected.draft ? 'Draft from quote' : 'Build failed'}</p>
+                <p className="eyebrow">
+                  {selected.draft ? draftSourceLabel(selected) : 'Build failed'}
+                </p>
                 <h2 className="panel-title" id="wb-failed-title">
                   {selected.title}
                 </h2>
@@ -1598,9 +1610,32 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
               </p>
               <p className="wb-hint">
                 {selected.draft
-                  ? 'Nexus started this draft from a quote request. Build it to finish the site, then review and publish it.'
+                  ? selected.source_lead_id
+                    ? 'Nexus started this draft from a Researcher lead. Build it to finish the site, then review and publish it.'
+                    : 'Nexus started this draft from a quote request. Build it to finish the site, then review and publish it.'
                   : 'There is no preview for a failed build. The prompt is kept so you can try again after checking NexusRoute.'}
               </p>
+              {(selected.source_lead_id || selected.source_thread_id) && (
+                <p className="wb-hint">
+                  {selected.source_lead_id && (
+                    <a
+                      className="inline-link"
+                      href={`/business#lead-${selected.source_lead_id}`}
+                    >
+                      Open Researcher lead
+                    </a>
+                  )}
+                  {selected.source_lead_id && selected.source_thread_id ? ' · ' : ''}
+                  {selected.source_thread_id && (
+                    <a
+                      className="inline-link"
+                      href={`/email?thread=${encodeURIComponent(selected.source_thread_id)}`}
+                    >
+                      Open email thread
+                    </a>
+                  )}
+                </p>
+              )}
               <blockquote className="wb-failed-prompt">{selected.prompt}</blockquote>
               <div className="wb-action-row">
                 <button
@@ -2623,7 +2658,7 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                 {site.status === 'failed' ? (
                   <div aria-hidden="true" className="wb-thumb wb-thumb-failed">
                     <span className="wb-thumb-error">
-                      {site.draft ? 'Draft from quote' : 'Build failed'}
+                      {site.draft ? draftSourceLabel(site) : 'Build failed'}
                     </span>
                   </div>
                 ) : (
@@ -2716,6 +2751,27 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                   {site.status === 'failed' && (
                     <p className="wb-site-error">
                       {site.error || 'Nexus could not finish this site.'}
+                    </p>
+                  )}
+                  {(site.source_lead_id || site.source_thread_id) && (
+                    <p className="wb-site-meta">
+                      {site.source_lead_id && (
+                        <a
+                          className="inline-link"
+                          href={`/business#lead-${site.source_lead_id}`}
+                        >
+                          Open lead
+                        </a>
+                      )}
+                      {site.source_lead_id && site.source_thread_id ? ' · ' : ''}
+                      {site.source_thread_id && (
+                        <a
+                          className="inline-link"
+                          href={`/email?thread=${encodeURIComponent(site.source_thread_id)}`}
+                        >
+                          Open email thread
+                        </a>
+                      )}
                     </p>
                   )}
                   <div className="wb-site-actions">

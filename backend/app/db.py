@@ -391,6 +391,8 @@ CREATE TABLE IF NOT EXISTS built_sites (
     sale_watch_last_changed_at TEXT,
     draft INTEGER NOT NULL DEFAULT 0,
     source_quote_id TEXT,
+    source_lead_id TEXT,
+    source_thread_id TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -654,6 +656,71 @@ CREATE TABLE IF NOT EXISTS business_quotes (
 
 CREATE INDEX IF NOT EXISTS idx_business_quotes_user_created
     ON business_quotes (user_id, created_at DESC);
+
+-- Researcher leads: public-fact business profiles, review status, outreach
+-- history and the link to the email thread and Builder draft.
+CREATE TABLE IF NOT EXISTS researcher_leads (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    company_id TEXT,
+    query TEXT NOT NULL DEFAULT '',
+    niche TEXT NOT NULL DEFAULT '',
+    place TEXT NOT NULL DEFAULT '',
+    name TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT '',
+    address TEXT NOT NULL DEFAULT '',
+    phone TEXT NOT NULL DEFAULT '',
+    email TEXT NOT NULL DEFAULT '',
+    website TEXT NOT NULL DEFAULT '',
+    website_status TEXT NOT NULL DEFAULT 'none',
+    socials_json TEXT NOT NULL DEFAULT '{}',
+    offerings_json TEXT NOT NULL DEFAULT '[]',
+    missing_online_json TEXT NOT NULL DEFAULT '[]',
+    sources_json TEXT NOT NULL DEFAULT '[]',
+    profile_json TEXT NOT NULL DEFAULT '{}',
+    source TEXT NOT NULL DEFAULT '',
+    source_url TEXT NOT NULL DEFAULT '',
+    score INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'review',
+    suggested_email_subject TEXT NOT NULL DEFAULT '',
+    suggested_email_body TEXT NOT NULL DEFAULT '',
+    email_thread_id TEXT,
+    sent_message_id TEXT,
+    sent_at TEXT,
+    outreach_error TEXT NOT NULL DEFAULT '',
+    replied_at TEXT,
+    reply_body TEXT NOT NULL DEFAULT '',
+    reply_classification TEXT NOT NULL DEFAULT '',
+    reply_alert TEXT NOT NULL DEFAULT '',
+    built_site_id TEXT,
+    draft_status TEXT NOT NULL DEFAULT 'none',
+    draft_error TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_researcher_leads_user_created
+    ON researcher_leads (user_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_researcher_leads_user_status
+    ON researcher_leads (user_id, status);
+
+CREATE TABLE IF NOT EXISTS researcher_outreach_sends (
+    id TEXT PRIMARY KEY,
+    lead_id TEXT NOT NULL,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    recipient TEXT NOT NULL,
+    sent_at TEXT NOT NULL,
+    message_id TEXT NOT NULL DEFAULT '',
+    thread_id TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_researcher_sends_lead
+    ON researcher_outreach_sends (lead_id);
+
+CREATE INDEX IF NOT EXISTS idx_researcher_sends_user_sent
+    ON researcher_outreach_sends (user_id, sent_at);
 
 CREATE TABLE IF NOT EXISTS knowledge_entries (
     user_id TEXT NOT NULL DEFAULT 'local-owner',
@@ -1025,6 +1092,8 @@ def _initialize(path: str | Path) -> None:
             ("sale_watch_last_changed_at", "TEXT"),
             ("draft", "INTEGER NOT NULL DEFAULT 0"),
             ("source_quote_id", "TEXT"),
+            ("source_lead_id", "TEXT"),
+            ("source_thread_id", "TEXT"),
         ):
             if name not in built_site_columns:
                 connection.execute(

@@ -214,6 +214,14 @@ function EmailPage() {
     }
   }, [])
 
+  useEffect(() => {
+    if (threads.length === 0) return
+    const requested = new URLSearchParams(window.location.search).get('thread')
+    if (requested && threads.some((thread) => thread.thread_id === requested)) {
+      setSelectedThreadId(requested)
+    }
+  }, [threads])
+
   const readOnly = selected?.status === 'sent'
   const editable = selected !== null && !readOnly
   const dirty =

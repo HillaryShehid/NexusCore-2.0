@@ -154,9 +154,9 @@ def _reply_failure_text(exc: Exception) -> str:
 
 
 def generate_inbound_reply(
-    gateway: ModelGateway, inbound: dict[str, Any]
+    gateway: ModelGateway, inbound: dict[str, Any], profile_context: str = ""
 ) -> dict[str, str]:
-    prompt = inbound_reply_prompt(inbound)
+    prompt = inbound_reply_prompt(inbound, profile_context=profile_context)
     reply = gateway.reply(
         [{"role": "user", "content": prompt}],
         context=INBOUND_REPLY_RULES,
@@ -181,6 +181,7 @@ def deliver_inbound_reply(
     gateway: ModelGateway,
     *,
     allow_statuses: tuple[str, ...] = ("pending", "failed"),
+    profile_context: str = "",
 ) -> dict[str, Any]:
     """Write and send one reply to an inbound stored message, once."""
     message_id = str(stored_message.get("message_id") or "").strip()
@@ -215,7 +216,9 @@ def deliver_inbound_reply(
         reply_subject = reply_subject[4:]
 
     try:
-        reply = generate_inbound_reply(gateway, current)
+        reply = generate_inbound_reply(
+            gateway, current, profile_context=profile_context
+        )
     except Exception as exc:  # noqa: BLE001 - a reply failure is stored, not retried
         text = _reply_failure_text(exc)
         logger.warning("Nexus auto-reply model failed for %s: %s", message_id, text)
@@ -400,9 +403,34 @@ def sync_agentmail_inbox(
                         message_id, "skipped", error=skip_reason
                     )
                     continue
+                outreach_result: dict[str, Any] = {"matched": False}
+                try:
+                    from app.services.researcher_outreach import handle_outreach_reply
+
+                    outreach_result = handle_outreach_reply(
+                        database_path, stored, match
+                    )
+                except Exception:  # noqa: BLE001 - inbox sync must keep going
+                    logger.exception(
+                        "Could not apply Researcher reply handling for %s.", message_id
+                    )
+                if outreach_result.get("matched") and outreach_result.get("skip_auto_reply"):
+                    inbox_store.finish_auto_reply(
+                        message_id,
+                        "skipped",
+                        error=str(
+                            outreach_result.get("reason")
+                            or "This reply needs the owner."
+                        ),
+                    )
+                    continue
                 if auto_reply and gateway is not None:
                     result = deliver_inbound_reply(
-                        email_store, inbox_store, stored, gateway
+                        email_store,
+                        inbox_store,
+                        stored,
+                        gateway,
+                        profile_context=str(outreach_result.get("profile_context") or ""),
                     )
                     if result.get("auto_reply_status") == "replied":
                         auto_replied += 1
@@ -479,6 +507,12 @@ def run_email_scheduler(
                         "AgentMail inbox poll finished with a problem: %s",
                         result["errors"],
                     )
+                try:
+                    from app.services.researcher_outreach import process_outreach_queue
+
+                    process_outreach_queue(database_path)
+                except Exception:  # noqa: BLE001 - queue sending must not stop polling
+                    logger.exception("Researcher outreach queue failed; waiting for the next pass.")
             except Exception:  # noqa: BLE001 - a scheduler loop must keep running
                 logger.exception("AgentMail inbox poll failed; waiting for the next pass.")
         stop.wait(max(0.5, float(interval)))

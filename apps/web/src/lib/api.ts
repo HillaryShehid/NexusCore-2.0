@@ -1872,6 +1872,176 @@ export function retryBusinessQuote(quoteId: string): Promise<BusinessQuote> {
   )
 }
 
+export type ResearcherLeadStatus =
+  | 'review'
+  | 'approved'
+  | 'queued'
+  | 'sending'
+  | 'sent'
+  | 'replied'
+  | 'interested'
+  | 'not_interested'
+  | 'draft_started'
+  | 'failed'
+  | 'skipped'
+  | 'removed'
+
+export type ResearcherSourceLink = {
+  label: string
+  url: string
+}
+
+export type ResearcherLead = {
+  id: string
+  company_id: string | null
+  query: string
+  niche: string
+  place: string
+  name: string
+  category: string
+  address: string
+  phone: string
+  email: string
+  website: string
+  website_status: BusinessWebsiteStatus
+  socials: Record<string, string>
+  offerings: string[]
+  missing_online: string[]
+  sources: ResearcherSourceLink[]
+  profile: Record<string, unknown>
+  source: string
+  source_url: string
+  score: number
+  status: ResearcherLeadStatus
+  suggested_email: string
+  suggested_email_subject: string
+  suggested_email_body: string
+  email_thread_id: string | null
+  sent_message_id: string | null
+  sent_at: string | null
+  outreach_error: string
+  replied_at: string | null
+  reply_body: string
+  reply_classification: string
+  reply_alert: string
+  built_site_id: string | null
+  draft_status: 'none' | 'started' | 'built' | 'failed'
+  draft_error: string
+  created_at: string
+  updated_at: string
+}
+
+export type ResearcherQuota = {
+  limits: Record<string, number>
+  window: string
+  limit: number
+  used: number
+  remaining: number
+  limit_reached: boolean
+  next_available_at: string | null
+  note: string
+  queued: number
+}
+
+export type ResearcherOverview = {
+  leads: ResearcherLead[]
+  alerts: ResearcherLead[]
+  counts: Record<string, number>
+  quota: ResearcherQuota
+}
+
+export type ResearcherRunResult = {
+  query: string
+  city: string
+  niche: string
+  found: number
+  weak_found: number
+  created: number
+  existing: number
+  leads: ResearcherLead[]
+  quota: ResearcherQuota
+}
+
+export type ResearcherOutreachResult = {
+  sent: number
+  queued: number
+  failed: number
+  skipped: number
+  note: string
+  quota: ResearcherQuota
+  leads: ResearcherLead[]
+}
+
+export type ResearcherBuildResult = {
+  lead: ResearcherLead
+  site: BuiltSite
+  created: boolean
+}
+
+export function getResearcherOverview(): Promise<ResearcherOverview> {
+  return request<ResearcherOverview>('/api/business/researcher/leads')
+}
+
+export function runResearcherSearch(
+  query: string,
+  limit = 5,
+): Promise<ResearcherRunResult> {
+  return jsonPost<ResearcherRunResult>('/api/business/researcher/runs', { query, limit })
+}
+
+export function approveAllResearcherLeads(): Promise<ResearcherOverview & { approved: number }> {
+  return request<ResearcherOverview & { approved: number }>(
+    '/api/business/researcher/leads/approve-all',
+    { method: 'POST' },
+  )
+}
+
+export function approveResearcherLead(leadId: string): Promise<ResearcherLead> {
+  return request<ResearcherLead>(
+    `/api/business/researcher/leads/${encodeURIComponent(leadId)}/approve`,
+    { method: 'POST' },
+  )
+}
+
+export function removeResearcherLead(leadId: string): Promise<ResearcherLead> {
+  return request<ResearcherLead>(
+    `/api/business/researcher/leads/${encodeURIComponent(leadId)}/remove`,
+    { method: 'POST' },
+  )
+}
+
+export function updateResearcherLeadEmail(
+  leadId: string,
+  email: string,
+): Promise<ResearcherLead> {
+  return jsonPatch<ResearcherLead>(
+    `/api/business/researcher/leads/${encodeURIComponent(leadId)}`,
+    { email },
+  )
+}
+
+export function startResearcherOutreach(
+  leadIds?: string[],
+): Promise<ResearcherOutreachResult> {
+  return jsonPost<ResearcherOutreachResult>('/api/business/researcher/outreach', {
+    ...(leadIds ? { lead_ids: leadIds } : {}),
+  })
+}
+
+export function buildResearcherDraft(leadId: string): Promise<ResearcherBuildResult> {
+  return request<ResearcherBuildResult>(
+    `/api/business/researcher/leads/${encodeURIComponent(leadId)}/build`,
+    { method: 'POST' },
+  )
+}
+
+export function ackResearcherAlert(leadId: string): Promise<ResearcherLead> {
+  return request<ResearcherLead>(
+    `/api/business/researcher/leads/${encodeURIComponent(leadId)}/ack`,
+    { method: 'POST' },
+  )
+}
+
 export function listLedgerEntries(): Promise<LedgerEntry[]> {
   return request<LedgerEntry[]>('/api/business/entries')
 }
@@ -2168,6 +2338,8 @@ export type BuiltSiteSummary = {
   sale_watch_last_changed_at?: string | null
   draft?: boolean
   source_quote_id?: string | null
+  source_lead_id?: string | null
+  source_thread_id?: string | null
   created_at: string
   updated_at: string
 }
@@ -2200,6 +2372,8 @@ export function buildBuiltSite(
     preset?: string | null
     vibe?: string | null
     source_quote_id?: string | null
+    source_lead_id?: string | null
+    source_thread_id?: string | null
     model?: string | null
   },
   signal?: AbortSignal,

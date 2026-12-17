@@ -15,8 +15,9 @@ Two details learned the hard way against the live service:
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Sequence
+from urllib.parse import urlparse
 
 import httpx
 
@@ -52,6 +53,12 @@ class Business:
     phone: str | None
     address: str | None
     osm: str
+    category: str = ""
+    email: str | None = None
+    socials: dict[str, str] = field(default_factory=dict)
+    offerings: tuple[str, ...] = ()
+    description: str | None = None
+    source_url: str = ""
 
 
 def _clean(value: str) -> str:
@@ -98,12 +105,33 @@ def geocode_city(city: str, *, timeout: float = GEOCODE_TIMEOUT) -> Area:
     )
 
 
+def _search_pattern(niche: str) -> str:
+    """Match the niche as written and its common singular form."""
+    term = _clean(niche)
+    lowered = term.lower()
+    singular = ""
+    if lowered.endswith("ies") and len(lowered) > 3:
+        singular = term[:-3] + "y"
+    elif lowered.endswith("s") and not lowered.endswith("ss") and len(lowered) > 2:
+        singular = term[:-1]
+    if singular and singular.lower() != lowered:
+        return f"{term}|{singular}"
+    return term
+
+
 def build_query(bbox: tuple[float, float, float, float], niche: str) -> str:
     south, west, north, east = bbox
-    term = _clean(niche)
+    term = _search_pattern(niche)
+    box = f"({south:.4f},{west:.4f},{north:.4f},{east:.4f})"
     return (
         "[out:json][timeout:25];\n"
-        f'nwr["name"~"{term}",i]({south:.4f},{west:.4f},{north:.4f},{east:.4f});\n'
+        "(\n"
+        f'  nwr["name"~"{term}",i]{box};\n'
+        f'  nwr["shop"~"{term}",i]{box};\n'
+        f'  nwr["amenity"~"{term}",i]{box};\n'
+        f'  nwr["cuisine"~"{term}",i]{box};\n'
+        f'  nwr["craft"~"{term}",i]{box};\n'
+        ");\n"
         f"out tags center {MAX_CANDIDATES};"
     )
 
@@ -134,6 +162,125 @@ def _phone(tags: dict[str, Any]) -> str | None:
     return str(phone).strip() or None
 
 
+_EMAIL_PATTERN = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")
+_SOCIAL_HOSTS = {
+    "facebook.com": "facebook",
+    "www.facebook.com": "facebook",
+    "m.facebook.com": "facebook",
+    "instagram.com": "instagram",
+    "www.instagram.com": "instagram",
+    "linktr.ee": "linktree",
+    "www.linktr.ee": "linktree",
+    "tiktok.com": "tiktok",
+    "www.tiktok.com": "tiktok",
+    "twitter.com": "twitter",
+    "x.com": "twitter",
+    "www.twitter.com": "twitter",
+}
+
+
+def _email(tags: dict[str, Any]) -> str | None:
+    raw = tags.get("email") or tags.get("contact:email")
+    if not raw:
+        return None
+    cleaned = str(raw).strip().lower()
+    if cleaned.startswith("mailto:"):
+        cleaned = cleaned[7:].strip()
+    return cleaned if _EMAIL_PATTERN.match(cleaned) else None
+
+
+def _social_url(value: Any) -> str | None:
+    if not value:
+        return None
+    url = str(value).strip()
+    if not url:
+        return None
+    if not re.match(r"^https?://", url, re.IGNORECASE):
+        url = f"https://{url.lstrip('/')}"
+    return url
+
+
+def _socials(tags: dict[str, Any]) -> dict[str, str]:
+    socials: dict[str, str] = {}
+    for key, tag_names in (
+        ("instagram", ("contact:instagram", "instagram")),
+        ("facebook", ("contact:facebook", "facebook")),
+        ("google", ("contact:google", "google")),
+        ("twitter", ("contact:twitter", "twitter")),
+        ("tiktok", ("contact:tiktok", "tiktok")),
+    ):
+        for tag in tag_names:
+            url = _social_url(tags.get(tag))
+            if url:
+                socials[key] = url
+                break
+    return socials
+
+
+def _humanize(value: Any) -> str:
+    cleaned = " ".join(str(value or "").replace("_", " ").replace(";", ", ").split())
+    return cleaned[:1].upper() + cleaned[1:] if cleaned else ""
+
+
+def _category(tags: dict[str, Any]) -> str:
+    for key in ("shop", "amenity", "office", "tourism", "leisure", "healthcare", "craft"):
+        value = tags.get(key)
+        if value and str(value).strip():
+            return _humanize(value)
+    cuisine = tags.get("cuisine")
+    if cuisine and str(cuisine).strip():
+        return _humanize(str(cuisine).split(";")[0])
+    return ""
+
+
+def _offerings(tags: dict[str, Any]) -> tuple[str, ...]:
+    """Collect only facts that are written in the public map tags."""
+    items: list[str] = []
+    seen: set[str] = set()
+
+    def add(label: str, value: Any) -> None:
+        cleaned = " ".join(str(value or "").replace("_", " ").split())
+        if not cleaned:
+            return
+        text = f"{label}: {cleaned}" if label else cleaned
+        key = text.casefold()
+        if key in seen:
+            return
+        seen.add(key)
+        items.append(text[:240])
+
+    description = tags.get("description")
+    if description:
+        add("", description)
+    for tag, label in (
+        ("cuisine", "Cuisine"),
+        ("products", "Products"),
+        ("services", "Services"),
+        ("craft", "Craft"),
+        ("specialty", "Specialty"),
+        ("opening_hours", "Hours"),
+    ):
+        if tags.get(tag):
+            add(label, tags.get(tag))
+    for tag, label in (
+        ("takeaway", "Takeaway"),
+        ("delivery", "Delivery"),
+        ("outdoor_seating", "Outdoor seating"),
+        ("wheelchair", "Wheelchair access"),
+    ):
+        value = str(tags.get(tag) or "").strip().lower()
+        if value in {"yes", "true", "1"}:
+            add("", label)
+    return tuple(items)
+
+
+def _source_url(osm: str) -> str:
+    kind, _, ident = osm.partition("/")
+    if kind in {"node", "way", "relation"} and ident:
+        return f"https://www.openstreetmap.org/{kind}/{ident}"
+    return "https://www.openstreetmap.org/"
+
+
 def parse_businesses(payload: Any) -> list[Business]:
     elements = payload.get("elements") if isinstance(payload, dict) else None
     if not isinstance(elements, list):
@@ -149,13 +296,29 @@ def parse_businesses(payload: Any) -> list[Business]:
         name = " ".join(str(tags.get("name", "")).split())
         if not name:
             continue
+        osm = f"{element.get('type', 'node')}/{element.get('id', '')}"
+        website = _website(tags.get("website") or tags.get("contact:website"))
+        socials = _socials(tags)
+        # A Facebook or Instagram page is a social profile, not a real website.
+        if website:
+            host = (urlparse(website).hostname or "").lower()
+            platform = _SOCIAL_HOSTS.get(host)
+            if platform:
+                socials.setdefault(platform, website)
+                website = None
         businesses.append(
             Business(
                 name=name,
-                website=_website(tags.get("website") or tags.get("contact:website")),
+                website=website,
                 phone=_phone(tags),
                 address=_address(tags),
-                osm=f"{element.get('type', 'node')}/{element.get('id', '')}",
+                osm=osm,
+                category=_category(tags),
+                email=_email(tags),
+                socials=socials,
+                offerings=_offerings(tags),
+                description=str(tags.get("description") or "").strip() or None,
+                source_url=_source_url(osm),
             )
         )
     return businesses
@@ -183,6 +346,91 @@ def _ask_mirror(url: str, query: str, timeout: float) -> list[Business] | None:
     return parse_businesses(payload)
 
 
+def _nominatim_businesses(city: str, niche: str, *, timeout: float = GEOCODE_TIMEOUT) -> list[Business]:
+    """Fallback public search through Nominatim when Overpass is busy."""
+    params = {
+        "q": f"{niche.strip()} in {city.strip()}",
+        "format": "jsonv2",
+        "addressdetails": 1,
+        "extratags": 1,
+        "namedetails": 1,
+        "limit": 50,
+    }
+    try:
+        response = httpx.get(
+            NOMINATIM_URL,
+            params=params,
+            timeout=timeout,
+            headers={"User-Agent": USER_AGENT},
+        )
+        response.raise_for_status()
+        results = response.json()
+    except (httpx.HTTPError, ValueError):
+        return []
+    if not isinstance(results, list):
+        return []
+    elements: list[dict[str, Any]] = []
+    for item in results:
+        if not isinstance(item, dict):
+            continue
+        category = str(item.get("category") or "").strip().lower()
+        kind = str(item.get("type") or "").strip().lower()
+        if category in {"boundary", "place", "highway", "railway", "waterway", "natural"}:
+            continue
+        if category not in {
+            "shop",
+            "amenity",
+            "office",
+            "tourism",
+            "leisure",
+            "healthcare",
+            "craft",
+            "cuisine",
+            "catering",
+        }:
+            continue
+        name = str(item.get("name") or "").strip()
+        if not name:
+            namedetails = item.get("namedetails")
+            if isinstance(namedetails, dict):
+                name = str(namedetails.get("name") or "").strip()
+        if not name:
+            continue
+        extratags = item.get("extratags") if isinstance(item.get("extratags"), dict) else {}
+        address = item.get("address") if isinstance(item.get("address"), dict) else {}
+        tags: dict[str, Any] = {"name": name}
+        if category in {"shop", "amenity", "office", "tourism", "leisure", "healthcare", "craft"}:
+            tags[category] = kind
+        elif category == "cuisine":
+            tags["cuisine"] = kind
+        elif category == "catering":
+            tags["amenity"] = "cafe"
+        for key, value in extratags.items():
+            if value is not None and str(value).strip():
+                tags[str(key)] = value
+        for tag, source_key in (
+            ("addr:housenumber", "house_number"),
+            ("addr:street", "road"),
+            ("addr:city", "city"),
+        ):
+            if address.get(source_key):
+                tags[tag] = address[source_key]
+        if not tags.get("addr:street") and item.get("display_name"):
+            tags["addr:street"] = str(item["display_name"]).split(",")[0].strip()
+        osm_type = str(item.get("osm_type") or "node")
+        osm_id = str(item.get("osm_id") or "")
+        if not osm_id:
+            continue
+        elements.append(
+            {
+                "type": osm_type,
+                "id": osm_id,
+                "tags": tags,
+            }
+        )
+    return parse_businesses({"elements": elements})
+
+
 def fetch_businesses(
     city: str,
     niche: str,
@@ -191,11 +439,20 @@ def fetch_businesses(
     timeout: float = MIRROR_TIMEOUT,
 ) -> list[Business]:
     query = build_query(geocode_city(city).bbox, niche)
+    overpass_answered = False
     for url in urls:
         businesses = _ask_mirror(url, query, timeout)
         if businesses is not None:
-            return businesses
+            overpass_answered = True
+            if businesses:
+                return businesses
+            break
 
+    fallback = _nominatim_businesses(city, niche)
+    if fallback:
+        return fallback
+    if overpass_answered:
+        return []
     raise OverpassError(
         "None of the free OpenStreetMap (Overpass) servers answered just now. "
         "They rate-limit heavily; wait a minute and try again."

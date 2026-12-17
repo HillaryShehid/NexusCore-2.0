@@ -2454,6 +2454,28 @@ function handleDemoBusiness(
   const has = (key: string) => Object.prototype.hasOwnProperty.call(payload, key)
   const today = query.get('today') || todayKey()
 
+  if (id === 'researcher') {
+    if (sub === 'leads' && !subId && method === 'GET') {
+      return done({
+        leads: [],
+        alerts: [],
+        counts: {},
+        quota: {
+          limits: { first_hour: 3, first_day: 5, first_week: 10, per_day: 100 },
+          window: 'first_hour',
+          limit: 3,
+          used: 0,
+          remaining: 3,
+          limit_reached: false,
+          next_available_at: null,
+          note: 'AgentMail limits: 3 different recipients in the first hour, 5 in the first day, 10 in the first week, then 100 a day.',
+          queued: 0,
+        },
+      })
+    }
+    return { handled: false }
+  }
+
   if (id === 'quotes') {
     if (!sub && method === 'GET') {
       return done(

@@ -958,7 +958,7 @@ class OwnerToolExecutor:
                     # Keep the overview compact so every table name fits in the
                     # tool output budget; full columns are one table-name ask away.
                     summary: list[str] = []
-                    for table in matches[:40]:
+                    for table in matches[:60]:
                         quoted = '"' + table.replace('"', '""') + '"'
                         columns = connection.execute(
                             f"PRAGMA table_info({quoted})"
@@ -986,7 +986,7 @@ class OwnerToolExecutor:
                             f"{table} ({len(columns)} columns): "
                             + (", ".join(parts) if parts else "(no columns)")
                         )
-                if len(matches) > 40:
+                if len(matches) > 60:
                     lines.append(
                         "… more tables not shown; ask for a specific table name."
                     )

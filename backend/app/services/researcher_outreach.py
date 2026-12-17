@@ -1,0 +1,786 @@
+"""Researcher outreach, reply handling and Builder handoff.
+
+The flow is deliberately plain and auditable:
+
+1. Search OpenStreetMap for local businesses, keep only ones with no website
+   or an observed weak website, and save a public-fact profile as a lead.
+2. The owner approves leads. Start outreach sends one personal email per
+   business from the shared AgentMail mailbox, respecting the mailbox ramp
+   limits and queuing the rest for later.
+3. The existing inbox poll passes replies here. Nexus answers simple questions
+   from the profile, alerts the owner when a reply is interested or needs a
+   decision, and starts a Builder draft when a business is interested or the
+   owner says "build it".
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable
+
+from app.core.config import settings
+from app.services import agentmail_service
+from app.services.agentmail_service import (
+    AGENTMAIL_FROM_EMAIL,
+    AgentMailRateLimitError,
+)
+from app.services.built_site_store import BuiltSiteStore
+from app.services.business_foundation_store import BusinessFoundationStore
+from app.services.email_inbox_store import EmailInboxStore
+from app.services.email_store import EmailStore
+from app.services.overpass import OverpassError
+from app.services.researcher import (
+    UNSUBSCRIBE_LINE,
+    build_profile,
+    research_leads,
+)
+from app.services.researcher_store import ResearcherStore
+
+logger = logging.getLogger(__name__)
+
+_EMAIL_PATTERN = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")
+_QUERY_PATTERN = re.compile(r"^(.*?)\s+(?:in|near)\s+(.+)$", re.IGNORECASE)
+
+
+class OutreachError(RuntimeError):
+    """Outreach cannot start or continue right now."""
+
+
+def parse_search_query(query: str) -> tuple[str, str]:
+    """Turn "bakeries in Toronto" into (city, niche)."""
+    cleaned = " ".join((query or "").split())
+    if not cleaned:
+        raise ValueError("Write what to search, for example 'bakeries in Toronto'.")
+    match = _QUERY_PATTERN.match(cleaned)
+    if match:
+        niche, city = match.group(1).strip(" ,"), match.group(2).strip(" ,")
+    elif "," in cleaned:
+        niche, city = (part.strip() for part in cleaned.split(",", 1))
+    else:
+        raise ValueError(
+            "Write it as 'niche in place', for example 'bakeries in Toronto'."
+        )
+    if len(city) < 2 or len(niche) < 2:
+        raise ValueError(
+            "Write it as 'niche in place', for example 'bakeries in Toronto'."
+        )
+    return city[:80], niche[:60]
+
+
+def _now_iso(now: datetime | None = None) -> str:
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=timezone.utc)
+    return current.astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
+def _ensure_unsubscribe(body: str) -> str:
+    if "unsubscribe" in body.lower():
+        return body
+    return f"{body.rstrip()}\n\n{UNSUBSCRIBE_LINE}\n"
+
+
+def _company_fields(profile: dict[str, Any], place: str) -> dict[str, Any]:
+    socials = profile.get("socials") if isinstance(profile.get("socials"), dict) else {}
+    offerings = profile.get("what_they_offer") if isinstance(profile.get("what_they_offer"), list) else []
+    services = "; ".join(str(item) for item in offerings if str(item).strip())
+    if not services:
+        services = str(profile.get("category") or "")
+    return {
+        "company_name": str(profile.get("name") or "").strip(),
+        "location": str(profile.get("address") or place or "").strip(),
+        "services": services[:1000],
+        "website_status": str(profile.get("website_status") or "none"),
+        "social_google": str(socials.get("google") or ""),
+        "social_instagram": str(socials.get("instagram") or ""),
+        "social_facebook": str(socials.get("facebook") or ""),
+        "phone": str(profile.get("phone") or ""),
+        "email": str(profile.get("suggested_email") or profile.get("email") or "").lower(),
+        "source": "Researcher · OpenStreetMap",
+        "status": "new",
+        "notes": "",
+        "research_profile": profile,
+    }
+
+
+def _save_company(
+    business_store: BusinessFoundationStore,
+    user_id: str,
+    profile: dict[str, Any],
+    place: str,
+) -> str:
+    fields = _company_fields(profile, place)
+    existing = next(
+        (
+            company
+            for company in business_store.list_companies(user_id, limit=1000)
+            if company["company_name"].strip().lower() == fields["company_name"].lower()
+        ),
+        None,
+    )
+    if existing is None:
+        created = business_store.create_company(user_id, fields)
+        return str(created["id"])
+    changes: dict[str, Any] = {"research_profile": profile}
+    for key in (
+        "location",
+        "services",
+        "social_google",
+        "social_instagram",
+        "social_facebook",
+        "phone",
+        "email",
+    ):
+        if not existing.get(key) and fields.get(key):
+            changes[key] = fields[key]
+    if not existing.get("source"):
+        changes["source"] = fields["source"]
+    if existing.get("website_status") in (None, "", "none") and fields["website_status"] != "none":
+        changes["website_status"] = fields["website_status"]
+    business_store.update_company(user_id, str(existing["id"]), changes)
+    return str(existing["id"])
+
+
+def run_research(
+    user_id: str,
+    query: str,
+    *,
+    limit: int = 5,
+    database_path: str | Path | None = None,
+    store: ResearcherStore | None = None,
+    business_store: BusinessFoundationStore | None = None,
+) -> dict[str, Any]:
+    """Search public map data, keep weak/no-website businesses, save leads."""
+    city, niche = parse_search_query(query)
+    path = Path(database_path or settings.database_path)
+    store = store or ResearcherStore(path)
+    business_store = business_store or BusinessFoundationStore(path)
+    leads, found = research_leads(city, niche, limit=max(1, min(int(limit), 25)))
+    weak = [lead for lead in leads if lead.problems]
+    created: list[dict[str, Any]] = []
+    existing: list[dict[str, Any]] = []
+    for lead in weak:
+        profile = build_profile(lead, city, niche)
+        company_id = _save_company(business_store, user_id, profile, city)
+        prior = store.find_existing(
+            user_id,
+            name=lead.name,
+            address=lead.address or "",
+            company_id=company_id,
+        )
+        if prior is not None:
+            existing.append(prior)
+            continue
+        saved = store.create_lead(
+            user_id,
+            profile,
+            company_id=company_id,
+            query=f"{niche} in {city}",
+            niche=niche,
+            place=city,
+        )
+        created.append(saved)
+    return {
+        "query": f"{niche} in {city}",
+        "city": city,
+        "niche": niche,
+        "found": found,
+        "weak_found": len(weak),
+        "created": len(created),
+        "existing": len(existing),
+        "leads": [*created, *existing],
+        "quota": store.quota(user_id),
+    }
+
+
+def overview(
+    user_id: str,
+    *,
+    database_path: str | Path | None = None,
+    store: ResearcherStore | None = None,
+) -> dict[str, Any]:
+    path = Path(database_path or settings.database_path)
+    store = store or ResearcherStore(path)
+    leads = store.list_leads(user_id)
+    return {
+        "leads": leads,
+        "alerts": [lead for lead in leads if lead.get("reply_alert")],
+        "counts": store.counts(user_id),
+        "quota": store.quota(user_id),
+    }
+
+
+def _queue_remaining(
+    store: ResearcherStore, user_id: str, candidates: list[dict[str, Any]]
+) -> int:
+    queued = 0
+    for lead in candidates:
+        try:
+            current = store.get_lead(user_id, lead["id"])
+        except LookupError:
+            continue
+        if current["status"] == "approved":
+            store.update_lead(user_id, lead["id"], status="queued")
+            queued += 1
+    return queued
+
+
+def send_outreach(
+    user_id: str,
+    lead_ids: list[str] | None = None,
+    *,
+    database_path: str | Path | None = None,
+    mailer: Callable[..., dict[str, Any]] | None = None,
+    now: datetime | None = None,
+    store: ResearcherStore | None = None,
+    business_store: BusinessFoundationStore | None = None,
+    inbox_store: EmailInboxStore | None = None,
+    email_store: EmailStore | None = None,
+) -> dict[str, Any]:
+    """Send approved/queued leads once, respecting AgentMail ramp limits."""
+    path = Path(database_path or settings.database_path)
+    store = store or ResearcherStore(path)
+    business_store = business_store or BusinessFoundationStore(path)
+    inbox_store = inbox_store if inbox_store is not None else EmailInboxStore(path)
+    email_store = email_store if email_store is not None else EmailStore(path)
+    if mailer is None:
+        if not agentmail_service.agentmail_configured():
+            raise OutreachError(
+                "AgentMail is not configured. Set AGENTMAIL_API_KEY on the server."
+            )
+        mailer = agentmail_service.send_message
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=timezone.utc)
+    current = current.astimezone(timezone.utc)
+
+    if lead_ids:
+        candidates: list[dict[str, Any]] = []
+        for lead_id in lead_ids:
+            try:
+                lead = store.get_lead(user_id, lead_id)
+            except LookupError:
+                continue
+            if lead["status"] in {"approved", "queued"}:
+                candidates.append(lead)
+    else:
+        candidates = list(
+            reversed(store.list_leads(user_id, statuses=("approved", "queued"), limit=200))
+        )
+
+    sent = queued = failed = skipped = 0
+    note = ""
+    if not candidates:
+        return {
+            "sent": 0,
+            "queued": 0,
+            "failed": 0,
+            "skipped": 0,
+            "note": "No approved leads are waiting. Approve the leads you want first.",
+            "quota": store.quota(user_id, now=current),
+            "leads": store.list_leads(user_id),
+        }
+
+    quota = store.quota(user_id, now=current)
+    if quota["limit_reached"]:
+        queued = _queue_remaining(store, user_id, candidates)
+        return {
+            "sent": 0,
+            "queued": queued,
+            "failed": 0,
+            "skipped": 0,
+            "note": quota["note"],
+            "quota": store.quota(user_id, now=current),
+            "leads": store.list_leads(user_id),
+        }
+
+    rate_limited = False
+    rate_note = ""
+    for index, candidate in enumerate(candidates):
+        quota = store.quota(user_id, now=current)
+        if quota["limit_reached"]:
+            queued += _queue_remaining(store, user_id, candidates[index:])
+            note = quota["note"]
+            break
+        lead = store.get_lead(user_id, candidate["id"])
+        if lead["status"] not in {"approved", "queued"}:
+            continue
+        recipient = str(lead.get("email") or "").strip().lower()
+        if not recipient or not _EMAIL_PATTERN.match(recipient):
+            store.update_lead(
+                user_id,
+                lead["id"],
+                status="failed",
+                outreach_error="No valid email address. Add one, then approve the lead again.",
+            )
+            failed += 1
+            continue
+        if store.has_sent_to_recipient(user_id, recipient):
+            store.update_lead(
+                user_id,
+                lead["id"],
+                status="skipped",
+                outreach_error="This address was already emailed. One email per business.",
+            )
+            skipped += 1
+            continue
+        if not store.claim_send(user_id, lead["id"]):
+            continue
+        subject = str(lead.get("suggested_email_subject") or "").strip()
+        if not subject:
+            subject = f"Quick question about {lead['name']}"
+        body = _ensure_unsubscribe(str(lead.get("suggested_email_body") or "").strip())
+        if not body.strip():
+            body = _ensure_unsubscribe(
+                f"Hi there,\n\nI came across {lead['name']} and would like to help with a simple website.\n\nHillaryShehid\ntzhhmsites"
+            )
+        try:
+            result = mailer(recipients=[recipient], subject=subject, body=body)
+        except AgentMailRateLimitError as exc:
+            store.update_lead(
+                user_id,
+                lead["id"],
+                status="queued",
+                outreach_error=str(exc)[:1000],
+            )
+            queued += 1
+            rate_limited = True
+            rate_note = str(exc)
+            queued += _queue_remaining(store, user_id, candidates[index + 1 :])
+            break
+        except Exception as exc:  # noqa: BLE001 - one failed lead must not stop the rest
+            store.update_lead(
+                user_id,
+                lead["id"],
+                status="failed",
+                outreach_error=str(exc)[:1000] or "Nexus could not send this email.",
+            )
+            failed += 1
+            continue
+        message_id = str(result.get("message_id") or "").strip()
+        thread_id = str(result.get("thread_id") or "").strip()
+        sent_at = _now_iso(current)
+        store.record_send(
+            user_id,
+            lead["id"],
+            recipient=recipient,
+            message_id=message_id,
+            thread_id=thread_id,
+            sent_at=sent_at,
+        )
+        try:
+            email_store.record_sent(
+                instruction=f"Researcher outreach: {subject}",
+                recipient=recipient,
+                subject=subject,
+                body=body,
+                provider_message_id=message_id,
+                thread_id=thread_id or None,
+                provider="agentmail",
+                auto_sent=True,
+                company_id=lead.get("company_id"),
+                company_name=lead.get("name"),
+                user_id=user_id,
+            )
+        except Exception:  # noqa: BLE001 - the email was already sent
+            logger.exception("Could not record Researcher outreach in Email history.")
+        try:
+            inbox_store.record_outbound(
+                thread_id=thread_id or message_id,
+                message_id=message_id,
+                from_email=AGENTMAIL_FROM_EMAIL,
+                to=[recipient],
+                subject=subject,
+                body=body,
+                auto_reply=False,
+                company_id=lead.get("company_id"),
+                company_name=lead.get("name"),
+                user_id=user_id,
+            )
+        except Exception:  # noqa: BLE001 - the email was already sent
+            logger.exception("Could not record Researcher outreach in the inbox view.")
+        sent += 1
+
+    if rate_limited:
+        note = (
+            f"{rate_note} The rest are queued and will send automatically when the "
+            "AgentMail limit resets."
+        )
+    elif not note:
+        remaining_queued = store.counts(user_id).get("queued", 0)
+        if remaining_queued:
+            note = (
+                f"{sent} sent. {remaining_queued} queued for later because the "
+                "AgentMail limit is reached."
+            )
+        elif sent:
+            note = f"Sent {sent} outreach email{'s' if sent != 1 else ''}."
+        elif failed:
+            note = "No email was sent. Check the error on each lead."
+        elif skipped:
+            note = "No email was sent. These addresses were already emailed."
+    return {
+        "sent": sent,
+        "queued": queued,
+        "failed": failed,
+        "skipped": skipped,
+        "note": note,
+        "quota": store.quota(user_id, now=current),
+        "leads": store.list_leads(user_id),
+    }
+
+
+def process_outreach_queue(
+    database_path: str | Path | None = None,
+    *,
+    mailer: Callable[..., dict[str, Any]] | None = None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Send queued leads when their AgentMail window opens."""
+    path = Path(database_path or settings.database_path)
+    store = ResearcherStore(path)
+    if mailer is None and not agentmail_service.agentmail_configured():
+        return {"users": 0, "sent": 0, "queued": 0, "failed": 0, "skipped": 0}
+    total = {"users": 0, "sent": 0, "queued": 0, "failed": 0, "skipped": 0}
+    for user_id in store.queued_user_ids():
+        try:
+            result = send_outreach(
+                user_id,
+                database_path=path,
+                mailer=mailer,
+                now=now,
+                store=store,
+            )
+        except Exception:  # noqa: BLE001 - one account must not stop the scheduler
+            logger.exception("Researcher outreach queue failed for %s.", user_id)
+            continue
+        total["users"] += 1
+        for key in ("sent", "queued", "failed", "skipped"):
+            total[key] += int(result.get(key) or 0)
+    return total
+
+
+def researcher_builder_prompt(lead: dict[str, Any]) -> str:
+    """Hand the full public-fact profile to Builder without invented details."""
+    profile = lead.get("profile") if isinstance(lead.get("profile"), dict) else {}
+    socials = profile.get("socials") if isinstance(profile.get("socials"), dict) else lead.get("socials") or {}
+    offerings = profile.get("what_they_offer") if isinstance(profile.get("what_they_offer"), list) else lead.get("offerings") or []
+    missing = profile.get("missing_online") if isinstance(profile.get("missing_online"), list) else lead.get("missing_online") or []
+    sources = profile.get("source_links") if isinstance(profile.get("source_links"), list) else lead.get("sources") or []
+    social_text = ", ".join(f"{key}: {value}" for key, value in socials.items() if value) or "none listed"
+    offer_text = "; ".join(str(item) for item in offerings if str(item).strip()) or "not listed"
+    missing_text = "; ".join(str(item) for item in missing if str(item).strip()) or "not listed"
+    source_text = "; ".join(
+        f"{item.get('label', 'Source')}: {item.get('url', '')}"
+        for item in sources
+        if isinstance(item, dict) and item.get("url")
+    ) or str(lead.get("source_url") or "not listed")
+    prompt = (
+        f"Build a complete website for {lead.get('name', '')}, a "
+        f"{lead.get('category') or 'local business'} in "
+        f"{lead.get('place') or lead.get('address') or 'the local area'}.\n\n"
+        "PUBLIC FACTS ONLY. Use only the facts below. Do not invent prices, hours, "
+        "testimonials, team names, years, awards, email addresses, phone numbers, "
+        "or services. If a fact is missing, omit it or use a neutral section without "
+        "making up details.\n"
+        f"- Name: {lead.get('name', '')}\n"
+        f"- Category: {lead.get('category') or 'not listed'}\n"
+        f"- Address/area: {lead.get('address') or lead.get('place') or 'not listed'}\n"
+        f"- Phone: {lead.get('phone') or 'not listed'}\n"
+        f"- Email: {lead.get('email') or 'not listed'}\n"
+        f"- Website: {lead.get('website') or 'none listed'} (status: {lead.get('website_status') or 'none'})\n"
+        f"- Social profiles: {social_text}\n"
+        f"- What they offer: {offer_text}\n"
+        f"- Public description: {profile.get('description') or lead.get('description') or 'not listed'}\n"
+        f"- What is missing online: {missing_text}\n"
+        f"- Source links: {source_text}\n"
+        f"- Lead source: {lead.get('source') or 'OpenStreetMap'}\n\n"
+        "Create a polished, rounded, mobile-friendly website with real copy, clear "
+        "calls to action, a services or offerings section, an about section using "
+        "only the facts above, and a contact section with the facts above. Use teal "
+        "#5ff0d3 as the primary accent with small violet accents, real SVG icons, no "
+        "emoji, and no placeholder text. Make it feel hand-crafted and ready for the "
+        "owner to review and publish."
+    )
+    return prompt[:3900]
+
+
+def build_draft_for_lead(
+    user_id: str,
+    lead_id: str,
+    *,
+    database_path: str | Path | None = None,
+    store: ResearcherStore | None = None,
+    business_store: BusinessFoundationStore | None = None,
+    built_store: BuiltSiteStore | None = None,
+) -> dict[str, Any]:
+    """Create (or return) the Builder draft linked to a lead and its thread."""
+    path = Path(database_path or settings.database_path)
+    store = store or ResearcherStore(path)
+    business_store = business_store or BusinessFoundationStore(path)
+    built_store = built_store or BuiltSiteStore(path)
+    lead = store.get_lead(user_id, lead_id)
+    existing_id = lead.get("built_site_id")
+    if existing_id:
+        existing = built_store.get(str(existing_id), user_id)
+        if existing is not None:
+            return {"lead": lead, "site": existing, "created": False}
+    title = f"{lead['name']} — website draft"
+    prompt = researcher_builder_prompt(lead)
+    try:
+        site = built_store.create(
+            prompt=prompt,
+            title=title,
+            html="",
+            status="failed",
+            error="Draft from Researcher — open in Builder to finish.",
+            draft=True,
+            source_lead_id=lead_id,
+            source_thread_id=lead.get("email_thread_id"),
+            user_id=user_id,
+        )
+    except Exception as exc:  # noqa: BLE001 - keep the lead visible with the error
+        store.update_lead(
+            user_id,
+            lead_id,
+            draft_status="failed",
+            draft_error=str(exc)[:1000],
+        )
+        raise
+    next_status = "interested" if lead["status"] == "interested" else "draft_started"
+    updated = store.update_lead(
+        user_id,
+        lead_id,
+        built_site_id=site["id"],
+        draft_status="started",
+        draft_error="",
+        status=next_status,
+    )
+    if lead.get("company_id"):
+        try:
+            company = business_store.get_company(user_id, str(lead["company_id"]))
+            if company.get("status") == "new":
+                business_store.update_company(
+                    user_id, str(lead["company_id"]), {"status": "interested"}
+                )
+        except Exception:  # noqa: BLE001 - the draft still exists
+            logger.exception("Could not update company status for lead %s.", lead_id)
+    return {"lead": updated, "site": site, "created": True}
+
+
+def classify_reply(body: str) -> str:
+    """Classify an outreach reply with plain keyword rules."""
+    text = " ".join((body or "").lower().split())
+    if not text:
+        return "other"
+    if any(
+        phrase in text
+        for phrase in (
+            "unsubscribe",
+            "remove me",
+            "stop emailing",
+            "do not email",
+            "don't email",
+            "opt out",
+            "take me off",
+        )
+    ):
+        return "unsubscribe"
+    if any(
+        phrase in text
+        for phrase in (
+            "not interested",
+            "no thanks",
+            "no thank you",
+            "not right now",
+            "we're good",
+            "we are good",
+            "no need",
+        )
+    ):
+        return "not_interested"
+    if any(
+        phrase in text
+        for phrase in (
+            "how much",
+            "price",
+            "pricing",
+            "cost",
+            "quote",
+            "budget",
+            "timeline",
+            "how long",
+            "when can you",
+            "meeting",
+            "schedule a call",
+            "phone call",
+            "call me",
+            "contract",
+            "terms",
+            "proposal",
+            "invoice",
+            "payment",
+            "availability",
+        )
+    ):
+        return "needs_decision"
+    if any(
+        phrase in text
+        for phrase in (
+            "interested",
+            "yes",
+            "tell me more",
+            "more info",
+            "more information",
+            "details",
+            "sounds good",
+            "let's talk",
+            "lets talk",
+            "would like",
+            "need a website",
+            "want a website",
+            "send me",
+            "portfolio",
+            "examples",
+            "i'd like",
+            "i would like",
+        )
+    ):
+        return "interested"
+    if any(
+        phrase in text
+        for phrase in (
+            "address",
+            "where are you",
+            "location",
+            "phone",
+            "hours",
+            "open",
+            "what do you offer",
+            "menu",
+            "services",
+            "what do you do",
+            "who are you",
+            "what is this",
+        )
+    ):
+        return "question"
+    return "other"
+
+
+def _profile_context(lead: dict[str, Any]) -> str:
+    profile = lead.get("profile") if isinstance(lead.get("profile"), dict) else {}
+    socials = profile.get("socials") if isinstance(profile.get("socials"), dict) else lead.get("socials") or {}
+    offerings = profile.get("what_they_offer") if isinstance(profile.get("what_they_offer"), list) else lead.get("offerings") or []
+    lines = [
+        f"Business: {lead.get('name', '')}",
+        f"Category: {lead.get('category') or 'not listed'}",
+        f"Address/area: {lead.get('address') or lead.get('place') or 'not listed'}",
+        f"Phone: {lead.get('phone') or 'not listed'}",
+        f"Email: {lead.get('email') or 'not listed'}",
+        f"Website: {lead.get('website') or 'none listed'}",
+        f"Social profiles: {', '.join(f'{k}: {v}' for k, v in socials.items() if v) or 'none listed'}",
+        f"What they offer: {'; '.join(str(item) for item in offerings) or 'not listed'}",
+    ]
+    return "\n".join(lines)
+
+
+def handle_outreach_reply(
+    database_path: str | Path,
+    message: dict[str, Any],
+    match: dict[str, Any] | None = None,
+    *,
+    store: ResearcherStore | None = None,
+    business_store: BusinessFoundationStore | None = None,
+    built_store: BuiltSiteStore | None = None,
+) -> dict[str, Any]:
+    """Update the lead from an inbound reply and decide whether Nexus replies."""
+    path = Path(database_path)
+    store = store or ResearcherStore(path)
+    business_store = business_store or BusinessFoundationStore(path)
+    built_store = built_store or BuiltSiteStore(path)
+    match = match or {}
+    lead = store.find_lead_for_reply(
+        thread_id=str(message.get("thread_id") or ""),
+        company_id=match.get("company_id"),
+        email=str(message.get("from_email") or ""),
+    )
+    if lead is None:
+        return {"matched": False}
+    user_id = str(lead.get("user_id") or "local-owner")
+    body = str(message.get("body") or "").strip()[:8000]
+    classification = classify_reply(body)
+    skip_auto_reply = False
+    reason = ""
+    alert = ""
+    if classification in {"unsubscribe", "not_interested"}:
+        status = "not_interested"
+        skip_auto_reply = True
+        reason = (
+            "The sender asked not to be contacted."
+            if classification == "unsubscribe"
+            else "The sender is not interested."
+        )
+    elif classification == "interested":
+        status = "interested"
+        alert = "interested"
+        skip_auto_reply = True
+        reason = "Interested reply — the owner was alerted and a Builder draft was started."
+    elif classification == "needs_decision":
+        status = "replied"
+        alert = "needs_decision"
+        skip_auto_reply = True
+        reason = "This reply needs a decision from the owner."
+    else:
+        status = "replied"
+    updated = store.record_reply(
+        user_id,
+        lead["id"],
+        body=body,
+        classification=classification,
+        alert=alert,
+        status=status,
+    )
+    if lead.get("company_id"):
+        try:
+            if classification in {"interested"}:
+                business_store.update_company(
+                    user_id, str(lead["company_id"]), {"status": "interested"}
+                )
+            elif classification in {"unsubscribe", "not_interested"}:
+                business_store.update_company(
+                    user_id, str(lead["company_id"]), {"status": "lost"}
+                )
+        except Exception:  # noqa: BLE001 - the reply is already saved on the lead
+            logger.exception("Could not update company status for reply on lead %s.", lead["id"])
+    if classification == "interested":
+        try:
+            built = build_draft_for_lead(
+                user_id,
+                lead["id"],
+                database_path=path,
+                store=store,
+                business_store=business_store,
+                built_store=built_store,
+            )
+            updated = built["lead"]
+        except Exception as exc:  # noqa: BLE001 - the alert still reaches the owner
+            logger.exception("Could not start Builder draft for interested lead %s.", lead["id"])
+            updated = store.update_lead(
+                user_id,
+                lead["id"],
+                draft_status="failed",
+                draft_error=str(exc)[:1000],
+            )
+    return {
+        "matched": True,
+        "lead": updated,
+        "classification": classification,
+        "skip_auto_reply": skip_auto_reply,
+        "reason": reason,
+        "profile_context": _profile_context(updated),
+    }

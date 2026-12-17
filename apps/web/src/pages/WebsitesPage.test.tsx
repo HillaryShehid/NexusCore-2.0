@@ -94,6 +94,8 @@ function summaryOf(site: BuiltSite): BuiltSiteSummary {
     sale_watch_last_changed_at: site.sale_watch_last_changed_at,
     draft: site.draft ?? false,
     source_quote_id: site.source_quote_id ?? null,
+    source_lead_id: site.source_lead_id ?? null,
+    source_thread_id: site.source_thread_id ?? null,
     created_at: site.created_at,
     updated_at: site.updated_at,
   }
@@ -1172,5 +1174,47 @@ describe('Websites builder page', () => {
           item.url === '/api/built-sites/site-1/watches/watch-1',
       ),
     ).toBe(true)
+  })
+
+  it('shows a Researcher draft with lead and thread links and keeps them on build', async () => {
+    const draft = makeSite({
+      id: 'draft-1',
+      title: 'Northwind Bakery — website draft',
+      prompt: 'Build a site for Northwind Bakery from its public profile.',
+      html: '',
+      status: 'failed',
+      error: 'Draft from Researcher — open in Builder to finish.',
+      draft: true,
+      source_lead_id: 'lead-1',
+      source_thread_id: 'thread-1',
+    })
+    const { requests } = installApi({ initial: [draft] })
+    render(<WebsitesPage />)
+
+    expect((await screen.findAllByText('Draft from Researcher')).length).toBeGreaterThan(0)
+    expect(screen.getAllByRole('link', { name: 'Open Researcher lead' })[0]).toHaveAttribute(
+      'href',
+      '/business#lead-lead-1',
+    )
+    expect(screen.getAllByRole('link', { name: 'Open email thread' })[0]).toHaveAttribute(
+      'href',
+      '/email?thread=thread-1',
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Build this site' }))
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (item) => item.method === 'POST' && item.url === '/api/built-sites',
+        ),
+      ).toBe(true),
+    )
+    const buildRequest = requests.find(
+      (item) => item.method === 'POST' && item.url === '/api/built-sites',
+    )
+    expect(buildRequest?.body).toMatchObject({
+      source_lead_id: 'lead-1',
+      source_thread_id: 'thread-1',
+    })
   })
 })

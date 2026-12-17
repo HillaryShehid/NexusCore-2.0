@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { Link, useLocation } from 'react-router-dom'
 import Icon from '../components/Icon'
 import PageHeaderIcon from '../components/PageHeaderIcon'
+import ResearcherPanel from '../components/ResearcherPanel'
 import { useDisplayName } from '../lib/auth'
 import {
   ApiError,
@@ -719,6 +720,10 @@ function BusinessPage() {
           page is counted from the records you add. Nothing is seeded or estimated.
         </p>
         <div aria-label="Business shortcuts" className="biz-actions">
+          <a className="biz-action" href="#business-researcher">
+            <Icon name="search" size={16} />
+            <span>Researcher</span>
+          </a>
           <a className="biz-action" href="#business-quotes">
             <Icon name="mail" size={16} />
             <span>Quote requests</span>
@@ -923,6 +928,8 @@ function BusinessPage() {
               </div>
             )}
           </section>
+
+          <ResearcherPanel basePath={basePath} onChanged={() => void refresh()} />
 
           <section
             aria-labelledby="business-quotes-title"

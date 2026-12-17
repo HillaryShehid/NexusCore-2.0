@@ -75,6 +75,8 @@ def _summary(row: Any) -> dict[str, Any]:
     data["sale_watch_last_changed_at"] = data.get("sale_watch_last_changed_at")
     data["draft"] = bool(data.get("draft"))
     data["source_quote_id"] = data.get("source_quote_id") or None
+    data["source_lead_id"] = data.get("source_lead_id") or None
+    data["source_thread_id"] = data.get("source_thread_id") or None
     try:
         records = json.loads(str(data.get("domain_dns_records_json") or "[]"))
     except ValueError:
@@ -137,6 +139,7 @@ class BuiltSiteStore:
                 " domain_dns_records_json, domain_error, domain_checked_at,"
                 " domain_connected_at, sale_watch_last_checked_at, sale_watch_error,"
                 " sale_watch_last_note, sale_watch_last_changed_at, draft, source_quote_id,"
+                " source_lead_id, source_thread_id,"
                 " (SELECT COUNT(*) FROM built_site_watches w"
                 "  WHERE w.site_id = built_sites.id) AS watch_count,"
                 " created_at, updated_at"
@@ -186,6 +189,8 @@ class BuiltSiteStore:
         error: str | None = None,
         draft: bool = False,
         source_quote_id: str | None = None,
+        source_lead_id: str | None = None,
+        source_thread_id: str | None = None,
         user_id: str = LOCAL_USER_ID,
     ) -> dict[str, Any]:
         cleaned_prompt = clean_prompt(prompt)
@@ -202,6 +207,8 @@ class BuiltSiteStore:
         if draft and status != "failed":
             raise ValueError("A draft site starts as a failed row until it is built.")
         cleaned_quote_id = (source_quote_id or "").strip()[:64] or None
+        cleaned_lead_id = (source_lead_id or "").strip()[:64] or None
+        cleaned_thread_id = (source_thread_id or "").strip()[:500] or None
         site_id = uuid4().hex
         timestamp = _now()
         with closing(connect(self.path)) as connection:
@@ -209,8 +216,8 @@ class BuiltSiteStore:
                 "INSERT INTO built_sites"
                 " (id, user_id, title, prompt, html, model, provider, vibe, preset,"
                 " status, error, slug, published, published_at, draft, source_quote_id,"
-                " created_at, updated_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, NULL, ?, ?, ?, ?)",
+                " source_lead_id, source_thread_id, created_at, updated_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, NULL, ?, ?, ?, ?, ?, ?)",
                 (
                     site_id,
                     user_id,
@@ -225,6 +232,8 @@ class BuiltSiteStore:
                     (error or "").strip()[:500] if status == "failed" else None,
                     1 if draft else 0,
                     cleaned_quote_id,
+                    cleaned_lead_id,
+                    cleaned_thread_id,
                     timestamp,
                     timestamp,
                 ),
@@ -329,6 +338,8 @@ class BuiltSiteStore:
             error=current["error"] if current["status"] == "failed" else None,
             draft=bool(current.get("draft")),
             source_quote_id=current.get("source_quote_id"),
+            source_lead_id=current.get("source_lead_id"),
+            source_thread_id=current.get("source_thread_id"),
             user_id=user_id,
         )
 

@@ -79,6 +79,13 @@ def test_the_query_cannot_be_broken_out_of_with_quotes():
     assert '["name"~"roofing",i]' in query
 
 
+def test_the_query_matches_plural_niches_and_shop_tags():
+    query = build_query((43.5796, -79.6393, 43.8554, -79.1132), "bakeries")
+
+    assert '["shop"~"bakeries|bakery",i]' in query
+    assert '["name"~"bakeries|bakery",i]' in query
+
+
 def test_parsing_keeps_contact_details_and_fixes_bare_domains():
     payload = {
         "elements": [
@@ -195,3 +202,35 @@ def test_when_every_mirror_fails_the_error_is_honest(monkeypatch):
 
     with pytest.raises(OverpassError, match="rate-limit"):
         fetch_businesses("Calgary", "roofing", urls=("https://busy.example",))
+
+
+def test_when_every_mirror_fails_it_falls_back_to_public_nominatim_search(monkeypatch):
+    def get(url, params=None, **kwargs):
+        if params and params.get("format") == "jsonv2":
+            return FakeResponse(
+                200,
+                [
+                    {
+                        "osm_type": "node",
+                        "osm_id": 99,
+                        "category": "shop",
+                        "type": "roofing",
+                        "name": "Fallback Roofing",
+                        "display_name": "Fallback Roofing, Calgary",
+                        "address": {"house_number": "5", "road": "Main St", "city": "Calgary"},
+                        "extratags": {"phone": "+1 403 555 0111", "website": "fallbackroofing.ca"},
+                    }
+                ],
+            )
+        return FakeResponse(200, [{"display_name": "Calgary", "boundingbox": list(CALGARY)}])
+
+    monkeypatch.setattr(overpass.httpx, "get", get)
+    monkeypatch.setattr(overpass.httpx, "post", lambda *args, **kwargs: FakeResponse(503, text="busy"))
+
+    [business] = fetch_businesses("Calgary", "roofing", urls=("https://busy.example",))
+
+    assert business.name == "Fallback Roofing"
+    assert business.website == "https://fallbackroofing.ca"
+    assert business.phone == "+1 403 555 0111"
+    assert business.address == "5 Main St, Calgary"
+    assert business.source_url == "https://www.openstreetmap.org/node/99"
