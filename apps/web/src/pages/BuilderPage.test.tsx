@@ -191,7 +191,7 @@ function installApi(initial: BuiltSite[] = []) {
 beforeEach(() => {
   reviewCaptureMock.mockResolvedValue({
     audit: {
-      issues: ['Phone 390px: sideways scroll (520px wide vs 390px).'],
+      issues: [],
       desktop: { label: 'Desktop 1440px', width: 1440 },
       phone: { label: 'Phone 390px', width: 390 },
       screenshot: true,
@@ -289,6 +289,35 @@ describe('Builder page', () => {
         (item) => item.method === 'POST' && item.url === '/api/built-sites/built-new/publish',
       ),
     ).toBe(true)
+  })
+
+  it('runs a second review pass when browser audit issues remain', async () => {
+    reviewCaptureMock.mockResolvedValue({
+      audit: {
+        issues: ['Phone 390px: sideways scroll (520px wide vs 390px).'],
+        desktop: { label: 'Desktop 1440px', width: 1440 },
+        phone: { label: 'Phone 390px', width: 390 },
+        screenshot: true,
+      },
+      screenshot: 'data:image/jpeg;base64,review-contact-sheet',
+    })
+    checkMock.mockResolvedValue(passingCheck())
+    const requests = installApi()
+    render(<BuilderPage />)
+    await screen.findByText(/No sites yet/i)
+    fireEvent.change(screen.getByLabelText('Describe the website'), {
+      target: { value: 'A warm landing page for Harbor Coffee Roasters.' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Build site' }))
+    await screen.findByRole('heading', { level: 2, name: 'Harbor Coffee' })
+    await waitFor(() =>
+      expect(
+        requests.filter(
+          (item) => item.method === 'POST' && item.url === '/api/built-sites/built-new/review',
+        ),
+      ).toHaveLength(2),
+    )
+    expect(reviewCaptureMock).toHaveBeenCalledTimes(2)
   })
 
   it('sends the chosen design vibe with the build', async () => {

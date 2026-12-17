@@ -42,6 +42,15 @@ type ReviewSummary = {
   changed: boolean
   usedVision: boolean
 }
+
+function auditNeedsSecondPass(issues: string[] | undefined): boolean {
+  if (!issues || issues.length === 0) return false
+  return issues.some((line) =>
+    /sideways scroll|overflow|hidden|invisible|console error|low contrast|missing alt|missing label|dead anchor|almost no rounded|no real visual|no motion|repeat the same layout|filler|purple|emoji|focus/i.test(
+      line,
+    ),
+  )
+}
 type BusyAction =
   | 'save'
   | 'section'
@@ -382,15 +391,50 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
         },
         signal,
       )
+      let site = result.site
+      let notes = [...result.notes]
+      let issues = [...result.issues]
+      let changed = result.changed
+      let usedVision = result.used_vision
+
+      // Re-audit the reviewed HTML. If real browser problems remain (phone
+      // overflow, low contrast, hidden copy, missing focus, etc.), run one
+      // more screenshot-guided fix pass before showing the site.
+      if (capture && auditNeedsSecondPass(capture.audit.issues)) {
+        try {
+          const recapture = await runSiteReview(site.html, { signal })
+          if (!signal.aborted && auditNeedsSecondPass(recapture.audit.issues)) {
+            const second = await reviewBuiltSite(
+              draft.id,
+              {
+                audit: recapture.audit as unknown as Record<string, unknown>,
+                screenshot: recapture.screenshot ?? null,
+              },
+              signal,
+            )
+            site = second.site
+            notes = Array.from(new Set([...notes, ...second.notes]))
+            issues = Array.from(new Set([...issues, ...second.issues]))
+            changed = changed || second.changed
+            usedVision = usedVision || second.used_vision
+          }
+        } catch (cause) {
+          if (isAbort(cause) || signal.aborted) {
+            return { site: draft, review: null, note: null }
+          }
+          // Keep the first review result if the extra audit cannot run.
+        }
+      }
+
       return {
-        site: result.site,
+        site,
         review: {
-          notes: result.notes,
-          issues: result.issues,
-          changed: result.changed,
-          usedVision: result.used_vision,
+          notes,
+          issues,
+          changed,
+          usedVision,
         },
-        note: result.notes[0] ?? null,
+        note: notes[0] ?? null,
       }
     } catch (cause) {
       if (isAbort(cause) || signal.aborted) {

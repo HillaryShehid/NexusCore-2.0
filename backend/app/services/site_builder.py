@@ -364,6 +364,11 @@ def review_prompt(
         "or clipped header CTA (check button text colour and CSS specificity), clipped "
         "controls at 390px, and anything in the screenshots that looks broken, cramped, "
         "empty, bland or template-made. "
+        "Phone overflow and low-contrast text are release blockers: if the audit reports "
+        "sideways scroll, find the exact wide element (flex/grid min-content, fixed widths, "
+        "absolute floating cards, SVG width) and fix it with min-width: 0, max-width: 100%, "
+        "wrapping and a mobile media query. If low contrast is reported, set explicit light "
+        "text colours on dark sections and dark text on light sections. "
         "Keep real business details and working code. Do not shorten the site to hide "
         "problems. Return ONLY the complete corrected HTML document."
     )
