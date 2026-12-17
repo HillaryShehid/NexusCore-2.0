@@ -328,8 +328,10 @@ export function runSiteCheck(
   const token = `check-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
   const host = document.createElement('div')
   host.setAttribute('aria-hidden', 'true')
+  // Keep the frames clipped on screen (not far off-screen): browsers throttle
+  // timers in off-screen frames, which stalls the async app-control probe.
   host.style.cssText =
-    'position:fixed;left:-10000px;top:0;width:1px;height:1px;overflow:hidden;pointer-events:none;'
+    'position:fixed;left:0;top:0;width:1440px;height:900px;overflow:hidden;opacity:0;pointer-events:none;z-index:-2147483647;'
   const frames: Array<{ frame: HTMLIFrameElement; label: string; width: number }> = [
     { frame: document.createElement('iframe'), label: 'Desktop 1440px', width: CHECK_WIDTHS.desktop },
     { frame: document.createElement('iframe'), label: 'Phone 390px', width: CHECK_WIDTHS.phone },
