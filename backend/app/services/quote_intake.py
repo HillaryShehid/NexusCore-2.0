@@ -138,6 +138,8 @@ class QuoteRateLimiter:
 
 
 _rate_limiter = QuoteRateLimiter()
+_processing_lock = threading.Lock()
+_processing_threads: dict[str, threading.Thread] = {}
 
 
 def quote_rate_limiter() -> QuoteRateLimiter:
@@ -457,17 +459,26 @@ def start_quote_processing(
     database_path: str | Path | None = None,
 ) -> threading.Thread:
     """Run process_quote in a daemon thread so the public form returns quickly."""
+    with _processing_lock:
+        existing = _processing_threads.get(quote_id)
+        if existing is not None and existing.is_alive():
+            return existing
 
-    def run() -> None:
-        try:
-            process_quote(quote_id, user_id, app=app, database_path=database_path)
-        except Exception:  # noqa: BLE001 - a background failure must not crash the server
-            logger.exception("Quote processing failed for %s.", quote_id)
+        def run() -> None:
+            try:
+                process_quote(quote_id, user_id, app=app, database_path=database_path)
+            except Exception:  # noqa: BLE001 - a background failure must not crash the server
+                logger.exception("Quote processing failed for %s.", quote_id)
+            finally:
+                with _processing_lock:
+                    if _processing_threads.get(quote_id) is threading.current_thread():
+                        _processing_threads.pop(quote_id, None)
 
-    thread = threading.Thread(
-        target=run,
-        daemon=True,
-        name=f"nexus-quote-{quote_id[:8]}",
-    )
-    thread.start()
-    return thread
+        thread = threading.Thread(
+            target=run,
+            daemon=True,
+            name=f"nexus-quote-{quote_id[:8]}",
+        )
+        _processing_threads[quote_id] = thread
+        thread.start()
+        return thread

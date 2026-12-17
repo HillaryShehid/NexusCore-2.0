@@ -2285,6 +2285,11 @@ function handleDemoBusiness(
       if (!quote) notFound('quote')
       return done(quote)
     }
+    if (sub && subId === 'retry' && method === 'POST') {
+      const quote = demoFoundation.quotes.find((item) => item.id === sub)
+      if (!quote) notFound('quote')
+      return done(quote)
+    }
     return { handled: false }
   }
 
@@ -3578,6 +3583,7 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
         fail('Describe the website you want first.')
       }
       const preset = text(payload.preset).trim()
+      const sourceQuoteId = text(payload.source_quote_id).trim() || null
       const stamp = nowIso()
       const site: BuiltSite = {
         id: nextStringId('built'),
@@ -3588,6 +3594,7 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
         provider: 'demo',
         status: 'ready',
         error: null,
+        source_quote_id: sourceQuoteId,
         published: false,
         slug: null,
         published_at: null,
@@ -3610,6 +3617,20 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
         updated_at: stamp,
       }
       state.builtSites.unshift(site)
+      if (sourceQuoteId) {
+        const quote = demoFoundation.quotes.find((item) => item.id === sourceQuoteId)
+        if (quote) {
+          quote.built_site_id = site.id
+          quote.built_site_draft = false
+          quote.updated_at = stamp
+          quote.activity.push({
+            at: stamp,
+            action: 'Finished built-site draft',
+            detail: `Built “${site.title}” from the quote draft (site ${site.id}).`,
+            status: 'ok',
+          })
+        }
+      }
       return site
     }
     if (id) {

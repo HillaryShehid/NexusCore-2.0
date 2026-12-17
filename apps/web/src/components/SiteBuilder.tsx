@@ -686,9 +686,19 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
     setBuildStage('writing')
     const controller = new AbortController()
     abortRef.current = controller
+    const draftSite = draftId
+      ? (sites.find((item) => item.id === draftId) ??
+        (selected?.id === draftId ? selected : null))
+      : null
+    const sourceQuoteId = draftSite?.source_quote_id ?? null
     try {
       const created = await buildBuiltSite(
-        { prompt: cleaned, preset: presetValue, vibe },
+        {
+          prompt: cleaned,
+          preset: presetValue,
+          vibe,
+          ...(sourceQuoteId ? { source_quote_id: sourceQuoteId } : {}),
+        },
         controller.signal,
       )
       if (created.status !== 'ready') {

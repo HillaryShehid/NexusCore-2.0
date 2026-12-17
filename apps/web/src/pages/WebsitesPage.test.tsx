@@ -640,7 +640,7 @@ describe('Websites builder page', () => {
     )
     expect(
       requests.find((item) => item.method === 'POST' && item.url === '/api/built-sites')?.body,
-    ).toMatchObject({ prompt: draft.prompt })
+    ).toMatchObject({ prompt: draft.prompt, source_quote_id: 'quote-1' })
     expect(
       await screen.findByRole('heading', { level: 2, name: 'Harbor Coffee' }),
     ).toBeInTheDocument()

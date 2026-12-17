@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from functools import lru_cache
 from typing import Any, Iterator, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from app.api.auth import AuthUser, get_current_user
@@ -20,6 +20,7 @@ from app.services.business_foundation_store import (
     BusinessFoundationStore,
     BusinessNotFound,
 )
+from app.services.quote_intake import start_quote_processing
 
 def _no_store(response: Response) -> None:
     response.headers["Cache-Control"] = "no-store"
@@ -233,6 +234,7 @@ class QuoteOut(BaseModel):
     draft_status: QuoteDraftStatus = "pending"
     draft_error: str = ""
     built_site_id: str | None = None
+    built_site_draft: bool = False
     activity: list[QuoteActivityOut] = Field(default_factory=list)
     created_at: str
     updated_at: str
@@ -507,4 +509,24 @@ def get_quote(
     store: BusinessFoundationStore = Depends(get_business_store),
 ) -> QuoteOut:
     with _errors():
+        return QuoteOut(**store.get_quote(user.id, quote_id))
+
+
+@router.post("/quotes/{quote_id}/retry", response_model=QuoteOut)
+def retry_quote(
+    quote_id: str,
+    request: Request,
+    user: AuthUser = Depends(get_current_user),
+    store: BusinessFoundationStore = Depends(get_business_store),
+) -> QuoteOut:
+    """Retry any quote step that failed or was left pending."""
+    with _errors():
+        quote = store.get_quote(user.id, quote_id)
+        if (
+            quote["notification_status"] == "sent"
+            and quote["reply_status"] == "sent"
+            and quote["draft_status"] == "started"
+        ):
+            return QuoteOut(**quote)
+        start_quote_processing(quote_id, user.id, app=request.app)
         return QuoteOut(**store.get_quote(user.id, quote_id))

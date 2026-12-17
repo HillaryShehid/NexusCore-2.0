@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from app.api import business as business_api
 from app.api.auth import get_user_store
 from app.api.business import get_business_store
 from app.db import initialize
@@ -652,3 +653,46 @@ async def test_follow_up_date_rules_and_outcome_checklist_defaults(tmp_path) -> 
         assert sold.json()["next_follow_up"] is None
         assert sold.json()["checklist"]["sold"] is True
         assert (await owner.get(f"/api/business/dashboard?today={today}")).json()["due_follow_ups"] == []
+
+
+@pytest.mark.anyio
+async def test_quote_retry_restarts_only_unfinished_steps(tmp_path, monkeypatch) -> None:
+    app, _, store, _ = build_hosted(tmp_path)
+    started: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        business_api,
+        "start_quote_processing",
+        lambda quote_id, user_id, **kwargs: started.append((quote_id, user_id)),
+    )
+
+    async with client_for(app) as owner:
+        await signup(owner, "owner@example.com")
+        quote = store.create_quote(
+            "local-owner",
+            {
+                "name": "Hana Sato",
+                "email": "hana@example.com",
+                "business_name": "Willow & Stone Coffee",
+                "need": "A wholesale ordering page.",
+            },
+        )
+        store.update_quote_notification(
+            "local-owner", quote["id"], status="sent", message_id="msg-1"
+        )
+        store.update_quote_reply(
+            "local-owner", quote["id"], status="sent", body="Hi Hana", message_id="msg-2"
+        )
+        store.update_quote_draft(
+            "local-owner", quote["id"], status="started", built_site_id="site-1"
+        )
+
+        done = await owner.post(f"/api/business/quotes/{quote['id']}/retry")
+        assert done.status_code == 200, done.text
+        assert started == []
+
+        store.update_quote_reply(
+            "local-owner", quote["id"], status="failed", error="Mailbox unavailable"
+        )
+        retry = await owner.post(f"/api/business/quotes/{quote['id']}/retry")
+        assert retry.status_code == 200, retry.text
+        assert started == [(quote["id"], "local-owner")]

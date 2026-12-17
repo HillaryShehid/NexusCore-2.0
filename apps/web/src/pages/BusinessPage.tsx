@@ -19,6 +19,7 @@ import {
   listBusinessPayments,
   listBusinessQuotes,
   listBusinessTeam,
+  retryBusinessQuote,
   updateBusinessCompany,
   updateBusinessPayment,
   type BusinessCall,
@@ -221,7 +222,20 @@ function formatDate(value: string | null | undefined): string {
 
 function formatDateTime(value: string | null | undefined): string {
   if (!value) return '—'
-  const [dayPart, timePart] = value.replace(' ', 'T').split('T')
+  const raw = value.replace(' ', 'T')
+  if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)) {
+    const parsed = new Date(raw)
+    if (!Number.isNaN(parsed.getTime())) {
+      return parsed.toLocaleString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+      })
+    }
+  }
+  const [dayPart, timePart] = raw.split('T')
   const dateLabel = formatDate(dayPart)
   if (!timePart) return dateLabel
   return `${dateLabel} · ${timePart.slice(0, 5)}`
@@ -238,6 +252,23 @@ function dueLabel(dueDate: string, today: string, overdue = false, daysOverdue =
 
 function errorMessage(cause: unknown, fallback: string): string {
   return cause instanceof ApiError ? cause.message : fallback
+}
+
+function quoteNeedsRetry(quote: BusinessQuote): boolean {
+  if (
+    quote.notification_status === 'failed' ||
+    quote.reply_status === 'failed' ||
+    quote.draft_status === 'failed'
+  ) {
+    return true
+  }
+  const pending =
+    quote.notification_status === 'pending' ||
+    quote.reply_status === 'pending' ||
+    quote.draft_status === 'pending'
+  if (!pending) return false
+  const created = Date.parse(quote.created_at)
+  return Number.isFinite(created) && Date.now() - created > 2 * 60 * 1000
 }
 
 function scrollToForm(id: string): void {
@@ -260,6 +291,7 @@ function BusinessPage() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [retryingQuoteId, setRetryingQuoteId] = useState<string | null>(null)
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
 
@@ -314,6 +346,12 @@ function BusinessPage() {
     void refresh()
   }, [refresh])
 
+  useEffect(() => {
+    const onFocus = () => void refresh()
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [refresh])
+
   const pipeline = dashboard?.pipeline ?? {
     new: 0,
     interested: 0,
@@ -348,6 +386,22 @@ function BusinessPage() {
   function clearMessages() {
     setNotice(null)
     setActionError(null)
+  }
+
+  async function retryQuote(quoteId: string) {
+    clearMessages()
+    setRetryingQuoteId(quoteId)
+    try {
+      const updated = await retryBusinessQuote(quoteId)
+      setQuotes((current) =>
+        current.map((quote) => (quote.id === quoteId ? updated : quote)),
+      )
+      setNotice('Nexus is retrying the remaining quote steps.')
+    } catch (cause) {
+      setActionError(errorMessage(cause, 'Could not retry this quote. Try again.'))
+    } finally {
+      setRetryingQuoteId(null)
+    }
   }
 
   function startLogCall(companyId: string) {
@@ -885,11 +939,20 @@ function BusinessPage() {
                   studio, replies to the customer and starts a built-site draft.
                 </p>
               </div>
-              {quotes.length > 0 && (
-                <span className="panel-tag">
-                  {quotes.length} {quotes.length === 1 ? 'quote' : 'quotes'}
-                </span>
-              )}
+              <div className="biz-quote-head-actions">
+                <button
+                  className="button button-quiet biz-small-button"
+                  onClick={() => void refresh()}
+                  type="button"
+                >
+                  Refresh
+                </button>
+                {quotes.length > 0 && (
+                  <span className="panel-tag">
+                    {quotes.length} {quotes.length === 1 ? 'quote' : 'quotes'}
+                  </span>
+                )}
+              </div>
             </div>
 
             {quotes.length === 0 ? (
@@ -958,6 +1021,13 @@ function BusinessPage() {
                         </div>
                       </dl>
 
+                      {quote.reply_body && (
+                        <details className="biz-quote-reply">
+                          <summary>View reply sent</summary>
+                          <p>{quote.reply_body}</p>
+                        </details>
+                      )}
+
                       {quote.activity.length > 0 && (
                         <div className="biz-quote-activity">
                           <h4 className="biz-subhead">What Nexus did</h4>
@@ -986,13 +1056,25 @@ function BusinessPage() {
                             className="biz-link-button"
                             to={`${basePath}/websites?site=${encodeURIComponent(quote.built_site_id)}`}
                           >
-                            Open draft
+                            {quote.built_site_draft === false ? 'Open site' : 'Open draft'}
                           </Link>
                         )}
                         {quote.company_id && (
                           <a className="biz-link-button" href="#business-companies">
                             View company
                           </a>
+                        )}
+                        {quoteNeedsRetry(quote) && (
+                          <button
+                            className="biz-link-button"
+                            disabled={retryingQuoteId === quote.id}
+                            onClick={() => void retryQuote(quote.id)}
+                            type="button"
+                          >
+                            {retryingQuoteId === quote.id
+                              ? 'Retrying…'
+                              : 'Retry Nexus steps'}
+                          </button>
                         )}
                       </div>
                     </article>

@@ -1686,6 +1686,7 @@ export type BusinessQuote = {
   draft_status: BusinessQuoteDraftStatus
   draft_error: string
   built_site_id: string | null
+  built_site_draft?: boolean
   activity: BusinessQuoteActivity[]
   created_at: string
   updated_at: string
@@ -1817,6 +1818,13 @@ export function listBusinessQuotes(limit = 100): Promise<BusinessQuote[]> {
 
 export function getBusinessQuote(quoteId: string): Promise<BusinessQuote> {
   return request<BusinessQuote>(`/api/business/quotes/${encodeURIComponent(quoteId)}`)
+}
+
+export function retryBusinessQuote(quoteId: string): Promise<BusinessQuote> {
+  return request<BusinessQuote>(
+    `/api/business/quotes/${encodeURIComponent(quoteId)}/retry`,
+    { method: 'POST' },
+  )
 }
 
 export function listLedgerEntries(): Promise<LedgerEntry[]> {
@@ -2142,7 +2150,12 @@ export function getBuiltSite(siteId: string): Promise<BuiltSite> {
 }
 
 export function buildBuiltSite(
-  input: { prompt: string; preset?: string | null; vibe?: string | null },
+  input: {
+    prompt: string
+    preset?: string | null
+    vibe?: string | null
+    source_quote_id?: string | null
+  },
   signal?: AbortSignal,
 ): Promise<BuiltSite> {
   return request<BuiltSite>('/api/built-sites', {

@@ -15,6 +15,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from functools import lru_cache
+from pathlib import Path
 from typing import Any, Literal, NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -27,6 +28,7 @@ from app.api.chat import get_gateway
 from app.core.config import settings
 from app.services import cloudflare_service
 from app.services.built_site_store import BuiltSiteStore
+from app.services.business_foundation_store import BusinessFoundationStore
 from app.services.cloudflare_service import (
     CloudflareError,
     CloudflareNotConfiguredError,
@@ -223,6 +225,7 @@ class BuildSiteIn(BaseModel):
     prompt: str = Field(min_length=1, max_length=PROMPT_LIMIT)
     preset: str | None = Field(default=None, max_length=PRESET_LIMIT)
     vibe: str | None = Field(default=None, max_length=VIBE_LIMIT)
+    source_quote_id: str | None = Field(default=None, max_length=64)
 
 
 class SiteEditIn(BaseModel):
@@ -380,6 +383,40 @@ def _owned(store: BuiltSiteStore, site_id: str, user_id: str) -> dict[str, Any]:
     if site is None:
         raise HTTPException(status_code=404, detail="That site is not in your account.")
     return site
+
+
+def _link_quote_after_build(
+    database_path: str | Path,
+    user_id: str,
+    source_quote_id: str | None,
+    site: dict[str, Any],
+) -> None:
+    """Point the quote at the finished site so its Open link stays valid."""
+    if not source_quote_id:
+        return
+    try:
+        quote_store = BusinessFoundationStore(database_path)
+        quote = quote_store.get_quote(user_id, source_quote_id)
+        if quote.get("built_site_id") == site["id"]:
+            return
+        quote_store.update_quote_draft(
+            user_id,
+            source_quote_id,
+            status="started",
+            built_site_id=site["id"],
+        )
+        quote_store.add_quote_activity(
+            user_id,
+            source_quote_id,
+            "Finished built-site draft",
+            f"Built “{site['title']}” from the quote draft (site {site['id']}).",
+        )
+    except Exception:  # noqa: BLE001 - the finished site must still be returned
+        logger.exception(
+            "Could not link built site %s to quote %s",
+            site.get("id"),
+            source_quote_id,
+        )
 
 
 def _now() -> str:
@@ -865,6 +902,7 @@ async def build_site(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     preset = clean_preset(payload.preset)
     vibe = clean_vibe(payload.vibe)
+    source_quote_id = (payload.source_quote_id or "").strip()[:64] or None
     if await request.is_disconnected():
         return Response(status_code=499)
 
@@ -916,8 +954,10 @@ async def build_site(
         vibe=vibe,
         preset=preset,
         status="ready",
+        source_quote_id=source_quote_id,
         user_id=user.id,
     )
+    _link_quote_after_build(store.path, user.id, source_quote_id, site)
     return BuiltSiteOut(**site)
 
 

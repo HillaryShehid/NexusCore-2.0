@@ -138,6 +138,7 @@ function sampleQuote(overrides: Partial<BusinessQuote> = {}): BusinessQuote {
     draft_status: 'started',
     draft_error: '',
     built_site_id: 'site-1',
+    built_site_draft: true,
     activity: [
       {
         at: stamp,
@@ -350,6 +351,12 @@ function installServer(options: ServerOptions = {}) {
     }
     if (path === '/api/business/quotes' && method === 'GET') {
       return jsonResponse(state.quotes)
+    }
+    const quoteRetryMatch = path.match(/^\/api\/business\/quotes\/([^/]+)\/retry$/)
+    if (quoteRetryMatch && method === 'POST') {
+      const quote = state.quotes.find((item) => item.id === quoteRetryMatch[1])
+      if (!quote) return jsonResponse({ detail: 'Quote not found.' }, 404)
+      return jsonResponse(quote)
     }
     if (path === '/api/business/payments' && method === 'POST' && body) {
       const company = state.companies.find((item) => item.id === body.company_id)
@@ -623,6 +630,8 @@ describe('Business page', () => {
       'href',
       '/websites?site=site-1',
     )
+    expect(within(article).getByText('View reply sent')).toBeInTheDocument()
+    expect(within(article).getByText('Hi Hana, thanks for reaching out.')).toBeInTheDocument()
 
     const freshArticle = within(region).getByRole('article', {
       name: 'Quote from Maya Chen at Cedar Cafe',
@@ -630,6 +639,38 @@ describe('Business page', () => {
     expect(within(freshArticle).getByText('New')).toBeInTheDocument()
     expect(within(freshArticle).getByText('Not provided')).toBeInTheDocument()
     expect(within(freshArticle).getAllByText('Pending')).toHaveLength(3)
+  })
+
+  it('retries failed quote steps and links a finished site', async () => {
+    const failedQuote = sampleQuote({
+      id: 'quote-3',
+      reply_status: 'failed',
+      reply_error: 'Mailbox unavailable',
+      built_site_draft: false,
+    })
+    const { requests } = installServer({ quotes: [failedQuote] })
+    renderPage()
+
+    const region = await screen.findByRole('region', { name: 'Quote requests' })
+    const article = within(region).getByRole('article', {
+      name: 'Quote from Hana Sato at Willow & Stone Coffee',
+    })
+    expect(within(article).getByRole('link', { name: 'Open site' })).toHaveAttribute(
+      'href',
+      '/websites?site=site-1',
+    )
+    fireEvent.click(within(article).getByRole('button', { name: 'Retry Nexus steps' }))
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (item) =>
+            item.method === 'POST' && item.url === '/api/business/quotes/quote-3/retry',
+        ),
+      ).toBe(true),
+    )
+    expect(
+      await screen.findByText('Nexus is retrying the remaining quote steps.'),
+    ).toBeInTheDocument()
   })
 
   it('adds a company with its fields and refreshes the company list', async () => {

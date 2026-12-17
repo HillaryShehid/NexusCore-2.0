@@ -16,6 +16,7 @@ from app.api.chat import get_gateway
 from app.main import create_app
 from app.services.auth_store import UserStore
 from app.services.built_site_store import BuiltSiteStore
+from app.services.business_foundation_store import BusinessFoundationStore
 from app.services.model_gateway import (
     ModelReply,
     ProviderBusyError,
@@ -267,6 +268,52 @@ async def test_build_uses_nexusroute_pool_and_saves_ready_site(tmp_path) -> None
         "updated_at",
     } <= columns
     assert store.get(site["id"], "local-owner")["html"] == site["html"]
+
+
+@pytest.mark.anyio
+async def test_building_a_quote_draft_links_the_finished_site_to_the_quote(tmp_path) -> None:
+    pool = FakePool([GOOD_HTML])
+    app, store, _, database = build_app(tmp_path, pool=pool)
+    business = BusinessFoundationStore(database)
+    quote = business.create_quote(
+        "local-owner",
+        {
+            "name": "Hilal Test",
+            "email": "hilal@example.com",
+            "business_name": "Harbor Test Bakery",
+            "need": "A simple landing page for a Toronto bakery.",
+            "budget": "$1,000–$2,500",
+            "phone": "+1 416 555 0199",
+        },
+    )
+    draft = store.create(
+        prompt=quote["need"],
+        title="Harbor Test Bakery — website draft",
+        html="",
+        status="failed",
+        error="Draft from quote — open in Builder to finish.",
+        draft=True,
+        source_quote_id=quote["id"],
+        user_id="local-owner",
+    )
+    business.update_quote_draft(
+        "local-owner", quote["id"], status="started", built_site_id=draft["id"]
+    )
+
+    async with client_for(app) as client:
+        response = await client.post(
+            "/api/built-sites",
+            json={"prompt": draft["prompt"], "source_quote_id": quote["id"]},
+        )
+        assert response.status_code == 201, response.text
+        site = response.json()
+        assert site["source_quote_id"] == quote["id"]
+
+    updated = business.get_quote("local-owner", quote["id"])
+    assert updated["built_site_id"] == site["id"]
+    assert updated["built_site_draft"] is False
+    assert updated["status"] == "draft_started"
+    assert any(item["action"] == "Finished built-site draft" for item in updated["activity"])
 
 
 @pytest.mark.anyio

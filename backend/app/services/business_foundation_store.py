@@ -870,14 +870,18 @@ class BusinessFoundationStore:
 
     def _quote_select(self) -> str:
         return """
-            SELECT q.*, COALESCE(co.company_name, q.business_name) AS company_name
+            SELECT q.*, COALESCE(co.company_name, q.business_name) AS company_name,
+                   COALESCE(bs.draft, 0) AS built_site_draft
               FROM business_quotes q
               LEFT JOIN business_companies co
                 ON co.id = q.company_id AND co.user_id = q.user_id
+              LEFT JOIN built_sites bs
+                ON bs.id = q.built_site_id AND bs.user_id = q.user_id
         """
 
     def _quote_from_row(self, row: Any) -> dict[str, Any]:
         quote = dict(row)
+        quote["built_site_draft"] = bool(quote.get("built_site_draft"))
         try:
             activity = json.loads(str(quote.get("activity_json") or "[]"))
         except (TypeError, ValueError):

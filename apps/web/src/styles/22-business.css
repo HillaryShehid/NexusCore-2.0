@@ -444,6 +444,13 @@
 
 /* ---------------------------------------------------------------- quotes */
 
+.biz-quote-head-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .biz-quote-list {
   gap: 10px;
 }
@@ -490,6 +497,26 @@
 
 .biz-quote-facts {
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+
+.biz-quote-reply {
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.biz-quote-reply summary {
+  cursor: pointer;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.biz-quote-reply p {
+  margin: 8px 0 0;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .biz-quote-activity {
