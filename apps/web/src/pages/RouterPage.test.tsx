@@ -611,6 +611,44 @@ function installFetch(state: State) {
     if (url.endsWith('/api/router/stats')) {
       return jsonResponse(statsPayload(state))
     }
+    if (url.endsWith('/api/router/link-all') && method === 'GET') {
+      const defs = [
+        ['openrouter', 'OpenRouter', 'oauth'],
+        ['gemini', 'Google Gemini', 'key_page'],
+        ['groq', 'Groq', 'key_page'],
+      ] as const
+      const steps = defs.map(([id, name, method]) => {
+        const found = state.keys.find((item) => item.provider === id)
+        const status: 'linked' | 'needs_key' = found ? 'linked' : 'needs_key'
+        return {
+          id,
+          name,
+          method,
+          status,
+          key_url: `https://example.test/${id}`,
+          description: 'Link this provider.',
+          message: found ? 'Linked and tested.' : 'Link this provider.',
+          masked_key: found?.masked_key ?? null,
+          connected_keys: found ? 1 : 0,
+          last_error: null,
+        }
+      })
+      const counts = { linked: 0, needs_key: 0, skipped: 0, error: 0 }
+      for (const item of steps) counts[item.status] += 1
+      return jsonResponse({
+        steps,
+        counts,
+        total: steps.length,
+        oauth: {
+          openrouter: {
+            ready: true,
+            callback_path: '/api/router/link-all/oauth/openrouter/callback',
+            callback_url: 'https://nexus-backend.example/api/router/link-all/oauth/openrouter/callback',
+            note: 'OpenRouter OAuth PKCE needs no client id or secret.',
+          },
+        },
+      })
+    }
     if (url.endsWith('/api/router/models')) {
       return jsonResponse(modelListsPayload())
     }
@@ -789,6 +827,24 @@ describe('Router page', () => {
     expect(screen.getByText('AIza…9x2a')).toBeInTheDocument()
     // The full key never comes back from the API, and the page must not invent one.
     expect(screen.queryByDisplayValue(/gsk_…/)).not.toBeInTheDocument()
+  })
+
+  it('shows the Link all button and opens the provider walk', async () => {
+    installFetch(state)
+    render(<RouterPage />)
+    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+
+    const section = document.getElementById('router-link-all') as HTMLElement
+    expect(section).not.toBeNull()
+    fireEvent.click(within(section).getByRole('button', { name: 'Link all' }))
+
+    expect(
+      await within(section).findByRole('heading', { name: 'OpenRouter' }),
+    ).toBeInTheDocument()
+    expect(within(section).getByText('2 of 3 linked')).toBeInTheDocument()
+    expect(
+      within(section).getByRole('button', { name: /Connect with OpenRouter/i }),
+    ).toBeInTheDocument()
   })
 
   it('shows plain-word token savings and per-mode numbers', async () => {

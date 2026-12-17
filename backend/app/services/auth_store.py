@@ -41,6 +41,7 @@ PASSWORD_MAX = 200
 # The guided tour lives on the account. Zero means the first step has not run.
 TOUR_STATUSES = ("not_started", "in_progress", "done")
 TOUR_MAX_STEP = 100
+ROLE_VALUES = ("builder", "caller", "both")
 EMAIL_MAX = 254
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -74,6 +75,8 @@ class User:
     tour_status: str = "not_started"
     tour_step: int = 0
     timezone: str = DEFAULT_TIMEZONE
+    role: str = ""
+    role_prompted: bool = False
 
     @property
     def display_name(self) -> str:
@@ -99,6 +102,14 @@ def validate_name(name: str) -> str:
         raise ValueError(f"Enter a name between 1 and {USER_NAME_MAX} characters.")
     if len(cleaned) > USER_NAME_MAX:
         raise ValueError(f"Keep the name under {USER_NAME_MAX} characters.")
+    return cleaned
+
+
+def validate_role(role: str) -> str:
+    """Accept the three signup roles, case-insensitively."""
+    cleaned = (role or "").strip().lower()
+    if cleaned not in ROLE_VALUES:
+        raise ValueError("Choose Builder, Caller, or Both.")
     return cleaned
 
 
@@ -203,13 +214,15 @@ class UserStore:
             tour_status=str(row["tour_status"] or "not_started"),
             tour_step=int(row["tour_step"] or 0),
             timezone=str(row["timezone"] or DEFAULT_TIMEZONE),
+            role=str(row["role"] or ""),
+            role_prompted=bool(row["role_prompted"]),
         )
 
     def ensure_local_user(self) -> None:
         with closing(connect(self.path)) as connection:
             connection.execute(
-                "INSERT OR IGNORE INTO users (id, email, password_hash, name, created_at)"
-                " VALUES (?, NULL, NULL, ?, ?)",
+                "INSERT OR IGNORE INTO users (id, email, password_hash, name, created_at,"
+                " role, role_prompted) VALUES (?, NULL, NULL, ?, ?, 'both', 1)",
                 (LOCAL_USER_ID, LOCAL_OWNER_NAME, _now()),
             )
             # A brand-new database has no account at schema time. The earliest
@@ -221,7 +234,8 @@ class UserStore:
         with closing(connect(self.path)) as connection:
             row = connection.execute(
                 "SELECT id, email, name, personality, created_at, is_admin,"
-                " tour_status, tour_step, timezone FROM users WHERE id = ?",
+                " tour_status, tour_step, timezone, role, role_prompted"
+                " FROM users WHERE id = ?",
                 (user_id,),
             ).fetchone()
         return self._user(row) if row is not None else None
@@ -246,6 +260,32 @@ class UserStore:
             connection.execute(
                 "UPDATE users SET personality = ? WHERE id = ?",
                 (cleaned, user_id),
+            )
+            connection.commit()
+        user = self.get_user(user_id)
+        if user is None:
+            raise LookupError("The account could not be found.")
+        return user
+
+    def set_role(self, user_id: str, role: str) -> User:
+        """Store the signup role and mark the one-time prompt as answered."""
+        cleaned = validate_role(role)
+        with closing(connect(self.path)) as connection:
+            connection.execute(
+                "UPDATE users SET role = ?, role_prompted = 1 WHERE id = ?",
+                (cleaned, user_id),
+            )
+            connection.commit()
+        user = self.get_user(user_id)
+        if user is None:
+            raise LookupError("The account could not be found.")
+        return user
+
+    def dismiss_role_prompt(self, user_id: str) -> User:
+        """Skip the one-time role question without choosing a role."""
+        with closing(connect(self.path)) as connection:
+            connection.execute(
+                "UPDATE users SET role_prompted = 1 WHERE id = ?", (user_id,)
             )
             connection.commit()
         user = self.get_user(user_id)
@@ -293,11 +333,18 @@ class UserStore:
         return int(row["total"])
 
     def sign_up(
-        self, email: str, password: str, *, claim_local: bool = False
+        self,
+        email: str,
+        password: str,
+        *,
+        claim_local: bool = False,
+        role: str | None = None,
     ) -> User:
         normalized = validate_email(email)
         hashed = hash_password(password)
         timestamp = _now()
+        chosen_role = validate_role(role) if role else ""
+        prompted = 1 if chosen_role else 0
 
         with closing(connect(self.path)) as connection:
             try:
@@ -321,21 +368,24 @@ class UserStore:
                     and local["email"] is None
                 ):
                     connection.execute(
-                        "UPDATE users SET email = ?, password_hash = ? WHERE id = ?",
-                        (normalized, hashed, LOCAL_USER_ID),
+                        "UPDATE users SET email = ?, password_hash = ?, role = ?,"
+                        " role_prompted = ? WHERE id = ?",
+                        (normalized, hashed, chosen_role, prompted, LOCAL_USER_ID),
                     )
                     user_id = LOCAL_USER_ID
                 else:
                     user_id = uuid4().hex
                     connection.execute(
-                        "INSERT INTO users (id, email, password_hash, name, created_at)"
-                        " VALUES (?, ?, ?, ?, ?)",
+                        "INSERT INTO users (id, email, password_hash, name, created_at,"
+                        " role, role_prompted) VALUES (?, ?, ?, ?, ?, ?, ?)",
                         (
                             user_id,
                             normalized,
                             hashed,
                             name_from_email(normalized),
                             timestamp,
+                            chosen_role,
+                            prompted,
                         ),
                     )
                 connection.commit()
@@ -353,7 +403,8 @@ class UserStore:
         with closing(connect(self.path)) as connection:
             row = connection.execute(
                 "SELECT id, email, password_hash, name, personality, created_at, is_admin,"
-                " tour_status, tour_step, timezone FROM users WHERE email = ?",
+                " tour_status, tour_step, timezone, role, role_prompted"
+                " FROM users WHERE email = ?",
                 (normalized,),
             ).fetchone()
         if row is None or not verify_password(password, row["password_hash"]):
@@ -415,7 +466,8 @@ class UserStore:
         with closing(connect(self.path)) as connection:
             row = connection.execute(
                 "SELECT u.id, u.email, u.name, u.personality, u.is_admin, u.created_at,"
-                " u.tour_status, u.tour_step, u.timezone, s.expires_at"
+                " u.tour_status, u.tour_step, u.timezone, u.role, u.role_prompted,"
+                " s.expires_at"
                 " FROM sessions s JOIN users u ON u.id = s.user_id"
                 " WHERE s.token_hash = ?",
                 (_token_hash(token),),

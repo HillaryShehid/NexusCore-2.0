@@ -119,7 +119,24 @@ def _empty_state() -> dict[str, Any]:
         "keyless_providers": [],
         "keyless_disabled": [],
         "combos": {},
+        "link_all": {"skipped": [], "errors": {}},
     }
+
+
+def _normalize_link_all(raw: Any) -> dict[str, Any]:
+    """Keep Link all skip choices and last errors in the encrypted pool row."""
+    if not isinstance(raw, dict):
+        return {"skipped": [], "errors": {}}
+    skipped = _normalize_provider_list(raw.get("skipped"))
+    errors: dict[str, str] = {}
+    raw_errors = raw.get("errors")
+    if isinstance(raw_errors, dict):
+        for provider, message in raw_errors.items():
+            key = str(provider or "").strip().lower()
+            text = str(message or "").strip()
+            if key and text:
+                errors[key] = text[:500]
+    return {"skipped": skipped, "errors": errors}
 
 
 def _normalize_keys(raw: Any) -> list[dict[str, Any]]:
@@ -201,6 +218,7 @@ def _shape(raw: Any) -> dict[str, Any]:
             "keyless_providers": [],
             "keyless_disabled": [],
             "combos": {},
+            "link_all": {"skipped": [], "errors": {}},
         }
     if not isinstance(raw, dict) or not isinstance(raw.get("keys", []), list):
         raise KeyVaultError("The old key pool has an unexpected shape.")
@@ -225,6 +243,7 @@ def _shape(raw: Any) -> dict[str, Any]:
         "keyless_providers": _normalize_provider_list(raw.get("keyless_providers")),
         "keyless_disabled": _normalize_provider_list(raw.get("keyless_disabled")),
         "combos": _normalize_combos(raw.get("combos")),
+        "link_all": _normalize_link_all(raw.get("link_all")),
         "nexusroute_imports": [
             dict(item) for item in imports if isinstance(item, dict)
         ]

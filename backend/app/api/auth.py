@@ -10,6 +10,7 @@ only a hash of the token, so a copied SQLite file cannot be replayed.
 from __future__ import annotations
 
 import hmac
+import logging
 from functools import lru_cache
 from typing import Literal
 
@@ -32,6 +33,7 @@ from app.services.auth_store import (
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+logger = logging.getLogger(__name__)
 
 
 class AuthRequest(BaseModel):
@@ -39,6 +41,8 @@ class AuthRequest(BaseModel):
     password: str = Field(min_length=1, max_length=200)
     # Only the first hosted account needs this. The operator sets it once.
     setup_token: str | None = Field(default=None, max_length=200)
+    # Signup role: builder, caller, or both. Older clients may omit it.
+    role: str | None = Field(default=None, max_length=16)
 
 
 class AccountUpdate(BaseModel):
@@ -46,6 +50,8 @@ class AccountUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     personality: str | None = Field(default=None, max_length=PERSONALITY_MAX)
     timezone: str | None = Field(default=None, max_length=64)
+    role: str | None = Field(default=None, max_length=16)
+    role_prompted: bool | None = None
 
 
 class TourUpdate(BaseModel):
@@ -64,6 +70,8 @@ class AuthUser(BaseModel):
     tour_status: str = "not_started"
     tour_step: int = 0
     timezone: str = DEFAULT_TIMEZONE
+    role: str = ""
+    role_prompted: bool = False
 
 
 class AuthSession(BaseModel):
@@ -95,6 +103,8 @@ def _as_user(user, *, local: bool = False) -> AuthUser:
         tour_status=user.tour_status,
         tour_step=user.tour_step,
         timezone=user.timezone or DEFAULT_TIMEZONE,
+        role=user.role or "",
+        role_prompted=bool(user.role_prompted),
     )
 
 
@@ -111,6 +121,8 @@ def _local_user(store: UserStore) -> AuthUser:
         tour_status=stored.tour_status if stored else "not_started",
         tour_step=stored.tour_step if stored else 0,
         timezone=(stored.timezone if stored else "") or DEFAULT_TIMEZONE,
+        role=(stored.role if stored else "") or "",
+        role_prompted=bool(stored.role_prompted) if stored else False,
     )
 
 
@@ -282,7 +294,10 @@ def sign_up(
         email = validate_email(payload.email)
         validate_password(payload.password)
         user = store.sign_up(
-            email, payload.password, claim_local=claim_local
+            email,
+            payload.password,
+            claim_local=claim_local,
+            role=payload.role,
         )
     except EmailTakenError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -290,6 +305,14 @@ def sign_up(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    if user.role:
+        try:
+            from app.services.nexus_router import pool_for_user_id
+
+            pool_for_user_id(request.app, user.id).apply_role_setup(user.role)
+        except Exception as exc:  # noqa: BLE001 - signup must still finish
+            logger.warning("Role starting setup failed: %s", exc)
 
     token = store.create_session(user.id, existing_token=_token(request))
     _set_session_cookie(response, request, token)
@@ -333,15 +356,22 @@ def read_account(
 @router.patch("/me", response_model=AuthUser)
 def update_account(
     payload: AccountUpdate,
+    request: Request,
     response: Response,
     store: UserStore = Depends(get_user_store),
     user: AuthUser = Depends(get_current_user),
 ) -> AuthUser:
-    """Change the name, personality or timezone of the account."""
-    if payload.name is None and payload.personality is None and payload.timezone is None:
+    """Change the name, personality, timezone or role of the account."""
+    if (
+        payload.name is None
+        and payload.personality is None
+        and payload.timezone is None
+        and payload.role is None
+        and payload.role_prompted is None
+    ):
         raise HTTPException(
             status_code=422,
-            detail="Send a display name, a personality prompt or a timezone.",
+            detail="Send a display name, a personality prompt, a timezone or a role.",
         )
     try:
         updated = None
@@ -351,12 +381,23 @@ def update_account(
             updated = store.set_personality(user.id, payload.personality)
         if payload.timezone is not None:
             updated = store.set_timezone(user.id, payload.timezone)
+        if payload.role is not None:
+            updated = store.set_role(user.id, payload.role)
+        elif payload.role_prompted:
+            updated = store.dismiss_role_prompt(user.id)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     if updated is None:  # pragma: no cover - the payload check guarantees a branch
         raise HTTPException(status_code=500, detail="The account was not updated.")
+    if payload.role is not None and updated.role:
+        try:
+            from app.services.nexus_router import pool_for_user_id
+
+            pool_for_user_id(request.app, user.id).apply_role_setup(updated.role)
+        except Exception as exc:  # noqa: BLE001 - the role change must still save
+            logger.warning("Role starting setup failed: %s", exc)
     response.headers["Cache-Control"] = "no-store"
     return _as_user(updated, local=user.local)
 

@@ -97,6 +97,8 @@ const demoUsageReset = new Set<string>()
 let demoEndpointKeys: RouterApiKey[] = seedDemoApiKeys()
 let demoCustomCombos: Record<string, RouterComboStep[]> = {}
 let demoRequests: RouterRequestLogRow[] = seedDemoRequests()
+let demoLinkAllSkipped = new Set<string>()
+const demoLinkAllErrors = new Map<string, string>()
 
 export function resetDemoState(): void {
   state = createDemoState()
@@ -108,6 +110,8 @@ export function resetDemoState(): void {
   demoEndpointKeys = seedDemoApiKeys()
   demoCustomCombos = {}
   demoRequests = seedDemoRequests()
+  demoLinkAllSkipped = new Set<string>()
+  demoLinkAllErrors.clear()
 }
 
 function seedDemoApiKeys(): RouterApiKey[] {
@@ -1424,6 +1428,69 @@ function demoPicker(): RouterPicker {
   return { providers, models: flat, total_models: flat.length }
 }
 
+const DEMO_LINK_ALL_SPECS = [
+  { id: 'openrouter', name: 'OpenRouter', method: 'oauth', key_url: 'https://openrouter.ai/keys', description: 'Sign in with OpenRouter consent on the hosted app. Nexus creates a free API key and tests it.' },
+  { id: 'gemini', name: 'Google Gemini', method: 'key_page', key_url: 'https://aistudio.google.com/apikey', description: 'Open Google AI Studio, create a free key, then paste it here.' },
+  { id: 'groq', name: 'Groq', method: 'key_page', key_url: 'https://console.groq.com/keys', description: 'Open Groq Console, create a free key, then paste it here.' },
+  { id: 'cerebras', name: 'Cerebras', method: 'key_page', key_url: 'https://cloud.cerebras.ai/', description: 'Open the Cerebras console, create a key, then paste it here.' },
+  { id: 'mistral', name: 'Mistral', method: 'key_page', key_url: 'https://console.mistral.ai/api-keys', description: 'Open Mistral API keys, create a free key, then paste it here.' },
+  { id: 'nvidia', name: 'NVIDIA NIM', method: 'key_page', key_url: 'https://build.nvidia.com/settings/api-keys', description: 'Open NVIDIA API keys, create a free developer key, then paste it here.' },
+  { id: 'cohere', name: 'Cohere', method: 'key_page', key_url: 'https://dashboard.cohere.com/api-keys', description: 'Open Cohere API keys, create a trial key, then paste it here.' },
+  { id: 'sambanova', name: 'SambaNova', method: 'key_page', key_url: 'https://cloud.sambanova.ai/apis', description: 'Open SambaNova API keys, create a key, then paste it here.' },
+  { id: 'deepinfra', name: 'DeepInfra', method: 'key_page', key_url: 'https://deepinfra.com/dash/keys', description: 'Open DeepInfra keys, create a key, then paste it here.' },
+  { id: 'zai', name: 'Z.ai (GLM)', method: 'key_page', key_url: 'https://z.ai/manage-apikey/apikey-list', description: 'Open Z.ai API keys, create a key, then paste it here.' },
+  { id: 'cloudflare', name: 'Cloudflare Workers AI', method: 'key_page', key_url: 'https://dash.cloudflare.com/profile/api-tokens', description: 'Open Cloudflare API tokens, create a Workers AI token, then paste it here.' },
+] as const
+
+function demoLinkAllStatus() {
+  const steps = DEMO_LINK_ALL_SPECS.map((spec) => {
+    const matches = state.keys.filter(
+      (key) => !key.custom && key.provider === spec.id,
+    )
+    const error = demoLinkAllErrors.get(spec.id)
+    const status = matches.length
+      ? 'linked'
+      : error
+        ? 'error'
+        : demoLinkAllSkipped.has(spec.id)
+          ? 'skipped'
+          : 'needs_key'
+    const message = matches.length
+      ? 'Linked and tested.'
+      : error ||
+        (status === 'skipped'
+          ? 'Skipped. You can retry this step any time.'
+          : spec.description)
+    return {
+      id: spec.id,
+      name: spec.name,
+      method: spec.method,
+      status,
+      key_url: spec.key_url,
+      description: spec.description,
+      message,
+      masked_key: matches[0]?.masked_key ?? null,
+      connected_keys: matches.length,
+      last_error: status === 'error' ? message : null,
+    }
+  })
+  const counts: Record<string, number> = { linked: 0, needs_key: 0, skipped: 0, error: 0 }
+  for (const item of steps) counts[item.status] += 1
+  return {
+    steps,
+    counts,
+    total: steps.length,
+    oauth: {
+      openrouter: {
+        ready: true,
+        callback_path: '/api/router/link-all/oauth/openrouter/callback',
+        callback_url: '',
+        note: 'OAuth consent needs the hosted app. The demo uses the key-page steps.',
+      },
+    },
+  }
+}
+
 function demoCatalogAction(
   providerId: string,
   action: string,
@@ -1946,6 +2013,16 @@ function updateMe(payload: Payload): AuthUser {
       fail('Choose a valid timezone name like America/Toronto.')
     }
     state.user.timezone = timezone
+  }
+  if (Object.prototype.hasOwnProperty.call(payload, 'role')) {
+    const role = text(payload.role).trim().toLowerCase()
+    if (role !== 'builder' && role !== 'caller' && role !== 'both') {
+      fail('Choose Builder, Caller, or Both.')
+    }
+    state.user.role = role
+    state.user.role_prompted = true
+  } else if (payload.role_prompted === true) {
+    state.user.role_prompted = true
   }
   return userView()
 }
@@ -4288,6 +4365,40 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
     }
     if (id === 'omniroute' && sub === 'migrate' && method === 'POST') {
       fail('Pushing Nexus keys into NexusRoute is disabled. Use Pull from NexusRoute instead.')
+    }
+    if (id === 'link-all') {
+      if (!sub && method === 'GET') {
+        return demoLinkAllStatus()
+      }
+      const action = parts[4]
+      if (sub === 'oauth' && action === 'openrouter' && parts[5] === 'start' && method === 'POST') {
+        fail('OAuth consent needs the hosted app. In this demo, skip OpenRouter or paste a key on its key page.')
+      }
+      if (sub && action === 'skip' && method === 'POST') {
+        if (!DEMO_LINK_ALL_SPECS.some((item) => item.id === sub)) {
+          fail('That provider is not in Link all.')
+        }
+        demoLinkAllSkipped.add(sub)
+        demoLinkAllErrors.delete(sub)
+        return demoLinkAllStatus()
+      }
+      if (sub && action === 'retry' && method === 'POST') {
+        if (!DEMO_LINK_ALL_SPECS.some((item) => item.id === sub)) {
+          fail('That provider is not in Link all.')
+        }
+        demoLinkAllSkipped.delete(sub)
+        demoLinkAllErrors.delete(sub)
+        return demoLinkAllStatus()
+      }
+      if (sub && action === 'key' && method === 'POST') {
+        if (!DEMO_LINK_ALL_SPECS.some((item) => item.id === sub)) {
+          fail('That provider is not in Link all.')
+        }
+        const result = demoCatalogAction(sub, 'connect', method, payload)
+        demoLinkAllSkipped.delete(sub)
+        demoLinkAllErrors.delete(sub)
+        return { action: result, link_all: demoLinkAllStatus() }
+      }
     }
     if (id === 'api-keys' && !sub && method === 'GET') {
       return clone(demoEndpointKeys)

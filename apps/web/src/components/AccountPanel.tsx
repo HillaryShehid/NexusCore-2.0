@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { ApiError, listToolRuns, type ToolRun } from '../lib/api'
+import {
+  ApiError,
+  listToolRuns,
+  type AccountRole,
+  type ToolRun,
+} from '../lib/api'
 import { useAuth } from '../lib/auth'
+import { ACCOUNT_ROLES, roleLabel } from '../lib/roles'
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error'
 
@@ -58,10 +64,11 @@ function runTime(value: string): string {
 
 /** The account name, timezone, custom personality and recent web tool calls. */
 function AccountPanel() {
-  const { session, updateName, updatePersonality, updateTimezone } = useAuth()
+  const { session, updateName, updatePersonality, updateRole, updateTimezone } = useAuth()
   const current = session.user?.display_name ?? ''
   const currentPersonality = session.user?.personality ?? ''
   const currentTimezone = session.user?.timezone ?? 'America/Toronto'
+  const currentRole = session.user?.role ?? ''
   const [name, setName] = useState(current)
   const [state, setState] = useState<SaveState>('idle')
   const [error, setError] = useState<string | null>(null)
@@ -71,6 +78,9 @@ function AccountPanel() {
   const [timezone, setTimezone] = useState(currentTimezone)
   const [timezoneState, setTimezoneState] = useState<SaveState>('idle')
   const [timezoneError, setTimezoneError] = useState<string | null>(null)
+  const [role, setRole] = useState<AccountRole | ''>(currentRole)
+  const [roleState, setRoleState] = useState<SaveState>('idle')
+  const [roleError, setRoleError] = useState<string | null>(null)
   const [toolRuns, setToolRuns] = useState<ToolRun[]>([])
 
   useEffect(() => {
@@ -84,6 +94,10 @@ function AccountPanel() {
   useEffect(() => {
     setTimezone(currentTimezone)
   }, [currentTimezone])
+
+  useEffect(() => {
+    setRole(currentRole)
+  }, [currentRole])
 
   useEffect(() => {
     let cancelled = false
@@ -113,6 +127,7 @@ function AccountPanel() {
     trimmedTimezone.length > 0 &&
     trimmedTimezone !== currentTimezone &&
     timezoneState !== 'saving'
+  const canSaveRole = role !== '' && role !== currentRole && roleState !== 'saving'
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -144,6 +159,22 @@ function AccountPanel() {
         cause instanceof ApiError
           ? cause.message
           : 'The personality could not be saved.',
+      )
+    }
+  }
+
+  async function submitRole(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!canSaveRole || !role) return
+    setRoleState('saving')
+    setRoleError(null)
+    try {
+      await updateRole(role)
+      setRoleState('saved')
+    } catch (cause) {
+      setRoleState('error')
+      setRoleError(
+        cause instanceof ApiError ? cause.message : 'The role could not be saved.',
       )
     }
   }
@@ -191,6 +222,14 @@ function AccountPanel() {
         (preview
           ? `Current time there: ${preview}.`
           : 'Enter an IANA timezone name like America/Toronto.')
+
+  const roleNote =
+    roleState === 'saved'
+      ? 'Role saved. NexusRoute starting setup updated.'
+      : roleError ??
+        (currentRole
+          ? `Current role: ${roleLabel(currentRole)}.`
+          : 'No role chosen yet. Pick one to set up your free starting models.')
 
   return (
     <section aria-labelledby="account-heading" className="panel account-panel">
@@ -278,6 +317,48 @@ function AccountPanel() {
         role="status"
       >
         {timezoneNote}
+      </p>
+
+      <form className="account-form account-form-role" onSubmit={submitRole}>
+        <fieldset className="account-role-fieldset">
+          <legend>Your role</legend>
+          <div aria-label="Account role" className="account-role-options" role="group">
+            {ACCOUNT_ROLES.map((option) => (
+              <button
+                aria-pressed={role === option.id}
+                className={`account-role-option${role === option.id ? ' is-selected' : ''}`}
+                key={option.id}
+                onClick={() => {
+                  setRole(option.id)
+                  setRoleState('idle')
+                  setRoleError(null)
+                }}
+                type="button"
+              >
+                <strong>{option.label}</strong>
+                <span>{option.summary}</span>
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        <button
+          className="button button-primary account-save"
+          disabled={!canSaveRole}
+          type="submit"
+        >
+          {roleState === 'saving' ? 'Saving…' : 'Save role'}
+        </button>
+      </form>
+      <p className="account-help">
+        Changing your role turns on the free keyless providers and updates the
+        starting model chains for that role. It never enables a paid provider or
+        signs you up for anything.
+      </p>
+      <p
+        className={`account-status account-status-${roleState}`}
+        role="status"
+      >
+        {roleNote}
       </p>
 
       <form className="account-form account-form-personality" onSubmit={submitPersonality}>

@@ -10,6 +10,7 @@ import {
 import {
   ApiError,
   browserTimezone,
+  dismissRolePrompt as dismissRolePromptRequest,
   getAuthSession,
   readAuthToken,
   signIn as signInRequest,
@@ -17,9 +18,12 @@ import {
   signUp as signUpRequest,
   updateAccountName,
   updateAccountPersonality,
+  updateAccountRole,
   updateAccountTimezone,
+  type AccountRole,
   type AuthSession,
 } from './api'
+import { ACCOUNT_ROLES } from './roles'
 import { resetModelStatus } from './useModelStatus'
 
 export type AuthContextValue = {
@@ -28,6 +32,8 @@ export type AuthContextValue = {
   updateName: (name: string) => Promise<void>
   updatePersonality: (personality: string) => Promise<void>
   updateTimezone: (timezone: string) => Promise<void>
+  updateRole: (role: AccountRole) => Promise<void>
+  dismissRolePrompt: () => Promise<void>
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null)
@@ -126,6 +132,7 @@ export function AuthPage({
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [setupCode, setSetupCode] = useState('')
+  const [role, setRole] = useState<AccountRole | ''>('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -134,12 +141,16 @@ export function AuthPage({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError(null)
+    if (mode === 'signup' && !role) {
+      setError('Choose Builder, Caller, or Both.')
+      return
+    }
     setBusy(true)
     try {
       const next =
         mode === 'signin'
           ? await signInRequest(email, password)
-          : await signUpRequest(email, password, setupCode)
+          : await signUpRequest(email, password, setupCode, role || null)
       setPassword('')
       setSetupCode('')
       onAuthenticated(next)
@@ -152,6 +163,11 @@ export function AuthPage({
 
   function changeMode(next: 'signin' | 'signup') {
     setMode(next)
+    setError(null)
+  }
+
+  function chooseRole(next: AccountRole) {
+    setRole(next)
     setError(null)
   }
 
@@ -235,6 +251,37 @@ export function AuthPage({
             </label>
           )}
 
+          {mode === 'signup' && (
+            <fieldset className="auth-role-group">
+              <legend>What role are you?</legend>
+              <div className="auth-role-options">
+                {ACCOUNT_ROLES.map((option) => (
+                  <label
+                    className={`auth-role-option${role === option.id ? ' is-selected' : ''}`}
+                    key={option.id}
+                  >
+                    <input
+                      checked={role === option.id}
+                      className="auth-role-input"
+                      name="signup-role"
+                      onChange={() => chooseRole(option.id)}
+                      type="radio"
+                      value={option.id}
+                    />
+                    <span className="auth-role-copy">
+                      <span className="auth-role-title">{option.label}</span>
+                      <span className="auth-role-detail">{option.summary}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+              <p className="auth-role-hint">
+                This turns on the free keyless providers and picks the best free
+                model chains for the role. You can change it later in Settings.
+              </p>
+            </fieldset>
+          )}
+
           {error && (
             <p className="auth-error" role="alert">
               {error}
@@ -255,6 +302,89 @@ export function AuthPage({
         </p>
       </section>
     </AuthScreen>
+  )
+}
+
+function RolePrompt({
+  onChoose,
+  onSkip,
+}: {
+  onChoose: (role: AccountRole) => Promise<void>
+  onSkip: () => Promise<void>
+}) {
+  const [busy, setBusy] = useState<AccountRole | 'skip' | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  async function choose(role: AccountRole) {
+    setBusy(role)
+    setError(null)
+    try {
+      await onChoose(role)
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : 'The role could not be saved.')
+      setBusy(null)
+    }
+  }
+
+  async function skip() {
+    setBusy('skip')
+    setError(null)
+    try {
+      await onSkip()
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : 'The prompt could not be closed.')
+      setBusy(null)
+    }
+  }
+
+  return (
+    <div className="role-prompt-backdrop">
+      <section
+        aria-describedby="role-prompt-detail"
+        aria-labelledby="role-prompt-title"
+        aria-modal="true"
+        className="role-prompt"
+        role="dialog"
+      >
+        <p className="role-prompt-kicker">ONE QUICK QUESTION</p>
+        <h2 id="role-prompt-title">What role are you?</h2>
+        <p className="role-prompt-detail" id="role-prompt-detail">
+          Nexus uses this once to turn on the free keyless providers and pick the
+          best free model chains for you. You can change it later in Settings.
+        </p>
+        <div className="role-prompt-options">
+          {ACCOUNT_ROLES.map((option) => (
+            <button
+              className="role-prompt-option"
+              disabled={busy !== null}
+              key={option.id}
+              onClick={() => void choose(option.id)}
+              type="button"
+            >
+              <span className="role-prompt-option-title">
+                {option.label}
+                {busy === option.id ? ' — saving…' : ''}
+              </span>
+              <span className="role-prompt-option-summary">{option.summary}</span>
+              <span className="role-prompt-option-detail">{option.detail}</span>
+            </button>
+          ))}
+        </div>
+        {error && (
+          <p className="auth-error" role="alert">
+            {error}
+          </p>
+        )}
+        <button
+          className="role-prompt-skip"
+          disabled={busy !== null}
+          onClick={() => void skip()}
+          type="button"
+        >
+          {busy === 'skip' ? 'Closing…' : 'Skip for now'}
+        </button>
+      </section>
+    </div>
   )
 }
 
@@ -361,6 +491,20 @@ export function AuthGate({
     )
   }, [])
 
+  const updateRole = useCallback(async (role: AccountRole) => {
+    const user = await updateAccountRole(role)
+    setSession((current) =>
+      current ? { ...current, user } : current,
+    )
+  }, [])
+
+  const dismissRolePrompt = useCallback(async () => {
+    const user = await dismissRolePromptRequest()
+    setSession((current) =>
+      current ? { ...current, user } : current,
+    )
+  }, [])
+
   if (loading) {
     return <>{loadingFallback ?? <AuthLoading />}</>
   }
@@ -390,9 +534,26 @@ export function AuthGate({
     )
   }
 
+  const needsRolePrompt = Boolean(
+    session.user && !session.user.role && !session.user.role_prompted,
+  )
+
   return (
-    <AuthContext.Provider value={{ session, signOut, updateName, updatePersonality, updateTimezone }}>
+    <AuthContext.Provider
+      value={{
+        session,
+        signOut,
+        updateName,
+        updatePersonality,
+        updateTimezone,
+        updateRole,
+        dismissRolePrompt,
+      }}
+    >
       {children}
+      {needsRolePrompt && (
+        <RolePrompt onChoose={updateRole} onSkip={dismissRolePrompt} />
+      )}
     </AuthContext.Provider>
   )
 }

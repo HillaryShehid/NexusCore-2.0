@@ -39,6 +39,8 @@ CREATE TABLE IF NOT EXISTS users (
     tour_status TEXT NOT NULL DEFAULT 'not_started',
     tour_step INTEGER NOT NULL DEFAULT 0,
     timezone TEXT NOT NULL DEFAULT 'America/Toronto',
+    role TEXT NOT NULL DEFAULT '',
+    role_prompted INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
 
@@ -47,6 +49,16 @@ CREATE TABLE IF NOT EXISTS sessions (
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     created_at TEXT NOT NULL,
     expires_at TEXT NOT NULL
+);
+
+-- Short-lived OAuth PKCE state for Link all. The raw state is never stored.
+CREATE TABLE IF NOT EXISTS oauth_states (
+    state_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    code_verifier TEXT NOT NULL,
+    return_url TEXT NOT NULL DEFAULT '',
+    created_at REAL NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_sessions_user
@@ -1025,6 +1037,22 @@ def _initialize(path: str | Path) -> None:
                 "ALTER TABLE users ADD COLUMN timezone TEXT NOT NULL"
                 " DEFAULT 'America/Toronto'"
             )
+        # Signup role. Older accounts start blank so the app asks once.
+        if "role" not in _columns(connection, "users"):
+            connection.execute(
+                "ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT ''"
+            )
+        if "role_prompted" not in _columns(connection, "users"):
+            connection.execute(
+                "ALTER TABLE users ADD COLUMN role_prompted INTEGER NOT NULL DEFAULT 0"
+            )
+        # The local owner is the owner and does calls too. Hosted accounts
+        # that predate roles stay blank so the app asks them once.
+        connection.execute(
+            "UPDATE users SET role = 'both', role_prompted = 1"
+            " WHERE id = ? AND role = ''",
+            (LOCAL_USER_ID,),
+        )
         # Older email tables were created before the atomic send claim existed.
         if "send_token" not in _columns(connection, "emails"):
             connection.execute("ALTER TABLE emails ADD COLUMN send_token TEXT")

@@ -156,6 +156,7 @@ export type CallSummary = {
 }
 
 export type TourStatus = 'not_started' | 'in_progress' | 'done'
+export type AccountRole = 'builder' | 'caller' | 'both'
 
 export type AuthUser = {
   id: string
@@ -167,6 +168,8 @@ export type AuthUser = {
   tour_status?: TourStatus
   tour_step?: number
   timezone?: string
+  role?: AccountRole | ''
+  role_prompted?: boolean
 }
 
 export type ClockInfo = {
@@ -726,6 +729,48 @@ export type RouterCatalogAction = {
   message: string
 }
 
+export type LinkAllStepStatus = 'linked' | 'needs_key' | 'skipped' | 'error'
+export type LinkAllMethod = 'oauth' | 'key_page'
+
+export type LinkAllStep = {
+  id: string
+  name: string
+  method: LinkAllMethod
+  status: LinkAllStepStatus
+  key_url: string
+  description: string
+  message: string
+  masked_key: string | null
+  connected_keys: number
+  last_error: string | null
+}
+
+export type LinkAllCounts = {
+  linked: number
+  needs_key: number
+  skipped: number
+  error: number
+}
+
+export type LinkAllOAuthInfo = {
+  ready: boolean
+  callback_path?: string
+  callback_url?: string
+  note?: string
+}
+
+export type LinkAllStatus = {
+  steps: LinkAllStep[]
+  counts: LinkAllCounts
+  total: number
+  oauth: Record<string, LinkAllOAuthInfo>
+}
+
+export type LinkAllKeyResult = {
+  action: RouterCatalogAction
+  link_all: LinkAllStatus
+}
+
 export type RouterCatalogModelResult = {
   provider_id: string
   provider: RouterCatalogProvider
@@ -1271,16 +1316,19 @@ export async function signUp(
   email: string,
   password: string,
   setupToken?: string,
+  role?: AccountRole | null,
 ): Promise<AuthSession> {
+  const body = JSON.stringify({
+    email,
+    password,
+    setup_token: setupToken?.trim() || null,
+    role: role ?? null,
+  })
   if (isDemoMode()) {
     return request<AuthSession>('/api/auth/signup', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email,
-        password,
-        setup_token: setupToken?.trim() || null,
-      }),
+      body,
     })
   }
   const session = await request<AuthSession>(
@@ -1288,11 +1336,7 @@ export async function signUp(
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email,
-        password,
-        setup_token: setupToken?.trim() || null,
-      }),
+      body,
     },
     { keepTokenOn401: true },
   )
@@ -1358,6 +1402,22 @@ export function updateAccountTimezone(timezone: string): Promise<AuthUser> {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ timezone }),
+  })
+}
+
+export function updateAccountRole(role: AccountRole): Promise<AuthUser> {
+  return request<AuthUser>('/api/auth/me', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ role }),
+  })
+}
+
+export function dismissRolePrompt(): Promise<AuthUser> {
+  return request<AuthUser>('/api/auth/me', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ role_prompted: true }),
   })
 }
 
@@ -2802,6 +2862,56 @@ export function enableRouterProvider(providerId: string): Promise<RouterCatalogA
   return request<RouterCatalogAction>(
     `/api/router/catalog/providers/${encodeURIComponent(providerId)}/enable`,
     { method: 'POST' },
+  )
+}
+
+export function getLinkAllStatus(): Promise<LinkAllStatus> {
+  return request<LinkAllStatus>('/api/router/link-all')
+}
+
+export function startLinkAllOAuth(
+  providerId: string,
+  returnUrl: string,
+): Promise<{ provider: string; authorize_url: string }> {
+  return request<{ provider: string; authorize_url: string }>(
+    `/api/router/link-all/oauth/${encodeURIComponent(providerId)}/start`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ return_url: returnUrl }),
+    },
+  )
+}
+
+export function skipLinkAllProvider(providerId: string): Promise<LinkAllStatus> {
+  return request<LinkAllStatus>(
+    `/api/router/link-all/${encodeURIComponent(providerId)}/skip`,
+    { method: 'POST' },
+  )
+}
+
+export function retryLinkAllProvider(providerId: string): Promise<LinkAllStatus> {
+  return request<LinkAllStatus>(
+    `/api/router/link-all/${encodeURIComponent(providerId)}/retry`,
+    { method: 'POST' },
+  )
+}
+
+export function connectLinkAllKey(
+  providerId: string,
+  apiKey: string,
+  label?: string,
+): Promise<LinkAllKeyResult> {
+  return request<LinkAllKeyResult>(
+    `/api/router/link-all/${encodeURIComponent(providerId)}/key`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        api_key: apiKey.trim(),
+        label: label?.trim() || null,
+      }),
+    },
   )
 }
 

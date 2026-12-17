@@ -2836,6 +2836,348 @@ class NexusRouter:
             message=f"{name} is enabled. It needs no key and is ready for auto-routing.",
         )
 
+    # ------------------------------------------------------- role starting setup
+
+    def _role_chain(
+        self,
+        task: str,
+        state: Mapping[str, Any],
+        entries: Sequence[Mapping[str, Any]],
+        catalog: Sequence[Mapping[str, Any]],
+    ) -> list[tuple[str, str]]:
+        """Pick the best free models for one task from what this account has."""
+        by_id = {
+            str(item.get("id") or ""): item
+            for item in catalog
+            if str(item.get("id") or "")
+        }
+
+        def models_for(provider: str) -> list[str]:
+            item = by_id.get(provider) or {}
+            config = self._provider_config(provider) or {}
+            models: list[str] = []
+            sources: list[Sequence[Any]] = [
+                item.get("models") or [],
+                [
+                    config.get("fast_model"),
+                    config.get("smart_model"),
+                    config.get("vision_model"),
+                ],
+                self._saved_live_models(provider),
+            ]
+            for source in sources:
+                for name in source:
+                    value = str(name or "").strip()
+                    if value and value not in models:
+                        models.append(value)
+            for entry in entries:
+                if str(entry.get("provider") or "") != provider or entry.get("custom"):
+                    continue
+                for name in entry.get("custom_models") or []:
+                    value = str(name or "").strip()
+                    if value and value not in models:
+                        models.append(value)
+            return models
+
+        chain: list[tuple[str, str]] = []
+        seen: set[tuple[str, str]] = set()
+
+        def add(provider: str, model: str) -> None:
+            provider_id = str(provider or "").strip().lower()
+            model_id = str(model or "").strip()
+            if not provider_id or not model_id or (provider_id, model_id) in seen:
+                return
+            if not self._provider_usable(provider_id, state, entries):
+                return
+            if model_id not in models_for(provider_id):
+                return
+            seen.add((provider_id, model_id))
+            chain.append((provider_id, model_id))
+
+        # The built-in task preferences first, limited to connected keys and
+        # enabled keyless providers. Paid providers without a key never pass.
+        for provider, model in routing_brain.TASK_PREFERENCES.get(task, []):
+            add(provider, model)
+            if len(chain) >= 8:
+                break
+
+        # Keyless fallbacks cover a brand-new account with no keys yet.
+        for item in catalog:
+            if len(chain) >= 8:
+                break
+            if not item.get("keyless"):
+                continue
+            provider_id = str(item.get("id") or "")
+            if not provider_id or not self._keyless_enabled(provider_id, state):
+                continue
+            config = self._provider_config(provider_id) or {}
+            if task in {"coding", "website", "research", "reasoning"}:
+                preferred = [config.get("smart_model"), config.get("fast_model")]
+            else:
+                preferred = [config.get("fast_model"), config.get("smart_model")]
+            for model in preferred:
+                add(provider_id, str(model or ""))
+                if len(chain) >= 8:
+                    break
+        return chain[:8]
+
+    def apply_role_setup(self, role: str) -> dict[str, Any]:
+        """Turn on keyless providers and set free task chains for one role.
+
+        Only keyless providers are enabled. Keyed providers are used only when
+        the account already has a working key. No paid provider is enabled and
+        no signup is started here.
+        """
+        role_id = (role or "").strip().lower()
+        if role_id not in routing_brain.ROLE_TASKS:
+            raise ValueError("Choose Builder, Caller, or Both.")
+        catalog = omniroute_catalog.effective_catalog(self.catalog_file)
+        keyless_ids = [
+            str(item.get("id") or "")
+            for item in catalog
+            if item.get("keyless") and str(item.get("id") or "")
+        ]
+        with self._lock:
+            state = self._read()
+            current = self._keyless_providers(state)
+            disabled = self._disabled_keyless_providers(state)
+            for provider_id in keyless_ids:
+                if provider_id not in current:
+                    current.append(provider_id)
+                disabled = [item for item in disabled if item != provider_id]
+            state["keyless_providers"] = current
+            state["keyless_disabled"] = disabled
+            state["mode"] = "task"
+            self._write(state)
+        state, entries = self._entries()
+        combos = dict(state.get("combos") or {})
+        role_tasks = routing_brain.ROLE_TASKS[role_id]
+        # A role change replaces the starting chains for the other roles, so a
+        # Caller does not keep the Builder chains from an earlier choice.
+        other_role_tasks = {
+            task
+            for tasks_for_role in routing_brain.ROLE_TASKS.values()
+            for task in tasks_for_role
+            if task not in role_tasks
+        }
+        for task in other_role_tasks:
+            combos.pop(task, None)
+        tasks: dict[str, list[dict[str, str]]] = {}
+        for task in role_tasks:
+            chain = self._role_chain(task, state, entries, catalog)
+            if not chain:
+                continue
+            rows = [{"provider": provider, "model": model} for provider, model in chain]
+            combos[task] = rows
+            tasks[task] = rows
+        with self._lock:
+            fresh = self._read()
+            fresh["combos"] = combos
+            fresh["mode"] = "task"
+            self._write(fresh)
+        return {
+            "role": role_id,
+            "label": routing_brain.ROLE_LABELS.get(role_id, role_id),
+            "keyless_enabled": keyless_ids,
+            "tasks": tasks,
+        }
+
+    # ------------------------------------------------------------- Link all
+
+    @staticmethod
+    def _link_all_state(state: Mapping[str, Any]) -> dict[str, Any]:
+        raw = state.get("link_all") if isinstance(state, Mapping) else None
+        skipped: list[str] = []
+        errors: dict[str, str] = {}
+        if isinstance(raw, Mapping):
+            raw_skipped = raw.get("skipped")
+            if isinstance(raw_skipped, list):
+                for item in raw_skipped:
+                    value = str(item or "").strip().lower()
+                    if value and value not in skipped:
+                        skipped.append(value)
+            raw_errors = raw.get("errors")
+            if isinstance(raw_errors, Mapping):
+                for key, value in raw_errors.items():
+                    provider = str(key or "").strip().lower()
+                    message = str(value or "").strip()
+                    if provider and message:
+                        errors[provider] = message[:500]
+        return {"skipped": skipped, "errors": errors}
+
+    def _write_link_all(self, link_all: Mapping[str, Any]) -> None:
+        with self._lock:
+            state = self._read()
+            state["link_all"] = {
+                "skipped": list(link_all.get("skipped") or []),
+                "errors": dict(link_all.get("errors") or {}),
+            }
+            self._write(state)
+
+    def get_link_all_status(self) -> dict[str, Any]:
+        """Per-provider Link all progress from the real pool state."""
+        from app.services import link_all
+
+        state, entries = self._entries()
+        link_state = self._link_all_state(state)
+        skipped = set(link_state["skipped"])
+        errors = dict(link_state["errors"])
+        catalog = omniroute_catalog.effective_catalog(self.catalog_file)
+        by_id = {
+            str(item.get("id") or ""): item
+            for item in catalog
+            if str(item.get("id") or "")
+        }
+        steps: list[dict[str, Any]] = []
+        counts = {"linked": 0, "needs_key": 0, "skipped": 0, "error": 0}
+        for spec in link_all.LINK_PROVIDERS:
+            provider_id = str(spec["id"])
+            provider = by_id.get(provider_id) or {
+                "id": provider_id,
+                "name": spec["name"],
+                "tier": "free",
+                "keyless": False,
+            }
+            state_name, entry, last_error = self._provider_state(provider, state, entries)
+            if state_name == "connected":
+                step_status = "linked"
+                message = "Linked and tested." if entry is not None else "Connected."
+            elif provider_id in errors:
+                step_status = "error"
+                message = errors[provider_id]
+            elif state_name == "error":
+                step_status = "error"
+                message = last_error or "The last test failed."
+            elif provider_id in skipped:
+                step_status = "skipped"
+                message = "Skipped. You can retry this step any time."
+            else:
+                step_status = "needs_key"
+                message = str(spec.get("description") or "")
+            counts[step_status] += 1
+            masked_key = None
+            if entry is not None and not provider.get("keyless"):
+                masked_key = self._sanitize(dict(entry)).get("masked_key")
+            steps.append(
+                {
+                    "id": provider_id,
+                    "name": str(spec.get("name") or provider.get("name") or provider_id),
+                    "method": str(spec.get("method") or "key_page"),
+                    "status": step_status,
+                    "key_url": str(spec.get("key_url") or provider.get("key_url") or ""),
+                    "description": str(spec.get("description") or ""),
+                    "message": message,
+                    "masked_key": masked_key,
+                    "connected_keys": int(len([
+                        item
+                        for item in entries
+                        if not item.get("custom")
+                        and item.get("provider") == provider_id
+                    ])),
+                    "last_error": message if step_status == "error" else None,
+                }
+            )
+        return {
+            "steps": steps,
+            "counts": counts,
+            "total": len(steps),
+            "oauth": {
+                "openrouter": {
+                    "ready": True,
+                    "callback_path": "/api/router/link-all/oauth/openrouter/callback",
+                    "note": "OpenRouter OAuth PKCE needs no client id or secret.",
+                }
+            },
+        }
+
+    def skip_link_provider(self, provider_id: str) -> dict[str, Any]:
+        from app.services import link_all
+
+        provider = (provider_id or "").strip().lower()
+        if provider not in link_all.LINK_PROVIDER_MAP:
+            raise ValueError("That provider is not in Link all.")
+        state, _ = self._entries()
+        link_state = self._link_all_state(state)
+        if provider not in link_state["skipped"]:
+            link_state["skipped"].append(provider)
+        link_state["errors"].pop(provider, None)
+        self._write_link_all(link_state)
+        return self.get_link_all_status()
+
+    def mark_link_error(self, provider_id: str, message: str) -> None:
+        from app.services import link_all
+
+        provider = (provider_id or "").strip().lower()
+        if provider not in link_all.LINK_PROVIDER_MAP:
+            return
+        state, _ = self._entries()
+        link_state = self._link_all_state(state)
+        link_state["skipped"] = [item for item in link_state["skipped"] if item != provider]
+        link_state["errors"][provider] = (message or "The last attempt failed.")[:500]
+        self._write_link_all(link_state)
+
+    def clear_link_error(self, provider_id: str) -> None:
+        from app.services import link_all
+
+        provider = (provider_id or "").strip().lower()
+        if provider not in link_all.LINK_PROVIDER_MAP:
+            return
+        state, _ = self._entries()
+        link_state = self._link_all_state(state)
+        link_state["skipped"] = [item for item in link_state["skipped"] if item != provider]
+        link_state["errors"].pop(provider, None)
+        self._write_link_all(link_state)
+
+    def complete_link_key(
+        self, provider_id: str, api_key: str, *, label: str | None = None
+    ) -> dict[str, Any]:
+        """Add a key from a Link all step, test it, and update its progress."""
+        from app.services import link_all
+
+        provider = (provider_id or "").strip().lower()
+        spec = link_all.LINK_PROVIDER_MAP.get(provider)
+        if spec is None:
+            raise ValueError("That provider is not in Link all.")
+        result = self.connect_catalog_provider(
+            provider,
+            api_key,
+            label=label or f"{spec['name']} (Link all)",
+        )
+        if result.get("worked"):
+            self.clear_link_error(provider)
+        else:
+            self.mark_link_error(
+                provider,
+                str(result.get("error") or result.get("message") or "The key failed the test."),
+            )
+        return {"action": result, "link_all": self.get_link_all_status()}
+
+    def retry_link_provider(self, provider_id: str) -> dict[str, Any]:
+        """Clear skip/error and re-test a saved key when one exists."""
+        from app.services import link_all
+
+        provider = (provider_id or "").strip().lower()
+        if provider not in link_all.LINK_PROVIDER_MAP:
+            raise ValueError("That provider is not in Link all.")
+        self.clear_link_error(provider)
+        status = self.get_link_all_status()
+        step = next((item for item in status["steps"] if item["id"] == provider), None)
+        if step and step["connected_keys"] > 0:
+            try:
+                result = self.test_catalog_provider(provider)
+            except (ValueError, RouterError) as exc:
+                self.mark_link_error(provider, str(exc))
+            else:
+                if result.get("worked"):
+                    self.clear_link_error(provider)
+                else:
+                    self.mark_link_error(
+                        provider,
+                        str(result.get("error") or result.get("message") or "The key failed the test."),
+                    )
+            status = self.get_link_all_status()
+        return status
+
     def remove_catalog_provider(self, provider_id: str) -> dict[str, Any]:
         provider = self._catalog_provider(provider_id)
         if provider is None:
@@ -3142,6 +3484,20 @@ class NexusRouter:
         }
         for provider, model in routing_brain.TASK_PREFERENCES.get(task_id, []):
             allowed.add((provider, model))
+        # Enabled keyless providers can be part of a saved chain too, so a
+        # role's starting setup stays editable in the task model list.
+        for provider_id in self._keyless_providers(state):
+            if not self._keyless_enabled(provider_id, state):
+                continue
+            provider_def = self._catalog_provider(provider_id)
+            if not provider_def or not provider_def.get("keyless"):
+                continue
+            for model in provider_def.get("models") or []:
+                allowed.add((provider_id, str(model)))
+            for field in ("fast_model", "smart_model"):
+                value = str(provider_def.get(field) or "").strip()
+                if value:
+                    allowed.add((provider_id, value))
         clean: list[dict[str, str]] = []
         seen: set[tuple[str, str]] = set()
         for item in chain:

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from typing import Any, Literal
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response
+from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from app.api.auth import AuthUser, get_current_user
@@ -16,6 +18,7 @@ from app.services.nexus_router import (
     NexusRouter,
     RouterError,
     get_key_pool,
+    pool_for_user_id,
 )
 from app.services.omniroute_catalog import CatalogSyncError
 from app.services.request_log_store import RequestLogStore
@@ -338,6 +341,59 @@ class CatalogActionOut(BaseModel):
     latency_ms: int = 0
     tokens: int = 0
     message: str = ""
+
+
+class LinkAllStepOut(BaseModel):
+    id: str
+    name: str
+    method: Literal["oauth", "key_page"]
+    status: Literal["linked", "needs_key", "skipped", "error"]
+    key_url: str = ""
+    description: str = ""
+    message: str = ""
+    masked_key: str | None = None
+    connected_keys: int = 0
+    last_error: str | None = None
+
+
+class LinkAllCountsOut(BaseModel):
+    linked: int = 0
+    needs_key: int = 0
+    skipped: int = 0
+    error: int = 0
+
+
+class LinkAllOAuthOut(BaseModel):
+    ready: bool = True
+    callback_path: str = ""
+    callback_url: str = ""
+    note: str = ""
+
+
+class LinkAllOut(BaseModel):
+    steps: list[LinkAllStepOut] = []
+    counts: LinkAllCountsOut = LinkAllCountsOut()
+    total: int = 0
+    oauth: dict[str, LinkAllOAuthOut] = {}
+
+
+class LinkAllOAuthStartRequest(BaseModel):
+    return_url: str | None = Field(default=None, max_length=500)
+
+
+class LinkAllOAuthStartOut(BaseModel):
+    provider: str
+    authorize_url: str
+
+
+class LinkAllKeyRequest(BaseModel):
+    api_key: str = Field(min_length=8, max_length=4096)
+    label: str | None = Field(default=None, max_length=60)
+
+
+class LinkAllKeyOut(BaseModel):
+    action: CatalogActionOut
+    link_all: LinkAllOut
 
 
 class CatalogModelCreate(BaseModel):
@@ -719,6 +775,212 @@ def add_catalog_model(
     except (RouterError, KeyVaultError) as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     return CatalogModelOut(**result)
+
+
+def _oauth_callback_url(request: Request) -> str:
+    base = (settings.public_backend_url or "").strip().rstrip("/")
+    if not base:
+        base = str(request.base_url).rstrip("/")
+    return f"{base}/api/router/link-all/oauth/openrouter/callback"
+
+
+def _safe_return_url(value: str | None) -> str:
+    cleaned = (value or "").strip()
+    if not cleaned:
+        return ""
+    try:
+        parsed = urlsplit(cleaned)
+    except ValueError:
+        return ""
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        return ""
+    return cleaned[:500]
+
+
+def _redirect_with(return_url: str, params: dict[str, str]) -> str:
+    parsed = urlsplit(return_url)
+    query = dict(parse_qsl(parsed.query, keep_blank_values=True))
+    query.update(params)
+    return urlunsplit(
+        (parsed.scheme, parsed.netloc, parsed.path or "/", urlencode(query), parsed.fragment)
+    )
+
+
+def _link_all_payload(request: Request, pool: NexusRouter) -> dict[str, Any]:
+    payload = pool.get_link_all_status()
+    callback_url = _oauth_callback_url(request)
+    oauth = payload.setdefault("oauth", {})
+    openrouter = oauth.setdefault("openrouter", {})
+    openrouter["callback_url"] = callback_url
+    return payload
+
+
+@router.get("/link-all", response_model=LinkAllOut)
+def link_all_status(
+    request: Request,
+    pool: NexusRouter = Depends(get_key_pool),
+) -> LinkAllOut:
+    """Per-provider Link all progress from the real pool."""
+    try:
+        return LinkAllOut(**_link_all_payload(request, pool))
+    except (RouterError, KeyVaultError) as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.post("/link-all/oauth/{provider}/start", response_model=LinkAllOAuthStartOut)
+def link_all_oauth_start(
+    provider: str,
+    request: Request,
+    payload: LinkAllOAuthStartRequest | None = None,
+    user: AuthUser = Depends(get_current_user),
+) -> LinkAllOAuthStartOut:
+    """Start a real OAuth PKCE consent flow for one provider."""
+    from app.services import link_all
+
+    provider_id = (provider or "").strip().lower()
+    spec = link_all.LINK_PROVIDER_MAP.get(provider_id)
+    if spec is None:
+        raise HTTPException(status_code=404, detail="That provider is not in Link all.")
+    if spec.get("method") != "oauth" or provider_id != "openrouter":
+        raise HTTPException(
+            status_code=409,
+            detail="This provider does not support API-key creation through OAuth. Use its key page step.",
+        )
+    database_path = str(
+        getattr(request.app.state, "database_path", settings.database_path)
+    )
+    verifier = link_all.generate_code_verifier()
+    challenge = link_all.code_challenge_for(verifier)
+    return_url = _safe_return_url(payload.return_url if payload else None)
+    state = link_all.create_oauth_state(
+        database_path,
+        user_id=user.id,
+        provider=provider_id,
+        code_verifier=verifier,
+        return_url=return_url,
+    )
+    authorize_url = link_all.openrouter_authorize_url(
+        callback_url=_oauth_callback_url(request),
+        state=state,
+        code_challenge=challenge,
+        key_label="NexusCore",
+    )
+    return LinkAllOAuthStartOut(provider=provider_id, authorize_url=authorize_url)
+
+
+@router.get("/link-all/oauth/{provider}/callback")
+def link_all_oauth_callback(
+    provider: str,
+    request: Request,
+    code: str | None = Query(default=None, max_length=4096),
+    state: str | None = Query(default=None, max_length=512),
+    error: str | None = Query(default=None, max_length=500),
+):
+    """Exchange the OAuth code for a real key, add it, test it, then return."""
+    from app.services import link_all
+
+    provider_id = (provider or "").strip().lower()
+    database_path = str(
+        getattr(request.app.state, "database_path", settings.database_path)
+    )
+    saved = link_all.consume_oauth_state(database_path, state or "")
+    if saved is None or saved.get("provider") != provider_id:
+        return JSONResponse(
+            status_code=400,
+            content={"detail": "That OAuth sign-in expired or is not valid. Start Link all again."},
+        )
+    return_url = _safe_return_url(saved.get("return_url"))
+    user_id = str(saved.get("user_id") or "")
+    try:
+        pool = pool_for_user_id(request.app, user_id)
+    except RouterError as exc:
+        return JSONResponse(status_code=404, content={"detail": str(exc)})
+
+    def finish(status: str, message: str = "") -> Response:
+        params = {"link_all": provider_id, "link_status": status}
+        if message:
+            params["link_error"] = message[:300]
+        if return_url:
+            return RedirectResponse(_redirect_with(return_url, params), status_code=303)
+        return JSONResponse(content={"provider": provider_id, "status": status, "message": message})
+
+    if error:
+        message = f"OpenRouter consent was cancelled or refused: {error}"
+        pool.mark_link_error(provider_id, message)
+        return finish("error", message)
+    if not code:
+        message = "OpenRouter did not return an authorization code."
+        pool.mark_link_error(provider_id, message)
+        return finish("error", message)
+    try:
+        api_key = link_all.exchange_openrouter_code(code, str(saved.get("code_verifier") or ""))
+        result = pool.complete_link_key(provider_id, api_key, label="OpenRouter (OAuth)")
+    except Exception as exc:  # noqa: BLE001 - return a clear status to the browser
+        message = str(exc) or "OpenRouter could not be linked."
+        pool.mark_link_error(provider_id, message)
+        return finish("error", message)
+    action = result.get("action") or {}
+    if action.get("worked"):
+        return finish("linked")
+    message = str(
+        action.get("error") or action.get("message") or "The new key failed the test."
+    )
+    pool.mark_link_error(provider_id, message)
+    return finish("error", message)
+
+
+@router.post("/link-all/{provider}/skip", response_model=LinkAllOut)
+def link_all_skip(
+    provider: str,
+    request: Request,
+    pool: NexusRouter = Depends(get_key_pool),
+) -> LinkAllOut:
+    try:
+        pool.skip_link_provider(provider)
+        return LinkAllOut(**_link_all_payload(request, pool))
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (RouterError, KeyVaultError) as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.post("/link-all/{provider}/retry", response_model=LinkAllOut)
+def link_all_retry(
+    provider: str,
+    request: Request,
+    pool: NexusRouter = Depends(get_key_pool),
+) -> LinkAllOut:
+    try:
+        pool.retry_link_provider(provider)
+        return LinkAllOut(**_link_all_payload(request, pool))
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (RouterError, KeyVaultError) as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.post("/link-all/{provider}/key", response_model=LinkAllKeyOut)
+def link_all_key(
+    provider: str,
+    payload: LinkAllKeyRequest,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    pool: NexusRouter = Depends(get_key_pool),
+) -> LinkAllKeyOut:
+    """Save and test a key pasted on a Link all key-page step."""
+    try:
+        result = pool.complete_link_key(
+            provider, payload.api_key, label=payload.label
+        )
+    except ValueError as exc:
+        raise _catalog_value_error(exc) from exc
+    except (RouterError, KeyVaultError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    background_tasks.add_task(_record_pool_usage_background, pool, result["action"])
+    return LinkAllKeyOut(
+        action=CatalogActionOut(**result["action"]),
+        link_all=LinkAllOut(**_link_all_payload(request, pool)),
+    )
 
 
 @router.post("/catalog/providers/{provider_id}/enable", response_model=CatalogActionOut)

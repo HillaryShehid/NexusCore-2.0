@@ -21,6 +21,19 @@ TASKS = (
     "vision",
 )
 
+# The tasks each signup role starts with. Builder gets the coding and website
+# chain, Caller gets fast chat plus research and writing, Both gets all five.
+ROLE_TASKS: dict[str, tuple[str, ...]] = {
+    "builder": ("coding", "website"),
+    "caller": ("quick_chat", "research", "writing"),
+    "both": ("coding", "website", "quick_chat", "research", "writing"),
+}
+ROLE_LABELS: dict[str, str] = {
+    "builder": "Builder",
+    "caller": "Caller",
+    "both": "Both",
+}
+
 TASK_INFO: dict[str, dict[str, str]] = {
     "coding": {
         "label": "Coding",

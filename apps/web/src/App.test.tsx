@@ -471,10 +471,12 @@ describe('NexusCore navigation', () => {
         display_name: 'Sam',
         local: false,
         is_admin: true,
+        role: 'builder',
+        role_prompted: true,
       },
       token: 'sam-token',
     }
-    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+    const fetchMock = vi.fn((input: RequestInfo | URL, _init?: RequestInit) => {
       const path = String(input)
       if (path === '/api/auth/session') {
         return Promise.resolve(
@@ -523,6 +525,7 @@ describe('NexusCore navigation', () => {
     fireEvent.change(screen.getByLabelText('Setup code'), {
       target: { value: 'server-setup-code' },
     })
+    fireEvent.click(screen.getByRole('radio', { name: /Builder/i }))
     const submit = screen.getAllByRole('button', { name: 'Create account' })
     fireEvent.click(submit[submit.length - 1])
 
@@ -534,6 +537,8 @@ describe('NexusCore navigation', () => {
       '/api/auth/signup',
       expect.objectContaining({ credentials: 'include', method: 'POST' }),
     )
+    const signupCall = fetchMock.mock.calls.find(([path]) => path === '/api/auth/signup')
+    expect(JSON.parse(String(signupCall?.[1]?.body))).toMatchObject({ role: 'builder' })
 
     fireEvent.click(screen.getByRole('button', { name: 'Account menu' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }))
@@ -985,6 +990,8 @@ type TourUser = {
   display_name: string
   local: boolean
   is_admin: boolean
+  role?: 'builder' | 'caller' | 'both' | null
+  role_prompted?: boolean
   tour_status: 'not_started' | 'in_progress' | 'done'
   tour_step: number
 }
@@ -1013,6 +1020,8 @@ function installTourFetch(initial: {
         display_name: 'New Person',
         local: false,
         is_admin: false,
+        role: 'both',
+        role_prompted: true,
         tour_status: 'not_started',
         tour_step: 0,
         ...initial.user,

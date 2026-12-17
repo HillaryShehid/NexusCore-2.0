@@ -4,10 +4,13 @@ import { AppLayout } from './Workspace'
 import { AuthContext, type AuthContextValue } from './lib/auth'
 import {
   DEMO_PATH,
+  dismissRolePrompt as dismissRolePromptRequest,
   signOut as signOutRequest,
   updateAccountName,
   updateAccountPersonality,
+  updateAccountRole,
   updateAccountTimezone,
+  type AccountRole,
   type AuthSession,
   type AuthUser,
 } from './lib/api'
@@ -49,6 +52,14 @@ export default function DemoShell() {
     setUser(await updateAccountTimezone(timezone))
   }, [])
 
+  const updateRole = useCallback(async (role: AccountRole) => {
+    setUser(await updateAccountRole(role))
+  }, [])
+
+  const dismissRolePrompt = useCallback(async () => {
+    setUser(await dismissRolePromptRequest())
+  }, [])
+
   const session = useMemo<AuthSession>(
     () => ({
       auth_required: false,
@@ -61,8 +72,24 @@ export default function DemoShell() {
   )
 
   const value = useMemo<AuthContextValue>(
-    () => ({ session, signOut, updateName, updatePersonality, updateTimezone }),
-    [session, signOut, updateName, updatePersonality, updateTimezone],
+    () => ({
+      session,
+      signOut,
+      updateName,
+      updatePersonality,
+      updateTimezone,
+      updateRole,
+      dismissRolePrompt,
+    }),
+    [
+      session,
+      signOut,
+      updateName,
+      updatePersonality,
+      updateTimezone,
+      updateRole,
+      dismissRolePrompt,
+    ],
   )
 
   useEffect(() => {

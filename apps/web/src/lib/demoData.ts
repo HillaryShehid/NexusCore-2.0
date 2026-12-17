@@ -2226,6 +2226,8 @@ export function createDemoState(now: Date = new Date()): DemoState {
       tour_status: 'done',
       tour_step: 8,
       timezone: 'America/Toronto',
+      role: 'both',
+      role_prompted: true,
     },
     conversations: seedConversations(now),
     reminders: seedReminders(now),

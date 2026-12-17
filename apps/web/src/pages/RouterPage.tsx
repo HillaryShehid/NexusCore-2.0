@@ -34,6 +34,7 @@ import FreeProvidersPanel from '../components/FreeProvidersPanel'
 import Icon, { type IconName } from '../components/Icon'
 import ModelListDialog, { type ModelListKind } from '../components/ModelListDialog'
 import RouterEndpointPanel from '../components/RouterEndpointPanel'
+import RouterLinkAll from '../components/RouterLinkAll'
 import RouterOmniRoutePanel from '../components/RouterOmniRoutePanel'
 import RouterProviderCatalog from '../components/RouterProviderCatalog'
 import RouterRequestsPanel from '../components/RouterRequestsPanel'
@@ -669,6 +670,13 @@ export default function RouterPage() {
           <RouterOmniRoutePanel />
 
           <RouterEndpointPanel />
+
+          <RouterLinkAll
+            onPoolChanged={async () => {
+              await refresh()
+              await loadCatalog(true)
+            }}
+          />
 
           <RouterProviderCatalog
             catalog={catalog}
