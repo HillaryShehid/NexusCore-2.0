@@ -394,7 +394,7 @@ class BuiltSiteStore:
         owner = self.worker_name_owner(worker_name, exclude_site_id=site_id)
         if owner is not None:
             raise ValueError(
-                f"That worker name is already used by “{owner['title']}”. Choose another name."
+                "That worker name is already used by another site. Choose another name."
             )
         with closing(connect(self.path)) as connection:
             if worker_url is None:

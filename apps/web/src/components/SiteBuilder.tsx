@@ -206,10 +206,14 @@ function deriveDomainInfo(site: BuiltSite): SiteDomainResult | null {
     ? `${site.worker_name}.hilalinventions.workers.dev`
     : ''
   const stored = site.domain_dns_records ?? []
+  const nameservers = stored
+    .filter((record) => record.type.toUpperCase() === 'NS')
+    .map((record) => record.target)
+    .filter(Boolean)
   const records =
     stored.length > 0
       ? stored
-      : status === 'pending_dns' && workerHost
+      : status === 'pending_dns' && workerHost && !site.domain_zone_id
         ? [
             {
               type: 'CNAME',
@@ -232,20 +236,26 @@ function deriveDomainInfo(site: BuiltSite): SiteDomainResult | null {
       site.worker_url ?? (workerHost ? `https://${workerHost}` : null),
     zone_in_account: Boolean(site.domain_zone_id),
     dns_records: records,
-    nameservers: [],
+    nameservers,
     instructions:
-      pending && target
-        ? `At the domain registrar, add a CNAME record: name ${domain}, target ${target}. If the domain uses Cloudflare nameservers, add the domain to this Cloudflare account and press Check again; Nexus will attach the Worker custom domain automatically.`
-        : null,
+      pending && nameservers.length > 0
+        ? `At the domain registrar, change the nameservers for ${domain} to: ${nameservers.join(', ')}. Press Check again after saving them.`
+        : pending && target
+          ? `At the domain registrar, add a CNAME record: name ${domain}, target ${target}. Cloudflare Workers custom domains need Cloudflare DNS, so if the CNAME does not load with HTTPS, add this domain in the Cloudflare dashboard for this account, then switch the registrar nameservers to the Cloudflare nameservers assigned there. Press Check again after either step; Nexus will attach the Worker custom domain automatically once the zone is active.`
+          : null,
     customer_message:
-      pending && target
-        ? `To connect ${domain} to your website, add this CNAME record at your domain registrar: ${domain} -> ${target}. Tell me when it is saved.`
-        : null,
+      pending && nameservers.length > 0
+        ? `To connect ${domain} to your website, change the nameservers at your domain registrar to ${nameservers.join(', ')}. Tell me when it is saved.`
+        : pending && target
+          ? `To connect ${domain} to your website, add this CNAME record at your domain registrar: ${domain} -> ${target}. If it does not load, I can send the two Cloudflare nameservers to use instead. Tell me when it is saved.`
+          : null,
     message:
       status === 'live'
         ? 'Domain is connected.'
         : status === 'pending_dns'
-          ? 'DNS is not pointing to your Worker yet. Add the record below, then press Check again.'
+          ? nameservers.length > 0
+            ? 'Cloudflare has the zone, but its nameservers are not active yet. Update the registrar to the nameservers below, then press Check again.'
+            : 'DNS is not pointing to your Worker yet. Add the record below, then press Check again.'
           : status === 'failed'
             ? site.domain_error || 'Cloudflare could not connect this domain yet.'
             : 'Publish the site again to bring this domain back online.',
@@ -918,6 +928,12 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
   async function handleSaveWorkerName(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!selected || selected.status !== 'ready' || busyAction || building) return
+    let latest = selected
+    if (dirty) {
+      const saved = await saveCurrent(true)
+      if (!saved) return
+      latest = saved
+    }
     const name = workerNameInput.trim().toLowerCase()
     if (!name) {
       setEditorError('Enter a worker name first.')
@@ -927,7 +943,7 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
     setEditorError(null)
     setNotice(null)
     try {
-      const updated = await updateBuiltSiteWorkerName(selected.id, name)
+      const updated = await updateBuiltSiteWorkerName(latest.id, name)
       setSelected(updated)
       setSavedHtml(updated.html)
       setWorkerNameInput(updated.worker_name ?? '')

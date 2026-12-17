@@ -733,6 +733,13 @@ describe('Websites builder page', () => {
       ),
     ).toHaveLength(1)
 
+    // Unsaved text must be saved before the Worker is redeployed with a new name.
+    fireEvent.click(
+      screen.getByRole('button', { name: /Slow-roasted coffee from the harbor/ }),
+    )
+    fireEvent.change(screen.getByLabelText(/Edit heading 1/i), {
+      target: { value: 'Roasted before rename' },
+    })
     const nameInput = screen.getByLabelText(/Worker name/)
     expect(nameInput).toHaveValue('harbor-coffee')
     fireEvent.change(nameInput, { target: { value: 'harbor-coffee-new' } })
@@ -742,12 +749,19 @@ describe('Websites builder page', () => {
         'Worker name saved. The live Worker and custom domain were updated.',
       ),
     ).toBeInTheDocument()
-    expect(
-      requests.find(
-        (item) =>
-          item.method === 'PATCH' && item.url === '/api/built-sites/site-1/worker-name',
-      )?.body,
-    ).toEqual({ worker_name: 'harbor-coffee-new' })
+    const saveHtmlIndex = requests.findIndex(
+      (item) =>
+        item.method === 'PATCH' &&
+        item.url === '/api/built-sites/site-1' &&
+        JSON.stringify(item.body).includes('Roasted before rename'),
+    )
+    const renameIndex = requests.findIndex(
+      (item) =>
+        item.method === 'PATCH' && item.url === '/api/built-sites/site-1/worker-name',
+    )
+    expect(saveHtmlIndex).toBeGreaterThanOrEqual(0)
+    expect(renameIndex).toBeGreaterThan(saveHtmlIndex)
+    expect(requests[renameIndex]?.body).toEqual({ worker_name: 'harbor-coffee-new' })
     expect(
       screen.getByRole('link', { name: 'https://harbor-coffee-new.hilalinventions.workers.dev' }),
     ).toHaveAttribute('href', 'https://harbor-coffee-new.hilalinventions.workers.dev')
@@ -872,7 +886,7 @@ describe('Websites builder page', () => {
       initial: [published],
       domain: () =>
         jsonResponse(
-          { detail: 'That domain is already connected to “Other Cafe”. Remove it there first.' },
+          { detail: 'That domain is already connected to another site. Remove it there first.' },
           409,
         ),
     })
@@ -886,7 +900,7 @@ describe('Websites builder page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Connect domain' }))
     expect(
       await screen.findByText(
-        'That domain is already connected to “Other Cafe”. Remove it there first.',
+        'That domain is already connected to another site. Remove it there first.',
       ),
     ).toBeInTheDocument()
   })

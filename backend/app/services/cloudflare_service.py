@@ -17,7 +17,7 @@ import re
 import unicodedata
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 import httpx
 
@@ -313,7 +313,8 @@ export default {{
       "referrer-policy": "no-referrer",
       "permissions-policy": "camera=(), microphone=(), geolocation=()",
       "content-security-policy": CSP,
-      "x-nexus-site": SITE_TITLE,
+      // Header values must be Latin-1 safe, so encode any non-ASCII title.
+      "x-nexus-site": encodeURIComponent(SITE_TITLE),
     }};
     return new Response(method === "HEAD" ? null : HTML, {{ status: 200, headers }});
   }},
@@ -403,15 +404,20 @@ def worker_exists(worker_name: str) -> bool:
 
 def list_zones() -> list[dict[str, Any]]:
     account = cloudflare_account_id()
-    result = _request(
-        "GET",
-        "/zones",
-        params={"account.id": account, "per_page": 50},
-        action="zone list",
-    )
-    if not isinstance(result, list):
-        return []
-    return [item for item in result if isinstance(item, dict)]
+    zones: list[dict[str, Any]] = []
+    for page in range(1, 21):
+        result = _request(
+            "GET",
+            "/zones",
+            params={"account.id": account, "per_page": 50, "page": page},
+            action="zone list",
+        )
+        if not isinstance(result, list) or not result:
+            break
+        zones.extend(item for item in result if isinstance(item, dict))
+        if len(result) < 50:
+            break
+    return zones
 
 
 def find_zone(domain: str) -> dict[str, Any] | None:
@@ -515,3 +521,34 @@ def resolve_cname_targets(hostname: str) -> list[str]:
 def dns_points_to_worker(domain: str, worker_name: str) -> bool:
     expected = worker_hostname(worker_name).lower().rstrip(".")
     return any(target == expected for target in resolve_cname_targets(domain))
+
+
+def custom_domain_serves_site(domain: str, expected_title: str = "") -> bool:
+    """Check that the customer domain actually serves this Nexus Worker over HTTPS.
+
+    A CNAME alone can point at workers.dev while still returning 403 or a TLS
+    error, so a live status requires a real HTTPS response from our Worker.
+    """
+    cleaned = clean_domain(domain)
+    try:
+        response = httpx.get(
+            f"https://{cleaned}",
+            headers={"user-agent": "NexusCore-domain-check/1.0"},
+            follow_redirects=True,
+            timeout=15.0,
+        )
+    except Exception:  # noqa: BLE001 - DNS/TLS failures stay pending
+        return False
+    if response.status_code != 200:
+        return False
+    raw_header = str(response.headers.get("x-nexus-site") or "").strip()
+    if not raw_header:
+        return False
+    try:
+        served_title = unquote(raw_header)
+    except Exception:  # noqa: BLE001 - fall back to the raw header
+        served_title = raw_header
+    wanted = str(expected_title or "").strip()[:200]
+    if wanted and served_title.strip() != wanted:
+        return False
+    return True

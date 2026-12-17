@@ -352,7 +352,7 @@ def _ensure_worker_name_available(
     if owner is not None:
         raise HTTPException(
             status_code=409,
-            detail=f"That worker name is already used by “{owner['title']}”. Choose another name.",
+            detail="That worker name is already used by another site. Choose another name.",
         )
     if cloudflare_service.cloudflare_configured() and worker_name != current_name:
         try:
@@ -384,10 +384,52 @@ def _domain_records(domain: str, worker_name: str) -> list[dict[str, Any]]:
     ]
 
 
+def _nameserver_records(domain: str, nameservers: list[str]) -> list[dict[str, Any]]:
+    return [
+        {
+            "type": "NS",
+            "name": domain,
+            "target": server,
+            "proxied": None,
+            "note": "Set this nameserver at the domain registrar.",
+        }
+        for server in nameservers
+        if server.strip()
+    ]
+
+
+def _zone_nameservers(zone: dict[str, Any]) -> list[str]:
+    raw = zone.get("name_servers")
+    if not isinstance(raw, list):
+        return []
+    return [str(item).strip() for item in raw if str(item).strip()]
+
+
+def _zone_is_active(zone: dict[str, Any]) -> bool:
+    # Older test doubles omit status; real Cloudflare zones include it.
+    return str(zone.get("status") or "active").strip().lower() == "active"
+
+
 def _domain_instructions(
-    domain: str, worker_name: str, *, zone_in_account: bool
+    domain: str,
+    worker_name: str,
+    *,
+    zone_in_account: bool,
+    nameservers: list[str] | None = None,
 ) -> str:
     host = cloudflare_service.worker_hostname(worker_name)
+    servers = list(nameservers or [])
+    if servers and not zone_in_account:
+        return (
+            f"At the domain registrar, change the nameservers for {domain} to: "
+            f"{', '.join(servers)}. Press Check again after saving them."
+        )
+    if servers and zone_in_account:
+        return (
+            f"At the domain registrar, change the nameservers for {domain} to: "
+            f"{', '.join(servers)}. Press Check again after saving them; Nexus will "
+            "attach the Worker custom domain once the zone is active."
+        )
     if zone_in_account:
         return (
             "Cloudflare manages DNS for this domain. The Worker custom domain is "
@@ -395,9 +437,11 @@ def _domain_instructions(
         )
     return (
         f"At the domain registrar, add a CNAME record: name {domain}, target {host}. "
-        "If the domain uses Cloudflare nameservers, add the domain to this Cloudflare "
-        "account and press Check again; Nexus will attach the Worker custom domain "
-        "automatically."
+        "Cloudflare Workers custom domains need Cloudflare DNS, so if the CNAME "
+        "does not load with HTTPS, add this domain in the Cloudflare dashboard for "
+        "this account, then switch the registrar nameservers to the Cloudflare "
+        "nameservers assigned there. Press Check again after either step; Nexus "
+        "will attach the Worker custom domain automatically once the zone is active."
     )
 
 
@@ -405,7 +449,15 @@ def _domain_customer_message(domain: str, worker_name: str) -> str:
     host = cloudflare_service.worker_hostname(worker_name)
     return (
         f"To connect {domain} to your website, add this CNAME record at your domain "
-        f"registrar: {domain} -> {host}. Tell me when it is saved."
+        f"registrar: {domain} -> {host}. If it does not load, I can send the two "
+        "Cloudflare nameservers to use instead. Tell me when it is saved."
+    )
+
+
+def _nameserver_customer_message(domain: str, nameservers: list[str]) -> str:
+    return (
+        f"To connect {domain} to your website, change the nameservers at your domain "
+        f"registrar to {', '.join(nameservers)}. Tell me when it is saved."
     )
 
 
@@ -442,13 +494,43 @@ def _domain_response(
     if not isinstance(records, list):
         records = []
     if status == "pending_dns" and not records and domain and worker_name:
-        records = _domain_records(domain, worker_name)
+        if not site.get("domain_zone_id"):
+            records = _domain_records(domain, worker_name)
     zone_in = (
         bool(site.get("domain_zone_id")) if zone_in_account is None else zone_in_account
     )
+    nameserver_list = list(nameservers or [])
+    if not nameserver_list:
+        nameserver_list = [
+            str(item.get("target") or "").strip()
+            for item in records
+            if isinstance(item, dict)
+            and str(item.get("type") or "").upper() == "NS"
+            and str(item.get("target") or "").strip()
+        ]
     worker_url = str(site.get("worker_url") or "") or (
         cloudflare_service.worker_url(worker_name) if worker_name else None
     )
+    pending = status in ("pending_dns", "failed")
+    if pending and domain and nameserver_list:
+        instructions = _domain_instructions(
+            domain,
+            worker_name,
+            zone_in_account=zone_in,
+            nameservers=nameserver_list,
+        )
+        customer_message = _nameserver_customer_message(domain, nameserver_list)
+    else:
+        instructions = (
+            _domain_instructions(domain, worker_name, zone_in_account=zone_in)
+            if domain and worker_name
+            else None
+        )
+        customer_message = (
+            _domain_customer_message(domain, worker_name)
+            if domain and worker_name and pending
+            else None
+        )
     return SiteDomainOut(
         site_id=str(site["id"]),
         domain=domain,
@@ -458,17 +540,9 @@ def _domain_response(
         worker_url=worker_url,
         zone_in_account=zone_in,
         dns_records=[DnsRecordOut(**item) for item in records if isinstance(item, dict)],
-        nameservers=list(nameservers or []),
-        instructions=(
-            _domain_instructions(domain, worker_name, zone_in_account=zone_in)
-            if domain and worker_name
-            else None
-        ),
-        customer_message=(
-            _domain_customer_message(domain, worker_name)
-            if domain and worker_name and status in ("pending_dns", "failed")
-            else None
-        ),
+        nameservers=nameserver_list,
+        instructions=instructions,
+        customer_message=customer_message,
         message=message,
         error=stored_error,
         checked_at=site.get("domain_checked_at"),
@@ -539,11 +613,50 @@ def _restore_domain_after_publish(
     zone_id = str(site.get("domain_zone_id") or "")
     zone_name = str(site.get("domain_zone_name") or "")
     worker_name = str(site.get("worker_name") or "")
-    if not domain or not zone_id or not worker_name:
+    if not domain or not worker_name:
+        return site
+    now = _now()
+    records = site.get("domain_dns_records") or []
+    has_ns = any(
+        isinstance(item, dict) and str(item.get("type") or "").upper() == "NS"
+        for item in records
+    )
+    if not zone_id:
+        if str(site.get("domain_status") or "") == "unpublished":
+            return store.set_domain(
+                str(site["id"]),
+                user_id,
+                custom_domain=domain,
+                status="pending_dns",
+                zone_id="",
+                zone_name="",
+                worker_domain_id="",
+                records=_domain_records(domain, worker_name),
+                error=None,
+                checked_at=now,
+                connected_at=None,
+            )
         return site
     if site.get("domain_worker_domain_id"):
         return site
-    now = _now()
+    if has_ns:
+        if str(site.get("domain_status") or "") == "unpublished":
+            return store.set_domain(
+                str(site["id"]),
+                user_id,
+                custom_domain=domain,
+                status="pending_dns",
+                zone_id=zone_id,
+                zone_name=zone_name,
+                worker_domain_id="",
+                records=records,
+                error=None,
+                checked_at=now,
+                connected_at=None,
+            )
+        return site
+    if str(site.get("domain_status") or "") == "pending_dns":
+        return site
     try:
         existing = cloudflare_service.find_worker_domain(domain)
         if existing and str(existing.get("service") or "") == worker_name:
@@ -1021,6 +1134,25 @@ def delete_built_site(
     store: BuiltSiteStore = Depends(get_built_site_store),
     user: AuthUser = Depends(get_current_user),
 ) -> None:
+    current = store.get(site_id, user.id)
+    if current is None:
+        raise HTTPException(status_code=404, detail="That site is not in your account.")
+    if cloudflare_service.cloudflare_configured():
+        if current.get("domain_worker_domain_id"):
+            try:
+                cloudflare_service.detach_worker_domain(
+                    str(current["domain_worker_domain_id"])
+                )
+            except CloudflareError as exc:
+                raise _cloudflare_http_error(exc) from exc
+        if (
+            current.get("worker_name")
+            and current.get("publish_provider") == "cloudflare_worker"
+        ):
+            try:
+                cloudflare_service.delete_worker(str(current["worker_name"]))
+            except CloudflareError as exc:
+                raise _cloudflare_http_error(exc) from exc
     if not store.delete(site_id, user.id):
         raise HTTPException(status_code=404, detail="That site is not in your account.")
 
@@ -1114,8 +1246,10 @@ def update_worker_name(
         zone_id = str(current.get("domain_zone_id") or "")
         zone_name = str(current.get("domain_zone_name") or "")
         domain_id = str(current.get("domain_worker_domain_id") or "")
+        domain_status = str(current.get("domain_status") or "")
+        moved_domain = False
         new_domain_id = domain_id
-        if custom_domain and zone_id:
+        if custom_domain and zone_id and (domain_id or domain_status == "live"):
             detached = False
             try:
                 if domain_id:
@@ -1125,6 +1259,7 @@ def update_worker_name(
                     name, custom_domain, zone_id, zone_name
                 )
                 new_domain_id = str(attached.get("id") or "")
+                moved_domain = True
             except CloudflareError as exc:
                 if detached:
                     try:
@@ -1142,9 +1277,19 @@ def update_worker_name(
             updated = store.save_worker_name(
                 site_id, user.id, name, worker_url=new_url
             )
+            updated = store.record_publish(
+                site_id,
+                user.id,
+                provider="cloudflare_worker",
+                worker_name=name,
+                worker_url=new_url,
+                status="live",
+                error=None,
+                last_published_at=_now(),
+            )
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-        if custom_domain and zone_id:
+        if custom_domain and zone_id and moved_domain:
             now = _now()
             updated = store.set_domain(
                 site_id,
@@ -1159,7 +1304,7 @@ def update_worker_name(
                 checked_at=now,
                 connected_at=current.get("domain_connected_at") or now,
             )
-        elif custom_domain:
+        elif custom_domain and not zone_id:
             updated = store.set_domain(
                 site_id,
                 user.id,
@@ -1186,6 +1331,21 @@ def update_worker_name(
         updated = store.save_worker_name(site_id, user.id, name, worker_url=new_url)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    custom_domain = str(updated.get("custom_domain") or "")
+    if custom_domain and not str(updated.get("domain_zone_id") or ""):
+        updated = store.set_domain(
+            site_id,
+            user.id,
+            custom_domain=custom_domain,
+            status="pending_dns",
+            zone_id="",
+            zone_name="",
+            worker_domain_id="",
+            records=_domain_records(custom_domain, name),
+            error=None,
+            checked_at=_now(),
+            connected_at=None,
+        )
     return BuiltSiteOut(**updated)
 
 
@@ -1237,7 +1397,7 @@ def connect_site_domain(
         raise HTTPException(
             status_code=409,
             detail=(
-                f"That domain is already connected to “{owner['title']}”. Remove it there first."
+                "That domain is already connected to another site. Remove it there first."
             ),
         )
     if not cloudflare_service.cloudflare_configured():
@@ -1249,16 +1409,46 @@ def connect_site_domain(
         zone = cloudflare_service.find_zone(domain)
     except CloudflareError as exc:
         raise _cloudflare_http_error(exc) from exc
+    now = _now()
     if zone is not None:
+        zone_id = str(zone.get("id") or "").strip()
+        zone_name = str(zone.get("name") or "").strip().lower()
+        zone_nameservers = _zone_nameservers(zone)
+        if not _zone_is_active(zone):
+            records = _nameserver_records(domain, zone_nameservers)
+            updated = store.set_domain(
+                site_id,
+                user.id,
+                custom_domain=domain,
+                status="pending_dns",
+                zone_id=zone_id,
+                zone_name=zone_name,
+                worker_domain_id="",
+                records=records,
+                error=None,
+                checked_at=now,
+                connected_at=None,
+            )
+            return _domain_response(
+                updated,
+                message=(
+                    "Cloudflare has the zone, but its nameservers are not active yet. "
+                    "Update the registrar to the nameservers below, then press Check again."
+                    if zone_nameservers
+                    else "Cloudflare has the zone, but it is not active yet. Activate it "
+                    "in Cloudflare, then press Check again."
+                ),
+                zone_in_account=True,
+                nameservers=zone_nameservers,
+            )
         updated = _attach_domain_for_site(store, current, user.id, domain, zone)
         return _domain_response(
             updated,
             message="Domain is connected. Cloudflare DNS is handled automatically.",
             zone_in_account=True,
-            nameservers=[str(item) for item in (zone.get("name_servers") or [])],
+            nameservers=zone_nameservers,
         )
     records = _domain_records(domain, worker_name)
-    now = _now()
     updated = store.set_domain(
         site_id,
         user.id,
@@ -1275,7 +1465,9 @@ def connect_site_domain(
     return _domain_response(
         updated,
         message=(
-            "Add the DNS record below at the customer's registrar, then press Check again."
+            "Add the DNS record below at the customer's registrar, then press Check again. "
+            "If it does not load over HTTPS, add the domain in Cloudflare and use the "
+            "nameservers route."
         ),
         zone_in_account=False,
     )
@@ -1319,13 +1511,45 @@ def site_domain_status(
     if zone is not None:
         zone_id = str(zone.get("id") or "")
         zone_name = str(zone.get("name") or "")
+        zone_nameservers = _zone_nameservers(zone)
+        if not _zone_is_active(zone):
+            records = (
+                _nameserver_records(domain, zone_nameservers)
+                if zone_nameservers
+                else (current.get("domain_dns_records") or [])
+            )
+            updated = store.set_domain(
+                site_id,
+                user.id,
+                custom_domain=domain,
+                status="pending_dns",
+                zone_id=zone_id,
+                zone_name=zone_name,
+                worker_domain_id="",
+                records=records,
+                error=None,
+                checked_at=now,
+                connected_at=None,
+            )
+            return _domain_response(
+                updated,
+                message=(
+                    "Cloudflare has the zone, but its nameservers are not active yet. "
+                    "Update the registrar to the nameservers below, then press Check again."
+                    if zone_nameservers
+                    else "Cloudflare has the zone, but it is not active yet. Activate it "
+                    "in Cloudflare, then press Check again."
+                ),
+                zone_in_account=True,
+                nameservers=zone_nameservers,
+            )
         try:
             existing = cloudflare_service.find_worker_domain(domain)
             if existing and str(existing.get("service") or "") != worker_name:
                 raise HTTPException(
                     status_code=409,
                     detail=(
-                        f"That domain is already connected to another Worker "
+                        "That domain is already connected to another Worker "
                         f"({existing.get('service')})."
                     ),
                 )
@@ -1354,6 +1578,7 @@ def site_domain_status(
                 message="Cloudflare could not connect this domain yet.",
                 error=str(exc),
                 zone_in_account=True,
+                nameservers=zone_nameservers,
             )
         updated = store.set_domain(
             site_id,
@@ -1372,29 +1597,60 @@ def site_domain_status(
             updated,
             message="Domain is connected. Cloudflare DNS is handled automatically.",
             zone_in_account=True,
-            nameservers=[str(item) for item in (zone.get("name_servers") or [])],
+            nameservers=zone_nameservers,
         )
     try:
         resolved = cloudflare_service.dns_points_to_worker(domain, worker_name)
     except Exception:  # noqa: BLE001 - a DNS lookup failure stays pending
         resolved = False
     if resolved:
+        try:
+            serves_site = cloudflare_service.custom_domain_serves_site(
+                domain, str(current.get("title") or "")
+            )
+        except Exception:  # noqa: BLE001 - a probe failure stays pending
+            serves_site = False
+        if serves_site:
+            updated = store.set_domain(
+                site_id,
+                user.id,
+                custom_domain=domain,
+                status="live",
+                zone_id="",
+                zone_name="",
+                worker_domain_id="",
+                records=[],
+                error=None,
+                checked_at=now,
+                connected_at=now,
+            )
+            return _domain_response(
+                updated,
+                message="Domain is connected and serving your site over HTTPS.",
+                zone_in_account=False,
+            )
+        records = _domain_records(domain, worker_name)
         updated = store.set_domain(
             site_id,
             user.id,
             custom_domain=domain,
-            status="live",
+            status="pending_dns",
             zone_id="",
             zone_name="",
             worker_domain_id="",
-            records=[],
+            records=records,
             error=None,
             checked_at=now,
-            connected_at=now,
+            connected_at=None,
         )
         return _domain_response(
             updated,
-            message="Domain is connected. DNS now points to your Worker.",
+            message=(
+                "The CNAME points to your Worker, but the domain is not serving the site "
+                "over HTTPS yet. Cloudflare Workers custom domains need Cloudflare DNS: "
+                "add the domain in this Cloudflare account and use the nameservers route, "
+                "then press Check again."
+            ),
             zone_in_account=False,
         )
     records = _domain_records(domain, worker_name)

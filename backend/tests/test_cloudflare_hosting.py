@@ -13,7 +13,7 @@ from app.api.built_sites import get_built_site_store
 from app.main import create_app
 from app.services import cloudflare_service
 from app.services.built_site_store import BuiltSiteStore
-from app.services.cloudflare_service import CloudflareError
+from app.services.cloudflare_service import CloudflareError, custom_domain_serves_site
 
 GOOD_HTML = """<!DOCTYPE html>
 <html lang="en">
@@ -137,7 +137,35 @@ def test_worker_script_serves_html_with_security_headers() -> None:
     assert "content-security-policy" in script
     assert "sandbox allow-scripts" in script
     assert "status: 405" in script
+    assert "encodeURIComponent(SITE_TITLE)" in script
     assert json.dumps(GOOD_HTML, ensure_ascii=True) in script
+
+
+def test_custom_domain_serves_site_requires_https_worker_header(monkeypatch) -> None:
+    class FakeResponse:
+        def __init__(self, status_code=200, header=""):
+            self.status_code = status_code
+            self.headers = {"x-nexus-site": header} if header else {}
+
+    seen: list[str] = []
+
+    def fake_get(url, **kwargs):
+        seen.append(url)
+        return FakeResponse(200, "Maple%20Bean%20Cafe")
+
+    monkeypatch.setattr(cloudflare_service.httpx, "get", fake_get)
+    assert custom_domain_serves_site("shopname.ca", "Maple Bean Cafe") is True
+    assert seen == ["https://shopname.ca"]
+    assert custom_domain_serves_site("shopname.ca", "Other Site") is False
+
+    monkeypatch.setattr(
+        cloudflare_service.httpx, "get", lambda url, **kwargs: FakeResponse(200, "")
+    )
+    assert custom_domain_serves_site("shopname.ca", "Maple Bean Cafe") is False
+    monkeypatch.setattr(
+        cloudflare_service.httpx, "get", lambda url, **kwargs: FakeResponse(403, "Maple%20Bean%20Cafe")
+    )
+    assert custom_domain_serves_site("shopname.ca", "Maple Bean Cafe") is False
 
 
 def test_deploy_uploads_module_and_redacts_token_on_error(
@@ -453,7 +481,9 @@ async def test_domain_in_cloudflare_account_attaches_and_removes(
             json={"domain": "shopname.ca"},
         )
         assert conflict.status_code == 409
-        assert "already connected" in conflict.json()["detail"]
+        assert conflict.json()["detail"] == (
+            "That domain is already connected to another site. Remove it there first."
+        )
 
         removed = await client.delete(f"/api/built-sites/{site['id']}/domain")
         assert removed.status_code == 200
@@ -471,11 +501,16 @@ async def test_domain_outside_account_shows_dns_and_check_again_marks_live(
     site = create_site(store)
     enable_cloudflare(monkeypatch)
     monkeypatch.setattr(cloudflare_service, "find_zone", lambda domain: None)
-    resolved = {"value": False}
+    resolved = {"cname": False, "serves": False}
     monkeypatch.setattr(
         cloudflare_service,
         "dns_points_to_worker",
-        lambda domain, worker_name: resolved["value"],
+        lambda domain, worker_name: resolved["cname"],
+    )
+    monkeypatch.setattr(
+        cloudflare_service,
+        "custom_domain_serves_site",
+        lambda domain, title="": resolved["serves"],
     )
     app = make_app(tmp_path, store)
 
@@ -505,6 +540,7 @@ async def test_domain_outside_account_shows_dns_and_check_again_marks_live(
         assert "shopname.ca" in body["customer_message"]
         assert "maple-bean-cafe.hilalinventions.workers.dev" in body["customer_message"]
         assert "CNAME" in body["instructions"]
+        assert "Cloudflare dashboard" in body["instructions"]
 
         still_pending = await client.get(
             f"/api/built-sites/{site['id']}/domain/status"
@@ -515,7 +551,16 @@ async def test_domain_outside_account_shows_dns_and_check_again_marks_live(
             "maple-bean-cafe.hilalinventions.workers.dev"
         )
 
-        resolved["value"] = True
+        # A CNAME to workers.dev alone does not serve a Worker custom domain;
+        # keep it pending until the HTTPS probe actually reaches the Worker.
+        resolved["cname"] = True
+        cname_only = await client.get(f"/api/built-sites/{site['id']}/domain/status")
+        assert cname_only.status_code == 200
+        assert cname_only.json()["status"] == "pending_dns"
+        assert cname_only.json()["connected"] is False
+        assert "not serving the site over HTTPS yet" in cname_only.json()["message"]
+
+        resolved["serves"] = True
         live = await client.get(f"/api/built-sites/{site['id']}/domain/status")
         assert live.status_code == 200
         live_body = live.json()
@@ -524,6 +569,7 @@ async def test_domain_outside_account_shows_dns_and_check_again_marks_live(
         assert live_body["live_url"] == "https://shopname.ca"
         assert live_body["dns_records"] == []
         assert live_body["checked_at"]
+        assert "HTTPS" in live_body["message"]
 
         removed = await client.delete(f"/api/built-sites/{site['id']}/domain")
         assert removed.status_code == 200
@@ -701,3 +747,220 @@ async def test_unpublish_keeps_domain_saved_and_republish_reattaches(
         assert back_body["domain_status"] == "live"
         assert back_body["domain_worker_domain_id"] == "domain-2"
         assert attached == ["maple-bean-cafe", "maple-bean-cafe"]
+
+
+@pytest.mark.anyio
+async def test_pending_cloudflare_zone_shows_nameservers_and_attaches_when_active(
+    tmp_path, monkeypatch
+) -> None:
+    store = make_store(tmp_path)
+    site = create_site(store)
+    enable_cloudflare(monkeypatch)
+    zone = {
+        "id": "zone-1",
+        "name": "shopname.ca",
+        "status": "pending",
+        "name_servers": ["anna.ns.cloudflare.com", "bob.ns.cloudflare.com"],
+    }
+    monkeypatch.setattr(cloudflare_service, "find_zone", lambda domain: zone)
+    monkeypatch.setattr(cloudflare_service, "find_worker_domain", lambda host: None)
+    attached: list[tuple] = []
+
+    def fake_attach(worker_name, hostname, zone_id, zone_name):
+        attached.append((worker_name, hostname, zone_id, zone_name))
+        return {"id": "domain-1", "hostname": hostname, "service": worker_name}
+
+    monkeypatch.setattr(cloudflare_service, "attach_worker_domain", fake_attach)
+    app = make_app(tmp_path, store)
+
+    async with client_for(app) as client:
+        await client.post(f"/api/built-sites/{site['id']}/publish")
+        response = await client.post(
+            f"/api/built-sites/{site['id']}/domain",
+            json={"domain": "shopname.ca"},
+        )
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["status"] == "pending_dns"
+        assert body["connected"] is False
+        assert body["zone_in_account"] is True
+        assert body["nameservers"] == [
+            "anna.ns.cloudflare.com",
+            "bob.ns.cloudflare.com",
+        ]
+        assert [record["type"] for record in body["dns_records"]] == ["NS", "NS"]
+        assert [record["target"] for record in body["dns_records"]] == [
+            "anna.ns.cloudflare.com",
+            "bob.ns.cloudflare.com",
+        ]
+        assert "change the nameservers" in body["customer_message"]
+        assert attached == []
+
+        # Renaming the Worker while nameservers are pending keeps the NS route.
+        renamed = await client.patch(
+            f"/api/built-sites/{site['id']}/worker-name",
+            json={"worker_name": "shopname-worker"},
+        )
+        assert renamed.status_code == 200, renamed.text
+        renamed_body = renamed.json()
+        assert renamed_body["domain_status"] == "pending_dns"
+        assert [record["type"] for record in renamed_body["domain_dns_records"]] == [
+            "NS",
+            "NS",
+        ]
+        assert attached == []
+
+        zone["status"] = "active"
+        checked = await client.get(f"/api/built-sites/{site['id']}/domain/status")
+        assert checked.status_code == 200, checked.text
+        checked_body = checked.json()
+        assert checked_body["status"] == "live"
+        assert checked_body["connected"] is True
+        assert checked_body["zone_in_account"] is True
+        assert checked_body["dns_records"] == []
+        assert attached == [("shopname-worker", "shopname.ca", "zone-1", "shopname.ca")]
+
+
+@pytest.mark.anyio
+async def test_pending_domain_survives_unpublish_and_rename_updates_target(
+    tmp_path, monkeypatch
+) -> None:
+    store = make_store(tmp_path)
+    site = create_site(store)
+    enable_cloudflare(monkeypatch)
+    monkeypatch.setattr(cloudflare_service, "find_zone", lambda domain: None)
+    resolved = {"cname": False, "serves": False}
+    monkeypatch.setattr(
+        cloudflare_service,
+        "dns_points_to_worker",
+        lambda domain, worker_name: resolved["cname"],
+    )
+    monkeypatch.setattr(
+        cloudflare_service,
+        "custom_domain_serves_site",
+        lambda domain, title="": resolved["serves"],
+    )
+    app = make_app(tmp_path, store)
+
+    async with client_for(app) as client:
+        await client.post(f"/api/built-sites/{site['id']}/publish")
+        connected = await client.post(
+            f"/api/built-sites/{site['id']}/domain",
+            json={"domain": "shopname.ca"},
+        )
+        assert connected.json()["dns_records"][0]["target"] == (
+            "maple-bean-cafe.hilalinventions.workers.dev"
+        )
+
+        await client.post(f"/api/built-sites/{site['id']}/unpublish")
+        back = await client.post(f"/api/built-sites/{site['id']}/publish")
+        back_body = back.json()
+        assert back_body["domain_status"] == "pending_dns"
+        assert back_body["domain_dns_records"][0]["target"] == (
+            "maple-bean-cafe.hilalinventions.workers.dev"
+        )
+
+        await client.post(f"/api/built-sites/{site['id']}/unpublish")
+        renamed = await client.patch(
+            f"/api/built-sites/{site['id']}/worker-name",
+            json={"worker_name": "maple-bean-new"},
+        )
+        assert renamed.status_code == 200, renamed.text
+        renamed_body = renamed.json()
+        assert renamed_body["published"] is False
+        assert renamed_body["domain_status"] == "pending_dns"
+        assert renamed_body["domain_dns_records"][0]["target"] == (
+            "maple-bean-new.hilalinventions.workers.dev"
+        )
+
+        back_again = await client.post(f"/api/built-sites/{site['id']}/publish")
+        back_again_body = back_again.json()
+        assert back_again_body["worker_name"] == "maple-bean-new"
+        assert back_again_body["domain_status"] == "pending_dns"
+        assert back_again_body["domain_dns_records"][0]["target"] == (
+            "maple-bean-new.hilalinventions.workers.dev"
+        )
+
+        resolved["cname"] = True
+        pending = await client.get(f"/api/built-sites/{site['id']}/domain/status")
+        assert pending.json()["status"] == "pending_dns"
+        resolved["serves"] = True
+        live = await client.get(f"/api/built-sites/{site['id']}/domain/status")
+        assert live.json()["status"] == "live"
+
+
+@pytest.mark.anyio
+async def test_delete_site_removes_worker_and_detaches_domain(
+    tmp_path, monkeypatch
+) -> None:
+    store = make_store(tmp_path)
+    site = create_site(store)
+    calls = enable_cloudflare(monkeypatch)
+    monkeypatch.setattr(
+        cloudflare_service,
+        "find_zone",
+        lambda domain: {"id": "zone-1", "name": "shopname.ca"},
+    )
+    monkeypatch.setattr(cloudflare_service, "find_worker_domain", lambda host: None)
+    detached: list[str] = []
+    monkeypatch.setattr(
+        cloudflare_service,
+        "attach_worker_domain",
+        lambda worker_name, hostname, zone_id, zone_name: {
+            "id": "domain-del",
+            "hostname": hostname,
+            "service": worker_name,
+        },
+    )
+    monkeypatch.setattr(
+        cloudflare_service,
+        "detach_worker_domain",
+        lambda domain_id: detached.append(domain_id),
+    )
+    app = make_app(tmp_path, store)
+
+    async with client_for(app) as client:
+        await client.post(f"/api/built-sites/{site['id']}/publish")
+        connected = await client.post(
+            f"/api/built-sites/{site['id']}/domain",
+            json={"domain": "shopname.ca"},
+        )
+        assert connected.json()["status"] == "live"
+
+        deleted = await client.delete(f"/api/built-sites/{site['id']}")
+        assert deleted.status_code == 204
+        assert detached == ["domain-del"]
+        assert calls["delete"] == ["maple-bean-cafe"]
+        assert store.get(site["id"]) is None
+
+
+@pytest.mark.anyio
+async def test_rename_after_failed_publish_marks_worker_live(tmp_path, monkeypatch) -> None:
+    store = make_store(tmp_path)
+    site = create_site(store)
+    attempts = {"count": 0}
+
+    def deploy(worker_name, html, title):
+        attempts["count"] += 1
+        if attempts["count"] == 1:
+            raise CloudflareError(
+                "Cloudflare rejected the Worker upload for maple-bean-cafe: 10000: bad token"
+            )
+        return {"worker_name": worker_name, "worker_url": "", "result": {}}
+
+    enable_cloudflare(monkeypatch, deploy=deploy)
+    app = make_app(tmp_path, store)
+
+    async with client_for(app) as client:
+        failed = await client.post(f"/api/built-sites/{site['id']}/publish")
+        assert failed.json()["publish_status"] == "failed"
+        renamed = await client.patch(
+            f"/api/built-sites/{site['id']}/worker-name",
+            json={"worker_name": "maple-bean-fixed"},
+        )
+        assert renamed.status_code == 200, renamed.text
+        body = renamed.json()
+        assert body["worker_name"] == "maple-bean-fixed"
+        assert body["publish_status"] == "live"
+        assert body["publish_error"] is None
+        assert body["last_published_at"]
