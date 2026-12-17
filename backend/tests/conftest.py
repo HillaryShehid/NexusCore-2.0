@@ -16,6 +16,11 @@ os.environ.setdefault(
 # Tests must never touch a developer's real Turso database.
 os.environ["TURSO_DATABASE_URL"] = ""
 os.environ["TURSO_AUTH_TOKEN"] = ""
+# Tests must never read the developer's real AgentMail key file or call the
+# live mailbox. AgentMail tests opt in by setting AGENTMAIL_API_KEY themselves.
+os.environ["AGENTMAIL_API_KEY"] = ""
+os.environ["NEXUS_AGENTMAIL_KEY_FILE"] = "/nonexistent/agentmail-test-key.txt"
+os.environ["NEXUS_EMAIL_SCHEDULER"] = "0"
 os.environ.setdefault(
     "NEXUS_ALLOWED_ORIGINS",
     "http://localhost:3000,http://127.0.0.1:3000,"

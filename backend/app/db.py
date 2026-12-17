@@ -389,6 +389,12 @@ CREATE TABLE IF NOT EXISTS emails (
     revision INTEGER NOT NULL DEFAULT 1,
     error TEXT,
     provider_message_id TEXT,
+    thread_id TEXT,
+    provider TEXT NOT NULL DEFAULT '',
+    auto_sent INTEGER NOT NULL DEFAULT 0,
+    in_reply_to TEXT,
+    company_id TEXT,
+    company_name TEXT,
     send_token TEXT,
     send_started_at REAL,
     created_at TEXT NOT NULL,
@@ -405,6 +411,59 @@ CREATE TABLE IF NOT EXISTS email_accounts (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+
+-- Shared AgentMail inbox. Every Nexus account reads and sends through the same
+-- mailbox, so threads and messages are shared while drafts and send history
+-- above stay scoped to the account that owns them.
+CREATE TABLE IF NOT EXISTS email_threads (
+    thread_id TEXT PRIMARY KEY,
+    subject TEXT NOT NULL DEFAULT '',
+    counterparty_email TEXT NOT NULL DEFAULT '',
+    counterparty_name TEXT NOT NULL DEFAULT '',
+    matched_company_id TEXT,
+    matched_company_name TEXT,
+    matched_user_id TEXT,
+    last_message_at TEXT NOT NULL,
+    last_direction TEXT NOT NULL DEFAULT '',
+    unread_count INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_email_threads_last
+    ON email_threads (last_message_at DESC);
+
+CREATE TABLE IF NOT EXISTS email_messages (
+    id TEXT PRIMARY KEY,
+    message_id TEXT NOT NULL UNIQUE,
+    thread_id TEXT NOT NULL,
+    direction TEXT NOT NULL CHECK (direction IN ('inbound', 'outbound')),
+    from_email TEXT NOT NULL DEFAULT '',
+    from_name TEXT NOT NULL DEFAULT '',
+    to_emails TEXT NOT NULL DEFAULT '',
+    subject TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL DEFAULT '',
+    preview TEXT NOT NULL DEFAULT '',
+    timestamp TEXT NOT NULL,
+    in_reply_to TEXT,
+    auto_reply INTEGER NOT NULL DEFAULT 0,
+    auto_reply_status TEXT NOT NULL DEFAULT 'not_applicable',
+    auto_reply_error TEXT,
+    reply_email_id TEXT,
+    reply_message_id TEXT,
+    matched_company_id TEXT,
+    matched_company_name TEXT,
+    matched_user_id TEXT,
+    labels TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_email_messages_thread
+    ON email_messages (thread_id, timestamp ASC);
+
+CREATE INDEX IF NOT EXISTS idx_email_messages_message
+    ON email_messages (message_id);
 
 -- Nexus Business foundation. Company records, team, calls, and payments are
 -- scoped to one owner account. Existing tables are not changed.
@@ -797,6 +856,24 @@ def _initialize(path: str | Path) -> None:
             connection.execute("ALTER TABLE emails ADD COLUMN send_token TEXT")
         if "send_started_at" not in _columns(connection, "emails"):
             connection.execute("ALTER TABLE emails ADD COLUMN send_started_at REAL")
+        # Shared AgentMail sending adds a thread id, provider label, company
+        # link and an auto-send flag. Existing draft/sent rows stay intact.
+        if "thread_id" not in _columns(connection, "emails"):
+            connection.execute("ALTER TABLE emails ADD COLUMN thread_id TEXT")
+        if "provider" not in _columns(connection, "emails"):
+            connection.execute(
+                "ALTER TABLE emails ADD COLUMN provider TEXT NOT NULL DEFAULT ''"
+            )
+        if "auto_sent" not in _columns(connection, "emails"):
+            connection.execute(
+                "ALTER TABLE emails ADD COLUMN auto_sent INTEGER NOT NULL DEFAULT 0"
+            )
+        if "in_reply_to" not in _columns(connection, "emails"):
+            connection.execute("ALTER TABLE emails ADD COLUMN in_reply_to TEXT")
+        if "company_id" not in _columns(connection, "emails"):
+            connection.execute("ALTER TABLE emails ADD COLUMN company_id TEXT")
+        if "company_name" not in _columns(connection, "emails"):
+            connection.execute("ALTER TABLE emails ADD COLUMN company_name TEXT")
         # Older built sites predate the design vibe picker. Keep their rows and
         # start them on the Editorial default.
         if "vibe" not in _columns(connection, "built_sites"):

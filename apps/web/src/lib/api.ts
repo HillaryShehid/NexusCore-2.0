@@ -2446,12 +2446,18 @@ export type EmailItem = {
   revision: number
   error: string | null
   provider_message_id: string | null
+  thread_id?: string | null
+  provider?: string
+  auto_sent?: boolean
+  in_reply_to?: string | null
+  company_id?: string | null
+  company_name?: string | null
   created_at: string
   updated_at: string
   sent_at: string | null
 }
 
-export type EmailProvider = 'resend' | 'smtp'
+export type EmailProvider = 'agentmail' | 'resend' | 'smtp'
 
 export type EmailAccountSettings = {
   configured: boolean
@@ -2466,6 +2472,12 @@ export type EmailAccountSettings = {
   tls: boolean
   password_set: boolean
   masked_password: string
+  shared?: boolean
+  inbox_id?: string
+  legacy_configured?: boolean
+  ramp_limits?: Record<string, number>
+  last_sync_at?: string | null
+  last_sync_error?: string | null
 }
 
 export type EmailConnectionTest = {
@@ -2473,16 +2485,102 @@ export type EmailConnectionTest = {
   message: string
 }
 
+export type EmailMessage = {
+  id: string
+  message_id: string
+  thread_id: string
+  direction: 'inbound' | 'outbound'
+  from_email: string
+  from_name: string
+  to: string[]
+  subject: string
+  body: string
+  preview: string
+  timestamp: string
+  in_reply_to: string | null
+  auto_reply: boolean
+  auto_reply_status: string
+  auto_reply_error: string | null
+  reply_email_id: string | null
+  reply_message_id: string | null
+  matched_company_id: string | null
+  matched_company_name: string | null
+  matched_user_id: string | null
+  labels: string[]
+  created_at: string | null
+  updated_at: string | null
+}
+
+export type EmailThread = {
+  thread_id: string
+  subject: string
+  counterparty_email: string
+  counterparty_name: string
+  matched_company_id: string | null
+  matched_company_name: string | null
+  matched_user_id: string | null
+  last_message_at: string
+  last_direction: string
+  unread_count: number
+  latest_auto_reply_status: string
+  latest_auto_reply_error: string | null
+  needs_attention: boolean
+  messages: EmailMessage[]
+  created_at: string | null
+  updated_at: string | null
+}
+
+export type EmailSyncResult = {
+  ok: boolean
+  configured: boolean
+  checked: number
+  new_messages: number
+  auto_replied: number
+  errors: string[]
+  last_checked_at: string | null
+  message: string
+}
+
 export function listEmails(): Promise<EmailItem[]> {
   return request<EmailItem[]>('/api/email')
 }
 
-export function createEmailDraft(instruction: string): Promise<EmailItem> {
+export function createEmailDraft(
+  instruction: string,
+  options: { send?: boolean } = {},
+): Promise<EmailItem> {
+  const body = options.send ? { instruction, send: true } : { instruction }
   return request<EmailItem>('/api/email/drafts', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ instruction }),
+    body: JSON.stringify(body),
   })
+}
+
+export function listEmailThreads(): Promise<EmailThread[]> {
+  return request<EmailThread[]>('/api/email/threads')
+}
+
+export function getEmailThread(threadId: string): Promise<EmailThread> {
+  return request<EmailThread>(`/api/email/threads/${encodeURIComponent(threadId)}`)
+}
+
+export function markEmailThreadRead(threadId: string): Promise<EmailThread> {
+  return request<EmailThread>(
+    `/api/email/threads/${encodeURIComponent(threadId)}/read`,
+    { method: 'POST' },
+  )
+}
+
+export function checkEmailNow(): Promise<EmailSyncResult> {
+  return request<EmailSyncResult>('/api/email/check', { method: 'POST' })
+}
+
+export function replyToEmailMessage(messageId: string): Promise<EmailMessage> {
+  return request<EmailMessage>(
+    `/api/email/messages/${encodeURIComponent(messageId)}/reply`,
+    { method: 'POST' },
+  )
 }
 
 export function updateEmailDraft(

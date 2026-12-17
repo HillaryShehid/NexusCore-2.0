@@ -4144,6 +4144,48 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
         message: `Demo mode: the SMTP check for ${host || 'the mail server'}:${port} passed locally. Nothing left this browser.`,
       }
     }
+    if (id === 'threads' && !sub && method === 'GET') {
+      return []
+    }
+    if (id === 'check' && !sub && method === 'POST') {
+      return {
+        ok: true,
+        configured: true,
+        checked: 0,
+        new_messages: 0,
+        auto_replied: 0,
+        errors: [],
+        last_checked_at: nowIso(),
+        message: 'Demo mode: the sample inbox did not contact a real mailbox.',
+      }
+    }
+    if (id === 'messages' && sub && subId === 'reply' && method === 'POST') {
+      return {
+        id: sub,
+        message_id: sub,
+        thread_id: sub,
+        direction: 'inbound',
+        from_email: 'client@example.com',
+        from_name: 'Sample client',
+        to: ['tzhhmsites@agentmail.to'],
+        subject: 'Sample reply',
+        body: '',
+        preview: '',
+        timestamp: nowIso(),
+        in_reply_to: null,
+        auto_reply: false,
+        auto_reply_status: 'replied',
+        auto_reply_error: null,
+        reply_email_id: null,
+        reply_message_id: null,
+        matched_company_id: null,
+        matched_company_name: null,
+        matched_user_id: null,
+        labels: [],
+        created_at: nowIso(),
+        updated_at: nowIso(),
+      }
+    }
     if (!id && method === 'GET') {
       return [...state.emails].sort((a, b) => b.updated_at.localeCompare(a.updated_at))
     }
@@ -4166,6 +4208,19 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
         created_at: stamp,
         updated_at: stamp,
         sent_at: null,
+      }
+      if (payload.send === true) {
+        if (!state.emailSettings.configured) {
+          draft.status = 'failed'
+          draft.error = 'No sending account is set up in this demo.'
+        } else {
+          draft.status = 'sent'
+          draft.provider = 'agentmail'
+          draft.auto_sent = true
+          draft.provider_message_id = nextStringId('demo-msg')
+          draft.thread_id = nextStringId('demo-thread')
+          draft.sent_at = stamp
+        }
       }
       state.emails.unshift(draft)
       return draft

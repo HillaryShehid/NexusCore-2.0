@@ -31,6 +31,12 @@ from app.core.config import (
 from app.db import connect
 from app.services.auth_store import UserStore
 from app.services.clock import now_utc
+from app.services.agentmail_service import (
+    AGENTMAIL_FROM_EMAIL,
+    AGENTMAIL_FROM_NAME,
+    AGENTMAIL_INBOX_ID,
+    agentmail_api_key,
+)
 from app.services.email_store import EmailAccountStore
 from app.services.knowledge_store import knowledge_store_for
 from app.services.memory_store import MemoryStore, tokens as memory_tokens
@@ -583,6 +589,7 @@ class OwnerToolExecutor:
             lambda: load_web_tools_settings().tavily_api_key,
             lambda: load_web_tools_settings().jina_api_key,
             lambda: omni_sso_secret(),
+            lambda: agentmail_api_key(),
         ):
             try:
                 self._add_secret(values, loader())
@@ -1004,6 +1011,21 @@ class OwnerToolExecutor:
         }
 
     def _email_settings_summary(self) -> dict[str, Any]:
+        if agentmail_api_key():
+            return {
+                "configured": True,
+                "provider": "agentmail",
+                "shared": True,
+                "inbox_id": AGENTMAIL_INBOX_ID,
+                "from_email": AGENTMAIL_FROM_EMAIL,
+                "from_name": AGENTMAIL_FROM_NAME,
+                "host": "",
+                "port": 0,
+                "username": "",
+                "tls": True,
+                "api_key": MASK,
+                "password": "not set",
+            }
         secret = self.secret_key or str(
             getattr(getattr(self.app, "state", None), "secret_key", "") or ""
         )

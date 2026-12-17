@@ -214,6 +214,9 @@ export default function LandingPage() {
       data-reduced-motion={reducedMotion ? 'true' : 'false'}
       ref={rootRef}
     >
+      <a className="nx-skip-link" href="#main">
+        Skip to content
+      </a>
       <div aria-hidden="true" className="nx-landing-canvas">
         <Suspense fallback={<HeroFallback />}>
           <NexusHero onReady={connectHero} />
@@ -246,7 +249,7 @@ export default function LandingPage() {
         </nav>
       </header>
 
-      <main className="nx-landing-main">
+      <main className="nx-landing-main" id="main" tabIndex={-1}>
         <section className="nx-landing-hero" id="top">
           <div className="nx-landing-hero-copy">
             <p className="nx-landing-eyebrow">

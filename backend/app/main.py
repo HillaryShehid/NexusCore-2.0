@@ -50,6 +50,7 @@ from app.db import database_backend, initialize
 from app.services.api_key_store import KeyRateLimiter
 from app.services.key_store import migrate_all_key_files
 from app.services.key_vault import EncryptedKeyCodec
+from app.services.email_inbox import run_email_scheduler
 from app.services.owner_jobs import run_owner_job_scheduler
 from app.services.reminders import run_reminder_scheduler
 
@@ -228,11 +229,21 @@ async def lifespan(app: FastAPI):
             name="nexus-owner-jobs",
         ).start()
 
+    stop_email = threading.Event()
+    if os.environ.get("NEXUS_EMAIL_SCHEDULER", "1") != "0":
+        threading.Thread(
+            target=run_email_scheduler,
+            args=(stop_email, settings.database_path, app),
+            daemon=True,
+            name="nexus-email-inbox",
+        ).start()
+
     try:
         yield
     finally:
         stop_reminders.set()
         stop_owner_jobs.set()
+        stop_email.set()
 
 
 def create_app(

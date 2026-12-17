@@ -54,24 +54,35 @@ export default function EmailSettingsPanel({
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(
     null,
   )
-  const configured = Boolean(settings?.configured)
-  const savedProvider = settings?.provider ?? 'resend'
+  const shared = Boolean(settings?.shared) || settings?.provider === 'agentmail'
+  // The legacy form edits one per-user Resend/SMTP row. When the shared
+  // AgentMail mailbox is active, legacy_configured tells us whether an old row
+  // still exists for migration.
+  const configured = shared
+    ? Boolean(settings?.legacy_configured)
+    : Boolean(settings?.configured)
+  const savedProvider = shared
+    ? 'resend'
+    : settings?.provider === 'smtp'
+      ? 'smtp'
+      : 'resend'
 
   useLayoutEffect(() => {
-    const nextProvider = settings?.provider ?? 'resend'
+    const nextProvider = settings?.provider === 'smtp' ? 'smtp' : 'resend'
     setProvider(nextProvider)
-    setFromEmail(settings?.from_email ?? '')
-    setFromName(settings?.from_name ?? '')
-    if (nextProvider === 'smtp') {
+    setFromEmail(shared ? '' : (settings?.from_email ?? ''))
+    setFromName(shared ? '' : (settings?.from_name ?? ''))
+    if (nextProvider === 'smtp' && !shared) {
       setHost(settings?.host ?? '')
       setPort(String(settings?.port ?? 465))
       setUsername(settings?.username ?? '')
       setTls(settings?.tls ?? true)
     }
     setTestResult(null)
-  }, [settings])
+  }, [settings, shared])
 
-  const savedSmtp = settings?.provider === 'smtp' && Boolean(settings?.password_set)
+  const savedSmtp =
+    !shared && settings?.provider === 'smtp' && Boolean(settings?.password_set)
   const sameSmtpLogin =
     savedSmtp &&
     host.trim().toLowerCase() === settings?.host &&
@@ -239,20 +250,23 @@ export default function EmailSettingsPanel({
             Sending account
           </h2>
           <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-            Send with Resend or your own SMTP server. Credentials are encrypted with the
-            same server secret as your provider keys and are never shown in full again.
+            {shared
+              ? 'The shared AgentMail mailbox is active for sending and receiving. Old per-user Resend or SMTP details stay readable below for migration, and are not required.'
+              : 'Send with Resend or your own SMTP server. Credentials are encrypted with the same server secret as your provider keys and are never shown in full again.'}
           </p>
         </div>
         <span className="inline-flex shrink-0 items-center gap-1.5 pt-0.5 text-[10px] text-slate-500">
           <span
             aria-hidden="true"
-            className={`h-1.5 w-1.5 rounded-full ${configured ? 'bg-teal' : 'bg-slate-600'}`}
+            className={`h-1.5 w-1.5 rounded-full ${shared || configured ? 'bg-teal' : 'bg-slate-600'}`}
           />
-          {configured
-            ? settings?.provider === 'smtp'
-              ? 'SMTP ready'
-              : 'Resend ready'
-            : 'Not set up'}
+          {shared
+            ? 'AgentMail shared'
+            : configured
+              ? settings?.provider === 'smtp'
+                ? 'SMTP ready'
+                : 'Resend ready'
+              : 'Not set up'}
         </span>
       </div>
 
@@ -299,10 +313,10 @@ export default function EmailSettingsPanel({
                 SMTP
               </button>
             </div>
-            {configured && settings?.provider !== provider && (
+            {configured && savedProvider !== provider && (
               <p className="mt-1.5 text-[10px] leading-relaxed text-slate-500">
-                {settings?.provider === 'smtp' ? 'SMTP' : 'Resend'} is the saved sending
-                account. Saving this option will replace it.
+                {savedProvider === 'smtp' ? 'SMTP' : 'Resend'} is the saved legacy
+                sending account. Saving this option will replace it.
               </p>
             )}
           </div>
@@ -411,7 +425,7 @@ export default function EmailSettingsPanel({
                 />
               </label>
               <p className="text-[10px] leading-relaxed text-slate-500">
-                {settings?.provider === 'smtp' && settings.password_set
+                {savedSmtp && settings?.password_set
                   ? canReusePassword
                     ? `Saved password: ${settings.masked_password}. Paste a new one only to replace it.`
                     : 'The saved password is hidden. Paste it again after changing the host or username.'

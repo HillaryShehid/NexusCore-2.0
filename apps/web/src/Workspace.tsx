@@ -164,6 +164,9 @@ export function AppLayout({
       <div
         className={`nx-app${demo ? ' demo-shell' : ''}${chatHome ? ' nx-app-chat' : ''}`}
       >
+        <a className="nx-skip-link" href="#main">
+          Skip to content
+        </a>
         <aside aria-label="Workspace navigation" className="nx-rail" data-tour="rail">
           <div className="nx-rail-inner">
             <div className="nx-rail-head">
@@ -212,7 +215,11 @@ export function AppLayout({
             signOut={signOut}
           />
 
-          <main className={`nx-page${chatHome ? ' nx-page-chat' : ''}`}>
+          <main
+            className={`nx-page${chatHome ? ' nx-page-chat' : ''}`}
+            id="main"
+            tabIndex={-1}
+          >
             <Suspense fallback={<RouteFallback />}>
               <PageTransition disabled={chatHome}>
                 <Outlet />

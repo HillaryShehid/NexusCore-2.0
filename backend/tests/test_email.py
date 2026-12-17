@@ -20,11 +20,16 @@ from httpx import ASGITransport, AsyncClient
 import app.services.email_service as email_service
 from app.api.auth import AuthUser, get_current_user
 from app.api.chat import get_gateway
-from app.api.email import get_email_account_store, get_email_store
+from app.api.email import (
+    get_email_account_store,
+    get_email_inbox_store,
+    get_email_store,
+)
 from app.core.config import settings
 from app.main import app
 from app.personality import DEFAULT_PERSONALITY
 from app.services.email_service import EMAIL_WRITING_RULES
+from app.services.email_inbox_store import EmailInboxStore
 from app.services.email_store import EmailAccountStore, EmailStore
 from app.services.key_vault import MAGIC
 from app.services.model_gateway import ModelGateway, ModelReply
@@ -87,8 +92,10 @@ def make_client() -> AsyncClient:
 def wire(tmp_path, pool: FakePool | None = None):
     store = EmailStore(tmp_path / "email-test.db")
     accounts = EmailAccountStore(tmp_path / "email-test.db", app.state.secret_key)
+    inbox_store = EmailInboxStore(tmp_path / "email-test.db")
     app.dependency_overrides[get_email_store] = lambda: store
     app.dependency_overrides[get_email_account_store] = lambda: accounts
+    app.dependency_overrides[get_email_inbox_store] = lambda: inbox_store
     if pool is not None:
         app.dependency_overrides[get_key_pool] = lambda: pool
     return store, accounts

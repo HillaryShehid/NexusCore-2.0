@@ -5,21 +5,29 @@ import {
   type FormEvent,
   type MouseEvent,
 } from 'react'
+import EmailInboxPanel from '../components/EmailInboxPanel'
 import EmailSettingsPanel from '../components/EmailSettingsPanel'
 import PageHeaderIcon from '../components/PageHeaderIcon'
 import { emailPage } from './destinations'
 import {
   ApiError,
+  checkEmailNow,
   createEmailDraft,
   getEmailSettings,
   listEmails,
+  listEmailThreads,
+  markEmailThreadRead,
   regenerateEmailDraft,
+  replyToEmailMessage,
   reviseEmailDraft,
   sendEmailDraft,
   updateEmailDraft,
   type EmailAccountSettings,
   type EmailItem,
+  type EmailMessage,
   type EmailStatus,
+  type EmailSyncResult,
+  type EmailThread,
 } from '../lib/api'
 import { prefersReducedMotion } from '../lib/motion'
 
@@ -88,9 +96,19 @@ function EmailPage() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [settings, setSettings] = useState<EmailAccountSettings | null>(null)
   const [settingsLoading, setSettingsLoading] = useState(true)
+  const [threads, setThreads] = useState<EmailThread[]>([])
+  const [threadsLoading, setThreadsLoading] = useState(true)
+  const [threadsError, setThreadsError] = useState<string | null>(null)
+  const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null)
+  const [checking, setChecking] = useState(false)
+  const [syncResult, setSyncResult] = useState<EmailSyncResult | null>(null)
+  const [syncError, setSyncError] = useState<string | null>(null)
+  const [replyingMessageId, setReplyingMessageId] = useState<string | null>(null)
+  const [replyError, setReplyError] = useState<string | null>(null)
 
   const [instruction, setInstruction] = useState('')
   const [writing, setWriting] = useState(false)
+  const [sendingAuto, setSendingAuto] = useState(false)
   const [writeError, setWriteError] = useState<string | null>(null)
 
   const [selected, setSelected] = useState<EmailItem | null>(null)
@@ -116,6 +134,20 @@ function EmailPage() {
       return null
     } finally {
       setListLoading(false)
+    }
+  }, [])
+
+  const refreshThreads = useCallback(async () => {
+    try {
+      const rows = await listEmailThreads()
+      setThreads(rows)
+      setThreadsError(null)
+      return rows
+    } catch (cause) {
+      setThreadsError(message(cause, 'Could not read the shared inbox.'))
+      return null
+    } finally {
+      setThreadsLoading(false)
     }
   }, [])
 
@@ -147,6 +179,21 @@ function EmailPage() {
         if (!cancelled) setSettingsLoading(false)
       }
     })()
+    void (async () => {
+      try {
+        const rows = await listEmailThreads()
+        if (!cancelled) {
+          setThreads(rows)
+          setThreadsError(null)
+        }
+      } catch (cause) {
+        if (!cancelled) {
+          setThreadsError(message(cause, 'Could not read the shared inbox.'))
+        }
+      } finally {
+        if (!cancelled) setThreadsLoading(false)
+      }
+    })()
     return () => {
       cancelled = true
     }
@@ -159,8 +206,15 @@ function EmailPage() {
       ? to !== selected.to || subject !== selected.subject || body !== selected.body
       : false
   const configured = Boolean(settings?.configured)
-  const senderName = settings?.provider === 'smtp' ? 'SMTP' : 'Resend'
-  const busy = busyAction !== null || saving || writing
+  const sharedReady =
+    Boolean(settings?.configured) && settings?.provider === 'agentmail'
+  const senderName =
+    settings?.provider === 'agentmail'
+      ? 'AgentMail'
+      : settings?.provider === 'smtp'
+        ? 'SMTP'
+        : 'Resend'
+  const busy = busyAction !== null || saving || writing || sendingAuto
   const drafting = emails.filter((item) => item.status === 'draft').length
   const sentCount = emails.filter((item) => item.status === 'sent').length
   const failedCount = emails.filter((item) => item.status === 'failed').length
@@ -210,7 +264,7 @@ function EmailPage() {
   async function handleWriteDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const text = instruction.trim()
-    if (!text || writing) return
+    if (!text || writing || sendingAuto) return
     if (editable && dirty) {
       const saved = await saveIfDirty()
       if (!saved) return
@@ -226,6 +280,103 @@ function EmailPage() {
       setWriteError(message(cause, 'Nexus could not write the draft.'))
     } finally {
       setWriting(false)
+    }
+  }
+
+  async function handleNexusSends() {
+    const text = instruction.trim()
+    if (!text || writing || sendingAuto) return
+    if (editable && dirty) {
+      const saved = await saveIfDirty()
+      if (!saved) return
+    }
+    setSendingAuto(true)
+    setWriteError(null)
+    setEditorError(null)
+    setEditorNotice(null)
+    try {
+      const result = await createEmailDraft(text, { send: true })
+      upsertEmail(result)
+      showInEditor(result)
+      setInstruction('')
+      if (result.status === 'sent') {
+        setEditorNotice('Nexus drafted and sent the email. It is now in your list as sent.')
+      } else if (result.status === 'failed') {
+        setEditorError(result.error || 'Nexus could not send the email.')
+      }
+    } catch (cause) {
+      setWriteError(message(cause, 'Nexus could not draft and send the email.'))
+    } finally {
+      setSendingAuto(false)
+    }
+  }
+
+  async function handleCheckMail() {
+    if (checking) return
+    setChecking(true)
+    setSyncError(null)
+    setSyncResult(null)
+    setReplyError(null)
+    try {
+      const result = await checkEmailNow()
+      setSyncResult(result)
+      if (!result.ok) {
+        setSyncError(
+          result.errors[0] || result.message || 'The mailbox check found a problem.',
+        )
+      }
+      await Promise.all([refreshThreads(), refreshEmails()])
+    } catch (cause) {
+      setSyncError(message(cause, 'Could not check the shared mailbox.'))
+    } finally {
+      setChecking(false)
+    }
+  }
+
+  async function handleSelectThread(thread: EmailThread) {
+    setSelectedThreadId(thread.thread_id)
+    setReplyError(null)
+    if (thread.unread_count > 0) {
+      try {
+        const updated = await markEmailThreadRead(thread.thread_id)
+        setThreads((current) =>
+          current.map((item) =>
+            item.thread_id === updated.thread_id ? updated : item,
+          ),
+        )
+      } catch {
+        // Reading the thread still works when the read mark cannot be saved.
+      }
+    }
+  }
+
+  async function handleReplyWithNexus(item: EmailMessage) {
+    if (replyingMessageId) return
+    setReplyingMessageId(item.message_id)
+    setReplyError(null)
+    try {
+      const updated = await replyToEmailMessage(item.message_id)
+      await Promise.all([refreshThreads(), refreshEmails()])
+      if (
+        updated.auto_reply_status === 'failed' ||
+        updated.auto_reply_status === 'skipped'
+      ) {
+        setReplyError(
+          updated.auto_reply_error || 'Nexus could not reply to this email.',
+        )
+      }
+    } catch (cause) {
+      setReplyError(message(cause, 'Nexus could not reply right now.'))
+    } finally {
+      setReplyingMessageId(null)
+    }
+  }
+
+  async function handleSettingsRemoved() {
+    try {
+      setSettings(await getEmailSettings())
+    } catch {
+      setSettings(EMPTY_SETTINGS)
     }
   }
 
@@ -370,12 +521,13 @@ function EmailPage() {
           <h1 className="section-heading" id="email-title">
             Email
           </h1>
-          <span className="status-pill">Draft first · you approve every send</span>
+          <span className="status-pill">Shared mailbox · Nexus can send</span>
         </div>
         <p className="section-lede">
-          Tell Nexus what to write. It drafts with your own configured model through
-          NexusRoute. Read it, edit it, and ask for changes in plain words. Nothing sends
-          until you click Send for real.
+          Every Nexus account uses one shared AgentMail mailbox, Nexus
+          &lt;tzhhmsites@agentmail.to&gt;. Ask Nexus to write a draft for review, or
+          press Nexus sends to let it draft and send now. Customer replies arrive in
+          the inbox threads, where Nexus can read them and answer by itself.
         </p>
       </header>
 
@@ -408,15 +560,39 @@ function EmailPage() {
           <p className="mt-1 text-[10px] text-slate-600">Kept with the error</p>
         </article>
         <article className="rounded-2xl border border-line bg-card p-4">
-          <p className="text-[11px] text-slate-500">Sending account</p>
+          <p className="text-[11px] text-slate-500">Shared mailbox</p>
           <p className="mt-1 text-lg font-medium tracking-tight text-slate-100">
-            {settingsLoading ? '—' : configured ? 'Ready' : 'Not set up'}
+            {settingsLoading ? '—' : sharedReady ? 'Ready' : configured ? 'Legacy ready' : 'Not set up'}
           </p>
           <p className="mt-1 text-[10px] text-slate-600">
-            {configured ? `${senderName} account saved` : 'Drafting and copy still work'}
+            {sharedReady
+              ? 'Nexus <tzhhmsites@agentmail.to>'
+              : configured
+                ? `${senderName} account saved`
+                : 'Drafting and copy still work'}
           </p>
         </article>
       </section>
+
+      <EmailInboxPanel
+        checking={checking}
+        error={threadsError}
+        loading={threadsLoading}
+        onCheckMail={() => void handleCheckMail()}
+        onRefresh={() => {
+          void refreshThreads()
+          void refreshEmails()
+        }}
+        onReply={(item) => void handleReplyWithNexus(item)}
+        onSelectThread={(thread) => void handleSelectThread(thread)}
+        replyError={replyError}
+        replyingMessageId={replyingMessageId}
+        selectedThreadId={selectedThreadId}
+        settings={settings}
+        syncError={syncError}
+        syncResult={syncResult}
+        threads={threads}
+      />
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(300px,0.85fr)]">
         <div className="min-w-0 space-y-5">
@@ -428,8 +604,9 @@ function EmailPage() {
               Write an email
             </h2>
             <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-              Give Nexus a short instruction. It writes the first draft with your
-              configured model, then opens it below for editing.
+              Give Nexus a short instruction. Write draft opens it below for review.
+              Nexus sends drafts and sends it now through the shared mailbox without
+              waiting for a second click.
             </p>
             <form className="mt-4 space-y-3" onSubmit={handleWriteDraft}>
               <label className="block" htmlFor="email-instruction">
@@ -448,15 +625,25 @@ function EmailPage() {
               </label>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-[10px] leading-relaxed text-slate-600">
-                  The draft opens below. Nothing sends from here.
+                  Write draft keeps the review step. Nexus sends drafts and sends now.
                 </p>
-                <button
-                  className="w-full rounded-lg border border-teal/25 bg-teal/10 px-4 py-2.5 text-xs font-medium text-slate-100 transition hover:bg-teal/15 disabled:opacity-50 sm:w-auto"
-                  disabled={writing || !instruction.trim()}
-                  type="submit"
-                >
-                  {writing ? 'Writing draft…' : 'Write draft'}
-                </button>
+                <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+                  <button
+                    className="w-full rounded-lg border border-line bg-ink/60 px-3.5 py-2.5 text-xs font-medium text-slate-300 transition hover:border-teal/25 hover:text-slate-200 disabled:opacity-50 sm:w-auto"
+                    disabled={writing || sendingAuto || !instruction.trim()}
+                    type="submit"
+                  >
+                    {writing ? 'Writing draft…' : 'Write draft'}
+                  </button>
+                  <button
+                    className="w-full rounded-lg border border-teal/25 bg-teal/10 px-4 py-2.5 text-xs font-medium text-slate-100 transition hover:bg-teal/15 disabled:opacity-50 sm:w-auto"
+                    disabled={writing || sendingAuto || !instruction.trim()}
+                    onClick={() => void handleNexusSends()}
+                    type="button"
+                  >
+                    {sendingAuto ? 'Nexus is sending…' : 'Nexus sends'}
+                  </button>
+                </div>
               </div>
               {writeError && (
                 <p
@@ -474,8 +661,8 @@ function EmailPage() {
               <h2 className="text-sm font-medium text-slate-300">Your draft opens here</h2>
               <p className="mx-auto mt-1 max-w-md text-[11px] leading-relaxed text-slate-500">
                 Write an instruction above or choose a draft from the list. You can edit
-                To, Subject and Body, ask Nexus for changes, or copy the draft out. Nothing
-                sends without your click.
+                To, Subject and Body, ask Nexus for changes, copy the draft out, or use
+                Send for real when you want to approve this exact version yourself.
               </p>
             </article>
           ) : (
@@ -622,7 +809,8 @@ function EmailPage() {
                       id="email-send-help"
                     >
                       Send for real sends this exact draft now through {senderName}. It
-                      cannot be undone. Nothing sends on a timer.
+                      cannot be undone. Nexus can also send and reply automatically from
+                      the shared mailbox.
                     </p>
                     <div className="mt-3 flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
                       <button
@@ -671,8 +859,9 @@ function EmailPage() {
                         className="mt-3 rounded-xl border border-line bg-ink/35 px-3 py-2 text-[11px] leading-relaxed text-slate-400"
                         id="email-send-blocked"
                       >
-                        Sending is off because no sending account is set up yet. Your draft
-                        and edits still work, and you can copy the draft out.{' '}
+                        Sending is off because no sending account is set up yet. Ask the
+                        owner to set AGENTMAIL_API_KEY, or use legacy Resend/SMTP settings.
+                        Your draft and edits still work, and you can copy the draft out.{' '}
                         <a
                           className="text-slate-200 underline decoration-white/25 underline-offset-2 transition hover:decoration-white/50"
                           href="#email-settings"
@@ -743,7 +932,8 @@ function EmailPage() {
               </span>
             </div>
             <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-              Drafts, sent mail and failed attempts. Nothing is deleted automatically.
+              Drafts, sent mail, Nexus automatic sends and failed attempts. Nothing is
+              deleted automatically.
             </p>
             {listLoading ? (
               <p className="mt-4 text-[11px] text-slate-500">Loading your emails…</p>
@@ -771,8 +961,20 @@ function EmailPage() {
                         </span>
                         <EmailStatusBadge status={item.status} />
                       </span>
-                      <span className="truncate text-[11px] text-slate-500">
-                        {item.to ? `To: ${item.to}` : 'No recipient yet'}
+                      <span className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                        <span className="min-w-0 truncate">
+                          {item.to ? `To: ${item.to}` : 'No recipient yet'}
+                        </span>
+                        {item.auto_sent && (
+                          <span className="rounded-full border border-teal/20 bg-teal/[0.07] px-2 py-0.5 text-[10px] text-teal-100">
+                            Nexus sent
+                          </span>
+                        )}
+                        {item.company_name && (
+                          <span className="rounded-full border border-line bg-ink/50 px-2 py-0.5 text-[10px] text-slate-400">
+                            {item.company_name}
+                          </span>
+                        )}
                       </span>
                       <time
                         className="text-[10px] text-slate-600"
@@ -797,7 +999,7 @@ function EmailPage() {
 
           <EmailSettingsPanel
             loading={settingsLoading}
-            onRemoved={() => setSettings(EMPTY_SETTINGS)}
+            onRemoved={() => void handleSettingsRemoved()}
             onSaved={setSettings}
             settings={settings}
           />

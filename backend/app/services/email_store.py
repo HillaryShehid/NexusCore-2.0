@@ -1,9 +1,13 @@
-"""Email drafts, send history and the encrypted sending account.
+"""Email drafts, send history and the encrypted legacy sending account.
 
 Drafts, sent mail and failed attempts live in the ``emails`` table, one row per
-owner account. The sending account (a Resend API key or SMTP sign-in details)
-lives in ``email_accounts`` as an encrypted payload built with the same Fernet
-codec as the provider key pool. A plaintext secret is never stored and a stored
+owner account. Shared AgentMail threads live in ``email_threads`` and
+``email_messages`` (see ``email_inbox_store.py``).
+
+The old per-user sending account (a Resend API key or SMTP sign-in details)
+stays in ``email_accounts`` as an encrypted payload, readable for migration.
+New installs send through the one shared AgentMail identity without needing a
+row in ``email_accounts``. A plaintext secret is never stored and a stored
 secret is never returned to the browser.
 """
 
@@ -35,7 +39,8 @@ MASKED_SECRET: Final = "••••••••"
 EMAIL_PATTERN = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")
 _COLUMNS = (
     "id, instruction, recipient, subject, body, status, revision, error,"
-    " provider_message_id, created_at, updated_at, sent_at"
+    " provider_message_id, thread_id, provider, auto_sent, in_reply_to,"
+    " company_id, company_name, created_at, updated_at, sent_at"
 )
 _RAW_COLUMNS = f"{_COLUMNS}, send_token, send_started_at"
 
@@ -188,6 +193,12 @@ def _row(row: Any) -> dict[str, Any]:
         "revision": int(row["revision"]),
         "error": row["error"],
         "provider_message_id": row["provider_message_id"],
+        "thread_id": row["thread_id"],
+        "provider": row["provider"] or "",
+        "auto_sent": bool(row["auto_sent"]),
+        "in_reply_to": row["in_reply_to"],
+        "company_id": row["company_id"],
+        "company_name": row["company_name"],
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
         "sent_at": row["sent_at"],
@@ -209,6 +220,11 @@ class EmailStore:
         subject: str,
         body: str,
         user_id: str = LOCAL_USER_ID,
+        thread_id: str | None = None,
+        in_reply_to: str | None = None,
+        provider: str = "",
+        company_id: str | None = None,
+        company_name: str | None = None,
     ) -> dict[str, Any]:
         timestamp = _now()
         email_id = uuid4().hex
@@ -216,8 +232,9 @@ class EmailStore:
             connection.execute(
                 "INSERT INTO emails"
                 " (id, user_id, instruction, recipient, subject, body, status,"
-                "  revision, created_at, updated_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, 'draft', 1, ?, ?)",
+                "  revision, thread_id, in_reply_to, provider, company_id,"
+                "  company_name, created_at, updated_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, 'draft', 1, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     email_id,
                     user_id,
@@ -225,6 +242,11 @@ class EmailStore:
                     _clean_recipient(recipient),
                     _clean_subject(subject),
                     _clean_body(body),
+                    (thread_id or "").strip() or None,
+                    (in_reply_to or "").strip() or None,
+                    (provider or "").strip()[:40],
+                    company_id,
+                    company_name,
                     timestamp,
                     timestamp,
                 ),
@@ -233,6 +255,108 @@ class EmailStore:
         saved = self.get_email(email_id, user_id)
         if saved is None:  # pragma: no cover - the insert just succeeded
             raise RuntimeError("The draft could not be read after saving.")
+        return saved
+
+    def record_sent(
+        self,
+        *,
+        instruction: str,
+        recipient: str,
+        subject: str,
+        body: str,
+        provider_message_id: str = "",
+        thread_id: str | None = None,
+        provider: str = "",
+        auto_sent: bool = False,
+        in_reply_to: str | None = None,
+        company_id: str | None = None,
+        company_name: str | None = None,
+        user_id: str = LOCAL_USER_ID,
+    ) -> dict[str, Any]:
+        """Insert an already-sent email row, used by Nexus automatic replies."""
+        timestamp = _now()
+        email_id = uuid4().hex
+        with closing(connect(self.path)) as connection:
+            connection.execute(
+                "INSERT INTO emails"
+                " (id, user_id, instruction, recipient, subject, body, status,"
+                "  revision, error, provider_message_id, thread_id, provider,"
+                "  auto_sent, in_reply_to, company_id, company_name, created_at,"
+                "  updated_at, sent_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, 'sent', 1, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    email_id,
+                    user_id,
+                    _clean_instruction(instruction),
+                    _clean_recipient(recipient),
+                    _clean_subject(subject),
+                    _clean_body(body),
+                    provider_message_id or None,
+                    (thread_id or "").strip() or None,
+                    (provider or "").strip()[:40],
+                    1 if auto_sent else 0,
+                    (in_reply_to or "").strip() or None,
+                    company_id,
+                    company_name,
+                    timestamp,
+                    timestamp,
+                    timestamp,
+                ),
+            )
+            connection.commit()
+        saved = self.get_email(email_id, user_id)
+        if saved is None:  # pragma: no cover
+            raise RuntimeError("The sent email could not be read after saving.")
+        return saved
+
+    def record_failed(
+        self,
+        *,
+        instruction: str,
+        recipient: str,
+        subject: str,
+        body: str,
+        error: str,
+        thread_id: str | None = None,
+        provider: str = "",
+        auto_sent: bool = False,
+        in_reply_to: str | None = None,
+        company_id: str | None = None,
+        company_name: str | None = None,
+        user_id: str = LOCAL_USER_ID,
+    ) -> dict[str, Any]:
+        """Insert a failed automatic attempt so the Email page shows its error."""
+        timestamp = _now()
+        email_id = uuid4().hex
+        with closing(connect(self.path)) as connection:
+            connection.execute(
+                "INSERT INTO emails"
+                " (id, user_id, instruction, recipient, subject, body, status,"
+                "  revision, error, thread_id, provider, auto_sent, in_reply_to,"
+                "  company_id, company_name, created_at, updated_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, 'failed', 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    email_id,
+                    user_id,
+                    _clean_instruction(instruction),
+                    _clean_recipient(recipient),
+                    _clean_subject(subject),
+                    _clean_body(body),
+                    (error or "The email could not be sent.")[:1000],
+                    (thread_id or "").strip() or None,
+                    (provider or "").strip()[:40],
+                    1 if auto_sent else 0,
+                    (in_reply_to or "").strip() or None,
+                    company_id,
+                    company_name,
+                    timestamp,
+                    timestamp,
+                ),
+            )
+            connection.commit()
+        saved = self.get_email(email_id, user_id)
+        if saved is None:  # pragma: no cover
+            raise RuntimeError("The failed email could not be read after saving.")
         return saved
 
     def _get_raw(self, email_id: str, user_id: str) -> Any:
@@ -376,19 +500,44 @@ class EmailStore:
         user_id: str,
         claim_token: str,
         provider_message_id: str = "",
+        *,
+        thread_id: str | None = None,
+        provider: str | None = None,
+        auto_sent: bool | None = None,
+        in_reply_to: str | None = None,
+        company_id: str | None = None,
+        company_name: str | None = None,
     ) -> dict[str, Any]:
         timestamp = _now()
+        values: dict[str, Any] = {
+            "status": "sent",
+            "error": None,
+            "provider_message_id": provider_message_id or None,
+            "sent_at": timestamp,
+            "updated_at": timestamp,
+            "send_token": None,
+            "send_started_at": None,
+        }
+        if thread_id is not None:
+            values["thread_id"] = (thread_id or "").strip() or None
+        if provider is not None:
+            values["provider"] = (provider or "").strip()[:40]
+        if auto_sent is not None:
+            values["auto_sent"] = 1 if auto_sent else 0
+        if in_reply_to is not None:
+            values["in_reply_to"] = (in_reply_to or "").strip() or None
+        if company_id is not None:
+            values["company_id"] = company_id or None
+        if company_name is not None:
+            values["company_name"] = company_name or None
+        assignments = ", ".join(f"{column} = ?" for column in values)
         with closing(connect(self.path)) as connection:
             cursor = connection.execute(
-                "UPDATE emails SET status = 'sent', error = NULL,"
-                " provider_message_id = ?, sent_at = ?, updated_at = ?,"
-                " send_token = NULL, send_started_at = NULL"
+                f"UPDATE emails SET {assignments}"
                 " WHERE id = ? AND user_id = ? AND send_token = ?"
                 " AND status IN ('draft', 'failed')",
                 (
-                    provider_message_id or None,
-                    timestamp,
-                    timestamp,
+                    *values.values(),
                     email_id,
                     user_id,
                     claim_token,
@@ -413,21 +562,39 @@ class EmailStore:
         user_id: str,
         claim_token: str,
         error: str = "",
+        *,
+        provider: str | None = None,
     ) -> dict[str, Any]:
         with closing(connect(self.path)) as connection:
-            cursor = connection.execute(
-                "UPDATE emails SET status = 'failed', error = ?, updated_at = ?,"
-                " send_token = NULL, send_started_at = NULL"
-                " WHERE id = ? AND user_id = ? AND send_token = ?"
-                " AND status IN ('draft', 'failed')",
-                (
-                    (error or "The email could not be sent.")[:1000],
-                    _now(),
-                    email_id,
-                    user_id,
-                    claim_token,
-                ),
-            )
+            if provider is not None:
+                cursor = connection.execute(
+                    "UPDATE emails SET status = 'failed', error = ?, provider = ?,"
+                    " updated_at = ?, send_token = NULL, send_started_at = NULL"
+                    " WHERE id = ? AND user_id = ? AND send_token = ?"
+                    " AND status IN ('draft', 'failed')",
+                    (
+                        (error or "The email could not be sent.")[:1000],
+                        (provider or "").strip()[:40],
+                        _now(),
+                        email_id,
+                        user_id,
+                        claim_token,
+                    ),
+                )
+            else:
+                cursor = connection.execute(
+                    "UPDATE emails SET status = 'failed', error = ?, updated_at = ?,"
+                    " send_token = NULL, send_started_at = NULL"
+                    " WHERE id = ? AND user_id = ? AND send_token = ?"
+                    " AND status IN ('draft', 'failed')",
+                    (
+                        (error or "The email could not be sent.")[:1000],
+                        _now(),
+                        email_id,
+                        user_id,
+                        claim_token,
+                    ),
+                )
             connection.commit()
         if not cursor.rowcount:
             raw = self._get_raw(email_id, user_id)

@@ -1,15 +1,23 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import EmailPage from './EmailPage'
-import type { EmailAccountSettings, EmailItem } from '../lib/api'
+import type {
+  EmailAccountSettings,
+  EmailItem,
+  EmailMessage,
+  EmailThread,
+} from '../lib/api'
 
 type RequestRecord = { url: string; method: string; body?: unknown }
 type State = {
   emails: EmailItem[]
   settings: EmailAccountSettings
+  threads: EmailThread[]
   requests: RequestRecord[]
   sendError: string | null
   testError: string | null
+  autoSendError: string | null
+  checkError: string | null
   tick: number
 }
 
@@ -35,6 +43,85 @@ const CONFIGURED: EmailAccountSettings = {
   from_name: 'Hilal',
   masked_key: 're_t…6789',
   updated_at: '2026-12-15T09:00:00+00:00',
+}
+
+const SHARED: EmailAccountSettings = {
+  ...UNCONFIGURED,
+  configured: true,
+  provider: 'agentmail',
+  from_email: 'tzhhmsites@agentmail.to',
+  from_name: 'Nexus',
+  masked_key: 'am_u…4cff',
+  shared: true,
+  inbox_id: 'tzhhmsites@agentmail.to',
+  legacy_configured: false,
+  ramp_limits: { first_hour: 3, first_day: 5, first_week: 10, per_day: 100 },
+}
+
+function messageItem(overrides: Partial<EmailMessage> = {}): EmailMessage {
+  return {
+    id: 'in-1',
+    message_id: 'in-1',
+    thread_id: 'thread-1',
+    direction: 'inbound',
+    from_email: 'customer@example.com',
+    from_name: 'Sam Customer',
+    to: ['tzhhmsites@agentmail.to'],
+    subject: 'Question about the quote',
+    body: 'Can you confirm the price?',
+    preview: 'Can you confirm the price?',
+    timestamp: '2026-12-15T11:00:00+00:00',
+    in_reply_to: null,
+    auto_reply: false,
+    auto_reply_status: 'replied',
+    auto_reply_error: null,
+    reply_email_id: 'email-reply',
+    reply_message_id: 'out-1',
+    matched_company_id: 'company-1',
+    matched_company_name: 'Willow & Stone Coffee',
+    matched_user_id: 'local-owner',
+    labels: [],
+    created_at: '2026-12-15T11:00:00+00:00',
+    updated_at: '2026-12-15T11:00:00+00:00',
+    ...overrides,
+  }
+}
+
+function threadItem(overrides: Partial<EmailThread> = {}): EmailThread {
+  return {
+    thread_id: 'thread-1',
+    subject: 'Question about the quote',
+    counterparty_email: 'customer@example.com',
+    counterparty_name: 'Sam Customer',
+    matched_company_id: 'company-1',
+    matched_company_name: 'Willow & Stone Coffee',
+    matched_user_id: 'local-owner',
+    last_message_at: '2026-12-15T11:05:00+00:00',
+    last_direction: 'inbound',
+    unread_count: 1,
+    latest_auto_reply_status: 'replied',
+    latest_auto_reply_error: null,
+    needs_attention: false,
+    messages: [
+      messageItem(),
+      messageItem({
+        id: 'out-1',
+        message_id: 'out-1',
+        direction: 'outbound',
+        from_email: 'tzhhmsites@agentmail.to',
+        from_name: 'Nexus',
+        to: ['customer@example.com'],
+        body: 'Thanks for asking. The quote is confirmed.',
+        in_reply_to: 'in-1',
+        auto_reply: true,
+        auto_reply_status: 'not_applicable',
+        timestamp: '2026-12-15T11:05:00+00:00',
+      }),
+    ],
+    created_at: '2026-12-15T11:00:00+00:00',
+    updated_at: '2026-12-15T11:05:00+00:00',
+    ...overrides,
+  }
 }
 
 const SMTP_CONFIGURED: EmailAccountSettings = {
@@ -88,9 +175,12 @@ function installFetch(initial: Partial<State> = {}) {
   const state: State = {
     emails: initial.emails ?? [],
     settings: initial.settings ?? UNCONFIGURED,
+    threads: initial.threads ?? [],
     requests: [],
     sendError: initial.sendError ?? null,
     testError: initial.testError ?? null,
+    autoSendError: initial.autoSendError ?? null,
+    checkError: initial.checkError ?? null,
     tick: initial.tick ?? 0,
   }
 
@@ -102,6 +192,57 @@ function installFetch(initial: Partial<State> = {}) {
 
     if (url === '/api/email' && method === 'GET') {
       return jsonResponse(state.emails)
+    }
+    if (url === '/api/email/threads' && method === 'GET') {
+      return jsonResponse(state.threads)
+    }
+    if (url === '/api/email/check' && method === 'POST') {
+      if (state.checkError) {
+        return jsonResponse({
+          ok: false,
+          configured: true,
+          checked: 0,
+          new_messages: 0,
+          auto_replied: 0,
+          errors: [state.checkError],
+          last_checked_at: nextTimestamp(state),
+          message: state.checkError,
+        })
+      }
+      return jsonResponse({
+        ok: true,
+        configured: true,
+        checked: 1,
+        new_messages: 0,
+        auto_replied: 0,
+        errors: [],
+        last_checked_at: nextTimestamp(state),
+        message: 'Checked 1 message(s). 0 new, 0 replied.',
+      })
+    }
+    const readThreadMatch = url.match(/^\/api\/email\/threads\/([^/]+)\/read$/)
+    if (readThreadMatch && method === 'POST') {
+      const threadId = decodeURIComponent(readThreadMatch[1])
+      const thread = state.threads.find((item) => item.thread_id === threadId)
+      if (!thread) return jsonResponse({ detail: 'That email thread was not found.' }, 404)
+      thread.unread_count = 0
+      return jsonResponse(thread)
+    }
+    const replyMessageMatch = url.match(/^\/api\/email\/messages\/([^/]+)\/reply$/)
+    if (replyMessageMatch && method === 'POST') {
+      const messageId = decodeURIComponent(replyMessageMatch[1])
+      const thread = state.threads.find((item) =>
+        item.messages.some((message) => message.message_id === messageId),
+      )
+      const message = thread?.messages.find((item) => item.message_id === messageId)
+      if (!thread || !message) {
+        return jsonResponse({ detail: 'That incoming email was not found.' }, 404)
+      }
+      message.auto_reply_status = 'replied'
+      message.auto_reply_error = null
+      thread.latest_auto_reply_status = 'replied'
+      thread.needs_attention = false
+      return jsonResponse(message)
     }
     if (url === '/api/email/settings' && method === 'GET') {
       return jsonResponse(state.settings)
@@ -166,12 +307,28 @@ function installFetch(initial: Partial<State> = {}) {
       })
     }
     if (url === '/api/email/drafts' && method === 'POST') {
+      const stamp = nextTimestamp(state)
       const created: EmailItem = draftItem({
         id: `email-${state.emails.length + 1}`,
         instruction: body.instruction,
-        created_at: nextTimestamp(state),
-        updated_at: nextTimestamp(state),
+        created_at: stamp,
+        updated_at: stamp,
       })
+      if (body.send) {
+        if (state.autoSendError) {
+          created.status = 'failed'
+          created.error = state.autoSendError
+          created.provider = 'agentmail'
+          created.auto_sent = true
+        } else {
+          created.status = 'sent'
+          created.provider = 'agentmail'
+          created.auto_sent = true
+          created.provider_message_id = 'msg_auto_123'
+          created.thread_id = 'thread-auto-1'
+          created.sent_at = stamp
+        }
+      }
       state.emails = [created, ...state.emails]
       return jsonResponse(created, 201)
     }
@@ -608,5 +765,148 @@ describe('Email page', () => {
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent(/rejected the username or password/i)
     expect(alert).toHaveTextContent(/app password/i)
+  })
+})
+
+describe('Shared AgentMail mailbox', () => {
+  it('shows the shared mailbox, reads threads, and checks mail now', async () => {
+    const state = installFetch({
+      settings: SHARED,
+      threads: [threadItem()],
+    })
+    render(<EmailPage />)
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Check mail now' })).toBeEnabled(),
+    )
+    expect(screen.getAllByText('Ready').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Nexus <tzhhmsites@agentmail.to>').length).toBeGreaterThan(0)
+    expect(await screen.findByText('Sam Customer')).toBeInTheDocument()
+    expect(screen.getAllByText(/Willow & Stone Coffee/i).length).toBeGreaterThan(0)
+    expect(screen.getByText('Nexus replied')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Check mail now' }))
+    await waitFor(() =>
+      expect(screen.getByText(/Checked 1 message\(s\)/i)).toBeInTheDocument(),
+    )
+    const check = state.requests.find(
+      (request) => request.method === 'POST' && request.url === '/api/email/check',
+    )
+    expect(check).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: /Sam Customer/i }))
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Conversation' })).toBeInTheDocument(),
+    )
+    expect(screen.getByText(/Can you confirm the price\?/i)).toBeInTheDocument()
+    expect(screen.getByText(/The quote is confirmed/i)).toBeInTheDocument()
+    expect(
+      state.requests.some(
+        (request) => request.method === 'POST' && request.url.endsWith('/read'),
+      ),
+    ).toBe(true)
+  })
+
+  it('lets Nexus draft and send without a second click', async () => {
+    const state = installFetch({ settings: SHARED })
+    render(<EmailPage />)
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Check mail now' })).toBeEnabled(),
+    )
+    fireEvent.change(screen.getByLabelText(/what should nexus write/i), {
+      target: { value: 'Send the quote to customer@example.com' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Nexus sends' }))
+
+    await screen.findByRole('heading', { name: 'Sent email' })
+    expect(screen.getByText(/Nexus drafted and sent the email/i)).toBeInTheDocument()
+    const post = state.requests.find(
+      (request) => request.method === 'POST' && request.url === '/api/email/drafts',
+    )
+    expect(post?.body).toEqual({
+      instruction: 'Send the quote to customer@example.com',
+      send: true,
+    })
+    expect(state.emails[0].status).toBe('sent')
+    expect(state.emails[0].auto_sent).toBe(true)
+    expect(state.emails[0].provider_message_id).toBe('msg_auto_123')
+    expect(state.emails[0].thread_id).toBe('thread-auto-1')
+    expect(screen.getByText('Nexus sent')).toBeInTheDocument()
+  })
+
+  it('shows a plain AgentMail limit message when Nexus cannot auto-send', async () => {
+    installFetch({
+      settings: SHARED,
+      autoSendError:
+        "AgentMail's send limit is reached. A new AgentMail mailbox can email 3 different recipients in the first hour, 5 in the first day, and 10 in the first week. After that it can send up to 100 emails a day.",
+    })
+    render(<EmailPage />)
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Check mail now' })).toBeEnabled(),
+    )
+    fireEvent.change(screen.getByLabelText(/what should nexus write/i), {
+      target: { value: 'Send the quote' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Nexus sends' }))
+
+    await screen.findByRole('heading', { name: 'Failed email' })
+    expect(screen.getAllByText(/first hour/i).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/100 emails a day/i).length).toBeGreaterThan(0)
+  })
+
+  it('shows a plain message when Check mail now hits a limit or failure', async () => {
+    installFetch({
+      settings: SHARED,
+      checkError:
+        "AgentMail's send limit is reached. A new AgentMail mailbox can email 3 different recipients in the first hour.",
+    })
+    render(<EmailPage />)
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Check mail now' })).toBeEnabled(),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Check mail now' }))
+
+    await waitFor(() =>
+      expect(screen.getAllByRole('alert')[0]).toHaveTextContent(/first hour/i),
+    )
+  })
+
+  it('asks Nexus to reply to an inbound message that failed', async () => {
+    const failedThread = threadItem({
+      latest_auto_reply_status: 'failed',
+      latest_auto_reply_error: 'Nexus had no model key.',
+      needs_attention: true,
+      messages: [
+        messageItem({
+          auto_reply_status: 'failed',
+          auto_reply_error: 'Nexus had no model key.',
+          reply_email_id: null,
+          reply_message_id: null,
+        }),
+      ],
+    })
+    const state = installFetch({ settings: SHARED, threads: [failedThread] })
+    render(<EmailPage />)
+
+    await screen.findByText('Sam Customer')
+    fireEvent.click(screen.getByRole('button', { name: /Sam Customer/i }))
+    expect(await screen.findByText(/Nexus had no model key/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Ask Nexus to reply' }))
+
+    await waitFor(() =>
+      expect(
+        state.requests.some(
+          (request) =>
+            request.method === 'POST' &&
+            request.url === '/api/email/messages/in-1/reply',
+        ),
+      ).toBe(true),
+    )
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Ask Nexus to reply' })).not.toBeInTheDocument(),
+    )
   })
 })

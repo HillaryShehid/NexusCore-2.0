@@ -140,6 +140,15 @@ describe('public landing, login and protected routes', () => {
     ).toBeInTheDocument()
 
     expect(document.querySelector('.nx-landing')).not.toBeNull()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    const skip = screen.getByRole('link', { name: 'Skip to content' })
+    expect(skip).toHaveAttribute('href', '#main')
+    const main = screen.getByRole('main')
+    expect(main).toHaveAttribute('id', 'main')
+    const focusable = document.querySelectorAll(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    )
+    expect(focusable[0]).toBe(skip)
     expect(screen.queryByRole('navigation', { name: 'Primary navigation' })).not.toBeInTheDocument()
     expect(
       screen.queryByRole('heading', { name: 'Sign in to NexusCore' }),
@@ -222,6 +231,14 @@ describe('public landing, login and protected routes', () => {
     expect(
       screen.queryByRole('heading', { name: /your work,\s*in one place/i }),
     ).not.toBeInTheDocument()
+    const skip = screen.getByRole('link', { name: 'Skip to content' })
+    expect(skip).toHaveAttribute('href', '#main')
+    expect(screen.getByRole('main')).toHaveAttribute('id', 'main')
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    const focusable = document.querySelectorAll(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    )
+    expect(focusable[0]).toBe(skip)
   })
 
   it('sends a signed-in visitor away from /login to the chat home', async () => {
