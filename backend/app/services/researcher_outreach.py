@@ -99,7 +99,7 @@ def _company_fields(profile: dict[str, Any], place: str) -> dict[str, Any]:
         "social_instagram": str(socials.get("instagram") or ""),
         "social_facebook": str(socials.get("facebook") or ""),
         "phone": str(profile.get("phone") or ""),
-        "email": str(profile.get("suggested_email") or profile.get("email") or "").lower(),
+        "email": str(profile.get("email") or "").lower(),
         "source": "Researcher · OpenStreetMap",
         "status": "new",
         "notes": "",
@@ -202,10 +202,17 @@ def overview(
     *,
     database_path: str | Path | None = None,
     store: ResearcherStore | None = None,
+    built_store: BuiltSiteStore | None = None,
 ) -> dict[str, Any]:
     path = Path(database_path or settings.database_path)
     store = store or ResearcherStore(path)
-    leads = store.list_leads(user_id)
+    built_store = built_store or BuiltSiteStore(path)
+    leads: list[dict[str, Any]] = []
+    for lead in store.list_leads(user_id):
+        site_id = lead.get("built_site_id")
+        if site_id and built_store.get(str(site_id), user_id) is None:
+            lead = store.clear_site_link(user_id, lead["id"])
+        leads.append(lead)
     return {
         "leads": leads,
         "alerts": [lead for lead in leads if lead.get("reply_alert")],
@@ -491,7 +498,7 @@ def researcher_builder_prompt(lead: dict[str, Any]) -> str:
         f"- Category: {lead.get('category') or 'not listed'}\n"
         f"- Address/area: {lead.get('address') or lead.get('place') or 'not listed'}\n"
         f"- Phone: {lead.get('phone') or 'not listed'}\n"
-        f"- Email: {lead.get('email') or 'not listed'}\n"
+        f"- Public email: {profile.get('email') or 'not listed'}\n"
         f"- Website: {lead.get('website') or 'none listed'} (status: {lead.get('website_status') or 'none'})\n"
         f"- Social profiles: {social_text}\n"
         f"- What they offer: {offer_text}\n"
@@ -529,6 +536,7 @@ def build_draft_for_lead(
         existing = built_store.get(str(existing_id), user_id)
         if existing is not None:
             return {"lead": lead, "site": existing, "created": False}
+        lead = store.clear_site_link(user_id, lead_id)
     title = f"{lead['name']} — website draft"
     prompt = researcher_builder_prompt(lead)
     try:
@@ -577,16 +585,36 @@ def classify_reply(body: str) -> str:
     text = " ".join((body or "").lower().split())
     if not text:
         return "other"
-    if any(
+    if re.fullmatch(
+        r"(please\s+)?stop(?:\s+(?:emailing|contacting|sending|messaging)(?:\s+(?:me|us))?)?[\s.!,]*",
+        text,
+    ) or any(
         phrase in text
         for phrase in (
             "unsubscribe",
+            "opt out",
+            "opt-out",
             "remove me",
+            "remove us",
+            "remove my",
+            "remove our",
+            "take me off",
+            "take us off",
             "stop emailing",
+            "stop contacting",
+            "stop sending",
+            "do not contact",
+            "don't contact",
             "do not email",
             "don't email",
-            "opt out",
-            "take me off",
+            "do not message",
+            "don't message",
+            "never contact",
+            "never email",
+            "no more emails",
+            "no more messages",
+            "leave me alone",
+            "leave us alone",
         )
     ):
         return "unsubscribe"
@@ -681,7 +709,7 @@ def _profile_context(lead: dict[str, Any]) -> str:
         f"Category: {lead.get('category') or 'not listed'}",
         f"Address/area: {lead.get('address') or lead.get('place') or 'not listed'}",
         f"Phone: {lead.get('phone') or 'not listed'}",
-        f"Email: {lead.get('email') or 'not listed'}",
+        f"Public email: {profile.get('email') or 'not listed'}",
         f"Website: {lead.get('website') or 'none listed'}",
         f"Social profiles: {', '.join(f'{k}: {v}' for k, v in socials.items() if v) or 'none listed'}",
         f"What they offer: {'; '.join(str(item) for item in offerings) or 'not listed'}",

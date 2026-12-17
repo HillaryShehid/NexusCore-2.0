@@ -19,6 +19,7 @@ import {
 type Props = {
   basePath: string
   onChanged?: () => void
+  onAlerts?: (count: number) => void
 }
 
 const STATUS_LABELS: Record<ResearcherLeadStatus, string> = {
@@ -110,7 +111,7 @@ function replyLabel(value: string): string {
   }
 }
 
-export default function ResearcherPanel({ basePath, onChanged }: Props) {
+export default function ResearcherPanel({ basePath, onChanged, onAlerts }: Props) {
   const [overview, setOverview] = useState<ResearcherOverview | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -146,6 +147,10 @@ export default function ResearcherPanel({ basePath, onChanged }: Props) {
   useEffect(() => {
     void load()
   }, [load])
+
+  useEffect(() => {
+    onAlerts?.(overview?.alerts.length ?? 0)
+  }, [overview, onAlerts])
 
   const leads = overview?.leads ?? []
   const quota = overview?.quota ?? emptyQuota()

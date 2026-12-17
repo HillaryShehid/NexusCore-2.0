@@ -142,6 +142,12 @@ def research_leads(
         elif len(to_check) < MAX_CHECKED:
             to_check.append(business)
 
+    if len(leads) >= limit:
+        # No-website businesses always outrank weak websites, so skip the
+        # slower website checks when the requested number is already filled.
+        leads.sort(key=lambda lead: (-lead.score, lead.name.casefold()))
+        return leads[:limit], len(businesses)
+
     if to_check:
         websites = [business.website or "" for business in to_check]
         with ThreadPoolExecutor(max_workers=CHECK_WORKERS) as pool:

@@ -332,14 +332,24 @@ class ResearcherStore:
         return self.get_lead(user_id, lead_id)
 
     def has_sent_to_recipient(self, user_id: str, recipient: str) -> bool:
+        # The AgentMail mailbox is shared by every account, so one business must
+        # never get the same outreach from another account either.
         cleaned = _clean(recipient, 254).lower()
         if not cleaned:
             return False
         with closing(connect(self.path)) as connection:
             row = connection.execute(
                 "SELECT 1 FROM researcher_outreach_sends"
-                " WHERE user_id = ? AND lower(recipient) = ? LIMIT 1",
-                (user_id, cleaned),
+                " WHERE lower(recipient) = ? LIMIT 1",
+                (cleaned,),
+            ).fetchone()
+            if row is not None:
+                return True
+            row = connection.execute(
+                "SELECT 1 FROM emails"
+                " WHERE provider = 'agentmail' AND status = 'sent'"
+                " AND lower(recipient) = ? LIMIT 1",
+                (cleaned,),
             ).fetchone()
         return row is not None
 
@@ -417,22 +427,43 @@ class ResearcherStore:
         counts["total"] = sum(counts.values())
         return counts
 
+    def clear_site_link(self, user_id: str, lead_id: str) -> dict[str, Any]:
+        """Forget a deleted Builder draft and let the lead start a fresh one."""
+        lead = self.get_lead(user_id, lead_id)
+        changes: dict[str, Any] = {
+            "built_site_id": None,
+            "draft_status": "none",
+            "draft_error": "",
+        }
+        if lead["status"] == "draft_started":
+            changes["status"] = "sent" if lead.get("sent_at") else "review"
+        return self.update_lead(user_id, lead_id, **changes)
+
+    def clear_site_links_for_site(self, user_id: str, site_id: str) -> int:
+        with closing(connect(self.path)) as connection:
+            rows = connection.execute(
+                "SELECT id FROM researcher_leads"
+                " WHERE user_id = ? AND built_site_id = ?",
+                (user_id, str(site_id)),
+            ).fetchall()
+        for row in rows:
+            self.clear_site_link(user_id, str(row["id"]))
+        return len(rows)
+
     # ---------------------------------------------------------------- outreach
-    def outreach_activity(self, user_id: str) -> list[tuple[str, datetime]]:
-        """Return (recipient, sent_at) for AgentMail sends used by the ramp."""
+    def outreach_activity(self, user_id: str = LOCAL_USER_ID) -> list[tuple[str, datetime]]:
+        """Return (recipient, sent_at) for mailbox-wide AgentMail ramp accounting."""
         with closing(connect(self.path)) as connection:
             rows = connection.execute(
                 "SELECT lower(recipient) AS recipient, sent_at AS at"
-                " FROM researcher_outreach_sends WHERE user_id = ?",
-                (user_id,),
+                " FROM researcher_outreach_sends"
             ).fetchall()
             email_rows = connection.execute(
                 "SELECT lower(recipient) AS recipient,"
                 " COALESCE(sent_at, created_at) AS at"
-                " FROM emails WHERE user_id = ? AND provider = 'agentmail'"
+                " FROM emails WHERE provider = 'agentmail'"
                 " AND status = 'sent' AND recipient != ''"
-                " AND instruction NOT LIKE 'Researcher outreach:%'",
-                (user_id,),
+                " AND instruction NOT LIKE 'Researcher outreach:%'"
             ).fetchall()
         activity: list[tuple[str, datetime]] = []
         seen: set[tuple[str, str]] = set()

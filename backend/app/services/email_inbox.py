@@ -174,6 +174,23 @@ def generate_inbound_reply(
     )
 
 
+def _mailbox_allows_auto_reply(database_path: str | Path, recipient: str) -> tuple[bool, str]:
+    """Check the shared mailbox's ramp limit before an automatic reply."""
+    from app.services.researcher_store import ResearcherStore
+
+    store = ResearcherStore(database_path)
+    activity = store.outreach_activity()
+    contacted = {address for address, _ in activity}
+    sender = str(recipient or "").strip().lower()
+    if sender and sender in contacted:
+        # Replying to someone already counted does not add a new recipient.
+        return True, ""
+    quota = store.quota("")
+    if quota["limit_reached"]:
+        return False, quota["note"]
+    return True, ""
+
+
 def deliver_inbound_reply(
     email_store: EmailStore,
     inbox_store: EmailInboxStore,
@@ -182,6 +199,7 @@ def deliver_inbound_reply(
     *,
     allow_statuses: tuple[str, ...] = ("pending", "failed"),
     profile_context: str = "",
+    enforce_mailbox_quota: bool = False,
 ) -> dict[str, Any]:
     """Write and send one reply to an inbound stored message, once."""
     message_id = str(stored_message.get("message_id") or "").strip()
@@ -197,6 +215,17 @@ def deliver_inbound_reply(
     if reason:
         inbox_store.finish_auto_reply(message_id, "skipped", error=reason)
         return inbox_store.get_message(message_id) or current
+    if enforce_mailbox_quota:
+        allowed, quota_reason = _mailbox_allows_auto_reply(
+            email_store.path, str(current.get("from_email") or "")
+        )
+        if not allowed:
+            inbox_store.finish_auto_reply(
+                message_id,
+                "skipped",
+                error=f"{quota_reason} Reply is waiting for the owner or the next window.",
+            )
+            return inbox_store.get_message(message_id) or current
 
     match = inbox_store.match_inbound(
         thread_id=str(current.get("thread_id") or ""),
@@ -431,6 +460,7 @@ def sync_agentmail_inbox(
                         stored,
                         gateway,
                         profile_context=str(outreach_result.get("profile_context") or ""),
+                        enforce_mailbox_quota=True,
                     )
                     if result.get("auto_reply_status") == "replied":
                         auto_replied += 1

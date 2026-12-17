@@ -794,6 +794,7 @@ def ask_nexus_to_reply(
         current,
         gateway,
         allow_statuses=("pending", "failed"),
+        enforce_mailbox_quota=True,
     )
     return EmailMessageOut(**updated)
 

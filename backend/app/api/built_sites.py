@@ -1341,6 +1341,12 @@ def delete_built_site(
                 raise _cloudflare_http_error(exc) from exc
     if not store.delete(site_id, user.id):
         raise HTTPException(status_code=404, detail="That site is not in your account.")
+    try:
+        from app.services.researcher_store import ResearcherStore
+
+        ResearcherStore(store.path).clear_site_links_for_site(user.id, site_id)
+    except Exception:  # noqa: BLE001 - the deleted site is already gone
+        logger.exception("Could not clear Researcher links for deleted site %s", site_id)
 
 
 @router.post("/{site_id}/publish", response_model=BuiltSiteOut)

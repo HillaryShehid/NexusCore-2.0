@@ -68,9 +68,10 @@ class OutreachIn(BaseModel):
 @router.get("/leads")
 def list_researcher_leads(
     store: ResearcherStore = Depends(get_researcher_store),
+    built_store: BuiltSiteStore = Depends(get_built_site_store),
     user: AuthUser = Depends(get_current_user),
 ) -> dict[str, Any]:
-    return overview(user.id, store=store)
+    return overview(user.id, store=store, built_store=built_store)
 
 
 @router.post("/runs")
@@ -151,24 +152,15 @@ def update_lead_email(
     lead_id: str,
     payload: LeadEmailIn,
     store: ResearcherStore = Depends(get_researcher_store),
-    business_store: BusinessFoundationStore = Depends(get_business_store),
     user: AuthUser = Depends(get_current_user),
 ) -> dict[str, Any]:
     email = payload.email.strip().lower()
     if email and not _EMAIL_PATTERN.match(email):
         raise HTTPException(status_code=422, detail="Enter a valid email address.")
     try:
-        lead = store.update_lead(user.id, lead_id, email=email)
+        return store.update_lead(user.id, lead_id, email=email)
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    if lead.get("company_id"):
-        try:
-            business_store.update_company(
-                user.id, str(lead["company_id"]), {"email": email}
-            )
-        except Exception:  # noqa: BLE001 - the lead email is already saved
-            pass
-    return lead
 
 
 @router.post("/outreach")

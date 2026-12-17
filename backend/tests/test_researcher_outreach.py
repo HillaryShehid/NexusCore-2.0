@@ -24,6 +24,7 @@ from app.services.researcher_outreach import (
     build_draft_for_lead,
     classify_reply,
     handle_outreach_reply,
+    overview,
     parse_search_query,
     run_research,
     send_outreach,
@@ -167,17 +168,19 @@ def test_run_research_saves_weak_leads_and_company_once(tmp_path: Path, monkeypa
     assert len(store.list_leads("local-owner")) == 1
 
 
-def _approved_lead(store: ResearcherStore, name: str, email: str) -> dict:
+def _approved_lead(
+    store: ResearcherStore, name: str, email: str, user_id: str = "local-owner"
+) -> dict:
     profile = build_profile(make_lead(name, email=email), "Toronto", "bakeries")
     lead = store.create_lead(
-        "local-owner",
+        user_id,
         profile,
         company_id=None,
         query="bakeries in Toronto",
         niche="bakeries",
         place="Toronto",
     )
-    return store.update_lead("local-owner", lead["id"], status="approved")
+    return store.update_lead(user_id, lead["id"], status="approved")
 
 
 def test_send_outreach_respects_ramp_limits_and_never_double_sends(tmp_path: Path):
@@ -262,6 +265,54 @@ def test_send_outreach_skips_duplicate_recipient(tmp_path: Path):
     assert store.counts("local-owner")["skipped"] == 1
 
 
+def test_shared_mailbox_blocks_duplicate_recipient_across_accounts(tmp_path: Path):
+    path = tmp_path / "shared-dupe.db"
+    store = ResearcherStore(path)
+    _approved_lead(store, "First Bakery", "shared@example.test", "owner-a")
+    _approved_lead(store, "Second Bakery", "shared@example.test", "owner-b")
+    calls: list[dict] = []
+
+    def fake_mailer(*, recipients, subject, body):
+        calls.append({"recipients": recipients})
+        return {"message_id": f"msg-{len(calls)}", "thread_id": f"thread-{len(calls)}"}
+
+    now = datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc)
+    first = send_outreach("owner-a", database_path=path, mailer=fake_mailer, now=now, store=store)
+    second = send_outreach("owner-b", database_path=path, mailer=fake_mailer, now=now, store=store)
+
+    assert first["sent"] == 1
+    assert second["sent"] == 0
+    assert second["skipped"] == 1
+    assert len(calls) == 1
+
+
+def test_shared_mailbox_ramp_counts_sends_from_other_accounts(tmp_path: Path):
+    path = tmp_path / "shared-ramp.db"
+    store = ResearcherStore(path)
+    for index in range(3):
+        _approved_lead(store, f"Bakery A{index}", f"a{index}@example.test", "owner-a")
+    _approved_lead(store, "Bakery B", "b@example.test", "owner-b")
+    calls: list[dict] = []
+
+    def fake_mailer(*, recipients, subject, body):
+        calls.append({"recipients": recipients})
+        return {"message_id": f"msg-{len(calls)}", "thread_id": f"thread-{len(calls)}"}
+
+    now = datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc)
+    send_outreach("owner-a", database_path=path, mailer=fake_mailer, now=now, store=store)
+    blocked = send_outreach("owner-b", database_path=path, mailer=fake_mailer, now=now, store=store)
+
+    assert blocked["sent"] == 0
+    assert blocked["queued"] == 1
+    assert len(calls) == 3
+    assert store.quota("owner-b")["used"] == 3
+
+    later = now + timedelta(hours=1, minutes=1)
+    resumed = send_outreach("owner-b", database_path=path, mailer=fake_mailer, now=later, store=store)
+    assert resumed["sent"] == 1
+    assert len(calls) == 4
+
+
 def test_send_outreach_queues_on_agentmail_rate_limit(tmp_path: Path):
     path = tmp_path / "rate.db"
     store = ResearcherStore(path)
@@ -333,7 +384,187 @@ def test_classify_reply_handles_interest_decisions_and_unsubscribe():
     assert classify_reply("Please call me tomorrow") == "needs_decision"
     assert classify_reply("Not interested, thanks") == "not_interested"
     assert classify_reply("Please unsubscribe me") == "unsubscribe"
+    assert classify_reply("Please stop.") == "unsubscribe"
+    assert classify_reply("STOP") == "unsubscribe"
+    assert classify_reply("Do not contact us again") == "unsubscribe"
+    assert classify_reply("Please remove us from your list") == "unsubscribe"
     assert classify_reply("What is your address?") == "question"
+
+
+def test_builder_and_reply_facts_keep_public_email_separate_from_send_to(tmp_path: Path):
+    path = tmp_path / "public-email.db"
+    store = ResearcherStore(path)
+    business_store = BusinessFoundationStore(path)
+    built_store = BuiltSiteStore(path)
+    lead = _approved_lead(store, "Northwind Bakery", "public@example.test")
+    store.update_lead(
+        "local-owner",
+        lead["id"],
+        email="owner-test@agentmail.to",
+        email_thread_id="thread-public",
+    )
+
+    built = build_draft_for_lead(
+        "local-owner",
+        lead["id"],
+        database_path=path,
+        store=store,
+        business_store=business_store,
+        built_store=built_store,
+    )
+    assert "public@example.test" in built["site"]["prompt"]
+    assert "owner-test@agentmail.to" not in built["site"]["prompt"]
+
+    reply = handle_outreach_reply(
+        path,
+        {
+            "thread_id": "thread-public",
+            "from_email": "owner-test@agentmail.to",
+            "body": "What is your address?",
+        },
+        {},
+        store=store,
+        business_store=business_store,
+        built_store=built_store,
+    )
+    assert "public@example.test" in reply["profile_context"]
+    assert "owner-test@agentmail.to" not in reply["profile_context"]
+
+
+def test_deleting_draft_clears_lead_link_and_allows_a_new_draft(tmp_path: Path):
+    path = tmp_path / "deleted-draft.db"
+    store = ResearcherStore(path)
+    business_store = BusinessFoundationStore(path)
+    built_store = BuiltSiteStore(path)
+    lead = _approved_lead(store, "Northwind Bakery", "hello@example.test")
+    store.update_lead(
+        "local-owner",
+        lead["id"],
+        status="sent",
+        sent_at="2026-12-17T12:00:00+00:00",
+        email_thread_id="thread-10",
+    )
+    built = build_draft_for_lead(
+        "local-owner",
+        lead["id"],
+        database_path=path,
+        store=store,
+        business_store=business_store,
+        built_store=built_store,
+    )
+    site_id = built["site"]["id"]
+    app.dependency_overrides[get_researcher_store] = lambda: store
+    app.dependency_overrides[get_built_site_store] = lambda: built_store
+    client = TestClient(app)
+    try:
+        deleted = client.delete(f"/api/built-sites/{site_id}")
+        assert deleted.status_code == 204, deleted.text
+    finally:
+        app.dependency_overrides.pop(get_researcher_store, None)
+        app.dependency_overrides.pop(get_built_site_store, None)
+
+    updated = store.get_lead("local-owner", lead["id"])
+    assert updated["built_site_id"] is None
+    assert updated["draft_status"] == "none"
+    assert updated["status"] == "sent"
+
+    replacement = build_draft_for_lead(
+        "local-owner",
+        lead["id"],
+        database_path=path,
+        store=store,
+        business_store=business_store,
+        built_store=built_store,
+    )
+    assert replacement["created"] is True
+    assert replacement["site"]["id"] != site_id
+
+
+def test_overview_clears_a_stale_draft_pointer(tmp_path: Path):
+    path = tmp_path / "stale-draft.db"
+    store = ResearcherStore(path)
+    business_store = BusinessFoundationStore(path)
+    built_store = BuiltSiteStore(path)
+    lead = _approved_lead(store, "Northwind Bakery", "hello@example.test")
+    store.update_lead(
+        "local-owner",
+        lead["id"],
+        status="sent",
+        sent_at="2026-12-17T12:00:00+00:00",
+    )
+    built = build_draft_for_lead(
+        "local-owner",
+        lead["id"],
+        database_path=path,
+        store=store,
+        business_store=business_store,
+        built_store=built_store,
+    )
+    built_store.delete(built["site"]["id"], "local-owner")
+
+    body = overview("local-owner", database_path=path, store=store, built_store=built_store)
+    refreshed = next(item for item in body["leads"] if item["id"] == lead["id"])
+    assert refreshed["built_site_id"] is None
+    assert refreshed["draft_status"] == "none"
+    assert refreshed["status"] == "sent"
+
+
+def test_auto_reply_respects_shared_mailbox_ramp_limit(tmp_path: Path, monkeypatch):
+    from app.services.email_inbox import _mailbox_allows_auto_reply, deliver_inbound_reply
+
+    path = tmp_path / "auto-reply-quota.db"
+    store = ResearcherStore(path)
+    for index in range(3):
+        _approved_lead(store, f"Bakery {index}", f"known{index}@example.test")
+
+    def fake_mailer(*, recipients, subject, body):
+        return {"message_id": f"msg-{recipients[0]}", "thread_id": f"thread-{recipients[0]}"}
+
+    send_outreach(
+        "local-owner",
+        database_path=path,
+        mailer=fake_mailer,
+        now=datetime.now(timezone.utc),
+        store=store,
+    )
+    inbox_store = EmailInboxStore(path)
+    stored, created = inbox_store.record_inbound(
+        {
+            "message_id": "in-new-sender",
+            "thread_id": "thread-new-sender",
+            "from_email": "new-sender@example.test",
+            "from_name": "New Sender",
+            "to": ["tzhhmsites@agentmail.to"],
+            "subject": "Hello",
+            "body": "What is your address?",
+            "preview": "What is your address?",
+            "timestamp": "2026-12-17T12:06:00+00:00",
+            "in_reply_to": None,
+            "labels": [],
+            "headers": {},
+        },
+        {},
+        auto_reply_status="pending",
+    )
+    assert created
+    assert _mailbox_allows_auto_reply(path, "known0@example.test")[0] is True
+    assert _mailbox_allows_auto_reply(path, "new-sender@example.test")[0] is False
+
+    sent: list[dict] = []
+    monkeypatch.setattr(
+        agentmail_service,
+        "reply_to_message",
+        lambda **kwargs: sent.append(kwargs) or {"message_id": "reply-x", "thread_id": "thread-x"},
+    )
+    result = deliver_inbound_reply(
+        EmailStore(path),
+        inbox_store,
+        stored,
+        _FakeGateway(),
+        enforce_mailbox_quota=True,
+    )
+    assert result["auto_reply_status"] == "skipped"
+    assert sent == []
 
 
 def test_interested_reply_alerts_owner_and_starts_draft(tmp_path: Path):

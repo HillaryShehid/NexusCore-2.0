@@ -293,6 +293,7 @@ function BusinessPage() {
   const [notice, setNotice] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [retryingQuoteId, setRetryingQuoteId] = useState<string | null>(null)
+  const [researcherAlerts, setResearcherAlerts] = useState(0)
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
 
@@ -722,7 +723,12 @@ function BusinessPage() {
         <div aria-label="Business shortcuts" className="biz-actions">
           <a className="biz-action" href="#business-researcher">
             <Icon name="search" size={16} />
-            <span>Researcher</span>
+            <span>
+              Researcher
+              {researcherAlerts > 0
+                ? ` · ${researcherAlerts} reply alert${researcherAlerts === 1 ? '' : 's'}`
+                : ''}
+            </span>
           </a>
           <a className="biz-action" href="#business-quotes">
             <Icon name="mail" size={16} />
@@ -760,6 +766,14 @@ function BusinessPage() {
       {notice && (
         <p aria-live="polite" className="form-note biz-notice" role="status">
           {notice}
+        </p>
+      )}
+      {researcherAlerts > 0 && (
+        <p className="form-note biz-notice" role="status">
+          <a href="#business-researcher">
+            {researcherAlerts} Researcher repl{researcherAlerts === 1 ? 'y' : 'ies'} need
+            {researcherAlerts === 1 ? 's' : ''} your attention.
+          </a>
         </p>
       )}
 
@@ -929,7 +943,11 @@ function BusinessPage() {
             )}
           </section>
 
-          <ResearcherPanel basePath={basePath} onChanged={() => void refresh()} />
+          <ResearcherPanel
+            basePath={basePath}
+            onChanged={() => void refresh()}
+            onAlerts={setResearcherAlerts}
+          />
 
           <section
             aria-labelledby="business-quotes-title"
