@@ -239,10 +239,10 @@ export default function LandingPage() {
         </Link>
 
         <nav aria-label="Landing sections" className="nx-landing-nav">
-          <a href="#chat">Chat</a>
-          <a href="#router">NexusRoute</a>
-          <a href="#business">Business</a>
-          <a href="#websites">Websites</a>
+          <a href="#chat"><span>01</span>Chat</a>
+          <a href="#router"><span>02</span>NexusRoute</a>
+          <a href="#business"><span>03</span>Business</a>
+          <a href="#websites"><span>04</span>Websites</a>
         </nav>
       </header>
 
@@ -258,6 +258,10 @@ export default function LandingPage() {
               <br />{' '}
               <span>in one place.</span>
             </h1>
+            <div aria-hidden="true" className="nx-landing-hero-rule">
+              <span>NexusCore / 2026</span>
+              <span>Private operating environment</span>
+            </div>
             <p className="nx-landing-lede">
               NexusCore brings chat, model routing, calls, payments and
               websites into one workspace that runs in your browser.
@@ -295,6 +299,12 @@ export default function LandingPage() {
               <li>No install</li>
             </ul>
           </div>
+          <div aria-hidden="true" className="nx-landing-index">
+            <span>01 / Chat</span>
+            <span>02 / NexusRoute</span>
+            <span>03 / Business</span>
+            <span>04 / Websites</span>
+          </div>
           <p aria-hidden="true" className="nx-landing-scroll-cue">
             <span />
             Scroll to see it move
@@ -309,6 +319,9 @@ export default function LandingPage() {
             key={chapter.id}
           >
             <div className="nx-landing-chapter-stage">
+              <span aria-hidden="true" className="nx-landing-chapter-ghost">
+                {chapter.index}
+              </span>
               <article className="nx-landing-card nx-landing-reveal">
                 <p className="nx-landing-card-index">
                   <span>{chapter.index}</span>

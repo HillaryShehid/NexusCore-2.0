@@ -28,6 +28,7 @@ import { useTour } from '../components/AppTour'
 import Icon from '../components/Icon'
 import { chatPage, livePages } from './destinations'
 import DeferredChart from '../components/charts/DeferredChart'
+import AnimatedNumber from '../components/AnimatedNumber'
 import OverviewOrb from '../components/OverviewOrb'
 
 const OUTCOME_LABELS: Record<string, string> = {
@@ -220,9 +221,9 @@ function OverviewPage() {
     <div className="dashboard nx-bento-page" ref={pageRef}>
       <header className="nx-bento-head">
         <div className="nx-bento-intro">
-          <p className="eyebrow">Overview</p>
+          <p className="eyebrow">01 — Overview</p>
           <h1 className="nx-page-title">
-            {currentGreeting()}, {name}.
+            {currentGreeting()}, <em className="nx-page-name">{name}.</em>
           </h1>
           <p className="nx-page-lede">
             Money, calls, follow-ups, models and builds in one uneven grid. Chat stays home;
@@ -232,6 +233,15 @@ function OverviewPage() {
             Every number below is counted from records in the database. A failed read shows a
             dash, never an invented figure.
           </p>
+          <div className="nx-bento-actions">
+            <Link className="nx-btn nx-btn-primary" to="/" viewTransition>
+              <Icon name="nexus" size={16} />
+              Open chat
+            </Link>
+            <button className="nx-btn nx-btn-ghost" onClick={startTour} type="button">
+              Replay the tour
+            </button>
+          </div>
         </div>
         <div className="nx-bento-side">
           <div className="nx-overview-core-stage">
@@ -256,15 +266,6 @@ function OverviewPage() {
               </button>
             </div>
           </div>
-          <div className="nx-bento-actions">
-            <Link className="nx-btn nx-btn-primary" to="/" viewTransition>
-              <Icon name="nexus" size={16} />
-              Open chat
-            </Link>
-            <button className="nx-btn nx-btn-ghost" onClick={startTour} type="button">
-              Replay the tour
-            </button>
-          </div>
         </div>
       </header>
 
@@ -282,7 +283,16 @@ function OverviewPage() {
             <p className="nx-tile-label">Money in</p>
             <span className="nx-tile-tag">{payments?.current_month ?? 'This month'}</span>
           </div>
-          <p className="nx-tile-value nx-tile-value-hero">{moneyValue}</p>
+          <p className="nx-tile-value nx-tile-value-hero">
+            {primaryMoney ? (
+              <AnimatedNumber
+                format={(amount) => formatMoney(Math.round(amount), primaryMoney.currency)}
+                value={primaryMoney.in_cents}
+              />
+            ) : (
+              moneyValue
+            )}
+          </p>
           <p className="nx-tile-foot">{moneyNote}</p>
           {moneyTotals.length > 1 ? (
             <ul aria-label="Other currencies this month" className="nx-money-list">
@@ -316,7 +326,13 @@ function OverviewPage() {
               <Icon name="phone" size={18} />
             </span>
           </div>
-          <p className="nx-tile-value">{summary ? summary.calls_today : '—'}</p>
+          <p className="nx-tile-value">
+            {summary ? (
+              <AnimatedNumber format={(amount) => String(Math.round(amount))} value={summary.calls_today} />
+            ) : (
+              '—'
+            )}
+          </p>
           <p className="nx-tile-foot">
             {summary ? `${summary.total_calls} recorded in total` : 'Reading records'}
           </p>
@@ -333,7 +349,16 @@ function OverviewPage() {
               <Icon name="message-circle" size={18} />
             </span>
           </div>
-          <p className="nx-tile-value">{summary ? summary.follow_ups_due : '—'}</p>
+          <p className="nx-tile-value">
+            {summary ? (
+              <AnimatedNumber
+                format={(amount) => String(Math.round(amount))}
+                value={summary.follow_ups_due}
+              />
+            ) : (
+              '—'
+            )}
+          </p>
           <p className="nx-tile-foot">
             {summary
               ? `${summary.interested} interested of ${summary.total_businesses} businesses`
@@ -355,6 +380,7 @@ function OverviewPage() {
           </div>
           <div className="nx-chart-wrap">
             <DeferredChart
+              barLineCap="butt"
               data={monthlyActivity}
               description="Counted from chats, team messages and reminders recorded in the last 30 days."
               emptyMessage={
@@ -395,7 +421,13 @@ function OverviewPage() {
             <p className="nx-tile-label">Models ready</p>
             <span className={`dot ${model.live ? 'dot-live' : 'dot-idle'}`} />
           </div>
-          <p className="nx-tile-value">{modelsReady}</p>
+          <p className="nx-tile-value">
+            {typeof modelsReady === 'number' ? (
+              <AnimatedNumber format={(amount) => String(Math.round(amount))} value={modelsReady} />
+            ) : (
+              modelsReady
+            )}
+          </p>
           <p className="nx-tile-foot">{modelsNote}</p>
           <div className="nx-model-bar" aria-hidden="true">
             <span className={model.live ? 'is-live' : ''} />
@@ -407,7 +439,7 @@ function OverviewPage() {
           </Link>
         </article>
 
-        <article className="nx-tile nx-tile-builds nx-tile-span-4">
+        <article className="nx-tile nx-tile-builds nx-tile-span-5">
           <div className="nx-tile-top">
             <p className="nx-tile-label">Website builds</p>
             <span className="nx-tile-tag">Builder + Websites</span>
@@ -467,7 +499,7 @@ function OverviewPage() {
           </div>
         </article>
 
-        <article className="nx-tile nx-tile-calls nx-tile-span-6">
+        <article className="nx-tile nx-tile-calls nx-tile-span-4">
           <div className="nx-tile-top">
             <p className="nx-tile-label">Recent calls</p>
             <span className="nx-tile-tag">Stored records</span>
@@ -526,7 +558,7 @@ function OverviewPage() {
           </Link>
         </article>
 
-        <article className="nx-tile nx-tile-pulse nx-tile-span-3">
+        <article className="nx-tile nx-tile-pulse nx-tile-span-4">
           <div className="nx-tile-top">
             <p className="nx-tile-label">Your workspace</p>
             <span className="nx-tile-tag">Counted now</span>
@@ -555,7 +587,7 @@ function OverviewPage() {
           </Link>
         </article>
 
-        <article className="nx-tile nx-tile-pages nx-tile-span-12">
+        <article className="nx-tile nx-tile-pages nx-tile-span-8">
           <div className="nx-tile-top">
             <div>
               <p className="nx-tile-label">Full workspace</p>

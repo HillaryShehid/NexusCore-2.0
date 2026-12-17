@@ -581,7 +581,7 @@ export default function RouterPage() {
   return (
     <section aria-labelledby="router-title" className="section-page router-page">
       <header className="router-page-head">
-        <p className="eyebrow">Router</p>
+        <p className="eyebrow">02 — Router</p>
         <h1 className="router-page-title" id="router-title">
           NexusRoute
         </h1>

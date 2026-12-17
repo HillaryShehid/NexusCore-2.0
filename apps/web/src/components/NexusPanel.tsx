@@ -1075,7 +1075,8 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
           <div className="nx-chat-hero-copy">
             <p className="eyebrow">Nexus · {statusLabel}</p>
             <h1 className="nx-chat-title">
-              {currentGreeting(clockNow, accountTimezone)}, {displayName}.
+              {currentGreeting(clockNow, accountTimezone)},{' '}
+              <em className="nx-chat-name">{displayName}.</em>
             </h1>
             <p className="nx-chat-sub">
               Ask anything, set a reminder, or drop in a picture. Your conversation is saved,

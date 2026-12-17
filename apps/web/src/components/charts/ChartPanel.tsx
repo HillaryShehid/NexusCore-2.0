@@ -27,6 +27,7 @@ export type ChartPanelProps = {
   emptyMessage: string
   valueHeading?: string
   formatValue?: (value: number, row: ChartRow, key: string) => string
+  barLineCap?: 'round' | 'butt'
 }
 
 function defaultFormat(value: number): string {
@@ -45,6 +46,7 @@ export default function ChartPanel({
   emptyMessage,
   valueHeading = 'Item',
   formatValue = defaultFormat,
+  barLineCap = 'round',
 }: ChartPanelProps) {
   const titleId = useId()
   const frameRef = useRef<HTMLDivElement>(null)
@@ -109,7 +111,7 @@ export default function ChartPanel({
                     dataKey={item.key}
                     fill={item.color}
                     key={item.key}
-                    lineCap="round"
+                    lineCap={barLineCap}
                   />
                 ))}
                 <BarXAxis maxLabels={{ base: 4, md: 8 }} />
