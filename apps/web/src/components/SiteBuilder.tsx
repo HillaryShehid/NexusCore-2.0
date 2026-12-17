@@ -174,6 +174,8 @@ function summaryOf(site: BuiltSite): BuiltSiteSummary {
     sale_watch_error: site.sale_watch_error ?? null,
     sale_watch_last_note: site.sale_watch_last_note ?? '',
     sale_watch_last_changed_at: site.sale_watch_last_changed_at ?? null,
+    draft: site.draft ?? false,
+    source_quote_id: site.source_quote_id ?? null,
     created_at: site.created_at,
     updated_at: site.updated_at,
   }
@@ -312,6 +314,7 @@ function thumbnailTone(site: BuiltSiteSummary): string {
 }
 
 function statusLabel(site: BuiltSiteSummary): string {
+  if (site.draft) return 'Draft from quote'
   if (site.status === 'failed') return 'Failed'
   if (site.published) {
     return site.publish_status === 'failed' ? 'Fallback live' : 'Published'
@@ -475,7 +478,11 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
         if (cancelled) return
         setSites(rows)
         setLoadError(null)
-        const preferred = rows.find((item) => item.status === 'ready') ?? rows[0]
+        const requestedId = new URLSearchParams(window.location.search).get('site')
+        const preferred =
+          (requestedId ? rows.find((item) => item.id === requestedId) : undefined) ??
+          rows.find((item) => item.status === 'ready') ??
+          rows[0]
         if (preferred) {
           try {
             const full = await getBuiltSite(preferred.id)
@@ -664,7 +671,7 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
     }
   }
 
-  async function runBuild(promptText: string, presetValue: string | null) {
+  async function runBuild(promptText: string, presetValue: string | null, draftId?: string) {
     const cleaned = promptText.replace(/\s+/g, ' ').trim()
     if (!cleaned || building) return
     if (selected && selected.status === 'ready' && dirty) {
@@ -708,6 +715,14 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
       upsertSummary(created)
       upsertSummary(finalSite)
       showSite(finalSite)
+      if (draftId) {
+        try {
+          await deleteBuiltSite(draftId)
+          setSites((current) => current.filter((item) => item.id !== draftId))
+        } catch {
+          // The finished site is saved; a leftover draft can be deleted by hand.
+        }
+      }
       setPrompt('')
       setPreset(null)
       if (controller.signal.aborted) {
@@ -1449,7 +1464,7 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
               className="panel wb-preview-panel wb-error-panel"
             >
               <div className="wb-preview-title-wrap">
-                <p className="eyebrow">Build failed</p>
+                <p className="eyebrow">{selected.draft ? 'Draft from quote' : 'Build failed'}</p>
                 <h2 className="panel-title" id="wb-failed-title">
                   {selected.title}
                 </h2>
@@ -1464,18 +1479,21 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                 {selected.error || 'Nexus could not finish this site.'}
               </p>
               <p className="wb-hint">
-                There is no preview for a failed build. The prompt is kept so you can
-                try again after checking NexusRoute.
+                {selected.draft
+                  ? 'Nexus started this draft from a quote request. Build it to finish the site, then review and publish it.'
+                  : 'There is no preview for a failed build. The prompt is kept so you can try again after checking NexusRoute.'}
               </p>
               <blockquote className="wb-failed-prompt">{selected.prompt}</blockquote>
               <div className="wb-action-row">
                 <button
                   className="wb-btn wb-btn-primary"
                   disabled={busyAction !== null || building}
-                  onClick={() => void runBuild(selected.prompt, null)}
+                  onClick={() =>
+                    void runBuild(selected.prompt, null, selected.draft ? selected.id : undefined)
+                  }
                   type="button"
                 >
-                  Try again
+                  {selected.draft ? 'Build this site' : 'Try again'}
                 </button>
                 <button
                   className="wb-btn wb-btn-quiet"
@@ -2486,7 +2504,9 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
               >
                 {site.status === 'failed' ? (
                   <div aria-hidden="true" className="wb-thumb wb-thumb-failed">
-                    <span className="wb-thumb-error">Build failed</span>
+                    <span className="wb-thumb-error">
+                      {site.draft ? 'Draft from quote' : 'Build failed'}
+                    </span>
                   </div>
                 ) : (
                   <div
@@ -2592,15 +2612,34 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                         {openingId === site.id ? 'Opening…' : 'Open'}
                       </button>
                     ) : (
-                      <button
-                        aria-label={`Try ${site.title} again`}
-                        className="wb-btn wb-btn-quiet"
-                        disabled={busyAction !== null || building}
-                        onClick={() => void runBuild(site.prompt, null)}
-                        type="button"
-                      >
-                        Try again
-                      </button>
+                      <>
+                        {site.draft && (
+                          <button
+                            aria-label={`Open draft ${site.title}`}
+                            className="wb-btn wb-btn-quiet"
+                            disabled={openingId === site.id || building}
+                            onClick={() => void openSite(site.id)}
+                            type="button"
+                          >
+                            {openingId === site.id ? 'Opening…' : 'Open draft'}
+                          </button>
+                        )}
+                        <button
+                          aria-label={
+                            site.draft
+                              ? `Build ${site.title} from draft`
+                              : `Try ${site.title} again`
+                          }
+                          className="wb-btn wb-btn-quiet"
+                          disabled={busyAction !== null || building}
+                          onClick={() =>
+                            void runBuild(site.prompt, null, site.draft ? site.id : undefined)
+                          }
+                          type="button"
+                        >
+                          {site.draft ? 'Build site' : 'Try again'}
+                        </button>
+                      </>
                     )}
                     <button
                       aria-label={`Duplicate ${site.title}`}

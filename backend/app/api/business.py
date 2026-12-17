@@ -42,6 +42,10 @@ CallOutcome = Literal[
     "sold",
 ]
 PaymentStatus = Literal["expected", "invoiced", "paid"]
+QuoteStatus = Literal["new", "replied", "draft_started"]
+QuoteNotificationStatus = Literal["pending", "sent", "failed"]
+QuoteReplyStatus = Literal["pending", "sent", "failed"]
+QuoteDraftStatus = Literal["pending", "started", "failed"]
 
 
 @lru_cache(maxsize=4)
@@ -199,6 +203,39 @@ class DashboardOut(BaseModel):
     pipeline: PipelineOut
     revenue: RevenueOut
     team: list[TeamOut]
+
+
+class QuoteActivityOut(BaseModel):
+    at: str
+    action: str
+    detail: str = ""
+    status: Literal["ok", "failed", "info"] = "ok"
+
+
+class QuoteOut(BaseModel):
+    id: str
+    company_id: str | None = None
+    company_name: str = ""
+    name: str
+    email: str
+    business_name: str
+    need: str
+    budget: str = ""
+    phone: str = ""
+    status: QuoteStatus = "new"
+    notification_status: QuoteNotificationStatus = "pending"
+    notification_error: str = ""
+    notification_message_id: str = ""
+    reply_status: QuoteReplyStatus = "pending"
+    reply_error: str = ""
+    reply_body: str = ""
+    reply_message_id: str = ""
+    draft_status: QuoteDraftStatus = "pending"
+    draft_error: str = ""
+    built_site_id: str | None = None
+    activity: list[QuoteActivityOut] = Field(default_factory=list)
+    created_at: str
+    updated_at: str
 
 
 # ------------------------------------------------------------------- payloads
@@ -451,3 +488,23 @@ def dashboard(
 ) -> DashboardOut:
     with _errors():
         return DashboardOut(**store.dashboard(user.id, today))
+
+
+@router.get("/quotes", response_model=list[QuoteOut])
+def list_quotes(
+    limit: int = Query(default=100, ge=1, le=500),
+    user: AuthUser = Depends(get_current_user),
+    store: BusinessFoundationStore = Depends(get_business_store),
+) -> list[QuoteOut]:
+    with _errors():
+        return [QuoteOut(**quote) for quote in store.list_quotes(user.id, limit=limit)]
+
+
+@router.get("/quotes/{quote_id}", response_model=QuoteOut)
+def get_quote(
+    quote_id: str,
+    user: AuthUser = Depends(get_current_user),
+    store: BusinessFoundationStore = Depends(get_business_store),
+) -> QuoteOut:
+    with _errors():
+        return QuoteOut(**store.get_quote(user.id, quote_id))

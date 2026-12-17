@@ -283,10 +283,48 @@ def clean_domain(value: str | None) -> str:
     return raw
 
 
-def build_worker_script(html: str, *, title: str = "") -> str:
+def _clean_csp_sources(sources: tuple[str, ...] | list[str]) -> tuple[str, ...]:
+    cleaned: list[str] = []
+    for source in sources:
+        value = str(source or "").strip()
+        if not value:
+            continue
+        if any(char in value for char in " ;,\n\r\t"):
+            raise ValueError("A CSP source must be one URL without spaces or semicolons.")
+        if not (
+            value.startswith("https://")
+            or value.startswith("http://localhost")
+            or value.startswith("http://127.0.0.1")
+        ):
+            raise ValueError("A CSP source must be an https URL or a local development URL.")
+        cleaned.append(value)
+    return tuple(cleaned)
+
+
+def worker_site_csp(
+    *, connect_src: tuple[str, ...] | list[str] = (), form_action: tuple[str, ...] | list[str] = ()
+) -> str:
+    """Return the sandbox CSP, optionally allowing one API origin for a form."""
+    csp = WORKER_SITE_CSP
+    connect = _clean_csp_sources(connect_src)
+    form = _clean_csp_sources(form_action)
+    if connect:
+        csp = csp.replace("connect-src 'none';", f"connect-src {' '.join(connect)};")
+    if form:
+        csp = csp.replace("form-action 'none'", f"form-action {' '.join(form)}")
+    return csp
+
+
+def build_worker_script(
+    html: str,
+    *,
+    title: str = "",
+    connect_src: tuple[str, ...] | list[str] = (),
+    form_action: tuple[str, ...] | list[str] = (),
+) -> str:
     """Return a small ES module Worker that serves one complete HTML page."""
     html_json = json.dumps(html, ensure_ascii=True)
-    csp_json = json.dumps(WORKER_SITE_CSP)
+    csp_json = json.dumps(worker_site_csp(connect_src=connect_src, form_action=form_action))
     title_json = json.dumps(str(title or "")[:200], ensure_ascii=True)
     return f"""// Nexus published site worker. Generated file; edits are overwritten.
 const SITE_TITLE = {title_json};
@@ -322,12 +360,24 @@ export default {{
 """
 
 
-def deploy_site_worker(worker_name: str, html: str, *, title: str = "") -> dict[str, Any]:
+def deploy_site_worker(
+    worker_name: str,
+    html: str,
+    *,
+    title: str = "",
+    connect_src: tuple[str, ...] | list[str] = (),
+    form_action: tuple[str, ...] | list[str] = (),
+) -> dict[str, Any]:
     """Create or update one per-site Worker with the complete HTML document."""
     name = clean_worker_name(worker_name)
     if not str(html or "").strip():
         raise ValueError("A published site needs complete HTML before it can go live.")
-    script = build_worker_script(html, title=title)
+    script = build_worker_script(
+        html,
+        title=title,
+        connect_src=connect_src,
+        form_action=form_action,
+    )
     metadata = {
         "main_module": f"{name}.mjs",
         "compatibility_date": CLOUDFLARE_COMPATIBILITY_DATE,

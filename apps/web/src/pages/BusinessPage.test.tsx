@@ -8,6 +8,7 @@ import type {
   BusinessCompany,
   BusinessDashboard,
   BusinessPayment,
+  BusinessQuote,
   BusinessTeamMember,
 } from '../lib/api'
 
@@ -114,6 +115,55 @@ function sampleTeam(overrides: Partial<BusinessTeamMember> = {}): BusinessTeamMe
   }
 }
 
+function sampleQuote(overrides: Partial<BusinessQuote> = {}): BusinessQuote {
+  const stamp = '2026-12-17T14:30:00+00:00'
+  return {
+    id: 'quote-1',
+    company_id: 'co-1',
+    company_name: 'Willow & Stone Coffee',
+    name: 'Hana Sato',
+    email: 'hana@willowandstone.example',
+    business_name: 'Willow & Stone Coffee',
+    need: 'A wholesale ordering page with a simple checkout for cafés.',
+    budget: '$2,500–$5,000',
+    phone: '+1 503-555-0187',
+    status: 'draft_started',
+    notification_status: 'sent',
+    notification_error: '',
+    notification_message_id: 'msg-1',
+    reply_status: 'sent',
+    reply_error: '',
+    reply_body: 'Hi Hana, thanks for reaching out.',
+    reply_message_id: 'msg-2',
+    draft_status: 'started',
+    draft_error: '',
+    built_site_id: 'site-1',
+    activity: [
+      {
+        at: stamp,
+        action: 'Sent quote notification',
+        detail: 'Email sent to tzhhmsites@agentmail.to (message msg-1).',
+        status: 'ok',
+      },
+      {
+        at: stamp,
+        action: 'Replied to customer',
+        detail: 'Reply sent to hana@willowandstone.example (message msg-2).',
+        status: 'ok',
+      },
+      {
+        at: stamp,
+        action: 'Started built-site draft',
+        detail: 'Created draft “Willow & Stone Coffee — website draft” in Websites (site site-1).',
+        status: 'ok',
+      },
+    ],
+    created_at: stamp,
+    updated_at: stamp,
+    ...overrides,
+  }
+}
+
 function sampleDashboard(today: string, team: BusinessTeamMember[]): BusinessDashboard {
   return {
     today,
@@ -189,6 +239,7 @@ type ServerOptions = {
   companies?: BusinessCompany[]
   calls?: BusinessCall[]
   payments?: BusinessPayment[]
+  quotes?: BusinessQuote[]
   team?: BusinessTeamMember[]
   dashboard?: BusinessDashboard
 }
@@ -199,6 +250,7 @@ function installServer(options: ServerOptions = {}) {
     companies: [...(options.companies ?? [])],
     calls: [...(options.calls ?? [])],
     payments: [...(options.payments ?? [])],
+    quotes: [...(options.quotes ?? [])],
     team: [...(options.team ?? [])],
     dashboard: options.dashboard ?? emptyDashboard(today),
   }
@@ -295,6 +347,9 @@ function installServer(options: ServerOptions = {}) {
     }
     if (path === '/api/business/payments' && method === 'GET') {
       return jsonResponse(state.payments)
+    }
+    if (path === '/api/business/quotes' && method === 'GET') {
+      return jsonResponse(state.quotes)
     }
     if (path === '/api/business/payments' && method === 'POST' && body) {
       const company = state.companies.find((item) => item.id === body.company_id)
@@ -521,6 +576,60 @@ describe('Business page', () => {
       'aria-pressed',
       'true',
     )
+  })
+
+  it('shows quote requests with contact details, status and what Nexus did', async () => {
+    const quote = sampleQuote()
+    const freshQuote = sampleQuote({
+      id: 'quote-2',
+      name: 'Maya Chen',
+      email: 'maya@cedarcafe.example',
+      business_name: 'Cedar Cafe',
+      need: 'A booking page for weekend brunch.',
+      budget: '',
+      status: 'new',
+      notification_status: 'pending',
+      reply_status: 'pending',
+      draft_status: 'pending',
+      built_site_id: null,
+      activity: [],
+    })
+    installServer({ quotes: [quote, freshQuote] })
+    renderPage()
+
+    const attention = await screen.findByRole('region', { name: 'Needs attention' })
+    expect(within(attention).getByText('New quote requests')).toBeInTheDocument()
+    expect(within(attention).getByText('Cedar Cafe')).toBeInTheDocument()
+    expect(within(attention).getByRole('link', { name: 'View quote' })).toHaveAttribute(
+      'href',
+      '#business-quotes',
+    )
+
+    const region = screen.getByRole('region', { name: 'Quote requests' })
+    const article = within(region).getByRole('article', {
+      name: 'Quote from Hana Sato at Willow & Stone Coffee',
+    })
+    expect(within(article).getByText('Draft started')).toBeInTheDocument()
+    expect(within(article).getAllByText(/hana@willowandstone.example/).length).toBeGreaterThan(0)
+    expect(within(article).getByText('+1 503-555-0187', { exact: false })).toBeInTheDocument()
+    expect(within(article).getByText('A wholesale ordering page with a simple checkout for cafés.')).toBeInTheDocument()
+    expect(within(article).getByText('$2,500–$5,000')).toBeInTheDocument()
+    expect(within(article).getByText('Sent to tzhhmsites@agentmail.to')).toBeInTheDocument()
+    expect(within(article).getByText('What Nexus did')).toBeInTheDocument()
+    expect(within(article).getByText('Sent quote notification')).toBeInTheDocument()
+    expect(within(article).getByText('Replied to customer')).toBeInTheDocument()
+    expect(within(article).getByText('Started built-site draft')).toBeInTheDocument()
+    expect(within(article).getByRole('link', { name: 'Open draft' })).toHaveAttribute(
+      'href',
+      '/websites?site=site-1',
+    )
+
+    const freshArticle = within(region).getByRole('article', {
+      name: 'Quote from Maya Chen at Cedar Cafe',
+    })
+    expect(within(freshArticle).getByText('New')).toBeInTheDocument()
+    expect(within(freshArticle).getByText('Not provided')).toBeInTheDocument()
+    expect(within(freshArticle).getAllByText('Pending')).toHaveLength(3)
   })
 
   it('adds a company with its fields and refreshes the company list', async () => {

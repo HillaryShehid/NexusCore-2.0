@@ -69,7 +69,8 @@
 
 .business-page .biz-panel,
 .business-page .biz-form,
-.business-page #business-companies {
+.business-page #business-companies,
+.business-page #business-quotes {
   scroll-margin-top: calc(var(--nx-cmd-h, 64px) + 18px);
 }
 
@@ -81,7 +82,7 @@
 
 .biz-attention-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: var(--biz-gap);
 }
 
@@ -441,6 +442,102 @@
   color: #e7e3ff;
 }
 
+/* ---------------------------------------------------------------- quotes */
+
+.biz-quote-list {
+  gap: 10px;
+}
+
+.biz-quote {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line-soft);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.018);
+}
+
+.biz-quote-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.biz-quote-head .biz-badge {
+  flex: none;
+}
+
+.biz-quote-status-new {
+  border-color: rgba(139, 124, 246, 0.34);
+  background: rgba(139, 124, 246, 0.1);
+  color: var(--biz-alert-text);
+}
+
+.biz-quote-status-replied {
+  border-color: rgba(95, 240, 211, 0.3);
+  background: rgba(95, 240, 211, 0.08);
+  color: var(--teal);
+}
+
+.biz-quote-status-draft_started {
+  border-color: rgba(95, 240, 211, 0.46);
+  background: rgba(95, 240, 211, 0.13);
+  color: #a5f8e8;
+}
+
+.biz-quote-facts {
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+
+.biz-quote-activity {
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.biz-quote-log {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.biz-quote-log-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.biz-quote-log-time {
+  color: var(--faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.biz-quote-log-action {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.biz-quote-log-detail {
+  flex-basis: 100%;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.biz-quote-log-item.is-failed .biz-quote-log-action {
+  color: #eab3a7;
+}
+
 /* -------------------------------------------------------------- companies */
 
 .business-page .biz-panel-head {
@@ -782,7 +879,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .biz-company-head {
+  .biz-company-head,
+  .biz-quote-head {
     flex-wrap: wrap;
   }
 

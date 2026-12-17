@@ -1653,6 +1653,44 @@ export type BusinessDashboard = {
   team: BusinessTeamMember[]
 }
 
+export type BusinessQuoteStatus = 'new' | 'replied' | 'draft_started'
+export type BusinessQuoteNotificationStatus = 'pending' | 'sent' | 'failed'
+export type BusinessQuoteReplyStatus = 'pending' | 'sent' | 'failed'
+export type BusinessQuoteDraftStatus = 'pending' | 'started' | 'failed'
+
+export type BusinessQuoteActivity = {
+  at: string
+  action: string
+  detail: string
+  status: 'ok' | 'failed' | 'info'
+}
+
+export type BusinessQuote = {
+  id: string
+  company_id: string | null
+  company_name: string
+  name: string
+  email: string
+  business_name: string
+  need: string
+  budget: string
+  phone: string
+  status: BusinessQuoteStatus
+  notification_status: BusinessQuoteNotificationStatus
+  notification_error: string
+  notification_message_id: string
+  reply_status: BusinessQuoteReplyStatus
+  reply_error: string
+  reply_body: string
+  reply_message_id: string
+  draft_status: BusinessQuoteDraftStatus
+  draft_error: string
+  built_site_id: string | null
+  activity: BusinessQuoteActivity[]
+  created_at: string
+  updated_at: string
+}
+
 function businessTodayQuery(today?: string): string {
   return today ? `?today=${encodeURIComponent(today)}` : ''
 }
@@ -1771,6 +1809,14 @@ export function getBusinessRevenue(month?: string): Promise<BusinessRevenue> {
 
 export function getBusinessDashboard(today?: string): Promise<BusinessDashboard> {
   return request<BusinessDashboard>(`/api/business/dashboard${businessTodayQuery(today)}`)
+}
+
+export function listBusinessQuotes(limit = 100): Promise<BusinessQuote[]> {
+  return request<BusinessQuote[]>(`/api/business/quotes?limit=${encodeURIComponent(String(limit))}`)
+}
+
+export function getBusinessQuote(quoteId: string): Promise<BusinessQuote> {
+  return request<BusinessQuote>(`/api/business/quotes/${encodeURIComponent(quoteId)}`)
 }
 
 export function listLedgerEntries(): Promise<LedgerEntry[]> {
@@ -2067,6 +2113,8 @@ export type BuiltSiteSummary = {
   sale_watch_error?: string | null
   sale_watch_last_note?: string
   sale_watch_last_changed_at?: string | null
+  draft?: boolean
+  source_quote_id?: string | null
   created_at: string
   updated_at: string
 }

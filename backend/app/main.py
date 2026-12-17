@@ -29,6 +29,7 @@ from app.api.finder import router as finder_router
 from app.api.ledger import router as ledger_router
 from app.api.partners import router as partners_router
 from app.api.personal import router as personal_router
+from app.api.quotes import router as quotes_router
 from app.api.websites import router as websites_router
 from app.api.chat import router as chat_router
 from app.api.health import router as health_router
@@ -379,6 +380,7 @@ def create_app(
     app.include_router(calls_router, prefix="/api")
     app.include_router(ledger_router, prefix="/api")
     app.include_router(business_router, prefix="/api")
+    app.include_router(quotes_router, prefix="/api")
     app.include_router(builder_router, prefix="/api")
     app.include_router(built_sites_router, prefix="/api")
     app.include_router(personal_router, prefix="/api")

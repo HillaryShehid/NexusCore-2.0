@@ -389,6 +389,8 @@ CREATE TABLE IF NOT EXISTS built_sites (
     sale_watch_error TEXT NOT NULL DEFAULT '',
     sale_watch_last_note TEXT NOT NULL DEFAULT '',
     sale_watch_last_changed_at TEXT,
+    draft INTEGER NOT NULL DEFAULT 0,
+    source_quote_id TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -616,6 +618,42 @@ CREATE TABLE IF NOT EXISTS business_payments (
 
 CREATE INDEX IF NOT EXISTS idx_business_payments_user_date
     ON business_payments (user_id, payment_date DESC);
+
+-- Quote requests from the public tzhhmsites site. Each row links to a
+-- Business company and tracks what Nexus did on its own: notification, reply,
+-- and the built-site draft started from the quote.
+CREATE TABLE IF NOT EXISTS business_quotes (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    company_id TEXT REFERENCES business_companies(id) ON DELETE SET NULL,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL,
+    business_name TEXT NOT NULL DEFAULT '',
+    need TEXT NOT NULL,
+    budget TEXT NOT NULL DEFAULT '',
+    phone TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'new'
+        CHECK (status IN ('new', 'replied', 'draft_started')),
+    notification_status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (notification_status IN ('pending', 'sent', 'failed')),
+    notification_error TEXT NOT NULL DEFAULT '',
+    notification_message_id TEXT NOT NULL DEFAULT '',
+    reply_status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (reply_status IN ('pending', 'sent', 'failed')),
+    reply_error TEXT NOT NULL DEFAULT '',
+    reply_body TEXT NOT NULL DEFAULT '',
+    reply_message_id TEXT NOT NULL DEFAULT '',
+    draft_status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (draft_status IN ('pending', 'started', 'failed')),
+    draft_error TEXT NOT NULL DEFAULT '',
+    built_site_id TEXT,
+    activity_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_business_quotes_user_created
+    ON business_quotes (user_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS knowledge_entries (
     user_id TEXT NOT NULL DEFAULT 'local-owner',
@@ -985,6 +1023,8 @@ def _initialize(path: str | Path) -> None:
             ("sale_watch_error", "TEXT NOT NULL DEFAULT ''"),
             ("sale_watch_last_note", "TEXT NOT NULL DEFAULT ''"),
             ("sale_watch_last_changed_at", "TEXT"),
+            ("draft", "INTEGER NOT NULL DEFAULT 0"),
+            ("source_quote_id", "TEXT"),
         ):
             if name not in built_site_columns:
                 connection.execute(

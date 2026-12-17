@@ -9,10 +9,12 @@ and APIs are left separate.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from app.db import connect, initialize
 
@@ -29,6 +31,11 @@ CALL_OUTCOMES = (
     "sold",
 )
 PAYMENT_STATUSES = ("expected", "invoiced", "paid")
+QUOTE_STATUSES = ("new", "replied", "draft_started")
+QUOTE_NOTIFICATION_STATUSES = ("pending", "sent", "failed")
+QUOTE_REPLY_STATUSES = ("pending", "sent", "failed")
+QUOTE_DRAFT_STATUSES = ("pending", "started", "failed")
+_EMAIL_PATTERN = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")
 
 
 class BusinessNotFound(LookupError):
@@ -464,6 +471,10 @@ class BusinessFoundationStore:
                 (company_id, user_id),
             )
             connection.execute(
+                "UPDATE business_quotes SET company_id = NULL WHERE company_id = ? AND user_id = ?",
+                (company_id, user_id),
+            )
+            connection.execute(
                 "DELETE FROM business_companies WHERE id = ? AND user_id = ?",
                 (company_id, user_id),
             )
@@ -837,6 +848,275 @@ class BusinessFoundationStore:
                 (_now(), existing["company_id"], user_id),
             )
             connection.commit()
+
+    # ----------------------------------------------------------------- quotes
+    def _clean_quote_fields(self, data: dict[str, Any]) -> dict[str, str]:
+        name = _text(data.get("name"), "Name", 120, required=True)
+        email = _text(data.get("email"), "Email", 254, required=True).lower()
+        if not _EMAIL_PATTERN.match(email):
+            raise ValueError("Enter a valid email address.")
+        business_name = _text(data.get("business_name"), "Business name", 160, required=True)
+        need = _text(data.get("need"), "What you need", 4000, required=True, multiline=True)
+        budget = _text(data.get("budget"), "Budget range", 120)
+        phone = _text(data.get("phone"), "Phone", 80)
+        return {
+            "name": name,
+            "email": email,
+            "business_name": business_name,
+            "need": need,
+            "budget": budget,
+            "phone": phone,
+        }
+
+    def _quote_select(self) -> str:
+        return """
+            SELECT q.*, COALESCE(co.company_name, q.business_name) AS company_name
+              FROM business_quotes q
+              LEFT JOIN business_companies co
+                ON co.id = q.company_id AND co.user_id = q.user_id
+        """
+
+    def _quote_from_row(self, row: Any) -> dict[str, Any]:
+        quote = dict(row)
+        try:
+            activity = json.loads(str(quote.get("activity_json") or "[]"))
+        except (TypeError, ValueError):
+            activity = []
+        quote["activity"] = (
+            [item for item in activity if isinstance(item, dict)]
+            if isinstance(activity, list)
+            else []
+        )
+        quote.pop("activity_json", None)
+        return quote
+
+    def create_quote(self, user_id: str, data: dict[str, Any]) -> dict[str, Any]:
+        fields = self._clean_quote_fields(data)
+        quote_id = uuid4().hex
+        now = _now()
+        with connect(self.path) as connection:
+            company = connection.execute(
+                "SELECT id, email, phone, services FROM business_companies"
+                " WHERE user_id = ? AND lower(company_name) = lower(?)",
+                (user_id, fields["business_name"]),
+            ).fetchone()
+            if company:
+                company_id = str(company["id"])
+                updates = ["last_touched_at = ?"]
+                params: list[Any] = [now]
+                if not str(company["email"] or "").strip() and fields["email"]:
+                    updates.append("email = ?")
+                    params.append(fields["email"])
+                if not str(company["phone"] or "").strip() and fields["phone"]:
+                    updates.append("phone = ?")
+                    params.append(fields["phone"])
+                if not str(company["services"] or "").strip():
+                    updates.append("services = ?")
+                    params.append(fields["need"][:1000])
+                params.extend([company_id, user_id])
+                connection.execute(
+                    f"UPDATE business_companies SET {', '.join(updates)}"
+                    " WHERE id = ? AND user_id = ?",
+                    tuple(params),
+                )
+            else:
+                company_id = uuid4().hex
+                connection.execute(
+                    "INSERT INTO business_companies"
+                    " (id, user_id, company_name, location, services, website_status,"
+                    "  social_google, social_instagram, social_facebook, phone, email,"
+                    "  source, status, assigned_to, notes, research_profile,"
+                    "  created_at, last_touched_at)"
+                    " VALUES (?, ?, ?, '', ?, 'none', '', '', '', ?, ?,"
+                    "  'tzhhmsites quote form', 'new', NULL, ?, '{}', ?, ?)",
+                    (
+                        company_id,
+                        user_id,
+                        fields["business_name"],
+                        fields["need"][:1000],
+                        fields["phone"],
+                        fields["email"],
+                        f"Quote request: {fields['need']}"[:10_000],
+                        now,
+                        now,
+                    ),
+                )
+            connection.execute(
+                "INSERT INTO business_quotes"
+                " (id, user_id, company_id, name, email, business_name, need, budget,"
+                "  phone, status, created_at, updated_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)",
+                (
+                    quote_id,
+                    user_id,
+                    company_id,
+                    fields["name"],
+                    fields["email"],
+                    fields["business_name"],
+                    fields["need"],
+                    fields["budget"],
+                    fields["phone"],
+                    now,
+                    now,
+                ),
+            )
+            connection.commit()
+        return self.get_quote(user_id, quote_id)
+
+    def list_quotes(self, user_id: str = OWNER, *, limit: int = 100) -> list[dict[str, Any]]:
+        with connect(self.path) as connection:
+            rows = connection.execute(
+                self._quote_select()
+                + " WHERE q.user_id = ? ORDER BY q.created_at DESC, q.rowid DESC LIMIT ?",
+                (user_id, max(1, min(int(limit), 500))),
+            ).fetchall()
+        return [self._quote_from_row(row) for row in rows]
+
+    def get_quote(self, user_id: str, quote_id: str) -> dict[str, Any]:
+        with connect(self.path) as connection:
+            row = connection.execute(
+                self._quote_select() + " WHERE q.user_id = ? AND q.id = ?",
+                (user_id, str(quote_id)),
+            ).fetchone()
+        if not row:
+            raise BusinessNotFound("Quote not found.")
+        return self._quote_from_row(row)
+
+    def add_quote_activity(
+        self,
+        user_id: str,
+        quote_id: str,
+        action: str,
+        detail: str,
+        *,
+        status: str = "ok",
+        at: str | None = None,
+    ) -> dict[str, Any]:
+        with connect(self.path) as connection:
+            row = connection.execute(
+                "SELECT activity_json FROM business_quotes WHERE id = ? AND user_id = ?",
+                (str(quote_id), user_id),
+            ).fetchone()
+            if not row:
+                raise BusinessNotFound("Quote not found.")
+            try:
+                activity = json.loads(str(row["activity_json"] or "[]"))
+            except (TypeError, ValueError):
+                activity = []
+            if not isinstance(activity, list):
+                activity = []
+            entry = {
+                "at": at or _now(),
+                "action": _text(action, "Activity action", 160, required=True),
+                "detail": _text(detail, "Activity detail", 1000, multiline=True),
+                "status": status if status in ("ok", "failed", "info") else "ok",
+            }
+            activity.append(entry)
+            connection.execute(
+                "UPDATE business_quotes SET activity_json = ?, updated_at = ?"
+                " WHERE id = ? AND user_id = ?",
+                (
+                    json.dumps(activity[-60:], ensure_ascii=True, separators=(",", ":")),
+                    _now(),
+                    str(quote_id),
+                    user_id,
+                ),
+            )
+            connection.commit()
+        return self.get_quote(user_id, quote_id)
+
+    def update_quote_notification(
+        self,
+        user_id: str,
+        quote_id: str,
+        *,
+        status: str,
+        error: str = "",
+        message_id: str = "",
+    ) -> dict[str, Any]:
+        cleaned = _choice(status, "Notification status", QUOTE_NOTIFICATION_STATUSES)
+        with connect(self.path) as connection:
+            cursor = connection.execute(
+                "UPDATE business_quotes SET notification_status = ?,"
+                " notification_error = ?, notification_message_id = ?, updated_at = ?"
+                " WHERE id = ? AND user_id = ?",
+                (
+                    cleaned,
+                    _text(error, "Notification error", 1000, multiline=True),
+                    _text(message_id, "Notification message id", 200),
+                    _now(),
+                    str(quote_id),
+                    user_id,
+                ),
+            )
+            if cursor.rowcount == 0:
+                raise BusinessNotFound("Quote not found.")
+            connection.commit()
+        return self.get_quote(user_id, quote_id)
+
+    def update_quote_reply(
+        self,
+        user_id: str,
+        quote_id: str,
+        *,
+        status: str,
+        body: str = "",
+        message_id: str = "",
+        error: str = "",
+    ) -> dict[str, Any]:
+        cleaned = _choice(status, "Reply status", QUOTE_REPLY_STATUSES)
+        with connect(self.path) as connection:
+            cursor = connection.execute(
+                "UPDATE business_quotes SET reply_status = ?, reply_error = ?,"
+                " reply_body = ?, reply_message_id = ?,"
+                " status = CASE WHEN ? = 'sent' AND status = 'new' THEN 'replied' ELSE status END,"
+                " updated_at = ? WHERE id = ? AND user_id = ?",
+                (
+                    cleaned,
+                    _text(error, "Reply error", 1000, multiline=True),
+                    _text(body, "Reply body", 8000, multiline=True),
+                    _text(message_id, "Reply message id", 200),
+                    cleaned,
+                    _now(),
+                    str(quote_id),
+                    user_id,
+                ),
+            )
+            if cursor.rowcount == 0:
+                raise BusinessNotFound("Quote not found.")
+            connection.commit()
+        return self.get_quote(user_id, quote_id)
+
+    def update_quote_draft(
+        self,
+        user_id: str,
+        quote_id: str,
+        *,
+        status: str,
+        built_site_id: str | None = None,
+        error: str = "",
+    ) -> dict[str, Any]:
+        cleaned = _choice(status, "Draft status", QUOTE_DRAFT_STATUSES)
+        with connect(self.path) as connection:
+            cursor = connection.execute(
+                "UPDATE business_quotes SET draft_status = ?, draft_error = ?,"
+                " built_site_id = COALESCE(?, built_site_id),"
+                " status = CASE WHEN ? = 'started' THEN 'draft_started' ELSE status END,"
+                " updated_at = ? WHERE id = ? AND user_id = ?",
+                (
+                    cleaned,
+                    _text(error, "Draft error", 1000, multiline=True),
+                    _text(built_site_id, "Built site id", 64) or None,
+                    cleaned,
+                    _now(),
+                    str(quote_id),
+                    user_id,
+                ),
+            )
+            if cursor.rowcount == 0:
+                raise BusinessNotFound("Quote not found.")
+            connection.commit()
+        return self.get_quote(user_id, quote_id)
 
     # ---------------------------------------------------------------- revenue
     def revenue_summary(self, user_id: str = OWNER, month: str | None = None) -> dict[str, Any]:

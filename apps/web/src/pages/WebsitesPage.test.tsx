@@ -92,6 +92,8 @@ function summaryOf(site: BuiltSite): BuiltSiteSummary {
     sale_watch_error: site.sale_watch_error,
     sale_watch_last_note: site.sale_watch_last_note,
     sale_watch_last_changed_at: site.sale_watch_last_changed_at,
+    draft: site.draft ?? false,
+    source_quote_id: site.source_quote_id ?? null,
     created_at: site.created_at,
     updated_at: site.updated_at,
   }
@@ -605,6 +607,50 @@ describe('Websites builder page', () => {
     )
     expect(container.querySelector('iframe')).toBeNull()
     expect(screen.getAllByText(/no model configured/i).length).toBeGreaterThan(0)
+  })
+
+  it('opens a quote draft and builds it into a finished site', async () => {
+    const draft = makeSite({
+      id: 'draft-1',
+      title: 'Willow & Stone Coffee — website draft',
+      status: 'failed',
+      html: '',
+      error: 'Draft from quote — open in Builder to finish.',
+      draft: true,
+      source_quote_id: 'quote-1',
+      prompt: 'Build a complete website for Willow & Stone Coffee with a wholesale ordering page.',
+      provider: '',
+      model: '',
+    })
+    const { requests } = installApi({ initial: [draft] })
+    render(<WebsitesPage />)
+
+    expect(
+      await screen.findByRole('heading', { level: 2, name: draft.title }),
+    ).toBeInTheDocument()
+    expect(screen.getAllByText('Draft from quote').length).toBeGreaterThan(0)
+    expect(screen.getByText(/Nexus started this draft from a quote request/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Build this site' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Build this site' }))
+    await waitFor(() =>
+      expect(
+        requests.some((item) => item.method === 'POST' && item.url === '/api/built-sites'),
+      ).toBe(true),
+    )
+    expect(
+      requests.find((item) => item.method === 'POST' && item.url === '/api/built-sites')?.body,
+    ).toMatchObject({ prompt: draft.prompt })
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Harbor Coffee' }),
+    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (item) => item.method === 'DELETE' && item.url === '/api/built-sites/draft-1',
+        ),
+      ).toBe(true),
+    )
   })
 
   it('opens a saved site, regenerates only a section and makes a different version', async () => {

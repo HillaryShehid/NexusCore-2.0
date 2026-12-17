@@ -157,6 +157,8 @@ class BuiltSiteSummaryOut(BaseModel):
     sale_watch_error: str | None = None
     sale_watch_last_note: str = ""
     sale_watch_last_changed_at: str | None = None
+    draft: bool = False
+    source_quote_id: str | None = None
     created_at: str
     updated_at: str
 

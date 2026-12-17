@@ -23,6 +23,7 @@ import type {
   BusinessFollowUp,
   BusinessPayment,
   BusinessPaymentStatus,
+  BusinessQuote,
   BusinessRevenue,
   BusinessTeamMember,
   BusinessWebsiteStatus,
@@ -1811,6 +1812,7 @@ type DemoBusinessFoundation = {
   companies: BusinessCompany[]
   calls: BusinessCall[]
   payments: BusinessPayment[]
+  quotes: BusinessQuote[]
 }
 
 function seedDemoBusinessFoundation(): DemoBusinessFoundation {
@@ -2020,7 +2022,53 @@ function seedDemoBusinessFoundation(): DemoBusinessFoundation {
       updated_at: stamp,
     },
   ]
-  return { team, companies, calls, payments }
+  const quotes: BusinessQuote[] = [
+    {
+      id: 'biz-quote-1',
+      company_id: 'biz-co-willow',
+      company_name: 'Willow & Stone Coffee',
+      name: 'Hana Sato',
+      email: 'hana@willowandstone.example',
+      business_name: 'Willow & Stone Coffee',
+      need: 'A wholesale ordering page with a simple checkout for cafés and a spring roast launch.',
+      budget: '$2,500–$5,000',
+      phone: '+1 503-555-0187',
+      status: 'draft_started',
+      notification_status: 'sent',
+      notification_error: '',
+      notification_message_id: 'demo-msg-1',
+      reply_status: 'sent',
+      reply_error: '',
+      reply_body: 'Hi Hana,\n\nThanks for reaching out to tzhhmsites about Willow & Stone Coffee.',
+      reply_message_id: 'demo-msg-2',
+      draft_status: 'started',
+      draft_error: '',
+      built_site_id: 'built-1',
+      activity: [
+        {
+          at: stamp,
+          action: 'Sent quote notification',
+          detail: 'Email sent to tzhhmsites@agentmail.to (message demo-msg-1).',
+          status: 'ok',
+        },
+        {
+          at: stamp,
+          action: 'Replied to customer',
+          detail: 'Reply sent to hana@willowandstone.example (message demo-msg-2).',
+          status: 'ok',
+        },
+        {
+          at: stamp,
+          action: 'Started built-site draft',
+          detail: 'Created draft “Willow & Stone Coffee — website draft” in Websites (site built-1).',
+          status: 'ok',
+        },
+      ],
+      created_at: stamp,
+      updated_at: stamp,
+    },
+  ]
+  return { team, companies, calls, payments, quotes }
 }
 
 function demoBizFollowUps(today: string): BusinessFollowUp[] {
@@ -2225,6 +2273,20 @@ function handleDemoBusiness(
   const done = (value?: unknown) => ({ handled: true, value })
   const has = (key: string) => Object.prototype.hasOwnProperty.call(payload, key)
   const today = query.get('today') || todayKey()
+
+  if (id === 'quotes') {
+    if (!sub && method === 'GET') {
+      return done(
+        [...demoFoundation.quotes].sort((a, b) => b.created_at.localeCompare(a.created_at)),
+      )
+    }
+    if (sub && !subId && method === 'GET') {
+      const quote = demoFoundation.quotes.find((item) => item.id === sub)
+      if (!quote) notFound('quote')
+      return done(quote)
+    }
+    return { handled: false }
+  }
 
   if (id === 'team') {
     if (!sub && method === 'GET') {
@@ -3454,6 +3516,8 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
       sale_watch_error: site.sale_watch_error ?? null,
       sale_watch_last_note: site.sale_watch_last_note ?? '',
       sale_watch_last_changed_at: site.sale_watch_last_changed_at ?? null,
+      draft: site.draft ?? false,
+      source_quote_id: site.source_quote_id ?? null,
       created_at: site.created_at,
       updated_at: site.updated_at,
     })

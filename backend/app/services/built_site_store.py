@@ -73,6 +73,8 @@ def _summary(row: Any) -> dict[str, Any]:
     data["sale_watch_error"] = data.get("sale_watch_error") or None
     data["sale_watch_last_note"] = str(data.get("sale_watch_last_note") or "")
     data["sale_watch_last_changed_at"] = data.get("sale_watch_last_changed_at")
+    data["draft"] = bool(data.get("draft"))
+    data["source_quote_id"] = data.get("source_quote_id") or None
     try:
         records = json.loads(str(data.get("domain_dns_records_json") or "[]"))
     except ValueError:
@@ -134,7 +136,7 @@ class BuiltSiteStore:
                 " domain_zone_id, domain_zone_name, domain_worker_domain_id,"
                 " domain_dns_records_json, domain_error, domain_checked_at,"
                 " domain_connected_at, sale_watch_last_checked_at, sale_watch_error,"
-                " sale_watch_last_note, sale_watch_last_changed_at,"
+                " sale_watch_last_note, sale_watch_last_changed_at, draft, source_quote_id,"
                 " (SELECT COUNT(*) FROM built_site_watches w"
                 "  WHERE w.site_id = built_sites.id) AS watch_count,"
                 " created_at, updated_at"
@@ -182,6 +184,8 @@ class BuiltSiteStore:
         preset: str | None = None,
         status: str = "ready",
         error: str | None = None,
+        draft: bool = False,
+        source_quote_id: str | None = None,
         user_id: str = LOCAL_USER_ID,
     ) -> dict[str, Any]:
         cleaned_prompt = clean_prompt(prompt)
@@ -195,14 +199,18 @@ class BuiltSiteStore:
         if status == "failed" and not (error or "").strip():
             raise ValueError("A failed build needs an error message.")
         cleaned_title = _clean_title(title, fallback_title(cleaned_prompt))
+        if draft and status != "failed":
+            raise ValueError("A draft site starts as a failed row until it is built.")
+        cleaned_quote_id = (source_quote_id or "").strip()[:64] or None
         site_id = uuid4().hex
         timestamp = _now()
         with closing(connect(self.path)) as connection:
             connection.execute(
                 "INSERT INTO built_sites"
                 " (id, user_id, title, prompt, html, model, provider, vibe, preset,"
-                " status, error, slug, published, published_at, created_at, updated_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, NULL, ?, ?)",
+                " status, error, slug, published, published_at, draft, source_quote_id,"
+                " created_at, updated_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, NULL, ?, ?, ?, ?)",
                 (
                     site_id,
                     user_id,
@@ -215,6 +223,8 @@ class BuiltSiteStore:
                     cleaned_preset,
                     status,
                     (error or "").strip()[:500] if status == "failed" else None,
+                    1 if draft else 0,
+                    cleaned_quote_id,
                     timestamp,
                     timestamp,
                 ),
@@ -317,6 +327,8 @@ class BuiltSiteStore:
             preset=current.get("preset"),
             status=current["status"],
             error=current["error"] if current["status"] == "failed" else None,
+            draft=bool(current.get("draft")),
+            source_quote_id=current.get("source_quote_id"),
             user_id=user_id,
         )
 

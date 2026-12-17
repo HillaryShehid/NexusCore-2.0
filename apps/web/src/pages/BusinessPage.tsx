@@ -17,6 +17,7 @@ import {
   listBusinessCalls,
   listBusinessCompanies,
   listBusinessPayments,
+  listBusinessQuotes,
   listBusinessTeam,
   updateBusinessCompany,
   updateBusinessPayment,
@@ -30,6 +31,8 @@ import {
   type BusinessDashboard,
   type BusinessPayment,
   type BusinessPaymentStatus,
+  type BusinessQuote,
+  type BusinessQuoteStatus,
   type BusinessTeamMember,
   type BusinessWebsiteStatus,
 } from '../lib/api'
@@ -105,6 +108,12 @@ const PAYMENT_STATUS_OPTIONS: { value: BusinessPaymentStatus; label: string }[] 
   { value: 'expected', label: 'Expected' },
   { value: 'invoiced', label: 'Invoiced' },
   { value: 'paid', label: 'Paid' },
+]
+
+const QUOTE_STATUS_OPTIONS: { value: BusinessQuoteStatus; label: string }[] = [
+  { value: 'new', label: 'New' },
+  { value: 'replied', label: 'Replied' },
+  { value: 'draft_started', label: 'Draft started' },
 ]
 
 const CHECKLIST_FIELDS: { key: keyof BusinessChecklist; label: string }[] = [
@@ -244,6 +253,7 @@ function BusinessPage() {
   const [companies, setCompanies] = useState<BusinessCompany[]>([])
   const [calls, setCalls] = useState<BusinessCall[]>([])
   const [payments, setPayments] = useState<BusinessPayment[]>([])
+  const [quotes, setQuotes] = useState<BusinessQuote[]>([])
   const [team, setTeam] = useState<BusinessTeamMember[]>([])
   const [dashboard, setDashboard] = useState<BusinessDashboard | null>(null)
   const [loading, setLoading] = useState(true)
@@ -269,17 +279,19 @@ function BusinessPage() {
   const refresh = useCallback(async () => {
     const date = localToday()
     try {
-      const [nextCompanies, nextCalls, nextPayments, nextTeam, nextDashboard] =
+      const [nextCompanies, nextCalls, nextPayments, nextQuotes, nextTeam, nextDashboard] =
         await Promise.all([
           listBusinessCompanies(date),
           listBusinessCalls(),
           listBusinessPayments(),
+          listBusinessQuotes(),
           listBusinessTeam(date),
           getBusinessDashboard(date),
         ])
       setCompanies(nextCompanies)
       setCalls(nextCalls)
       setPayments(nextPayments)
+      setQuotes(nextQuotes)
       setTeam(nextTeam)
       setDashboard(nextDashboard)
       setLoadError(null)
@@ -287,6 +299,7 @@ function BusinessPage() {
       setCompanies([])
       setCalls([])
       setPayments([])
+      setQuotes([])
       setTeam([])
       setDashboard(null)
       setLoadError(
@@ -313,11 +326,14 @@ function BusinessPage() {
   const dueFollowUps = dashboard?.due_follow_ups ?? []
   const newLeads = dashboard?.new_leads_no_call ?? []
   const unpaidPayments = dashboard?.unpaid_payments ?? []
-  const attentionCount = dueFollowUps.length + newLeads.length + unpaidPayments.length
+  const newQuotes = quotes.filter((quote) => quote.status === 'new')
+  const attentionCount =
+    dueFollowUps.length + newLeads.length + unpaidPayments.length + newQuotes.length
   const hasRecords =
     companies.length > 0 ||
     calls.length > 0 ||
     payments.length > 0 ||
+    quotes.length > 0 ||
     team.length > 0 ||
     pipeline.total > 0
 
@@ -649,6 +665,10 @@ function BusinessPage() {
           page is counted from the records you add. Nothing is seeded or estimated.
         </p>
         <div aria-label="Business shortcuts" className="biz-actions">
+          <a className="biz-action" href="#business-quotes">
+            <Icon name="mail" size={16} />
+            <span>Quote requests</span>
+          </a>
           <a className="biz-action" href="#business-company-form">
             <Icon name="briefcase" size={16} />
             <span>Add a company</span>
@@ -790,6 +810,31 @@ function BusinessPage() {
 
                 <div className="biz-attention-block">
                   <h3 className="biz-subhead">
+                    New quote requests <span className="biz-count">{newQuotes.length}</span>
+                  </h3>
+                  {newQuotes.length === 0 ? (
+                    <p className="biz-muted">No new quote requests are waiting.</p>
+                  ) : (
+                    <ul className="biz-rows">
+                      {newQuotes.map((quote) => (
+                        <li className="biz-row" key={quote.id}>
+                          <div className="biz-row-main">
+                            <p className="biz-row-title">{quote.business_name}</p>
+                            <p className="biz-row-meta">
+                              {quote.name} · {quote.email}
+                            </p>
+                          </div>
+                          <a className="button button-quiet biz-small-button" href="#business-quotes">
+                            View quote
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="biz-attention-block">
+                  <h3 className="biz-subhead">
                     Unpaid payments <span className="biz-count">{unpaidPayments.length}</span>
                   </h3>
                   {unpaidPayments.length === 0 ? (
@@ -822,6 +867,138 @@ function BusinessPage() {
                   )}
                 </div>
               </div>
+            )}
+          </section>
+
+          <section
+            aria-labelledby="business-quotes-title"
+            className="panel biz-panel"
+            id="business-quotes"
+          >
+            <div className="panel-head biz-panel-head">
+              <div>
+                <h2 className="panel-title" id="business-quotes-title">
+                  Quote requests
+                </h2>
+                <p className="panel-note">
+                  Quotes from the tzhhmsites site. Nexus saves each one, emails the
+                  studio, replies to the customer and starts a built-site draft.
+                </p>
+              </div>
+              {quotes.length > 0 && (
+                <span className="panel-tag">
+                  {quotes.length} {quotes.length === 1 ? 'quote' : 'quotes'}
+                </span>
+              )}
+            </div>
+
+            {quotes.length === 0 ? (
+              <p className="empty-state">
+                No quote requests yet. New quotes from the tzhhmsites site will appear
+                here automatically with what Nexus did.
+              </p>
+            ) : (
+              <ul className="biz-rows biz-quote-list">
+                {quotes.map((quote) => (
+                  <li key={quote.id}>
+                    <article
+                      aria-label={`Quote from ${quote.name} at ${quote.business_name}`}
+                      className="biz-quote"
+                    >
+                      <div className="biz-quote-head">
+                        <div className="biz-row-main">
+                          <h3 className="biz-row-title">{quote.business_name}</h3>
+                          <p className="biz-row-meta">
+                            {quote.name} · {quote.email}
+                            {quote.phone ? ` · ${quote.phone}` : ''} ·{' '}
+                            {formatDateTime(quote.created_at)}
+                          </p>
+                        </div>
+                        <span className={`biz-badge biz-quote-status-${quote.status}`}>
+                          {labelOf(QUOTE_STATUS_OPTIONS, quote.status)}
+                        </span>
+                      </div>
+
+                      <p className="biz-row-text">{quote.need}</p>
+
+                      <dl className="biz-facts biz-quote-facts">
+                        <div>
+                          <dt>Budget</dt>
+                          <dd>{quote.budget || 'Not provided'}</dd>
+                        </div>
+                        <div>
+                          <dt>Notification</dt>
+                          <dd>
+                            {quote.notification_status === 'sent'
+                              ? 'Sent to tzhhmsites@agentmail.to'
+                              : quote.notification_status === 'failed'
+                                ? `Failed: ${quote.notification_error || 'Unknown error'}`
+                                : 'Pending'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Customer reply</dt>
+                          <dd>
+                            {quote.reply_status === 'sent'
+                              ? 'Sent'
+                              : quote.reply_status === 'failed'
+                                ? `Failed: ${quote.reply_error || 'Unknown error'}`
+                                : 'Pending'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Built-site draft</dt>
+                          <dd>
+                            {quote.draft_status === 'started'
+                              ? 'Started'
+                              : quote.draft_status === 'failed'
+                                ? `Failed: ${quote.draft_error || 'Unknown error'}`
+                                : 'Pending'}
+                          </dd>
+                        </div>
+                      </dl>
+
+                      {quote.activity.length > 0 && (
+                        <div className="biz-quote-activity">
+                          <h4 className="biz-subhead">What Nexus did</h4>
+                          <ol className="biz-quote-log">
+                            {quote.activity.map((item, index) => (
+                              <li
+                                className={`biz-quote-log-item${item.status === 'failed' ? ' is-failed' : ''}`}
+                                key={`${item.at}-${index}`}
+                              >
+                                <span className="biz-quote-log-time">
+                                  {formatDateTime(item.at)}
+                                </span>
+                                <span className="biz-quote-log-action">{item.action}</span>
+                                {item.detail && (
+                                  <span className="biz-quote-log-detail">{item.detail}</span>
+                                )}
+                              </li>
+                            ))}
+                          </ol>
+                        </div>
+                      )}
+
+                      <div className="biz-row-actions">
+                        {quote.built_site_id && (
+                          <Link
+                            className="biz-link-button"
+                            to={`${basePath}/websites?site=${encodeURIComponent(quote.built_site_id)}`}
+                          >
+                            Open draft
+                          </Link>
+                        )}
+                        {quote.company_id && (
+                          <a className="biz-link-button" href="#business-companies">
+                            View company
+                          </a>
+                        )}
+                      </div>
+                    </article>
+                  </li>
+                ))}
+              </ul>
             )}
           </section>
 
