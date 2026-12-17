@@ -115,13 +115,19 @@ export function injectCheckProbe(
       }, '*');
     } catch (error) {}
   }
-  function schedule() { setTimeout(send, 700); }
-  if (document.readyState === 'complete') {
+  var scheduled = false;
+  function schedule() {
+    if (scheduled) return;
+    scheduled = true;
+    setTimeout(send, 700);
+  }
+  if (document.readyState !== 'loading') {
     schedule();
   } else {
+    document.addEventListener('DOMContentLoaded', schedule);
     window.addEventListener('load', schedule);
   }
-  setTimeout(send, 7500);
+  setTimeout(send, 4000);
 })();
 </script>`
   if (/<head\b[^>]*>/i.test(html)) {
@@ -340,7 +346,7 @@ export function runSiteCheck(
     item.frame.setAttribute('sandbox', 'allow-scripts')
     item.frame.setAttribute('tabindex', '-1')
     item.frame.setAttribute('title', `Site check ${item.label}`)
-    item.frame.style.cssText = `width:${item.width}px;height:900px;border:0;`
+    item.frame.style.cssText = `position:absolute;left:0;top:0;width:${item.width}px;height:900px;border:0;`
     item.frame.srcdoc = injectCheckProbe(html, token, options.kind === 'app')
     host.appendChild(item.frame)
   }

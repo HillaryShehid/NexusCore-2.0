@@ -916,10 +916,17 @@ export function injectReviewProbe(
     }
   }
 
-  if (document.readyState === 'complete') {
+  var started = false;
+  function startReview() {
+    if (started) return;
+    started = true;
     run();
+  }
+  if (document.readyState !== 'loading') {
+    startReview();
   } else {
-    window.addEventListener('load', function () { run(); });
+    document.addEventListener('DOMContentLoaded', startReview);
+    window.addEventListener('load', startReview);
   }
 })();
 </script>`

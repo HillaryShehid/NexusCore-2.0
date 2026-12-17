@@ -48,6 +48,14 @@ export const APP_CONTROL_PROBE_JS = `
       return rect.width > 1 && rect.height > 1;
     } catch (error) { return false; }
   }
+  function __nexusAppIsActive(el) {
+    try {
+      if (!el) return false;
+      if (el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-selected') === 'true' || el.getAttribute('aria-current')) return true;
+      var cls = el.classList;
+      return !!(cls && (cls.contains('active') || cls.contains('is-active') || cls.contains('selected') || cls.contains('current')));
+    } catch (error) { return false; }
+  }
   function __nexusAppUnique(list) {
     var out = [];
     for (var i = 0; i < list.length; i += 1) { if (list[i] && out.indexOf(list[i]) < 0) out.push(list[i]); }
@@ -178,6 +186,7 @@ export const APP_CONTROL_PROBE_JS = `
     var buttons = Array.prototype.slice.call(document.querySelectorAll('button:not([role="tab"]),[role="button"]:not([role="tab"])')).filter(function (el) {
       if (!__nexusAppVisible(el)) return false;
       if (el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
+      if (__nexusAppIsActive(el)) return false;
       if (el.closest && el.closest('[aria-hidden="true"]')) return false;
       return true;
     }).slice(0, 14);
