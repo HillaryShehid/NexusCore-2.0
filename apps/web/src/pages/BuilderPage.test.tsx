@@ -247,6 +247,7 @@ describe('Builder page', () => {
     )
     expect(buildRequest?.body).toEqual({
       prompt: 'A warm landing page for Harbor Coffee Roasters.',
+      kind: 'site',
       preset: null,
       vibe: 'editorial',
     })

@@ -44,6 +44,8 @@ from app.services.sale_watch import (
     clean_watch_url,
 )
 from app.services.site_builder import (
+    APP_BUILDING_RULES,
+    APP_REVIEW_RULES,
     AUDIT_TEXT_LIMIT,
     BUILD_MAX_TOKENS,
     DEFAULT_VIBE,
@@ -64,10 +66,12 @@ from app.services.site_builder import (
     award_bar_issues,
     build_prompt,
     clean_instruction,
+    clean_kind,
     clean_preset,
     clean_prompt,
     clean_section,
     clean_vibe,
+    detect_kind,
     extract_html,
     extract_title,
     fallback_title,
@@ -132,6 +136,7 @@ class BuiltSiteSummaryOut(BaseModel):
     error: str | None = None
     model: str
     provider: str
+    kind: str = "site"
     vibe: str = DEFAULT_VIBE
     preset: str | None = None
     reviewed: bool = False
@@ -225,6 +230,7 @@ class SiteWatchCheckOut(BaseModel):
 
 class BuildSiteIn(BaseModel):
     prompt: str = Field(min_length=1, max_length=PROMPT_LIMIT)
+    kind: str | None = Field(default=None, max_length=20)
     preset: str | None = Field(default=None, max_length=PRESET_LIMIT)
     vibe: str | None = Field(default=None, max_length=VIBE_LIMIT)
     source_quote_id: str | None = Field(default=None, max_length=64)
@@ -865,8 +871,13 @@ def _publish_to_cloudflare(
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
     try:
+        deploy_kwargs: dict[str, Any] = {"title": str(site["title"])}
+        if site.get("kind") == "app":
+            deploy_kwargs["allow_same_origin"] = True
         cloudflare_service.deploy_site_worker(
-            worker_name, str(site["html"]), title=str(site["title"])
+            worker_name,
+            str(site["html"]),
+            **deploy_kwargs,
         )
     except CloudflareNotConfiguredError:
         return store.record_publish(
@@ -946,6 +957,12 @@ async def build_site(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     preset = clean_preset(payload.preset)
     vibe = clean_vibe(payload.vibe)
+    kind = (
+        clean_kind(payload.kind)
+        if (payload.kind or "").strip()
+        else detect_kind(prompt)
+    )
+    build_context = APP_BUILDING_RULES if kind == "app" else WEBSITE_BUILDING_RULES
     source_quote_id = (payload.source_quote_id or "").strip()[:64] or None
     source_lead_id = (payload.source_lead_id or "").strip()[:64] or None
     source_thread_id = (payload.source_thread_id or "").strip()[:500] or None
@@ -958,7 +975,8 @@ async def build_site(
     answer = await run_in_threadpool(
         _ask_model,
         gateway,
-        build_prompt(prompt, preset, vibe),
+        build_prompt(prompt, preset, vibe, kind=kind),
+        context=build_context,
         requested_model=requested_model,
     )
     if await request.is_disconnected():
@@ -966,10 +984,11 @@ async def build_site(
     if answer.error is not None or answer.text is None:
         failed = store.create(
             prompt=prompt,
-            title=fallback_title(prompt, preset),
+            title=fallback_title(prompt, preset, kind),
             html="",
             model=answer.model,
             provider=answer.provider,
+            kind=kind,
             vibe=vibe,
             preset=preset,
             status="failed",
@@ -983,10 +1002,11 @@ async def build_site(
         _log_incomplete_html(answer)
         failed = store.create(
             prompt=prompt,
-            title=fallback_title(prompt, preset),
+            title=fallback_title(prompt, preset, kind),
             html="",
             model=answer.model,
             provider=answer.provider,
+            kind=kind,
             vibe=vibe,
             preset=preset,
             status="failed",
@@ -997,10 +1017,11 @@ async def build_site(
 
     site = store.create(
         prompt=prompt,
-        title=extract_title(html, fallback_title(prompt, preset)),
+        title=extract_title(html, fallback_title(prompt, preset, kind)),
         html=html,
         model=answer.model,
         provider=answer.provider,
+        kind=kind,
         vibe=vibe,
         preset=preset,
         status="ready",
@@ -1053,6 +1074,7 @@ def revise_built_site(
     section = clean_section(payload.section)
     if payload.mode == "section" and section is None:
         raise HTTPException(status_code=422, detail="Choose a section to regenerate.")
+    kind = clean_kind(current.get("kind"))
     try:
         prompt_text = revise_prompt(
             current["html"],
@@ -1061,6 +1083,7 @@ def revise_built_site(
             section=section,
             instruction=payload.instruction,
             vibe=current.get("vibe"),
+            kind=kind,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -1068,6 +1091,7 @@ def revise_built_site(
     answer = _ask_model(
         gateway,
         prompt_text,
+        context=APP_BUILDING_RULES if kind == "app" else WEBSITE_BUILDING_RULES,
         requested_model=(payload.model or "").strip() or None,
     )
     if answer.error is not None or answer.text is None:
@@ -1151,7 +1175,10 @@ def review_built_site(
     audit = _audit_payload(payload.audit)
     screenshot = _validate_screenshot(payload.screenshot)
     vibe = current.get("vibe") or DEFAULT_VIBE
-    static_issues = html_quick_audit(current["html"])
+    kind = clean_kind(current.get("kind"))
+    is_app = kind == "app"
+    review_context = APP_REVIEW_RULES if is_app else SITE_REVIEW_RULES
+    static_issues = html_quick_audit(current["html"], kind=kind)
     audit_text = format_audit(audit)
     issues = _review_issues(audit, static_issues)
 
@@ -1162,12 +1189,13 @@ def review_built_site(
         vibe=vibe,
         static_issues=static_issues,
         has_image=bool(screenshot),
+        kind=kind,
     )
     requested_model = (payload.model or "").strip() or None
     answer = _ask_model(
         gateway,
         prompt_text,
-        context=SITE_REVIEW_RULES,
+        context=review_context,
         image=screenshot,
         requested_model=requested_model,
     )
@@ -1191,11 +1219,12 @@ def review_built_site(
             vibe=vibe,
             static_issues=static_issues,
             has_image=False,
+            kind=kind,
         )
         answer = _ask_model(
             gateway,
             prompt_text,
-            context=SITE_REVIEW_RULES,
+            context=review_context,
             requested_model=requested_model,
         )
         html = (
@@ -1217,7 +1246,7 @@ def review_built_site(
     # Hold the award bar: a single review pass is not enough when the
     # returned document is still thin, flat, sharp, static or overlong. Give
     # the model one focused text-only rework pass, then measure the result.
-    remaining = award_bar_issues(html)
+    remaining = award_bar_issues(html, kind=kind)
     retried = False
     if remaining:
         retry_prompt = review_prompt(
@@ -1228,11 +1257,12 @@ def review_built_site(
             static_issues=remaining,
             has_image=False,
             second_pass=True,
+            kind=kind,
         )
         retry = _ask_model(
             gateway,
             retry_prompt,
-            context=SITE_REVIEW_RULES,
+            context=review_context,
             requested_model=requested_model,
         )
         retry_html = (
@@ -1251,8 +1281,8 @@ def review_built_site(
                 retry.model or "-",
                 retry.status_code,
             )
-    final_static = html_quick_audit(html)
-    remaining = award_bar_issues(html)
+    final_static = html_quick_audit(html, kind=kind)
+    remaining = award_bar_issues(html, kind=kind)
     if retried:
         for item in final_static:
             text = " ".join(str(item).split())
@@ -1274,19 +1304,33 @@ def review_built_site(
         except (LookupError, ValueError) as exc:
             _raise(exc)
         notes = [
-            "Looked at the 1440px and 390px screenshots and polished the site."
+            (
+                "Looked at the 1440px and 390px screenshots and polished the app."
+                if is_app
+                else "Looked at the 1440px and 390px screenshots and polished the site."
+            )
             if used_vision
-            else "Applied fixes from the browser audit and design review."
+            else (
+                "Applied fixes from the browser audit and app review."
+                if is_app
+                else "Applied fixes from the browser audit and design review."
+            )
         ]
     else:
         updated = store.mark_reviewed(site_id, user.id, changed=False)
         notes = [
-            "Reviewed the 1440px and 390px screenshots; no layout fixes were needed."
-            if used_vision
-            else "Reviewed with the browser audit; no layout fixes were needed."
+            (
+                "Reviewed the 1440px and 390px screenshots; no layout fixes were needed."
+                if used_vision
+                else "Reviewed with the browser audit; no layout fixes were needed."
+            )
         ]
     if retried:
-        notes.append("Ran a second award-bar pass to strengthen a thin or flat result.")
+        notes.append(
+            "Ran a second app-bar pass to strengthen a thin or unfinished result."
+            if is_app
+            else "Ran a second award-bar pass to strengthen a thin or flat result."
+        )
     if remaining:
         notes.append(
             f"{len(remaining)} design-bar check(s) still remain; run Check again or ask for changes."
@@ -1429,8 +1473,13 @@ def update_worker_name(
         and cloudflare_service.cloudflare_configured()
     ):
         try:
+            rename_kwargs: dict[str, Any] = {"title": str(current["title"])}
+            if current.get("kind") == "app":
+                rename_kwargs["allow_same_origin"] = True
             cloudflare_service.deploy_site_worker(
-                name, str(current["html"]), title=str(current["title"])
+                name,
+                str(current["html"]),
+                **rename_kwargs,
             )
         except CloudflareError as exc:
             raise _cloudflare_http_error(exc) from exc
@@ -1909,6 +1958,10 @@ def add_site_watch(
         raise HTTPException(
             status_code=409, detail="Only a finished site can watch products."
         )
+    if current.get("kind") == "app":
+        raise HTTPException(
+            status_code=409, detail="Sale watch is for websites, not apps."
+        )
     try:
         url = clean_watch_url(payload.url)
         name = clean_watch_name(payload.name, url)
@@ -1964,6 +2017,10 @@ def check_site_watches_now(
     if current["status"] != "ready":
         raise HTTPException(
             status_code=409, detail="Only a finished site can watch products."
+        )
+    if current.get("kind") == "app":
+        raise HTTPException(
+            status_code=409, detail="Sale watch is for websites, not apps."
         )
     try:
         result = check_site_watches(

@@ -20,6 +20,7 @@ from app.db import LOCAL_USER_ID, connect, initialize
 from app.services.site_builder import (
     DEFAULT_VIBE,
     TITLE_LIMIT,
+    clean_kind,
     clean_preset,
     clean_prompt,
     clean_vibe,
@@ -45,6 +46,7 @@ def _summary(row: Any) -> dict[str, Any]:
     data["published"] = bool(data.get("published"))
     data["reviewed"] = bool(data.get("reviewed"))
     data["review_changed"] = bool(data.get("review_changed"))
+    data["kind"] = clean_kind(str(data.get("kind") or "site"))
     data["vibe"] = clean_vibe(str(data.get("vibe") or DEFAULT_VIBE))
     preset = clean_preset(str(data.get("preset") or ""))
     data["preset"] = preset
@@ -132,7 +134,7 @@ class BuiltSiteStore:
         with closing(connect(self.path)) as connection:
             rows = connection.execute(
                 "SELECT id, user_id, title, prompt, status, error, model, provider,"
-                " vibe, preset, reviewed, review_changed, slug, published, published_at,"
+                " kind, vibe, preset, reviewed, review_changed, slug, published, published_at,"
                 " publish_provider, worker_name, worker_url, publish_status,"
                 " last_published_at, publish_error, custom_domain, domain_status,"
                 " domain_zone_id, domain_zone_name, domain_worker_domain_id,"
@@ -183,6 +185,7 @@ class BuiltSiteStore:
         html: str = "",
         model: str = "",
         provider: str = "",
+        kind: str | None = "site",
         vibe: str | None = None,
         preset: str | None = None,
         status: str = "ready",
@@ -194,6 +197,7 @@ class BuiltSiteStore:
         user_id: str = LOCAL_USER_ID,
     ) -> dict[str, Any]:
         cleaned_prompt = clean_prompt(prompt)
+        cleaned_kind = clean_kind(kind)
         cleaned_vibe = clean_vibe(vibe)
         cleaned_preset = clean_preset(preset) or ""
         if status not in STATUSES:
@@ -203,7 +207,9 @@ class BuiltSiteStore:
             raise ValueError("A ready site needs a complete HTML document.")
         if status == "failed" and not (error or "").strip():
             raise ValueError("A failed build needs an error message.")
-        cleaned_title = _clean_title(title, fallback_title(cleaned_prompt))
+        cleaned_title = _clean_title(
+            title, fallback_title(cleaned_prompt, kind=cleaned_kind)
+        )
         if draft and status != "failed":
             raise ValueError("A draft site starts as a failed row until it is built.")
         cleaned_quote_id = (source_quote_id or "").strip()[:64] or None
@@ -214,10 +220,10 @@ class BuiltSiteStore:
         with closing(connect(self.path)) as connection:
             connection.execute(
                 "INSERT INTO built_sites"
-                " (id, user_id, title, prompt, html, model, provider, vibe, preset,"
+                " (id, user_id, title, prompt, html, model, provider, kind, vibe, preset,"
                 " status, error, slug, published, published_at, draft, source_quote_id,"
                 " source_lead_id, source_thread_id, created_at, updated_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, NULL, ?, ?, ?, ?, ?, ?)",
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, NULL, ?, ?, ?, ?, ?, ?)",
                 (
                     site_id,
                     user_id,
@@ -226,6 +232,7 @@ class BuiltSiteStore:
                     cleaned_html if status == "ready" else "",
                     (model or "")[:120],
                     (provider or "")[:80],
+                    cleaned_kind,
                     cleaned_vibe,
                     cleaned_preset,
                     status,
@@ -332,6 +339,7 @@ class BuiltSiteStore:
             html=current["html"],
             model=current["model"],
             provider=current["provider"],
+            kind=current.get("kind"),
             vibe=current.get("vibe"),
             preset=current.get("preset"),
             status=current["status"],
@@ -409,6 +417,8 @@ class BuiltSiteStore:
             raise LookupError("That site is not in your account.")
         if current["status"] != "ready":
             raise ValueError("Only a finished site can watch products.")
+        if current.get("kind") == "app":
+            raise ValueError("Sale watch is for websites, not apps.")
         if len(current.get("watches") or []) >= max_watches:
             raise ValueError(
                 f"A site can watch up to {max_watches} products. Remove one first."

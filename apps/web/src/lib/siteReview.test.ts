@@ -154,3 +154,52 @@ describe('siteReview probe helpers', () => {
     expect(aborted.screenshot).toBeNull()
   })
 })
+
+describe('app review audit', () => {
+  it('injects the app control probe and reports dead controls', () => {
+    const html = '<!DOCTYPE html><html><head><title>App</title></head><body><button>Go</button></body></html>'
+    expect(injectReviewProbe(html, 'tok', true)).toContain('var isApp = true;')
+    expect(injectReviewProbe(html, 'tok', true)).toContain('__nexusProbeAppControls')
+
+    const app = {
+      buttonsTested: 2,
+      buttonsWorking: 1,
+      deadButtons: ['Save request'],
+      formsTested: 1,
+      formsWorking: 0,
+      deadForms: ['quote-form'],
+      tabsTested: 1,
+      tabsWorking: 0,
+      deadLinks: ['#'],
+      stateChanges: 1,
+    }
+    const desktop = auditOf({ app, artworkElements: 0, cardGrids: 2, sections: 0, h1Size: 24 })
+    const phone = auditOf({ label: 'Phone 390px', width: 390, app, artworkElements: 0, cardGrids: 2, sections: 0, h1Size: 24 })
+    const issues = deriveReviewIssues(desktop, phone, 'app').join('\n')
+    expect(issues).toContain('dead button(s) did not change state')
+    expect(issues).toContain('form(s) did not change state on submit')
+    expect(issues).toContain('tabs did not switch panels')
+    expect(issues).toContain('dead links')
+    expect(issues).not.toContain('no real visual artwork')
+    expect(issues).not.toContain('equal-card grid')
+    expect(issues).not.toContain('no sections found')
+  })
+
+  it('passes a clean app audit with working controls', () => {
+    const app = {
+      buttonsTested: 3,
+      buttonsWorking: 3,
+      deadButtons: [],
+      formsTested: 1,
+      formsWorking: 1,
+      deadForms: [],
+      tabsTested: 2,
+      tabsWorking: 2,
+      deadLinks: [],
+      stateChanges: 6,
+    }
+    const desktop = auditOf({ app, artworkElements: 0, cardGrids: 2, sections: 0, h1Size: 24 })
+    const phone = auditOf({ label: 'Phone 390px', width: 390, app, artworkElements: 0, cardGrids: 2, sections: 0, h1Size: 24 })
+    expect(deriveReviewIssues(desktop, phone, 'app')).toEqual([])
+  })
+})

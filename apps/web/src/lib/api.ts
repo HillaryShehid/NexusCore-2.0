@@ -2309,6 +2309,7 @@ export type BuiltSiteSummary = {
   error: string | null
   model: string
   provider: string
+  kind?: 'site' | 'app' | string
   vibe?: string | null
   preset?: string | null
   reviewed?: boolean
@@ -2369,6 +2370,7 @@ export function getBuiltSite(siteId: string): Promise<BuiltSite> {
 export function buildBuiltSite(
   input: {
     prompt: string
+    kind?: 'site' | 'app' | null
     preset?: string | null
     vibe?: string | null
     source_quote_id?: string | null

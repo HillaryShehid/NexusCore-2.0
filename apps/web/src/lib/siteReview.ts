@@ -9,6 +9,10 @@
  * the build.
  */
 
+import { APP_CONTROL_PROBE_JS, type AppControlAudit } from './appControlProbe'
+
+export type { AppControlAudit }
+
 export const REVIEW_WIDTHS = { desktop: 1440, phone: 390 } as const
 export const REVIEW_HEIGHTS = { desktop: 900, phone: 844 } as const
 
@@ -63,6 +67,7 @@ export type ReviewViewportAudit = {
   lowContrast: string[]
   deadAnchors: string[]
   hasFocusStyles: boolean
+  app?: AppControlAudit
 }
 
 export type SiteReviewAudit = {
@@ -141,11 +146,16 @@ function emptyAudit(label: string, width: number, height: number): ReviewViewpor
   }
 }
 
-export function injectReviewProbe(html: string, token: string): string {
+export function injectReviewProbe(
+  html: string,
+  token: string,
+  isApp = false,
+): string {
   const safeToken = JSON.stringify(token)
   const probe = `<script data-nexus-review>
 (function () {
   var token = ${safeToken};
+  var isApp = ${isApp ? 'true' : 'false'};
   var errors = [];
   var nativeIntersectionObserver = window.IntersectionObserver;
   var reviewObservers = [];
@@ -236,6 +246,7 @@ export function injectReviewProbe(html: string, token: string): string {
   });
 
   function wait(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
+  ${APP_CONTROL_PROBE_JS}
   function textOf(el) { return el ? String(el.textContent || '').replace(/\\s+/g, ' ').trim() : ''; }
   function desc(el) {
     if (!el) return '';
@@ -888,6 +899,13 @@ export function injectReviewProbe(html: string, token: string): string {
       } catch (error) {
         shotError = String((error && error.message) || error).slice(0, 200);
       }
+      if (isApp) {
+        try {
+          var appAudit = await __nexusProbeAppControls(true);
+          if (appAudit) audit.app = appAudit;
+        } catch (appError) {}
+      }
+      audit.errors = errors.slice(0, 8);
       audit.loaded = document.readyState === 'complete';
       window.parent.postMessage({ type: 'nexus-site-review', token: token, audit: audit, shots: shots, shotError: shotError }, '*');
     } catch (error) {
@@ -933,6 +951,23 @@ function numberValue(value: unknown): number {
   return Number.isFinite(parsed) ? parsed : 0
 }
 
+function parseAppAudit(raw: unknown): AppControlAudit | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const data = raw as Record<string, unknown>
+  return {
+    buttonsTested: numberValue(data.buttonsTested),
+    buttonsWorking: numberValue(data.buttonsWorking),
+    deadButtons: cleanList(data.deadButtons, 6),
+    formsTested: numberValue(data.formsTested),
+    formsWorking: numberValue(data.formsWorking),
+    deadForms: cleanList(data.deadForms, 4),
+    tabsTested: numberValue(data.tabsTested),
+    tabsWorking: numberValue(data.tabsWorking),
+    deadLinks: cleanList(data.deadLinks, 6),
+    stateChanges: numberValue(data.stateChanges),
+  }
+}
+
 function parseViewportAudit(
   raw: unknown,
   label: string,
@@ -942,6 +977,7 @@ function parseViewportAudit(
   const base = emptyAudit(label, width, height)
   if (!raw || typeof raw !== 'object') return base
   const data = raw as Record<string, unknown>
+  const app = parseAppAudit(data.app)
   return {
     label,
     width: numberValue(data.width) || width,
@@ -988,6 +1024,7 @@ function parseViewportAudit(
     lowContrast: cleanList(data.lowContrast, 6),
     deadAnchors: cleanList(data.deadAnchors, 6),
     hasFocusStyles: Boolean(data.hasFocusStyles),
+    ...(app ? { app } : {}),
   }
 }
 
@@ -1026,8 +1063,10 @@ const FALLBACK_FONT =
 export function deriveReviewIssues(
   desktop: ReviewViewportAudit,
   phone: ReviewViewportAudit,
+  kind: 'site' | 'app' = 'site',
 ): string[] {
   const issues: string[] = []
+  const isApp = kind === 'app'
   for (const viewport of [desktop, phone]) {
     const prefix = viewport.label
     if (!viewport.loaded) issues.push(`${prefix}: the page did not finish loading.`)
@@ -1046,11 +1085,11 @@ export function deriveReviewIssues(
     }
     if (!viewport.title) issues.push(`${prefix}: missing page title.`)
     if (!viewport.viewportMeta) issues.push(`${prefix}: missing viewport meta tag.`)
-    if (viewport.sections === 0) issues.push(`${prefix}: no sections found.`)
+    if (!isApp && viewport.sections === 0) issues.push(`${prefix}: no sections found.`)
     if (viewport.textLength < 200) {
       issues.push(`${prefix}: very little visible copy (${viewport.textLength} chars).`)
     }
-    if (viewport.emptySections.length > 0) {
+    if (!isApp && viewport.emptySections.length > 0) {
       issues.push(`${prefix}: empty or near-empty section — ${viewport.emptySections.slice(0, 3).join('; ')}.`)
     }
     if (viewport.hiddenCopy > 3) {
@@ -1061,7 +1100,7 @@ export function deriveReviewIssues(
     if (viewport.h1Count !== 1) {
       issues.push(`${prefix}: expected one h1, found ${viewport.h1Count}.`)
     }
-    if (viewport.h1Size > 0) {
+    if (!isApp && viewport.h1Size > 0) {
       const minH1 = viewport.width <= 480 ? 28 : 44
       if (viewport.h1Size < minH1) {
         issues.push(`${prefix}: hero headline is only ${viewport.h1Size}px; type hierarchy looks weak.`)
@@ -1072,7 +1111,7 @@ export function deriveReviewIssues(
     } else if (FALLBACK_FONT.test(viewport.displayFont) && viewport.displayFont) {
       issues.push(`${prefix}: display heading font is "${viewport.displayFont.split(',')[0]}" — check the display face is applied.`)
     }
-    if (viewport.hasPurpleWash) {
+    if (!isApp && viewport.hasPurpleWash) {
       issues.push(
         `${prefix}: purple/indigo wash detected (${viewport.purpleSamples.slice(0, 4).join(', ')}); use one accent from the brief.`,
       )
@@ -1088,7 +1127,7 @@ export function deriveReviewIssues(
         `${prefix}: almost no rounded corners (${viewport.roundedElements} rounded element(s), ${viewport.largeRoundedElements} large radius(es)); use 20-32px cards, rounded art frames, pill buttons and pill labels.`,
       )
     }
-    if (viewport.artworkElements === 0) {
+    if (!isApp && viewport.artworkElements === 0) {
       issues.push(
         `${prefix}: no real visual artwork found; add a substantial hero illustration, inline SVG/CSS art or canvas/WebGL scene.`,
       )
@@ -1098,15 +1137,38 @@ export function deriveReviewIssues(
         `${prefix}: no motion or interaction found; add scroll reveals, a staggered hero entrance, count-ups, a marquee or hover motion.`,
       )
     }
-    if (viewport.repeatedSectionLayouts >= 3) {
+    if (!isApp && viewport.repeatedSectionLayouts >= 3) {
       issues.push(
         `${prefix}: ${viewport.repeatedSectionLayouts} sections repeat the same layout skeleton; vary section shapes.`,
       )
     }
-    if (viewport.cardGrids > 0) {
+    if (!isApp && viewport.cardGrids > 0) {
       issues.push(
         `${prefix}: ${viewport.cardGrids} repeated equal-card grid${viewport.cardGrids === 1 ? '' : 's'} found; make section layouts varied and custom.`,
       )
+    }
+    if (isApp && viewport.app) {
+      const app = viewport.app
+      const tested = app.buttonsTested + app.formsTested + app.tabsTested
+      if (tested === 0) {
+        issues.push(`${prefix}: no working buttons, tabs or forms were found to test.`)
+      }
+      if (app.deadButtons.length > 0) {
+        issues.push(`${prefix}: dead button(s) did not change state — ${app.deadButtons.slice(0, 4).join(', ')}.`)
+      } else if (app.buttonsTested > 0 && app.buttonsWorking === 0) {
+        issues.push(`${prefix}: no button changed state (${app.buttonsTested} tested).`)
+      }
+      if (app.deadForms.length > 0) {
+        issues.push(`${prefix}: form(s) did not change state on submit — ${app.deadForms.slice(0, 3).join(', ')}.`)
+      } else if (app.formsTested > 0 && app.formsWorking === 0) {
+        issues.push(`${prefix}: no form submission changed state (${app.formsTested} tested).`)
+      }
+      if (app.tabsTested > 0 && app.tabsWorking === 0) {
+        issues.push(`${prefix}: tabs did not switch panels (${app.tabsTested} tested).`)
+      }
+      if (app.deadLinks.length > 0) {
+        issues.push(`${prefix}: dead links (${app.deadLinks.slice(0, 4).join(', ')}).`)
+      }
     }
     if (viewport.missingAlt > 0) {
       issues.push(`${prefix}: ${viewport.missingAlt} image(s)/meaningful SVG(s) missing alt or aria-label.`)
@@ -1235,7 +1297,7 @@ export async function composeContactSheet(
 
 export function runSiteReview(
   html: string,
-  options: { timeoutMs?: number; signal?: AbortSignal } = {},
+  options: { timeoutMs?: number; signal?: AbortSignal; kind?: 'site' | 'app' } = {},
 ): Promise<SiteReviewCapture> {
   const timeoutMs = options.timeoutMs ?? 19000
   const fallback = (): SiteReviewCapture => {
@@ -1313,7 +1375,7 @@ export function runSiteReview(
         phonePayload?.audit ?? emptyAudit('Phone 390px', REVIEW_WIDTHS.phone, REVIEW_HEIGHTS.phone)
       if (!desktopPayload) desktop.loaded = false
       if (!phonePayload) phone.loaded = false
-      const issues = deriveReviewIssues(desktop, phone)
+      const issues = deriveReviewIssues(desktop, phone, options.kind === 'app' ? 'app' : 'site')
       if (!desktopPayload) issues.push('Desktop 1440px: screenshot and audit timed out.')
       if (!phonePayload) issues.push('Phone 390px: screenshot and audit timed out.')
       const shotError = desktopPayload?.shotError || phonePayload?.shotError
@@ -1348,7 +1410,7 @@ export function runSiteReview(
       frame.setAttribute('tabindex', '-1')
       frame.setAttribute('title', `Site review ${spec.label}`)
       frame.style.cssText = `width:${spec.width}px;height:${spec.height}px;border:0;`
-      frame.srcdoc = injectReviewProbe(html, token)
+      frame.srcdoc = injectReviewProbe(html, token, options.kind === 'app')
       host.appendChild(frame)
       currentFrame = frame
     }

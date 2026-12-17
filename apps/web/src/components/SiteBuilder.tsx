@@ -49,6 +49,7 @@ import { runSiteReview } from '../lib/siteReview'
 import '../styles/21-websites-builder.css'
 
 type Device = 'desktop' | 'phone'
+type BuildKind = 'site' | 'app'
 type BuildStage = 'writing' | 'rendering' | 'reviewing' | null
 type ReviewSummary = {
   notes: string[]
@@ -60,7 +61,7 @@ type ReviewSummary = {
 function auditNeedsSecondPass(issues: string[] | undefined): boolean {
   if (!issues || issues.length === 0) return false
   return issues.some((line) =>
-    /sideways scroll|overflow|hidden|invisible|console error|low contrast|missing alt|missing label|dead anchor|almost no rounded|no real visual|no motion|repeat the same layout|filler|purple|emoji|focus/i.test(
+    /sideways scroll|overflow|hidden|invisible|console error|low contrast|missing alt|missing label|dead anchor|dead button|dead form|dead link|did not change state|no working buttons|no button changed|no form submission|tabs did not|no working controls|interactive control|almost no rounded|no real visual|no motion|repeat the same layout|filler|purple|emoji|focus|teal primary|svg icon/i.test(
       line,
     ),
   )
@@ -83,6 +84,28 @@ const PRESETS = [
   { id: 'restaurant', label: 'Restaurant' },
   { id: 'agency', label: 'Agency' },
 ] as const
+
+const APP_PRESETS = [
+  { id: 'quote calculator', label: 'Quote calculator' },
+  { id: 'booking form', label: 'Booking form' },
+  { id: 'task board', label: 'Task board' },
+  { id: 'dashboard', label: 'Dashboard' },
+  { id: 'client portal', label: 'Client portal' },
+  { id: 'inventory tracker', label: 'Inventory' },
+] as const
+
+const APP_WORD_PATTERN =
+  /\b(?:apps?|web\s*apps?|applications?|tools?|dashboards?|portals?|calculators?|trackers?|planners?|inventory|kanban|task\s+boards?|booking\s+systems?|schedulers?|crm)\b/i
+const FORM_WORD_PATTERN = /\bforms?\b/i
+const SITE_WORD_PATTERN =
+  /\b(?:websites?|web\s+sites?|landing\s+pages?|web\s+pages?|homepages?|portfolios?|brochures?)\b/i
+
+function promptLooksLikeApp(value: string): boolean {
+  return (
+    APP_WORD_PATTERN.test(value) ||
+    (FORM_WORD_PATTERN.test(value) && !SITE_WORD_PATTERN.test(value))
+  )
+}
 
 const VIBES = [
   {
@@ -150,6 +173,7 @@ function summaryOf(site: BuiltSite): BuiltSiteSummary {
     error: site.error,
     model: site.model,
     provider: site.provider,
+    kind: site.kind ?? 'site',
     vibe: site.vibe ?? 'editorial',
     preset: site.preset ?? null,
     reviewed: site.reviewed ?? false,
@@ -284,28 +308,30 @@ function deriveDomainInfo(site: BuiltSite): SiteDomainResult | null {
 function publishFeedback(
   updated: BuiltSite,
   republished: boolean,
+  kind: BuildKind = 'site',
 ): { notice: string; error: string | null } {
+  const noun = kind === 'app' ? 'App' : 'Site'
   if (updated.publish_status === 'failed') {
     return {
       notice:
         'Published to the Render fallback link. Cloudflare Workers did not accept the deploy.',
       error:
         updated.publish_error ||
-        'Cloudflare could not publish this site to Workers. The Render fallback link still works.',
+        `Cloudflare could not publish this ${kind} to Workers. The Render fallback link still works.`,
     }
   }
   if (updated.publish_provider === 'cloudflare_worker' && updated.worker_url) {
     return {
       notice: republished
-        ? 'Site republished. The Worker now serves the latest version.'
-        : 'Site published to Cloudflare Workers. The Worker link is live.',
+        ? `${noun} republished. The Worker now serves the latest version.`
+        : `${noun} published to Cloudflare Workers. The Worker link is live.`,
       error: null,
     }
   }
   return {
     notice: republished
-      ? 'Site republished. The public link now serves the latest version.'
-      : 'Site published. The public link is ready to share.',
+      ? `${noun} republished. The public link now serves the latest version.`
+      : `${noun} published. The public link is ready to share.`,
     error: null,
   }
 }
@@ -344,6 +370,7 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [openingId, setOpeningId] = useState<string | null>(null)
   const [prompt, setPrompt] = useState('')
+  const [kind, setKind] = useState<BuildKind>('site')
   const [preset, setPreset] = useState<string | null>(null)
   const [vibe, setVibe] = useState<string>('editorial')
   const [picker, setPicker] = useState<RouterPicker | null>(null)
@@ -382,6 +409,7 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
   const abortRef = useRef<AbortController | null>(null)
   const openTokenRef = useRef(0)
   const checkTokenRef = useRef(0)
+  const kindTouchedRef = useRef(false)
 
   const editableBlocks = useMemo(
     () =>
@@ -585,26 +613,49 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
     }
   }
 
-  async function runCheckFor(html: string) {
+  async function runCheckFor(html: string, kindValue: BuildKind = 'site') {
     if (!html.trim()) return
     const token = ++checkTokenRef.current
     setChecking(true)
     setCheckError(null)
     try {
-      const result = await runSiteCheck(html)
+      const result =
+        kindValue === 'app'
+          ? await runSiteCheck(html, { kind: 'app' })
+          : await runSiteCheck(html)
       if (token !== checkTokenRef.current) return
       setCheckResult(result)
     } catch (cause) {
       if (token !== checkTokenRef.current) return
-      setCheckError(message(cause, 'Could not check this site in the browser.'))
+      setCheckError(
+        message(
+          cause,
+          kindValue === 'app'
+            ? 'Could not check this app in the browser.'
+            : 'Could not check this site in the browser.',
+        ),
+      )
     } finally {
       if (token === checkTokenRef.current) setChecking(false)
     }
   }
 
-  function autoCheck(html: string) {
+  function autoCheck(html: string, kindValue: BuildKind = 'site') {
     if (import.meta.env.MODE === 'test') return
-    void runCheckFor(html)
+    void runCheckFor(html, kindValue)
+  }
+
+  function handlePromptChange(value: string) {
+    setPrompt(value)
+    if (!kindTouchedRef.current) {
+      setKind(promptLooksLikeApp(value) ? 'app' : 'site')
+    }
+  }
+
+  function chooseKind(next: BuildKind) {
+    kindTouchedRef.current = true
+    setKind(next)
+    setPreset(null)
   }
 
   async function selfReviewSite(
@@ -620,9 +671,13 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
       return { site: draft, review: null, note: null }
     }
     setBuildStage('rendering')
+    const draftKind: BuildKind = draft.kind === 'app' ? 'app' : 'site'
     let capture: Awaited<ReturnType<typeof runSiteReview>> | null = null
     try {
-      capture = await runSiteReview(draft.html, { signal })
+      capture = await runSiteReview(
+        draft.html,
+        draftKind === 'app' ? { signal, kind: 'app' } : { signal },
+      )
     } catch {
       capture = null
     }
@@ -653,7 +708,10 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
       // more screenshot-guided fix pass before showing the site.
       if (capture && auditNeedsSecondPass(capture.audit.issues)) {
         try {
-          const recapture = await runSiteReview(site.html, { signal })
+          const recapture = await runSiteReview(
+            site.html,
+            site.kind === 'app' ? { signal, kind: 'app' } : { signal },
+          )
           if (!signal.aborted && auditNeedsSecondPass(recapture.audit.issues)) {
             const second = await reviewBuiltSite(
               draft.id,
@@ -716,16 +774,19 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
     const controller = new AbortController()
     abortRef.current = controller
     const draftSite = draftId
-      ? (sites.find((item) => item.id === draftId) ??
-        (selected?.id === draftId ? selected : null))
+      ? ((selected?.id === draftId ? selected : null) ??
+        sites.find((item) => item.id === draftId) ??
+        null)
       : null
     const sourceQuoteId = draftSite?.source_quote_id ?? null
     const sourceLeadId = draftSite?.source_lead_id ?? null
     const sourceThreadId = draftSite?.source_thread_id ?? null
+    const buildKind: BuildKind = draftSite?.kind === 'app' ? 'app' : kind
     try {
       const created = await buildBuiltSite(
         {
           prompt: cleaned,
+          kind: buildKind,
           preset: presetValue,
           vibe,
           ...(selectedModel ? { model: selectedModel } : {}),
@@ -743,10 +804,14 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
         showSite(created)
         setPrompt('')
         setPreset(null)
+        kindTouchedRef.current = false
         if (controller.signal.aborted) {
           setNotice('The build had already finished, so it is saved below.')
         } else {
-          setBuildError(created.error || 'Nexus could not build that site.')
+          setBuildError(
+            created.error ||
+              `Nexus could not build that ${buildKind === 'app' ? 'app' : 'site'}.`,
+          )
         }
         return
       }
@@ -773,24 +838,28 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
       }
       setPrompt('')
       setPreset(null)
+      kindTouchedRef.current = false
+      const builtNoun = finalSite.kind === 'app' ? 'App' : 'Site'
       if (controller.signal.aborted) {
         setNotice('The build had already finished, so it is saved below.')
-        autoCheck(finalSite.html)
+        autoCheck(finalSite.html, finalSite.kind === 'app' ? 'app' : 'site')
         return
       }
       if (reviewed.review) {
         setReviewSummary(reviewed.review)
         setNotice(
           reviewed.review.changed
-            ? 'Site built, reviewed at 1440px and 390px, and polished.'
-            : 'Site built and reviewed at 1440px and 390px.',
+            ? `${builtNoun} built, reviewed at 1440px and 390px, and polished.`
+            : `${builtNoun} built and reviewed at 1440px and 390px.`,
         )
       } else if (reviewed.note) {
-        setNotice(`Site built. ${reviewed.note}`)
+        setNotice(`${builtNoun} built. ${reviewed.note}`)
       } else {
-        setNotice('Site built. Edit the text or ask for a change, then save.')
+        setNotice(
+          `${builtNoun} built. Edit the text or ask for a change, then save.`,
+        )
       }
-      autoCheck(finalSite.html)
+      autoCheck(finalSite.html, finalSite.kind === 'app' ? 'app' : 'site')
     } catch (cause) {
       if (abortRef.current === controller) abortRef.current = null
       setBuilding(false)
@@ -799,7 +868,12 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
         setNotice('Build cancelled.')
         return
       }
-      setBuildError(message(cause, 'Nexus could not build that site.'))
+      setBuildError(
+        message(
+          cause,
+          `Nexus could not build that ${buildKind === 'app' ? 'app' : 'site'}.`,
+        ),
+      )
     }
   }
 
@@ -911,7 +985,7 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
               : 'A fresh version is ready. Save or publish it when you like it.',
         )
       }
-      autoCheck(finalSite.html)
+      autoCheck(finalSite.html, finalSite.kind === 'app' ? 'app' : 'site')
     } catch (cause) {
       setEditorError(
         message(
@@ -957,9 +1031,15 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
       setDomainResult(null)
       upsertSummary(updated)
       if (latest.published) {
-        setNotice('Site unpublished. The public link no longer works.')
+        setNotice(
+          `${latest.kind === 'app' ? 'App' : 'Site'} unpublished. The public link no longer works.`,
+        )
       } else {
-        const feedback = publishFeedback(updated, false)
+        const feedback = publishFeedback(
+          updated,
+          false,
+          updated.kind === 'app' ? 'app' : 'site',
+        )
         setNotice(feedback.notice)
         setEditorError(feedback.error)
       }
@@ -995,7 +1075,11 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
       setWorkerNameInput(updated.worker_name ?? '')
       setDomainResult(null)
       upsertSummary(updated)
-      const feedback = publishFeedback(updated, true)
+      const feedback = publishFeedback(
+        updated,
+        true,
+        updated.kind === 'app' ? 'app' : 'site',
+      )
       setNotice(feedback.notice)
       setEditorError(feedback.error)
     } catch (cause) {
@@ -1356,14 +1440,14 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
           </h1>
           <span className="status-pill">
             {isBuilder
-              ? 'Real site build · live preview · publish'
+              ? 'Real site and app build · live preview · publish'
               : 'Live preview · saved to your account'}
           </span>
         </div>
         <p className="section-lede">
           {isBuilder
-            ? 'Describe a website in plain words. Nexus builds the real HTML, CSS and JavaScript site through NexusRoute, shows it in a live preview, and lets you ask for changes. Check it, save it, and publish a public link.'
-            : 'Describe a website in plain words. Nexus writes a complete page with real copy and styling through NexusRoute. Preview it, edit the text, make a section different, then publish a public link when it feels right.'}
+            ? 'Describe a website or app in plain words. Nexus builds the real HTML, CSS and JavaScript through NexusRoute, shows it in a live preview, tests the main controls, and lets you ask for changes. Check it, save it, and publish a public link.'
+            : 'Describe a website or app in plain words. Nexus writes a complete page or working app with real copy and styling through NexusRoute. Preview it, edit the text, make a section different, then publish a public link when it feels right.'}
         </p>
       </header>
 
@@ -1376,14 +1460,40 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
       <section aria-labelledby="wb-build-title" className="panel wb-prompt-panel">
         <div className="panel-head">
           <div>
-            <p className="eyebrow">New site</p>
+            <p className="eyebrow">New site or app</p>
             <h2 className="panel-title" id="wb-build-title">
               What should Nexus build?
             </h2>
           </div>
-          <span className="panel-tag">Real HTML, CSS and JavaScript site</span>
+          <span className="panel-tag">Real HTML, CSS and JavaScript</span>
         </div>
         <form onSubmit={submitBuild}>
+          <fieldset className="wb-presets wb-kind-picker">
+            <legend>Build type</legend>
+            <div className="wb-preset-row">
+              <button
+                aria-pressed={kind === 'site'}
+                className="wb-preset wb-kind-option"
+                onClick={() => chooseKind('site')}
+                type="button"
+              >
+                Site
+              </button>
+              <button
+                aria-pressed={kind === 'app'}
+                className="wb-preset wb-kind-option"
+                onClick={() => chooseKind('app')}
+                type="button"
+              >
+                App
+              </button>
+            </div>
+            <p className="wb-vibe-hint">
+              {kind === 'app'
+                ? 'A working single-page app: calculator, form, board, dashboard or portal. App prompts switch this picker automatically.'
+                : 'A complete website with sections, art and copy. Prompts about an app, tool, dashboard, form or portal switch this picker automatically.'}
+            </p>
+          </fieldset>
           <fieldset className="wb-presets wb-vibes">
             <legend>Design vibe</legend>
             <div className="wb-preset-row wb-vibe-row">
@@ -1405,9 +1515,9 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
             </p>
           </fieldset>
           <fieldset className="wb-presets">
-            <legend>Optional taste</legend>
+            <legend>{kind === 'app' ? 'App type' : 'Optional taste'}</legend>
             <div className="wb-preset-row">
-              {PRESETS.map((item) => (
+              {(kind === 'app' ? APP_PRESETS : PRESETS).map((item) => (
                 <button
                   aria-pressed={preset === item.id}
                   className="wb-preset"
@@ -1487,21 +1597,25 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
             </p>
           </fieldset>
           <label className="field wb-prompt-field" htmlFor="wb-prompt">
-            <span>Describe the website</span>
+            <span>{kind === 'app' ? 'Describe the app' : 'Describe the website'}</span>
             <textarea
               id="wb-prompt"
               maxLength={4000}
-              onChange={(event) => setPrompt(event.target.value)}
-              placeholder="A warm landing page for a neighborhood coffee roastery with a hero, this week's menu, wholesale pricing and visit details."
+              onChange={(event) => handlePromptChange(event.target.value)}
+              placeholder={
+                kind === 'app'
+                  ? 'A quote calculator for a Toronto moving company with itemised pricing, a booking form for a dog groomer, or a task board for a small studio.'
+                  : "A warm landing page for a neighborhood coffee roastery with a hero, this week's menu, wholesale pricing and visit details."
+              }
               rows={4}
               value={prompt}
             />
           </label>
           <div className="wb-prompt-foot">
             <p className="wb-hint">
-              Nexus picks real type, one accent, custom section layouts and art.
-              After writing, it renders at 1440px and 390px, looks at the screenshots
-              and fixes weak spots before showing the result.
+              {kind === 'app'
+                ? 'Nexus builds a working app with real controls, sample data and saved state. After writing, it renders at 1440px and 390px, clicks the main controls, looks at the screenshots and fixes weak spots before showing the result.'
+                : 'Nexus picks real type, one accent, custom section layouts and art. After writing, it renders at 1440px and 390px, looks at the screenshots and fixes weak spots before showing the result.'}
             </p>
             <div className="wb-prompt-actions">
               {building && (
@@ -1514,7 +1628,11 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                 disabled={building || !prompt.trim()}
                 type="submit"
               >
-                {building ? 'Building…' : 'Build site'}
+                {building
+                  ? 'Building…'
+                  : kind === 'app'
+                    ? 'Build app'
+                    : 'Build site'}
               </button>
             </div>
           </div>
@@ -1545,15 +1663,21 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                   {buildStage === 'rendering'
                     ? 'Rendering at 1440 and 390…'
                     : buildStage === 'reviewing'
-                      ? 'Reviewing screenshots and fixing weak spots…'
-                      : 'Writing your site…'}
+                      ? kind === 'app'
+                        ? 'Reviewing screenshots and testing controls…'
+                        : 'Reviewing screenshots and fixing weak spots…'
+                      : kind === 'app'
+                        ? 'Writing your app…'
+                        : 'Writing your site…'}
                 </h2>
                 <p className="wb-meta">
                   {buildStage === 'rendering'
-                    ? 'Nexus renders the real site in hidden 1440px and 390px browsers and takes screenshots.'
+                    ? `Nexus renders the real ${kind === 'app' ? 'app' : 'site'} in hidden 1440px and 390px browsers and takes screenshots.`
                     : buildStage === 'reviewing'
-                      ? 'Nexus looks at the screenshots and browser audit, then polishes layout, type and copy.'
-                      : 'Nexus is planning the layout, copy, type and art through NexusRoute.'}
+                      ? kind === 'app'
+                        ? 'Nexus clicks the main buttons, tabs and forms, looks at the screenshots and browser audit, then fixes dead controls and weak spots.'
+                        : 'Nexus looks at the screenshots and browser audit, then polishes layout, type and copy.'
+                      : `Nexus is planning the ${kind === 'app' ? 'app layout, working controls, sample data and styles' : 'layout, copy, type and art'} through NexusRoute.`}
                 </p>
                 <ol aria-label="Build stages" className="wb-build-steps">
                   {BUILD_STEPS.map((step, index) => {
@@ -1611,8 +1735,12 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
               <p className="wb-hint">
                 {selected.draft
                   ? selected.source_lead_id
-                    ? 'Nexus started this draft from a Researcher lead. Build it to finish the site, then review and publish it.'
-                    : 'Nexus started this draft from a quote request. Build it to finish the site, then review and publish it.'
+                    ? selected.kind === 'app'
+                      ? 'Nexus started this app draft from a Researcher lead. Build it to finish the app, then review and publish it.'
+                      : 'Nexus started this draft from a Researcher lead. Build it to finish the site, then review and publish it.'
+                    : selected.kind === 'app'
+                      ? 'Nexus started this app draft from a quote request. Build it to finish the app, then review and publish it.'
+                      : 'Nexus started this draft from a quote request. Build it to finish the site, then review and publish it.'
                   : 'There is no preview for a failed build. The prompt is kept so you can try again after checking NexusRoute.'}
               </p>
               {(selected.source_lead_id || selected.source_thread_id) && (
@@ -1646,7 +1774,11 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                   }
                   type="button"
                 >
-                  {selected.draft ? 'Build this site' : 'Try again'}
+                  {selected.draft
+                    ? selected.kind === 'app'
+                      ? 'Build this app'
+                      : 'Build this site'
+                    : 'Try again'}
                 </button>
                 <button
                   className="wb-btn wb-btn-quiet"
@@ -1666,9 +1798,16 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
               <div className="wb-preview-head">
                 <div className="wb-preview-title-wrap">
                   <p className="eyebrow">Live preview</p>
-                  <h2 className="panel-title" id="wb-preview-title">
-                    {selected.title}
-                  </h2>
+                  <div className="wb-preview-title-line">
+                    <h2 className="panel-title" id="wb-preview-title">
+                      {selected.title}
+                    </h2>
+                    <span
+                      className={`wb-kind-badge${selected.kind === 'app' ? ' is-app' : ''}`}
+                    >
+                      {selected.kind === 'app' ? 'App' : 'Site'}
+                    </span>
+                  </div>
                   <p className="wb-meta">
                     Updated {when(selected.updated_at)}
                     {selected.provider || selected.model
@@ -1702,10 +1841,19 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                   <button
                     className="wb-btn wb-btn-quiet"
                     disabled={checking || busyAction !== null || building}
-                    onClick={() => void runCheckFor(selected.html)}
+                    onClick={() =>
+                      void runCheckFor(
+                        selected.html,
+                        selected.kind === 'app' ? 'app' : 'site',
+                      )
+                    }
                     type="button"
                   >
-                    {checking ? 'Checking…' : 'Check site'}
+                    {checking
+                      ? 'Checking…'
+                      : selected.kind === 'app'
+                        ? 'Check app'
+                        : 'Check site'}
                   </button>
                   <button
                     className="wb-btn wb-btn-quiet wb-edit-toggle"
@@ -1772,7 +1920,11 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                     id="wb-followup"
                     maxLength={1000}
                     onChange={(event) => setFollowup(event.target.value)}
-                    placeholder="Make the hero bigger, change colors to warm teal"
+                    placeholder={
+                      selected.kind === 'app'
+                        ? 'Add a filter for open tasks, change the accent to teal, add a summary card'
+                        : 'Make the hero bigger, change colors to warm teal'
+                    }
                     value={followup}
                   />
                 </label>
@@ -1798,7 +1950,9 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                   <div className="wb-check-head">
                     <strong>
                       {reviewSummary.changed
-                        ? 'Self-review polished this site'
+                        ? selected.kind === 'app'
+                          ? 'Self-review polished this app'
+                          : 'Self-review polished this site'
                         : 'Self-review found no big fixes'}
                     </strong>
                     <span>
@@ -1857,6 +2011,10 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                       <dd>{selected.prompt}</dd>
                     </div>
                     <div>
+                      <dt>Type</dt>
+                      <dd>{selected.kind === 'app' ? 'App' : 'Site'}</dd>
+                    </div>
+                    <div>
                       <dt>Vibe</dt>
                       <dd>{vibeLabel(selected.vibe ?? 'editorial')}</dd>
                     </div>
@@ -1868,7 +2026,7 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                       </dd>
                     </div>
                     <div>
-                      <dt>Sections</dt>
+                      <dt>{selected.kind === 'app' ? 'Views' : 'Sections'}</dt>
                       <dd>{sectionChoices.length}</dd>
                     </div>
                     <div>
@@ -1921,7 +2079,11 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                 <div className="wb-published-row">
                   <div className="wb-published-copy">
                     <p className="wb-published-label">
-                      {workerLiveUrl ? 'Live Worker site' : 'Published link (Render fallback)'}
+                      {workerLiveUrl
+                        ? selected.kind === 'app'
+                          ? 'Live Worker app'
+                          : 'Live Worker site'
+                        : 'Published link (Render fallback)'}
                     </p>
                     <a
                       className="wb-public-link"
@@ -1950,7 +2112,7 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                     {selected.publish_status === 'failed' && (
                       <p className="wb-inline-error" role="alert">
                         {selected.publish_error ||
-                          'Cloudflare could not publish this site to Workers. The Render fallback link still works.'}
+                          `Cloudflare could not publish this ${selected.kind === 'app' ? 'app' : 'site'} to Workers. The Render fallback link still works.`}
                       </p>
                     )}
                   </div>
@@ -1986,7 +2148,7 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                     Publish gives you a public link on this server and, when Cloudflare is
                     configured, its own Worker at &lt;worker-name&gt;.hilalinventions.workers.dev.
                     It needs no sign-in and runs in a sandbox so its scripts cannot touch
-                    NexusCore.
+                    NexusCore.{selected.kind === 'app' ? ' Published apps keep their saved state in the browser on their own Worker.' : ''}
                   </p>
                   <button
                     className="wb-btn wb-btn-quiet"
@@ -2029,8 +2191,10 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                   {busyAction === 'rename' ? 'Saving name…' : 'Save name'}
                 </button>
                 <p className="wb-hint">
-                  Lowercase letters, numbers and hyphens. This is the site's own Worker
-                  address. Changing it on a live site moves the Worker and custom domain.
+                  Lowercase letters, numbers and hyphens. This is the{' '}
+                  {selected.kind === 'app' ? "app's" : "site's"} own Worker address.
+                  Changing it on a live {selected.kind === 'app' ? 'app' : 'site'} moves the
+                  Worker and custom domain.
                 </p>
               </form>
 
@@ -2279,6 +2443,7 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                 </p>
               )}
 
+              {selected.kind !== 'app' && (
               <div className="wb-watch-block">
                 <div className="wb-watch-head">
                   <div className="wb-watch-title-wrap">
@@ -2524,6 +2689,7 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                   </div>
                 )}
               </div>
+              )}
 
               {dirty && (
                 <p className="wb-unsaved" role="status">
@@ -2539,10 +2705,13 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
           ) : (
             <section className="panel wb-empty-panel">
               <p className="eyebrow">Live preview</p>
-              <h2 className="panel-title">Your site opens here</h2>
+              <h2 className="panel-title">
+                {kind === 'app' ? 'Your app opens here' : 'Your site opens here'}
+              </h2>
               <p className="wb-hint">
-                Describe the website above and choose Build site, or open one of your
-                saved sites below. The preview runs in a sandbox, so generated code
+                Describe the {kind === 'app' ? 'app' : 'website'} above and choose{' '}
+                {kind === 'app' ? 'Build app' : 'Build site'}, or open one of your saved
+                sites and apps below. The preview runs in a sandbox, so generated code
                 cannot reach your account or this page.
               </p>
             </section>
@@ -2559,13 +2728,15 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
               />
             )}
             <aside
-              aria-label="Site text editor"
+              aria-label={selected.kind === 'app' ? 'App text editor' : 'Site text editor'}
               className={`panel wb-edit-panel${editOpen ? ' is-open' : ''}`}
             >
               <div className="wb-edit-head">
                 <div>
                   <p className="eyebrow">Edit text</p>
-                  <h2 className="panel-title">Site copy</h2>
+                  <h2 className="panel-title">
+                    {selected.kind === 'app' ? 'App copy' : 'Site copy'}
+                  </h2>
                 </div>
                 <button
                   className="wb-btn wb-btn-quiet wb-edit-close"
@@ -2642,8 +2813,8 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
           <p className="wb-empty">Reading your saved sites…</p>
         ) : sites.length === 0 ? (
           <p className="wb-empty-panel">
-            No sites yet. Describe the first one above and choose Build site. Failed
-            builds stay here as error cards so you can try them again.
+            No sites yet. Describe a website or app above and choose Build site or Build
+            app. Failed builds stay here as error cards so you can try them again.
           </p>
         ) : (
           <div className="wb-site-grid">
@@ -2664,7 +2835,7 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                 ) : (
                   <div
                     aria-hidden="true"
-                    className="wb-thumb"
+                    className={`wb-thumb${site.kind === 'app' ? ' is-app' : ''}`}
                     data-tone={thumbnailTone(site)}
                   >
                     <span className="wb-thumb-nav" />
@@ -2679,6 +2850,9 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                 <div className="wb-site-copy">
                   <div className="wb-site-head">
                     <h3>{site.title}</h3>
+                    {site.kind === 'app' && (
+                      <span className="wb-kind-badge is-app">App</span>
+                    )}
                     <span
                       className={`wb-pill${
                         site.status === 'failed'
@@ -2702,7 +2876,7 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                     <div className="wb-site-live">
                       {site.worker_url && site.publish_status === 'live' ? (
                         <a
-                          aria-label={`Open live Worker site for ${site.title}`}
+                          aria-label={`Open live Worker ${site.kind === 'app' ? 'app' : 'site'} for ${site.title}`}
                           className="wb-site-live-link"
                           href={site.worker_url}
                           rel="noreferrer"
@@ -2750,7 +2924,8 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                   )}
                   {site.status === 'failed' && (
                     <p className="wb-site-error">
-                      {site.error || 'Nexus could not finish this site.'}
+                      {site.error ||
+                        `Nexus could not finish this ${site.kind === 'app' ? 'app' : 'site'}.`}
                     </p>
                   )}
                   {(site.source_lead_id || site.source_thread_id) && (
@@ -2811,7 +2986,11 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                           }
                           type="button"
                         >
-                          {site.draft ? 'Build site' : 'Try again'}
+                          {site.draft
+                            ? site.kind === 'app'
+                              ? 'Build app'
+                              : 'Build site'
+                            : 'Try again'}
                         </button>
                       </>
                     )}

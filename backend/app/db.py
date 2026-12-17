@@ -360,6 +360,7 @@ CREATE TABLE IF NOT EXISTS built_sites (
     html TEXT NOT NULL DEFAULT '',
     model TEXT NOT NULL DEFAULT '',
     provider TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL DEFAULT 'site',
     vibe TEXT NOT NULL DEFAULT 'editorial',
     preset TEXT NOT NULL DEFAULT '',
     reviewed INTEGER NOT NULL DEFAULT 0,
@@ -1094,6 +1095,7 @@ def _initialize(path: str | Path) -> None:
             ("source_quote_id", "TEXT"),
             ("source_lead_id", "TEXT"),
             ("source_thread_id", "TEXT"),
+            ("kind", "TEXT NOT NULL DEFAULT 'site'"),
         ):
             if name not in built_site_columns:
                 connection.execute(

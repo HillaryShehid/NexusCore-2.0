@@ -851,6 +851,79 @@
   overflow: hidden;
 }
 
+.nx-app .wb-page .wb-preview-title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.nx-app .wb-page .wb-preview-title-line .wb-kind-badge {
+  margin-left: 0;
+}
+
+.nx-app .wb-page .wb-kind-option {
+  min-width: 84px;
+  font-weight: 600;
+}
+
+.nx-app .wb-page .wb-kind-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8px;
+  padding: 3px 9px;
+  border: 1px solid rgba(95, 240, 211, 0.35);
+  border-radius: 999px;
+  background: rgba(95, 240, 211, 0.12);
+  color: #d9fff8;
+  font-family: var(--font-body);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  line-height: 1.4;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+.nx-app .wb-page .wb-kind-badge.is-app {
+  border-color: rgba(167, 139, 250, 0.45);
+  background: linear-gradient(135deg, rgba(95, 240, 211, 0.16), rgba(167, 139, 250, 0.2));
+  color: #f1ecff;
+}
+
+.nx-app .wb-page .wb-site-head h3 {
+  flex: 1 1 auto;
+}
+
+.nx-app .wb-page .wb-site-head .wb-kind-badge {
+  flex: none;
+  margin-left: 0;
+}
+
+.nx-app .wb-page .wb-thumb.is-app {
+  display: grid;
+  grid-template-columns: 24% 1fr;
+  grid-template-rows: 1fr auto;
+  gap: 6px;
+  background: linear-gradient(135deg, rgba(95, 240, 211, 0.16), rgba(167, 139, 250, 0.12) 45%, rgba(11, 21, 25, 0.94) 78%);
+}
+
+.nx-app .wb-page .wb-thumb.is-app .wb-thumb-nav {
+  grid-row: 1 / span 2;
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.nx-app .wb-page .wb-thumb.is-app .wb-thumb-hero {
+  grid-column: 2;
+}
+
+.nx-app .wb-page .wb-thumb.is-app .wb-thumb-cols {
+  grid-column: 2;
+}
+
 .nx-app .wb-page .wb-failed-prompt {
   border: 1px solid var(--nx-border-soft);
   border-left: 3px solid rgba(139, 124, 246, 0.55);

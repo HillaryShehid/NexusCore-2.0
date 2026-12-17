@@ -40,6 +40,21 @@ function browserHtml(heading = 'Slow-roasted coffee from the harbor'): string {
 </html>`
 }
 
+function appHtml(): string {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Harbor Quote Calculator</title></head>
+<body>
+  <main>
+    <h1>Instant quote calculator</h1>
+    <form id="quote-form"><label for="distance">Distance</label><input id="distance" type="number" value="12"><button type="submit">Save request</button></form>
+    <p id="total">$540</p>
+  </main>
+  <script>document.getElementById('quote-form').addEventListener('submit', function (event) { event.preventDefault(); document.getElementById('total').textContent = '$600'; });</script>
+</body>
+</html>`
+}
+
 function makeSite(overrides: Partial<BuiltSite> = {}): BuiltSite {
   const stamp = '2026-12-15T10:00:00+00:00'
   return {
@@ -69,6 +84,7 @@ function summaryOf(site: BuiltSite): BuiltSiteSummary {
     error: site.error,
     model: site.model,
     provider: site.provider,
+    kind: site.kind ?? 'site',
     published: site.published,
     slug: site.slug,
     published_at: site.published_at,
@@ -145,10 +161,13 @@ function installApi(options: MockOptions = {}) {
     if (url === '/api/built-sites' && method === 'POST') {
       if (options.build) return options.build(body ?? {}, init)
       const stamp = '2026-12-15T11:00:00+00:00'
+      const isApp = body?.kind === 'app'
       const created = makeSite({
         id: 'built-new',
-        title: 'Harbor Coffee',
+        title: isApp ? 'Harbor Quote Calculator' : 'Harbor Coffee',
         prompt: String(body?.prompt ?? ''),
+        kind: isApp ? 'app' : 'site',
+        html: isApp ? appHtml() : browserHtml(),
         created_at: stamp,
         updated_at: stamp,
       })
@@ -539,6 +558,7 @@ describe('Websites builder page', () => {
     )
     expect(buildRequest?.body).toEqual({
       prompt: 'A warm landing page for Harbor Coffee Roasters.',
+      kind: 'site',
       preset: 'restaurant',
       vibe: 'editorial',
     })
@@ -1174,6 +1194,84 @@ describe('Websites builder page', () => {
           item.url === '/api/built-sites/site-1/watches/watch-1',
       ),
     ).toBe(true)
+  })
+
+  it('detects an app prompt, builds an app with an App badge and hides sale watch', async () => {
+    const { requests } = installApi({ initial: [] })
+    render(<WebsitesPage />)
+    await screen.findByText(/No sites yet/i)
+
+    fireEvent.change(screen.getByLabelText('Describe the website'), {
+      target: { value: 'A quote calculator for a moving company with itemised pricing.' },
+    })
+    expect(screen.getByRole('button', { name: 'App' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByLabelText('Describe the app')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Quote calculator' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Build app' }))
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Harbor Quote Calculator' }),
+    ).toBeInTheDocument()
+    const buildRequest = requests.find(
+      (item) => item.method === 'POST' && item.url === '/api/built-sites',
+    )
+    expect(buildRequest?.body).toMatchObject({
+      prompt: 'A quote calculator for a moving company with itemised pricing.',
+      kind: 'app',
+    })
+    expect(reviewCaptureMock.mock.calls.at(-1)?.[1]).toMatchObject({ kind: 'app' })
+    expect(screen.getByRole('button', { name: 'Check app' })).toBeInTheDocument()
+    expect(screen.queryByText('Sale watch')).not.toBeInTheDocument()
+    expect(screen.getAllByText('App').length).toBeGreaterThan(0)
+    const card = screen.getByRole('article', { name: 'Harbor Quote Calculator' })
+    expect(within(card).getByText('App')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+    expect(
+      await screen.findByText('App published. The public link is ready to share.'),
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Unpublish' }))
+    expect(
+      await screen.findByText('App unpublished. The public link no longer works.'),
+    ).toBeInTheDocument()
+  })
+
+  it('opens a quote app draft with an App badge and builds it as an app', async () => {
+    const draft = makeSite({
+      id: 'app-draft-1',
+      title: 'Willow & Stone Salon — app draft',
+      prompt: 'Build a complete working web app for Willow & Stone Salon with a booking form.',
+      html: '',
+      status: 'failed',
+      error: 'Draft from quote — open in Builder to finish.',
+      draft: true,
+      kind: 'app',
+      source_quote_id: 'quote-app-1',
+      provider: '',
+      model: '',
+    })
+    const { requests } = installApi({ initial: [draft] })
+    render(<WebsitesPage />)
+
+    expect(
+      await screen.findByRole('heading', { level: 2, name: draft.title }),
+    ).toBeInTheDocument()
+    expect(screen.getAllByText('App').length).toBeGreaterThan(0)
+    expect(screen.getByText(/Nexus started this app draft from a quote request/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Build this app' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Build this app' }))
+    await waitFor(() =>
+      expect(
+        requests.some((item) => item.method === 'POST' && item.url === '/api/built-sites'),
+      ).toBe(true),
+    )
+    expect(
+      requests.find((item) => item.method === 'POST' && item.url === '/api/built-sites')?.body,
+    ).toMatchObject({ prompt: draft.prompt, kind: 'app', source_quote_id: 'quote-app-1' })
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Harbor Quote Calculator' }),
+    ).toBeInTheDocument()
   })
 
   it('shows a Researcher draft with lead and thread links and keeps them on build', async () => {

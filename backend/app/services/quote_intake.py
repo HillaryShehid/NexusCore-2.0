@@ -30,6 +30,7 @@ from app.services.business_foundation_store import BusinessFoundationStore
 from app.services.email_inbox_store import EmailInboxStore
 from app.services.email_store import EmailStore
 from app.services.sale_watch import build_gateway_for_user
+from app.services.site_builder import detect_kind
 
 logger = logging.getLogger(__name__)
 
@@ -212,12 +213,34 @@ def fallback_quote_reply(quote: Mapping[str, Any]) -> str:
     )
 
 
+def quote_draft_kind(quote: Mapping[str, Any]) -> str:
+    """Return 'app' when the quote asks for an app, tool, dashboard, form or portal."""
+    need = str(quote.get("need") or "")
+    return detect_kind(need)
+
+
 def quote_builder_prompt(quote: Mapping[str, Any]) -> str:
     need = " ".join(str(quote.get("need") or "").split())
     phone = str(quote.get("phone") or "").strip()
     contact = str(quote.get("email") or "").strip()
     if phone:
         contact = f"{contact}, {phone}"
+    if quote_draft_kind(quote) == "app":
+        prompt = (
+            f"Build a complete working web app for {quote.get('business_name', '')}, a "
+            f"business in Toronto. Client: {quote.get('name', '')} ({contact}). "
+            f"What they need: {need}. "
+            f"Budget range: {quote.get('budget') or 'not provided'}. "
+            "This draft was started from a tzhhmsites quote request. Create a "
+            "polished, rounded, mobile-friendly single-page app with a clean app "
+            "layout (sidebar or topbar plus card grid), real working controls, "
+            "sample data and saved state in the browser where it fits. Use teal "
+            "#5ff0d3 as the primary accent with small violet accents, real SVG "
+            "icons, no emoji, and no placeholder text. Every button, tab, form and "
+            "calculator must actually work. Make it feel hand-crafted and ready for "
+            "the owner to review and publish."
+        )
+        return prompt[:3900]
     prompt = (
         f"Build a complete website for {quote.get('business_name', '')}, a business "
         f"in Toronto. Client: {quote.get('name', '')} ({contact}). "
@@ -420,16 +443,19 @@ def process_quote(
             )
             log("Customer reply failed", message, status="failed")
 
-    # 3. Start a built-site draft the owner can open and finish.
+    # 3. Start a built-site or built-app draft the owner can open and finish.
     quote = store.get_quote(user_id, quote_id)
     if quote.get("draft_status") != "started":
-        title = f"{quote['business_name']} — website draft"
+        kind = quote_draft_kind(quote)
+        is_app = kind == "app"
+        title = f"{quote['business_name']} — {'app' if is_app else 'website'} draft"
         prompt = quote_builder_prompt(quote)
         try:
             site = built_store.create(
                 prompt=prompt,
                 title=title,
                 html="",
+                kind=kind,
                 status="failed",
                 error="Draft from quote — open in Builder to finish.",
                 draft=True,
@@ -440,8 +466,9 @@ def process_quote(
                 user_id, quote_id, status="started", built_site_id=site["id"]
             )
             log(
-                "Started built-site draft",
-                f"Created draft “{site['title']}” in Websites (site {site['id']}).",
+                "Started built-app draft" if is_app else "Started built-site draft",
+                f"Created {'app' if is_app else 'site'} draft “{site['title']}” in "
+                f"Websites ({'app' if is_app else 'site'} {site['id']}).",
             )
         except Exception as exc:  # noqa: BLE001 - the quote stays visible with the error
             message = str(exc)[:1000]

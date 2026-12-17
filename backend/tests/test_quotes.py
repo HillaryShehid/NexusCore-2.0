@@ -485,3 +485,38 @@ def test_public_site_has_quote_form_and_worker_csp_allows_backend() -> None:
         )
     with pytest.raises(ValueError):
         cloudflare_service.build_worker_script(html, connect_src=["javascript:alert(1)"])
+
+
+def test_process_quote_starts_an_app_draft_for_app_requests(tmp_path: Path) -> None:
+    database = tmp_path / "app-quote.db"
+    store = BusinessFoundationStore(database)
+    built_store = BuiltSiteStore(database)
+    quote = store.create_quote(
+        "owner-1",
+        quote_payload(
+            business_name="Willow & Stone Salon",
+            need="We need a booking form app for our salon with staff selection and saved requests.",
+        ),
+    )
+    result = process_quote(
+        quote["id"],
+        "owner-1",
+        database_path=database,
+        gateway=FakeGateway(),
+        store=store,
+        built_store=built_store,
+        inbox_store=None,
+        email_store=None,
+        mailer=FakeMailer(),
+    )
+    assert result["draft_status"] == "started"
+    actions = [item["action"] for item in result["activity"]]
+    assert "Started built-app draft" in actions
+    draft = built_store.get(result["built_site_id"], "owner-1")
+    assert draft is not None
+    assert draft["kind"] == "app"
+    assert draft["title"] == "Willow & Stone Salon — app draft"
+    assert "working web app" in draft["prompt"]
+    assert "booking form app" in draft["prompt"]
+    assert draft["draft"] is True
+    assert draft["source_quote_id"] == quote["id"]

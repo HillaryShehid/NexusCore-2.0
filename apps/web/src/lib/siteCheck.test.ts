@@ -150,3 +150,94 @@ describe('site check helpers', () => {
     expect(result.checks.find((item) => item.id === 'overflow')?.passed).toBe(false)
   })
 })
+
+describe('app control checks', () => {
+  const base = {
+    label: 'Desktop 1440px',
+    width: 1440,
+    passed: true,
+    loaded: true,
+    errors: [],
+    overflow: false,
+    scrollWidth: 1440,
+    innerWidth: 1440,
+    title: 'Harbor Quote Calculator',
+    sections: 1,
+    textLength: 180,
+    viewportMeta: true,
+    detail: 'Renders cleanly.',
+  }
+
+  it('injects the app control probe only for app checks', () => {
+    const html = '<!DOCTYPE html><html><head><title>App</title></head><body><button>Go</button></body></html>'
+    expect(injectCheckProbe(html, 'tok', true)).toContain('var isApp = true;')
+    expect(injectCheckProbe(html, 'tok', true)).toContain('__nexusProbeAppControls')
+    expect(injectCheckProbe(html, 'tok')).toContain('var isApp = false;')
+  })
+
+  it('parses app control results and adds working-control checks', () => {
+    const app = {
+      buttonsTested: 3,
+      buttonsWorking: 3,
+      deadButtons: [],
+      formsTested: 1,
+      formsWorking: 1,
+      deadForms: [],
+      tabsTested: 2,
+      tabsWorking: 2,
+      deadLinks: [],
+      stateChanges: 6,
+    }
+    const parsed = parseCheckMessage(
+      {
+        type: 'nexus-site-check',
+        token: 'abc',
+        width: 1440,
+        scrollWidth: 1440,
+        title: 'Harbor Quote Calculator',
+        sections: 1,
+        textLength: 180,
+        viewportMeta: true,
+        errors: [],
+        app,
+      },
+      'abc',
+      'Desktop 1440px',
+      1440,
+    )
+    expect(parsed?.app).toEqual(app)
+    const result = buildCheckResult(
+      { ...base, app },
+      { ...base, label: 'Phone 390px', width: 390, app },
+    )
+    expect(result.passed).toBe(true)
+    expect(result.checks.find((item) => item.id === 'controls')?.passed).toBe(true)
+    expect(result.checks.find((item) => item.id === 'controls')?.detail).toContain('6/6 buttons')
+    expect(result.checks.find((item) => item.id === 'dead-links')?.passed).toBe(true)
+  })
+
+  it('fails app checks when a button or form does nothing or a link is dead', () => {
+    const broken = {
+      buttonsTested: 2,
+      buttonsWorking: 1,
+      deadButtons: ['Save request'],
+      formsTested: 1,
+      formsWorking: 0,
+      deadForms: ['quote-form'],
+      tabsTested: 1,
+      tabsWorking: 0,
+      deadLinks: ['#'],
+      stateChanges: 1,
+    }
+    const result = buildCheckResult(
+      { ...base, app: broken },
+      { ...base, label: 'Phone 390px', width: 390, app: broken },
+    )
+    expect(result.passed).toBe(false)
+    const controls = result.checks.find((item) => item.id === 'controls')
+    expect(controls?.passed).toBe(false)
+    expect(controls?.detail).toContain('dead buttons: Save request')
+    expect(controls?.detail).toContain('dead forms: quote-form')
+    expect(result.checks.find((item) => item.id === 'dead-links')?.passed).toBe(false)
+  })
+})

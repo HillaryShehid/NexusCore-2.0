@@ -24,6 +24,8 @@ from app.services.model_gateway import (
 )
 from app.services.nexus_router import get_key_pool
 from app.services.site_builder import (
+    APP_BUILDING_RULES,
+    APP_REVIEW_RULES,
     BUILD_MAX_TOKENS,
     DEFAULT_VIBE,
     INVALID_HTML_MESSAGE,
@@ -33,7 +35,9 @@ from app.services.site_builder import (
     WEBSITE_BUILDING_RULES,
     award_bar_issues,
     build_prompt,
+    clean_kind,
     clean_vibe,
+    detect_kind,
     extract_html,
     html_quick_audit,
     review_prompt,
@@ -804,7 +808,7 @@ def test_legacy_built_sites_table_gains_new_columns(tmp_path) -> None:
         columns = {
             str(row[1]) for row in connection.execute("PRAGMA table_info(built_sites)")
         }
-    assert {"vibe", "preset", "reviewed", "review_changed"} <= columns
+    assert {"kind", "vibe", "preset", "reviewed", "review_changed"} <= columns
 
 
 def test_design_prompt_defaults_and_static_audit_find_template_slop() -> None:
@@ -1013,3 +1017,210 @@ async def test_review_rework_pass_clears_award_bar_gaps(tmp_path) -> None:
         )
         assert not any("still remain" in note.lower() for note in body["notes"])
         assert body["issues"][0].startswith("Page is only")
+
+
+APP_HTML = """<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Harbor Quote Calculator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{--teal:#5ff0d3;--violet:#a78bfa;--ink:#0b1519;--panel:#122228;--text:#eefaf7;--muted:#9fb5b1;--r-md:20px;--r-lg:28px;--r-pill:999px}
+    *{box-sizing:border-box}
+    body{margin:0;background:radial-gradient(circle at 15% 0%,rgba(95,240,211,.12),transparent 40%),var(--ink);color:var(--text);font-family:'DM Sans',Arial,sans-serif}
+    .app{display:grid;grid-template-columns:240px 1fr;min-height:100vh}
+    .sidebar{background:#0e1c21;border-right:1px solid rgba(255,255,255,.08);padding:24px;border-radius:0 var(--r-lg) var(--r-lg) 0}
+    .brand{display:flex;align-items:center;gap:10px;font-family:'Space Grotesk',Arial,sans-serif;font-weight:700}
+    .nav button{display:flex;width:100%;gap:10px;align-items:center;padding:12px 14px;border:0;border-radius:16px;background:transparent;color:var(--muted);font:inherit;cursor:pointer}
+    .nav button.active{background:rgba(95,240,211,.14);color:#e9fffb}
+    .main{padding:28px;display:grid;gap:20px;min-width:0}
+    .topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+    .card{background:linear-gradient(160deg,#14272d,#0f1d22);border:1px solid rgba(255,255,255,.08);border-radius:var(--r-lg);padding:22px;animation:rise .5s ease-out both}
+    .grid{display:grid;grid-template-columns:1.1fr .9fr;gap:20px}
+    label{display:grid;gap:6px;font-size:13px;color:var(--muted)}
+    input,select,textarea{width:100%;padding:12px 14px;border-radius:14px;border:1px solid rgba(255,255,255,.14);background:#0b171b;color:var(--text);font:inherit}
+    .btn{border:0;border-radius:var(--r-pill);padding:12px 20px;background:var(--teal);color:#06231d;font-weight:700;cursor:pointer;min-height:44px}
+    .btn.secondary{background:rgba(167,139,250,.16);color:#efe9ff;border:1px solid rgba(167,139,250,.4)}
+    .total{font-family:'Space Grotesk',Arial,sans-serif;font-size:44px;color:var(--teal)}
+    .badge{display:inline-flex;padding:5px 10px;border-radius:var(--r-pill);background:rgba(167,139,250,.16);color:#efe9ff;font-size:12px}
+    .row{display:flex;gap:10px;flex-wrap:wrap}
+    .toast{border-radius:16px;padding:12px 14px;background:rgba(95,240,211,.12);color:#d9fff8}
+    @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+    :focus-visible{outline:3px solid var(--teal);outline-offset:3px}
+    @media (max-width:760px){.app{grid-template-columns:1fr}.sidebar{border-radius:0}.grid{grid-template-columns:1fr}.main{padding:16px}}
+    @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+    /*PAD*/
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand"><svg role="img" aria-label="Harbor logo" viewBox="0 0 24 24" width="24" height="24"><circle cx="12" cy="12" r="10" fill="#5ff0d3"/><path d="M7 13h10" stroke="#06231d" stroke-width="2"/></svg>Harbor Move</div>
+      <nav class="nav" aria-label="Main">
+        <button class="active" type="button" data-view="quote"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path d="M4 6h16M4 12h16M4 18h10" stroke="currentColor" stroke-width="2"/></svg>Quote calculator</button>
+        <button type="button" data-view="requests"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path d="M5 5h14v14H5z" stroke="currentColor" stroke-width="2"/></svg>Requests</button>
+      </nav>
+    </aside>
+    <main class="main">
+      <header class="topbar"><div><p class="badge">Toronto moving quotes</p><h1>Instant quote calculator</h1></div><button class="btn secondary" id="reset" type="button">Reset</button></header>
+      <section class="grid" aria-label="Quote calculator">
+        <form class="card" id="quote-form">
+          <h2>Move details</h2>
+          <label for="home-size">Home size<select id="home-size"><option value="1">Studio</option><option value="2">One bedroom</option><option value="3">Two bedroom</option></select></label>
+          <label for="distance">Distance (km)<input id="distance" type="number" min="1" value="12"></label>
+          <label for="notes">Notes<textarea id="notes" rows="2">Fragile boxes</textarea></label>
+          <div class="row"><button class="btn" type="submit">Save request</button><button class="btn secondary" id="clear" type="button">Clear</button></div>
+        </form>
+        <div class="card" aria-live="polite"><h2>Estimated total</h2><p class="total" id="total">$540</p><p id="summary">One bedroom · 12 km</p><div class="toast" id="toast" hidden>Request saved.</div></div>
+      </section>
+    </main>
+  </div>
+  <script>
+    (function(){
+      var state = { size: 2, distance: 12, requests: [] };
+      var total = document.getElementById('total');
+      var summary = document.getElementById('summary');
+      var toast = document.getElementById('toast');
+      function render(){
+        var price = 120 + state.size * 140 + state.distance * 5;
+        total.textContent = '$' + price;
+        summary.textContent = (state.size === 1 ? 'Studio' : state.size === 2 ? 'One bedroom' : 'Two bedroom') + ' · ' + state.distance + ' km';
+      }
+      document.getElementById('home-size').addEventListener('change', function(e){ state.size = Number(e.target.value); render(); });
+      document.getElementById('distance').addEventListener('input', function(e){ state.distance = Number(e.target.value) || 0; render(); });
+      document.getElementById('quote-form').addEventListener('submit', function(e){ e.preventDefault(); state.requests.push({ size: state.size, distance: state.distance }); toast.hidden = false; toast.textContent = 'Request saved (' + state.requests.length + ').'; });
+      document.getElementById('clear').addEventListener('click', function(){ document.getElementById('notes').value = ''; toast.hidden = true; });
+      document.getElementById('reset').addEventListener('click', function(){ state.size = 2; state.distance = 12; document.getElementById('home-size').value = '2'; document.getElementById('distance').value = '12'; render(); });
+      document.querySelectorAll('.nav button').forEach(function(btn){ btn.addEventListener('click', function(){ document.querySelectorAll('.nav button').forEach(function(b){ b.classList.remove('active'); }); btn.classList.add('active'); }); });
+      render();
+    })();
+  </script>
+</body>
+</html>
+""".replace("/*PAD*/", "/*" + " layout-polish " * 900 + "*/")
+
+
+def test_app_kind_detection_prompts_and_static_audit() -> None:
+    assert clean_kind("app") == "app"
+    assert clean_kind("site") == "site"
+    assert clean_kind(None) == "site"
+    assert detect_kind("A quote calculator for a moving company") == "app"
+    assert detect_kind("A booking form for a barber shop") == "app"
+    assert detect_kind("A client portal for a law firm") == "app"
+    assert detect_kind("A dashboard for weekly sales") == "app"
+    assert detect_kind("A landing page with a contact form") == "site"
+    assert detect_kind("A warm landing page for a coffee shop") == "site"
+
+    app_prompt = build_prompt(
+        "A quote calculator for movers", preset="quote calculator", kind="app"
+    )
+    assert "working single-page web app" in app_prompt
+    assert "not a marketing landing page" in app_prompt
+    assert "5ff0d3" in app_prompt
+    assert "localStorage" in app_prompt
+    assert "App preset: quote calculator" in app_prompt
+    assert "App bar" in app_prompt
+    assert "award bar" in APP_BUILDING_RULES.lower()
+    assert "dead button" in APP_REVIEW_RULES.lower()
+    assert "5ff0d3" in APP_BUILDING_RULES
+    assert "violet" in APP_BUILDING_RULES.lower()
+    assert html_quick_audit(APP_HTML, kind="app") == []
+    assert award_bar_issues(APP_HTML, kind="app") == []
+
+    thin = APP_HTML.replace("/*" + " layout-polish " * 900 + "*/", "")
+    thin_issues = "\n".join(html_quick_audit(thin, kind="app")).lower()
+    assert "thin draft" in thin_issues
+    broken = (
+        APP_HTML.replace("#5ff0d3", "#ff0000")
+        .replace("95,240,211", "255,0,0")
+        .replace("addEventListener", "noop")
+        .replace("<svg", "<span")
+        .replace("</svg>", "</span>")
+    )
+    broken_issues = "\n".join(html_quick_audit(broken, kind="app")).lower()
+    assert "teal primary accent" in broken_issues
+    assert "no event handlers" in broken_issues
+    assert "no real svg icons" in broken_issues
+
+
+@pytest.mark.anyio
+async def test_app_build_review_publish_and_no_sale_watch(tmp_path) -> None:
+    polished = APP_HTML.replace("Instant quote calculator", "Instant moving quote")
+    gateway = FakeGateway([APP_HTML, GOOD_HTML, polished])
+    app, _, _, _ = build_app(tmp_path, gateway=gateway)
+    async with client_for(app) as client:
+        created = (
+            await client.post(
+                "/api/built-sites",
+                json={
+                    "prompt": "A quote calculator app for a Toronto moving company",
+                    "preset": "quote calculator",
+                },
+            )
+        ).json()
+        assert created["status"] == "ready"
+        assert created["kind"] == "app"
+        assert gateway.calls[0]["context"] == APP_BUILDING_RULES
+        build_text = gateway.calls[0]["history"][-1]["content"]
+        assert "working single-page web app" in build_text
+        assert "App preset: quote calculator" in build_text
+
+        # An explicit Site pick overrides app-sounding prompt words.
+        site = (
+            await client.post(
+                "/api/built-sites",
+                json={"prompt": "A dashboard for a bakery", "kind": "site"},
+            )
+        ).json()
+        assert site["kind"] == "site"
+        assert gateway.calls[1]["context"] == WEBSITE_BUILDING_RULES
+
+        reviewed = await client.post(
+            f"/api/built-sites/{created['id']}/review",
+            json={
+                "audit": {
+                    "issues": [
+                        "Phone 390px: dead button(s) did not change state — Save request."
+                    ]
+                }
+            },
+        )
+        assert reviewed.status_code == 200, reviewed.text
+        body = reviewed.json()
+        assert body["reviewed"] is True
+        assert body["changed"] is True
+        assert body["site"]["kind"] == "app"
+        assert "Instant moving quote" in body["site"]["html"]
+        assert gateway.calls[2]["context"] == APP_REVIEW_RULES
+        review_text = gateway.calls[2]["history"][-1]["content"].lower()
+        assert "dead button" in review_text
+        assert "single-page app" in review_text
+
+        watch = await client.post(
+            f"/api/built-sites/{created['id']}/watches",
+            json={"url": "https://example.com/item"},
+        )
+        assert watch.status_code == 409
+        assert "not apps" in watch.json()["detail"].lower()
+        watch_check = await client.post(
+            f"/api/built-sites/{created['id']}/watches/check"
+        )
+        assert watch_check.status_code == 409
+
+        duplicate = await client.post(f"/api/built-sites/{created['id']}/duplicate")
+        assert duplicate.status_code == 201
+        assert duplicate.json()["kind"] == "app"
+
+        published = await client.post(f"/api/built-sites/{created['id']}/publish")
+        assert published.status_code == 200, published.text
+        slug = published.json()["slug"]
+        public = await client.get(f"/s/{slug}")
+        assert public.status_code == 200
+        assert "Instant moving quote" in public.text
+        unpublished = await client.post(f"/api/built-sites/{created['id']}/unpublish")
+        assert unpublished.status_code == 200
+        assert unpublished.json()["published"] is False
+        assert (await client.get(f"/s/{slug}")).status_code == 404

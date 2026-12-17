@@ -17,6 +17,8 @@ from html.parser import HTMLParser
 from typing import Any, Final
 
 from app.services.site_design import (
+    APP_BUILDING_RULES,
+    APP_REVIEW_RULES,
     DEFAULT_VIBE,
     SITE_REVIEW_RULES,
     VIBES,
@@ -158,6 +160,38 @@ class _SectionSkeletonParser(HTMLParser):
             self._base_depth = 0
 
 
+APP_KIND_WORDS = re.compile(
+    r"\b(?:apps?|web\s*apps?|applications?|tools?|dashboards?|portals?|calculators?"
+    r"|trackers?|planners?|inventory|kanban|task\s+boards?|booking\s+systems?"
+    r"|schedulers?|crm)\b",
+    re.IGNORECASE,
+)
+_FORM_WORD = re.compile(r"\bforms?\b", re.IGNORECASE)
+_SITE_WORDS = re.compile(
+    r"\b(?:websites?|web\s+sites?|landing\s+pages?|web\s+pages?|homepages?"
+    r"|portfolios?|brochures?)\b",
+    re.IGNORECASE,
+)
+
+
+def clean_kind(value: str | None) -> str:
+    """Return 'app' or 'site'; unknown or empty values default to 'site'."""
+    cleaned = " ".join((value or "").split()).lower()[:20]
+    return "app" if cleaned in {"app", "apps", "application", "web app"} else "site"
+
+
+def detect_kind(prompt: str | None) -> str:
+    """Detect an app request from plain words in the prompt."""
+    text = " ".join((prompt or "").split())
+    if not text:
+        return "site"
+    if APP_KIND_WORDS.search(text):
+        return "app"
+    if _FORM_WORD.search(text) and not _SITE_WORDS.search(text):
+        return "app"
+    return "site"
+
+
 def clean_prompt(value: str) -> str:
     cleaned = " ".join((value or "").split())
     if not cleaned:
@@ -190,11 +224,17 @@ def clean_instruction(value: str | None) -> str:
     return cleaned
 
 
-def fallback_title(prompt: str, preset: str | None = None) -> str:
+def fallback_title(
+    prompt: str, preset: str | None = None, kind: str | None = "site"
+) -> str:
     cleaned = " ".join((prompt or "").split())
     preset_name = clean_preset(preset)
+    is_app = clean_kind(kind) == "app"
     if not cleaned:
-        cleaned = f"{preset_name.title()} website" if preset_name else "Untitled site"
+        if preset_name:
+            cleaned = f"{preset_name.title()} {'app' if is_app else 'website'}"
+        else:
+            cleaned = "Untitled app" if is_app else "Untitled site"
     if len(cleaned) <= 72:
         title = cleaned
     else:
@@ -204,7 +244,47 @@ def fallback_title(prompt: str, preset: str | None = None) -> str:
     return title[:TITLE_LIMIT]
 
 
-def build_prompt(prompt: str, preset: str | None = None, vibe: str | None = None) -> str:
+def _build_app_prompt(prompt: str, preset: str | None, vibe: str | None) -> str:
+    cleaned_prompt = clean_prompt(prompt)
+    preset_name = clean_preset(preset)
+    vibe_name = clean_vibe(vibe)
+    parts = [
+        "Build a complete working single-page web app from this brief. This is an app, not a marketing landing page.",
+        f"Design vibe: {vibe_label(vibe_name)}\n{vibe_directive(vibe_name)}",
+    ]
+    if preset_name:
+        parts.append(f"App preset: {preset_name}")
+    parts.append(f"Brief:\n{cleaned_prompt}")
+    parts.append(
+        "Plan quietly before writing code:\n"
+        "- App type, brand name, audience and the one job the app does. Open directly into the working tool, not a sales hero.\n"
+        "- Clean app shell: compact sidebar or topbar with real SVG icon nav, status/account chip, and a main workspace of rounded cards, tables, boards or panels.\n"
+        "- Palette: teal primary #5ff0d3 with small violet accents (#a78bfa or #8b5cf6), deep ink or warm off-white neutrals, tinted surfaces. Never a purple wash.\n"
+        "- Rounded scale: 20-28px cards, 12-16px controls, pill buttons and labels; no sharp 0-4px main surfaces.\n"
+        "- One distinctive display Google Font + one clean body Google Font.\n"
+        "- Realistic sample data and useful defaults so the app looks alive on first load.\n"
+        "- Working state in JS: every button, tab, filter, toggle, calculator input and form submit changes state or content. No dead buttons or dead links.\n"
+        "- Forms call preventDefault, validate fields and show inline confirmation or errors. localStorage is wrapped in try/catch with an in-memory fallback.\n"
+        "- Motion where it helps (entrance fades, hover lifts, count-ups, toasts, progress bars) plus prefers-reduced-motion.\n"
+        "- Accessible labels, aria states, visible :focus-visible styles, responsive 1440px and 390px with no sideways scroll.\n"
+        "- Full finish: 12,000-28,000 characters of HTML/CSS/JS under 60,000 characters. Do not stop at a thin sketch."
+    )
+    parts.append(
+        "App bar: polished product UI with rounded shapes, teal primary #5ff0d3 and small violet accents, "
+        "real inline SVG icons, no emoji, no filler, no external images or network calls, and zero console errors. "
+        "Every control must actually work. Return only the complete HTML document."
+    )
+    return "\n\n".join(parts)
+
+
+def build_prompt(
+    prompt: str,
+    preset: str | None = None,
+    vibe: str | None = None,
+    kind: str | None = "site",
+) -> str:
+    if clean_kind(kind) == "app":
+        return _build_app_prompt(prompt, preset, vibe)
     cleaned_prompt = clean_prompt(prompt)
     preset_name = clean_preset(preset)
     vibe_name = clean_vibe(vibe)
@@ -241,7 +321,7 @@ def build_prompt(prompt: str, preset: str | None = None, vibe: str | None = None
     return "\n\n".join(parts)
 
 
-def revise_prompt(
+def _revise_app_prompt(
     current_html: str,
     original_prompt: str,
     *,
@@ -250,6 +330,68 @@ def revise_prompt(
     instruction: str | None = None,
     vibe: str | None = None,
 ) -> str:
+    cleaned_prompt = clean_prompt(original_prompt)
+    vibe_name = clean_vibe(vibe)
+    if mode == "followup":
+        change = clean_instruction(instruction)
+        task = (
+            f"Apply this change from the owner to the current app: {change}. "
+            "Keep the rest of the app's features, working controls, state, sample data, "
+            "rounded visual language and scripts unless the change requires touching them. "
+            "Return the complete updated HTML document, not only the changed part."
+        )
+    elif mode == "section":
+        target = clean_section(section)
+        if not target:
+            raise ValueError("Choose a section to regenerate.")
+        task = (
+            f"Rewrite only the app view or panel identified by “{target}”. Keep every "
+            "other view, working control, state handler and script the same. Make the "
+            "view polished and useful, never a plain block stack. Return the complete "
+            "updated HTML document, not only the panel."
+        )
+    elif mode == "different":
+        task = (
+            "Make this app clearly different and more polished than the current version. "
+            "Use a fresh visual concept, app shell, layout and sample data presentation, "
+            "while keeping the same core purpose, features, working controls and design "
+            "vibe from the original brief. Every button, tab, form and calculator must "
+            "still work. Return the complete updated HTML document."
+        )
+    else:
+        raise ValueError(
+            "Choose whether to apply a change, redo one section or make the app different."
+        )
+    return (
+        "You are updating an existing complete single-page web app.\n\n"
+        f"Original brief:\n{cleaned_prompt}\n\n"
+        f"Design vibe: {vibe_label(vibe_name)}\n{vibe_directive(vibe_name)}\n\n"
+        f"Current HTML:\n<current_app>\n{current_html}\n</current_app>\n\n"
+        f"Task:\n{task}\n\n"
+        "Follow every rule for a complete, self-contained HTML app document. Return "
+        "only the full updated HTML document."
+    )
+
+
+def revise_prompt(
+    current_html: str,
+    original_prompt: str,
+    *,
+    mode: str,
+    section: str | None = None,
+    instruction: str | None = None,
+    vibe: str | None = None,
+    kind: str | None = "site",
+) -> str:
+    if clean_kind(kind) == "app":
+        return _revise_app_prompt(
+            current_html,
+            original_prompt,
+            mode=mode,
+            section=section,
+            instruction=instruction,
+            vibe=vibe,
+        )
     cleaned_prompt = clean_prompt(original_prompt)
     vibe_name = clean_vibe(vibe)
     if mode == "followup":
@@ -296,7 +438,7 @@ def revise_prompt(
     )
 
 
-def review_prompt(
+def _review_app_prompt(
     current_html: str,
     original_prompt: str,
     audit_text: str,
@@ -306,6 +448,86 @@ def review_prompt(
     has_image: bool = False,
     second_pass: bool = False,
 ) -> str:
+    cleaned_prompt = clean_prompt(original_prompt)
+    vibe_name = clean_vibe(vibe)
+    issues = "\n".join(f"- {item}" for item in (static_issues or []) if item)
+    if not issues:
+        issues = "- No extra static issues were found; judge the screenshots and audit for craft."
+    image_note = (
+        "Attached is ONE contact sheet made from real browser screenshots: desktop 1440px "
+        "top and mid-page, and phone 390px top and mid-page. Look at it directly before "
+        "deciding what to fix."
+        if has_image
+        else "Screenshots are not attached in this run. Use the browser audit and the HTML; "
+        "be careful not to remove anything that already works."
+    )
+    return (
+        "Review this generated single-page app as a product designer and QA engineer before "
+        "the owner sees it. Fix real weaknesses and return the complete polished HTML "
+        "document.\n\n"
+        f"Original brief:\n{cleaned_prompt}\n\n"
+        f"Design vibe: {vibe_label(vibe_name)}\n{vibe_directive(vibe_name)}\n\n"
+        f"{image_note}\n\n"
+        f"Browser audit (1440px and 390px, including control tests):\n<audit>\n{audit_text}\n</audit>\n\n"
+        f"Static checks:\n{issues}\n\n"
+        + (
+            "SECOND PASS - THE FIRST REVIEW LEFT APP-BAR GAPS:\n"
+            "The previous review pass did not clear the static checks listed above. "
+            "Fix every one of them in this pass instead of only tweaking colours or copy: "
+            "if the app is thin, rebuild it at 12,000-28,000 characters with a clean app "
+            "shell, working controls, sample data, rounded surfaces, teal primary #5ff0d3 "
+            "with small violet accents, real SVG icons, motion and focus styles; keep all "
+            "real features and return the complete polished HTML under 60,000 characters.\n\n"
+            if second_pass
+            else ""
+        )
+        + "Current HTML:\n<current_app>\n"
+        f"{current_html}\n</current_app>\n\n"
+        "App bar: this must feel like a polished product, not a marketing page or a plain "
+        "wireframe. Clean app layout (sidebar/topbar plus card grid), rounded shapes, teal "
+        "primary #5ff0d3 with small violet accents, real inline SVG icons, no emoji, no "
+        "filler, and every control actually working. Judge the screenshots harshly. If the "
+        "app looks bland, cramped, empty or broken, rework it substantially before returning "
+        "it. Never return the current HTML unchanged when the static checks report a thin "
+        "draft, missing interactive controls, no working JavaScript, almost no rounded "
+        "corners, no motion, missing teal accent or missing SVG icons.\n\n"
+        "Before returning, verify the new HTML meets the full delivery bar: 12,000-28,000 "
+        "characters, a clean app shell, working buttons/tabs/forms/calculators, state that "
+        "changes visibly, localStorage wrapped in try/catch with an in-memory fallback, "
+        "rounded surfaces, teal primary #5ff0d3 with small violet accents, real SVG icons, "
+        "motion with prefers-reduced-motion, visible :focus-visible styles and accessible "
+        "labels.\n\n"
+        "Look for and fix: dead buttons or dead forms that did not change state, dead links, "
+        "console errors, sideways scroll or overflowing elements, missing labels, low "
+        "contrast, missing focus styles, missing reduced-motion fallback, emoji, filler copy, "
+        "missing teal accent, missing SVG icons, external images or network calls, and "
+        "anything in the screenshots that looks broken, cramped, empty, bland or template-made. "
+        "Keep real features, sample data and working code. Do not shorten the app to hide "
+        "problems. Return ONLY the complete corrected HTML document."
+    )
+
+
+def review_prompt(
+    current_html: str,
+    original_prompt: str,
+    audit_text: str,
+    *,
+    vibe: str | None = None,
+    static_issues: list[str] | None = None,
+    has_image: bool = False,
+    second_pass: bool = False,
+    kind: str | None = "site",
+) -> str:
+    if clean_kind(kind) == "app":
+        return _review_app_prompt(
+            current_html,
+            original_prompt,
+            audit_text,
+            vibe=vibe,
+            static_issues=static_issues,
+            has_image=has_image,
+            second_pass=second_pass,
+        )
     cleaned_prompt = clean_prompt(original_prompt)
     vibe_name = clean_vibe(vibe)
     issues = "\n".join(f"- {item}" for item in (static_issues or []) if item)
@@ -544,7 +766,130 @@ def _repeated_section_layouts(document: str) -> tuple[int, int]:
     return repeated, len(signatures)
 
 
-def html_quick_audit(html: str) -> list[str]:
+def _app_quick_audit(html: str) -> list[str]:
+    """Static checks for a generated single-page app."""
+    issues: list[str] = []
+    document = html or ""
+    if len(document) > 60_000:
+        issues.append(
+            f"Document is {len(document):,} characters; keep it under 60,000."
+        )
+    if not re.search(r'<meta[^>]+name=["\']viewport["\']', document, re.IGNORECASE):
+        issues.append('Missing <meta name="viewport" content="width=device-width, initial-scale=1">.')
+    if not _TITLE_PATTERN.search(document):
+        issues.append("Missing a descriptive <title> for the app.")
+    if len(document) < 9_000:
+        issues.append(
+            f"App is only {len(document):,} characters; this is a thin draft, not a "
+            "finished app. Expand the app shell, working views, sample data and styles "
+            "(target 12,000-28,000 characters)."
+        )
+
+    styles = " ".join(_STYLE_PATTERN.findall(document))
+    scripts = " ".join(_SCRIPT_PATTERN.findall(document))
+    visible = _visible_text(document)
+
+    controls = len(
+        re.findall(
+            r"<button\b|<input\b|<select\b|<textarea\b|role=[\"'](?:tab|switch|slider)[\"']",
+            document,
+            re.IGNORECASE,
+        )
+    )
+    if controls < 4:
+        issues.append(
+            f"Only {controls} interactive control(s) found; a working app needs real "
+            "buttons, inputs, tabs or forms that change state."
+        )
+    if not re.search(r"<script\b", document, re.IGNORECASE):
+        issues.append("No working JavaScript found; the app needs inline JS for its controls.")
+    elif not re.search(
+        r"addEventListener|onclick|onchange|onsubmit|oninput|onkeydown|onkeyup|\bon[a-z]+\s*=",
+        scripts,
+        re.IGNORECASE,
+    ):
+        issues.append("No event handlers found in the app script; buttons and forms will not work.")
+
+    rounded_uses, large_uses, max_radius = _radius_audit(styles)
+    if rounded_uses < 3 or large_uses < 1:
+        issues.append(
+            f"Almost no rounded corners ({rounded_uses} rounded surface(s), "
+            f"{large_uses} large radius(es), max {max_radius:g}px). Use a rounded "
+            "scale: 20-28px cards, 12-16px controls, pill labels and buttons."
+        )
+    if not _has_motion(document, styles, scripts):
+        issues.append(
+            "No motion or interaction found. Add entrance fades, hover lifts, count-ups "
+            "or toasts with a prefers-reduced-motion fallback."
+        )
+    if not re.search(
+        r"#5ff0d3|rgb\(\s*95\s*,\s*240\s*,\s*211\s*\)|95\s*,\s*240\s*,\s*211",
+        document,
+        re.IGNORECASE,
+    ):
+        issues.append(
+            "Teal primary accent (#5ff0d3) not found; use teal as the main accent with "
+            "small violet accents."
+        )
+    if len(re.findall(r"<svg\b", document, re.IGNORECASE)) < 2:
+        issues.append(
+            "No real SVG icons found; use inline SVG icons for navigation and actions, not emoji."
+        )
+
+    if _FILLER_PATTERN.search(visible):
+        issues.append("Placeholder or generic filler copy found; replace it with real app copy and sample data.")
+    emoji = sorted(set(_EMOJI_PATTERN.findall(visible)))
+    if emoji:
+        issues.append(
+            "Emoji found in the app: " + " ".join(emoji[:5]) + ". Use inline SVG icons or none."
+        )
+
+    uses_google_fonts = bool(re.search(r"fonts\.googleapis\.com|fonts\.googleusercontent", document, re.IGNORECASE))
+    uses_font_face = bool(re.search(r"@font-face\b", styles, re.IGNORECASE))
+    if not uses_google_fonts and not uses_font_face:
+        issues.append("No display or body web font is loaded; the app falls back to system fonts.")
+
+    if not re.search(r"prefers-reduced-motion", document, re.IGNORECASE):
+        issues.append("No prefers-reduced-motion fallback found for animations.")
+    if not re.search(r":focus-visible|:focus\b", styles, re.IGNORECASE):
+        issues.append("No visible focus styles found for keyboard users.")
+
+    images = _IMG_TAG_PATTERN.findall(document)
+    missing_alt = sum(1 for tag in images if not _ALT_ATTR_PATTERN.search(tag))
+    if missing_alt:
+        issues.append(f"{missing_alt} <img> element(s) are missing an alt attribute.")
+    if _EXTERNAL_IMG_PATTERN.search(document):
+        issues.append("External image requests found; make the artwork inline or procedural.")
+    if re.search(r"\bfetch\s*\(|XMLHttpRequest|new\s+WebSocket", scripts, re.IGNORECASE):
+        issues.append("Network calls found in the app script; apps must work fully offline with local state.")
+    if re.search(r"<form\b[^>]*\baction\s*=\s*[\"']https?://", document, re.IGNORECASE):
+        issues.append("Form posts to an external URL; forms must stay local and show inline confirmation.")
+
+    ids = set(_ID_ATTR_PATTERN.findall(document))
+    dead_anchors: list[str] = []
+    for target in _HREF_ANCHOR_PATTERN.findall(document):
+        if not target:
+            dead_anchors.append("#")
+        elif target not in ids:
+            dead_anchors.append("#" + target)
+    if re.search(r"href\s*=\s*[\"']\s*[\"']|href\s*=\s*[\"']javascript:", document, re.IGNORECASE):
+        dead_anchors.append("empty or javascript link")
+    if dead_anchors:
+        unique = sorted(set(dead_anchors))
+        issues.append(
+            "Dead links found: " + ", ".join(unique[:5]) + ". Use real buttons or real destinations."
+        )
+    return issues
+
+
+def html_quick_audit(html: str, kind: str | None = "site") -> list[str]:
+    """Static checks that work without a browser."""
+    if clean_kind(kind) == "app":
+        return _app_quick_audit(html)
+    return _site_quick_audit(html)
+
+
+def _site_quick_audit(html: str) -> list[str]:
     """Static checks that work without a browser.
 
     The frontend sends a real browser audit; these checks keep the backend
@@ -661,8 +1006,24 @@ def html_quick_audit(html: str) -> list[str]:
     return issues
 
 
-def award_bar_issues(html: str) -> list[str]:
+def award_bar_issues(html: str, kind: str | None = "site") -> list[str]:
     """Return only the static gaps that fail the award-bar design checks."""
+    if clean_kind(kind) == "app":
+        prefixes = (
+            "Almost no rounded corners",
+            "No motion or interaction found",
+            "App is only ",
+            "Document is ",
+            "Only ",
+            "No working JavaScript",
+            "No event handlers",
+            "No interactive controls",
+            "Teal primary accent",
+            "No real SVG icons",
+        )
+        return [
+            issue for issue in html_quick_audit(html, kind="app") if issue.startswith(prefixes)
+        ]
     prefixes = (
         "Almost no rounded corners",
         "No real visual artwork found",
@@ -737,6 +1098,8 @@ def provider_failure_message(exc: BaseException) -> str:
 
 
 __all__ = [
+    "APP_BUILDING_RULES",
+    "APP_REVIEW_RULES",
     "AUDIT_TEXT_LIMIT",
     "BUILD_MAX_TOKENS",
     "DEFAULT_VIBE",
@@ -758,6 +1121,8 @@ __all__ = [
     "WEBSITE_BUILDING_RULES",
     "build_prompt",
     "clean_instruction",
+    "clean_kind",
+    "detect_kind",
     "clean_preset",
     "clean_prompt",
     "clean_section",

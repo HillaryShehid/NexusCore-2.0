@@ -6,6 +6,10 @@
  * errors and measures layout, then posts the result back to this page.
  */
 
+import { APP_CONTROL_PROBE_JS, type AppControlAudit } from './appControlProbe'
+
+export type { AppControlAudit }
+
 export type SiteCheckViewport = {
   label: string
   width: number
@@ -20,6 +24,7 @@ export type SiteCheckViewport = {
   textLength: number
   viewportMeta: boolean
   detail: string
+  app?: AppControlAudit
 }
 
 export type SiteCheckItem = {
@@ -48,15 +53,22 @@ type ProbeMessage = {
   viewportMeta?: unknown
   errors?: unknown
   loaded?: unknown
+  app?: unknown
 }
 
 export const CHECK_WIDTHS = { desktop: 1440, phone: 390 } as const
 
-export function injectCheckProbe(html: string, token: string): string {
+export function injectCheckProbe(
+  html: string,
+  token: string,
+  isApp = false,
+): string {
   const safeToken = JSON.stringify(token)
   const probe = `<script data-nexus-check>
 (function () {
   var token = ${safeToken};
+  var isApp = ${isApp ? 'true' : 'false'};
+  ${APP_CONTROL_PROBE_JS}
   var errors = [];
   var originalError = console.error;
   console.error = function () {
@@ -78,9 +90,13 @@ export function injectCheckProbe(html: string, token: string): string {
     errors.push(('Unhandled promise rejection: ' + String(event && event.reason)).slice(0, 300));
   });
   var sent = false;
-  function send() {
+  async function send() {
     if (sent) return;
     sent = true;
+    var appAudit = null;
+    if (isApp) {
+      try { appAudit = await __nexusProbeAppControls(true); } catch (error) {}
+    }
     try {
       var doc = document.documentElement;
       var body = document.body;
@@ -94,7 +110,8 @@ export function injectCheckProbe(html: string, token: string): string {
         textLength: body ? String(body.innerText || '').trim().length : 0,
         viewportMeta: !!document.querySelector('meta[name="viewport"]'),
         errors: errors.slice(0, 8),
-        loaded: document.readyState === 'complete'
+        loaded: document.readyState === 'complete',
+        app: appAudit
       }, '*');
     } catch (error) {}
   }
@@ -141,6 +158,21 @@ export function parseCheckMessage(
   const textLength = Number(message.textLength) || 0
   const viewportMeta = Boolean(message.viewportMeta)
   const loaded = message.loaded !== false
+  const rawApp = message.app && typeof message.app === 'object' ? (message.app as Record<string, unknown>) : null
+  const app: AppControlAudit | undefined = rawApp
+    ? {
+        buttonsTested: Number(rawApp.buttonsTested) || 0,
+        buttonsWorking: Number(rawApp.buttonsWorking) || 0,
+        deadButtons: Array.isArray(rawApp.deadButtons) ? rawApp.deadButtons.map(String).slice(0, 6) : [],
+        formsTested: Number(rawApp.formsTested) || 0,
+        formsWorking: Number(rawApp.formsWorking) || 0,
+        deadForms: Array.isArray(rawApp.deadForms) ? rawApp.deadForms.map(String).slice(0, 4) : [],
+        tabsTested: Number(rawApp.tabsTested) || 0,
+        tabsWorking: Number(rawApp.tabsWorking) || 0,
+        deadLinks: Array.isArray(rawApp.deadLinks) ? rawApp.deadLinks.map(String).slice(0, 6) : [],
+        stateChanges: Number(rawApp.stateChanges) || 0,
+      }
+    : undefined
   const overflow = scrollWidth > innerWidth + 1
   const problems: string[] = []
   if (!loaded) problems.push('page did not finish loading')
@@ -164,6 +196,7 @@ export function parseCheckMessage(
     textLength,
     viewportMeta,
     detail: problems.length === 0 ? 'Renders cleanly.' : problems.join('; '),
+    ...(app ? { app } : {}),
   }
 }
 
@@ -225,6 +258,48 @@ export function buildCheckResult(
           : `Desktop ${desktop.scrollWidth}px, phone ${phone.scrollWidth}px.`,
     },
   ]
+  const appDesktop = desktop.app
+  const appPhone = phone.app
+  if (appDesktop || appPhone) {
+    const apps = [appDesktop, appPhone].filter((item): item is AppControlAudit => Boolean(item))
+    const buttonsTested = apps.reduce((sum, item) => sum + item.buttonsTested, 0)
+    const buttonsWorking = apps.reduce((sum, item) => sum + item.buttonsWorking, 0)
+    const formsTested = apps.reduce((sum, item) => sum + item.formsTested, 0)
+    const formsWorking = apps.reduce((sum, item) => sum + item.formsWorking, 0)
+    const tabsTested = apps.reduce((sum, item) => sum + item.tabsTested, 0)
+    const tabsWorking = apps.reduce((sum, item) => sum + item.tabsWorking, 0)
+    const deadButtons = Array.from(new Set(apps.flatMap((item) => item.deadButtons)))
+    const deadForms = Array.from(new Set(apps.flatMap((item) => item.deadForms)))
+    const deadLinks = Array.from(new Set(apps.flatMap((item) => item.deadLinks)))
+    const controlsPassed =
+      buttonsTested + formsTested + tabsTested > 0 &&
+      deadButtons.length === 0 &&
+      deadForms.length === 0 &&
+      (buttonsTested === 0 || buttonsWorking > 0) &&
+      (formsTested === 0 || formsWorking > 0) &&
+      (tabsTested === 0 || tabsWorking > 0)
+    const controlProblems: string[] = []
+    if (buttonsTested + formsTested + tabsTested === 0) controlProblems.push('no buttons, tabs or forms found')
+    if (deadButtons.length > 0) controlProblems.push(`dead buttons: ${deadButtons.slice(0, 3).join(', ')}`)
+    else if (buttonsTested > 0 && buttonsWorking === 0) controlProblems.push('no button changed state')
+    if (deadForms.length > 0) controlProblems.push(`dead forms: ${deadForms.slice(0, 2).join(', ')}`)
+    else if (formsTested > 0 && formsWorking === 0) controlProblems.push('no form changed state')
+    if (tabsTested > 0 && tabsWorking === 0) controlProblems.push('tabs did not switch panels')
+    checks.push({
+      id: 'controls',
+      label: 'Buttons, tabs and forms work',
+      passed: controlsPassed,
+      detail: controlsPassed
+        ? `${buttonsWorking}/${buttonsTested} buttons, ${tabsWorking}/${tabsTested} tabs and ${formsWorking}/${formsTested} forms changed state.`
+        : controlProblems.join('; '),
+    })
+    checks.push({
+      id: 'dead-links',
+      label: 'No dead links',
+      passed: deadLinks.length === 0,
+      detail: deadLinks.length === 0 ? 'No empty or placeholder links.' : `Dead links: ${deadLinks.slice(0, 4).join(', ')}.`,
+    })
+  }
   return {
     passed: checks.every((item) => item.passed),
     checkedAt: new Date().toISOString(),
@@ -236,7 +311,7 @@ export function buildCheckResult(
 
 export function runSiteCheck(
   html: string,
-  options: { timeoutMs?: number } = {},
+  options: { timeoutMs?: number; kind?: 'site' | 'app' } = {},
 ): Promise<SiteCheckResult> {
   const timeoutMs = options.timeoutMs ?? 9000
   if (
@@ -264,7 +339,7 @@ export function runSiteCheck(
     item.frame.setAttribute('tabindex', '-1')
     item.frame.setAttribute('title', `Site check ${item.label}`)
     item.frame.style.cssText = `width:${item.width}px;height:900px;border:0;`
-    item.frame.srcdoc = injectCheckProbe(html, token)
+    item.frame.srcdoc = injectCheckProbe(html, token, options.kind === 'app')
     host.appendChild(item.frame)
   }
   document.body.appendChild(host)
