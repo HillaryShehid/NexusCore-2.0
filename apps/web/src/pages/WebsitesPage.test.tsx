@@ -72,6 +72,21 @@ function summaryOf(site: BuiltSite): BuiltSiteSummary {
     published: site.published,
     slug: site.slug,
     published_at: site.published_at,
+    publish_provider: site.publish_provider,
+    worker_name: site.worker_name,
+    worker_url: site.worker_url,
+    publish_status: site.publish_status,
+    publish_error: site.publish_error,
+    last_published_at: site.last_published_at,
+    custom_domain: site.custom_domain,
+    domain_status: site.domain_status,
+    domain_zone_id: site.domain_zone_id,
+    domain_zone_name: site.domain_zone_name,
+    domain_worker_domain_id: site.domain_worker_domain_id,
+    domain_error: site.domain_error,
+    domain_checked_at: site.domain_checked_at,
+    domain_connected_at: site.domain_connected_at,
+    domain_dns_records: site.domain_dns_records,
     created_at: site.created_at,
     updated_at: site.updated_at,
   }
@@ -88,7 +103,13 @@ type MockOptions = {
   initial?: BuiltSite[]
   build?: (body: Record<string, unknown>, init?: RequestInit) => Response | Promise<Response>
   revise?: (id: string, body: Record<string, unknown>) => Response | Promise<Response>
-  publish?: Response
+  publish?: (id: string, body: Record<string, unknown>) => Response | Promise<Response>
+  workerName?: (id: string, body: Record<string, unknown>) => Response | Promise<Response>
+  domain?: (
+    id: string,
+    action: 'connect' | 'status' | 'remove',
+    body: Record<string, unknown>,
+  ) => Response | Promise<Response>
 }
 
 function installApi(options: MockOptions = {}) {
@@ -170,7 +191,7 @@ function installApi(options: MockOptions = {}) {
     if (id && action === 'publish' && method === 'POST') {
       const site = sites.find((item) => item.id === id)
       if (!site) return jsonResponse({ detail: 'Missing site.' }, 404)
-      if (options.publish) return options.publish
+      if (options.publish) return options.publish(id, body ?? {})
       const next = {
         ...site,
         published: true,
@@ -183,9 +204,129 @@ function installApi(options: MockOptions = {}) {
     if (id && action === 'unpublish' && method === 'POST') {
       const site = sites.find((item) => item.id === id)
       if (!site) return jsonResponse({ detail: 'Missing site.' }, 404)
-      const next = { ...site, published: false, published_at: null }
+      const next = {
+        ...site,
+        published: false,
+        published_at: null,
+        publish_status: 'unpublished',
+        domain_status: site.custom_domain ? 'unpublished' : '',
+      }
       sites = sites.map((item) => (item.id === id ? next : item))
       return jsonResponse(next)
+    }
+    if (id && action === 'worker-name' && method === 'PATCH') {
+      const site = sites.find((item) => item.id === id)
+      if (!site) return jsonResponse({ detail: 'Missing site.' }, 404)
+      if (options.workerName) return options.workerName(id, body ?? {})
+      const name = String(body?.worker_name ?? '').toLowerCase()
+      const next = {
+        ...site,
+        worker_name: name,
+        worker_url: `https://${name}.hilalinventions.workers.dev`,
+      }
+      sites = sites.map((item) => (item.id === id ? next : item))
+      return jsonResponse(next)
+    }
+    if (id && action === 'domain') {
+      const site = sites.find((item) => item.id === id)
+      if (!site) return jsonResponse({ detail: 'Missing site.' }, 404)
+      if (method === 'POST' && options.domain) {
+        return options.domain(id, 'connect', body ?? {})
+      }
+      if (method === 'GET' && options.domain) {
+        return options.domain(id, 'status', body ?? {})
+      }
+      if (method === 'DELETE' && options.domain) {
+        return options.domain(id, 'remove', body ?? {})
+      }
+      if (method === 'POST') {
+        const domain = String(body?.domain ?? '').toLowerCase()
+        const next = {
+          ...site,
+          custom_domain: domain,
+          domain_status: 'pending_dns',
+          domain_dns_records: [
+            {
+              type: 'CNAME',
+              name: domain,
+              target: `${site.worker_name}.hilalinventions.workers.dev`,
+              proxied: null,
+              note: "Add this at the customer's domain registrar.",
+            },
+          ],
+        }
+        sites = sites.map((item) => (item.id === id ? next : item))
+        return jsonResponse({
+          site_id: id,
+          domain,
+          status: 'pending_dns',
+          connected: false,
+          live_url: null,
+          worker_url: site.worker_url ?? null,
+          zone_in_account: false,
+          dns_records: next.domain_dns_records,
+          nameservers: [],
+          instructions: `At the domain registrar, add a CNAME record: name ${domain}, target ${next.domain_dns_records[0].target}.`,
+          customer_message: `To connect ${domain} to your website, add this CNAME record at your domain registrar: ${domain} -> ${next.domain_dns_records[0].target}. Tell me when it is saved.`,
+          message: 'Add the DNS record below at the customer\'s registrar, then press Check again.',
+          error: null,
+          checked_at: '2026-12-15T12:40:00+00:00',
+        })
+      }
+      if (method === 'GET') {
+        const next = {
+          ...site,
+          domain_status: 'live',
+          domain_dns_records: [],
+          domain_connected_at: '2026-12-15T12:45:00+00:00',
+          domain_checked_at: '2026-12-15T12:45:00+00:00',
+        }
+        sites = sites.map((item) => (item.id === id ? next : item))
+        return jsonResponse({
+          site_id: id,
+          domain: site.custom_domain ?? null,
+          status: 'live',
+          connected: true,
+          live_url: `https://${site.custom_domain}`,
+          worker_url: site.worker_url ?? null,
+          zone_in_account: false,
+          dns_records: [],
+          nameservers: [],
+          instructions: null,
+          customer_message: null,
+          message: 'Domain is connected. DNS now points to your Worker.',
+          error: null,
+          checked_at: '2026-12-15T12:45:00+00:00',
+        })
+      }
+      if (method === 'DELETE') {
+        const next = {
+          ...site,
+          custom_domain: '',
+          domain_status: '',
+          domain_dns_records: [],
+          domain_error: null,
+          domain_checked_at: null,
+          domain_connected_at: null,
+        }
+        sites = sites.map((item) => (item.id === id ? next : item))
+        return jsonResponse({
+          site_id: id,
+          domain: null,
+          status: 'none',
+          connected: false,
+          live_url: null,
+          worker_url: site.worker_url ?? null,
+          zone_in_account: false,
+          dns_records: [],
+          nameservers: [],
+          instructions: null,
+          customer_message: null,
+          message: 'Custom domain removed.',
+          error: null,
+          checked_at: null,
+        })
+      }
     }
     if (id && action === 'duplicate' && method === 'POST') {
       const site = sites.find((item) => item.id === id)
@@ -522,5 +663,231 @@ describe('Websites builder page', () => {
     expect(screen.queryByRole('heading', { name: 'Writing your site…' })).not.toBeInTheDocument()
     expect(container.querySelector('iframe')).toBeNull()
     expect(screen.getByRole('button', { name: 'Build site' })).toBeEnabled()
+  })
+
+  it('shows the Worker URL on the card and preview, republishes and renames the Worker', async () => {
+    const writeText = vi.fn(async (_value: string) => undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    })
+    const published = makeSite({
+      published: true,
+      slug: 'site-abc123',
+      published_at: '2026-12-15T12:20:00+00:00',
+      publish_provider: 'cloudflare_worker',
+      worker_name: 'harbor-coffee',
+      worker_url: 'https://harbor-coffee.hilalinventions.workers.dev',
+      publish_status: 'live',
+      last_published_at: '2026-12-15T12:20:00+00:00',
+    })
+    const { requests } = installApi({
+      initial: [published],
+      publish: () =>
+        jsonResponse({
+          ...published,
+          last_published_at: '2026-12-15T12:25:00+00:00',
+        }),
+      workerName: (_id, body) => {
+        const name = String(body.worker_name ?? '')
+        return jsonResponse({
+          ...published,
+          worker_name: name,
+          worker_url: `https://${name}.hilalinventions.workers.dev`,
+        })
+      },
+    })
+    render(<WebsitesPage />)
+    await screen.findByRole('heading', { level: 2, name: 'Harbor Coffee' })
+
+    const previewWorkerLink = screen.getByRole('link', {
+      name: 'https://harbor-coffee.hilalinventions.workers.dev',
+    })
+    expect(previewWorkerLink).toHaveAttribute(
+      'href',
+      'https://harbor-coffee.hilalinventions.workers.dev',
+    )
+    expect(screen.getByRole('link', { name: /\/s\/site-abc123$/ })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/\/s\/site-abc123$/),
+    )
+    expect(
+      screen.getByRole('link', { name: 'Open live Worker site for Harbor Coffee' }),
+    ).toHaveAttribute('href', 'https://harbor-coffee.hilalinventions.workers.dev')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy link' }))
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(
+        'https://harbor-coffee.hilalinventions.workers.dev',
+      ),
+    )
+    expect(await screen.findByText('Public link copied.')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Republish' }))
+    expect(
+      await screen.findByText('Site republished. The Worker now serves the latest version.'),
+    ).toBeInTheDocument()
+    expect(
+      requests.filter(
+        (item) => item.method === 'POST' && item.url === '/api/built-sites/site-1/publish',
+      ),
+    ).toHaveLength(1)
+
+    const nameInput = screen.getByLabelText(/Worker name/)
+    expect(nameInput).toHaveValue('harbor-coffee')
+    fireEvent.change(nameInput, { target: { value: 'harbor-coffee-new' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save name' }))
+    expect(
+      await screen.findByText(
+        'Worker name saved. The live Worker and custom domain were updated.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      requests.find(
+        (item) =>
+          item.method === 'PATCH' && item.url === '/api/built-sites/site-1/worker-name',
+      )?.body,
+    ).toEqual({ worker_name: 'harbor-coffee-new' })
+    expect(
+      screen.getByRole('link', { name: 'https://harbor-coffee-new.hilalinventions.workers.dev' }),
+    ).toHaveAttribute('href', 'https://harbor-coffee-new.hilalinventions.workers.dev')
+  })
+
+  it('connects a domain, shows DNS records and customer text, checks again and removes it', async () => {
+    const writeText = vi.fn(async (_value: string) => undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    })
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const published = makeSite({
+      published: true,
+      slug: 'site-abc123',
+      published_at: '2026-12-15T12:20:00+00:00',
+      publish_provider: 'cloudflare_worker',
+      worker_name: 'harbor-coffee',
+      worker_url: 'https://harbor-coffee.hilalinventions.workers.dev',
+      publish_status: 'live',
+      last_published_at: '2026-12-15T12:20:00+00:00',
+    })
+    const { requests } = installApi({ initial: [published] })
+    render(<WebsitesPage />)
+    await screen.findByRole('heading', { level: 2, name: 'Harbor Coffee' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Connect domain' }))
+    fireEvent.change(screen.getByLabelText('Customer domain'), {
+      target: { value: 'shopname.ca' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Connect domain' }))
+
+    expect(await screen.findByText('Waiting for DNS')).toBeInTheDocument()
+    expect(screen.getByText('harbor-coffee.hilalinventions.workers.dev')).toBeInTheDocument()
+    expect(screen.getByText(/To connect shopname\.ca to your website/)).toBeInTheDocument()
+    expect(screen.getByText(/At the domain registrar, add a CNAME record/)).toBeInTheDocument()
+    expect(
+      requests.some(
+        (item) => item.method === 'POST' && item.url === '/api/built-sites/site-1/domain',
+      ),
+    ).toBe(true)
+
+    const copyButtons = screen.getAllByRole('button', { name: 'Copy' })
+    fireEvent.click(copyButtons[2])
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith('harbor-coffee.hilalinventions.workers.dev'),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Copy message' }))
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(
+        expect.stringContaining('To connect shopname.ca to your website'),
+      ),
+    )
+    expect(await screen.findByText('Customer message copied.')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
+    expect(await screen.findByText('Live')).toBeInTheDocument()
+    expect(await screen.findByText('Domain shopname.ca is live.')).toBeInTheDocument()
+    expect(
+      requests.some(
+        (item) =>
+          item.method === 'GET' && item.url === '/api/built-sites/site-1/domain/status',
+      ),
+    ).toBe(true)
+    expect(
+      screen.getAllByRole('link', { name: 'https://shopname.ca' }).length,
+    ).toBeGreaterThan(0)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove domain' }))
+    expect(await screen.findByText('Custom domain removed.')).toBeInTheDocument()
+    expect(
+      requests.some(
+        (item) => item.method === 'DELETE' && item.url === '/api/built-sites/site-1/domain',
+      ),
+    ).toBe(true)
+    expect(screen.getByRole('button', { name: 'Connect domain' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'https://shopname.ca' })).not.toBeInTheDocument()
+  })
+
+  it('shows a Cloudflare publish failure with the Render fallback still live', async () => {
+    const failed = makeSite({
+      published: true,
+      slug: 'site-abc123',
+      published_at: '2026-12-15T12:20:00+00:00',
+      publish_provider: 'cloudflare_worker',
+      worker_name: 'harbor-coffee',
+      worker_url: 'https://harbor-coffee.hilalinventions.workers.dev',
+      publish_status: 'failed',
+      publish_error: 'Cloudflare rejected the Worker upload: 10000: bad token',
+    })
+    installApi({
+      initial: [makeSite()],
+      publish: () => jsonResponse(failed),
+    })
+    render(<WebsitesPage />)
+    await screen.findByRole('heading', { level: 2, name: 'Harbor Coffee' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+    expect(
+      (await screen.findAllByText('Cloudflare rejected the Worker upload: 10000: bad token'))
+        .length,
+    ).toBeGreaterThan(0)
+    expect(screen.getByRole('link', { name: /\/s\/site-abc123$/ })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/\/s\/site-abc123$/),
+    )
+    expect(screen.getByText('Fallback live')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Connect domain' })).not.toBeInTheDocument()
+  })
+
+  it('shows a plain error when a domain is already bound to another site', async () => {
+    const published = makeSite({
+      published: true,
+      slug: 'site-abc123',
+      published_at: '2026-12-15T12:20:00+00:00',
+      publish_provider: 'cloudflare_worker',
+      worker_name: 'harbor-coffee',
+      worker_url: 'https://harbor-coffee.hilalinventions.workers.dev',
+      publish_status: 'live',
+    })
+    installApi({
+      initial: [published],
+      domain: () =>
+        jsonResponse(
+          { detail: 'That domain is already connected to “Other Cafe”. Remove it there first.' },
+          409,
+        ),
+    })
+    render(<WebsitesPage />)
+    await screen.findByRole('heading', { level: 2, name: 'Harbor Coffee' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Connect domain' }))
+    fireEvent.change(screen.getByLabelText('Customer domain'), {
+      target: { value: 'shopname.ca' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Connect domain' }))
+    expect(
+      await screen.findByText(
+        'That domain is already connected to “Other Cafe”. Remove it there first.',
+      ),
+    ).toBeInTheDocument()
   })
 })

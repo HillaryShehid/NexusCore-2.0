@@ -8,6 +8,7 @@ stable slug while the row belongs to its account.
 
 from __future__ import annotations
 
+import json
 import secrets
 from contextlib import closing
 from datetime import datetime, timezone
@@ -47,6 +48,31 @@ def _summary(row: Any) -> dict[str, Any]:
     data["vibe"] = clean_vibe(str(data.get("vibe") or DEFAULT_VIBE))
     preset = clean_preset(str(data.get("preset") or ""))
     data["preset"] = preset
+    data["publish_provider"] = str(
+        data.get("publish_provider") or ("render" if data["published"] else "")
+    )
+    data["worker_name"] = str(data.get("worker_name") or "")
+    data["worker_url"] = str(data.get("worker_url") or "")
+    data["publish_status"] = str(
+        data.get("publish_status") or ("live" if data["published"] else "")
+    )
+    data["publish_error"] = data.get("publish_error") or None
+    data["last_published_at"] = data.get("last_published_at")
+    data["custom_domain"] = str(data.get("custom_domain") or "")
+    data["domain_status"] = str(data.get("domain_status") or "")
+    data["domain_zone_id"] = str(data.get("domain_zone_id") or "")
+    data["domain_zone_name"] = str(data.get("domain_zone_name") or "")
+    data["domain_worker_domain_id"] = str(
+        data.get("domain_worker_domain_id") or ""
+    )
+    data["domain_error"] = data.get("domain_error") or None
+    data["domain_checked_at"] = data.get("domain_checked_at")
+    data["domain_connected_at"] = data.get("domain_connected_at")
+    try:
+        records = json.loads(str(data.get("domain_dns_records_json") or "[]"))
+    except ValueError:
+        records = []
+    data["domain_dns_records"] = records if isinstance(records, list) else []
     return data
 
 
@@ -72,7 +98,11 @@ class BuiltSiteStore:
             rows = connection.execute(
                 "SELECT id, user_id, title, prompt, status, error, model, provider,"
                 " vibe, preset, reviewed, review_changed, slug, published, published_at,"
-                " created_at, updated_at"
+                " publish_provider, worker_name, worker_url, publish_status,"
+                " last_published_at, publish_error, custom_domain, domain_status,"
+                " domain_zone_id, domain_zone_name, domain_worker_domain_id,"
+                " domain_dns_records_json, domain_error, domain_checked_at,"
+                " domain_connected_at, created_at, updated_at"
                 " FROM built_sites WHERE user_id = ?"
                 " ORDER BY updated_at DESC, rowid DESC LIMIT 200",
                 (user_id,),
@@ -295,7 +325,183 @@ class BuiltSiteStore:
         with closing(connect(self.path)) as connection:
             connection.execute(
                 "UPDATE built_sites SET published = 0, published_at = NULL,"
-                " updated_at = ? WHERE id = ? AND user_id = ?",
+                " publish_status = 'unpublished', publish_error = NULL,"
+                " domain_status = CASE WHEN custom_domain <> '' THEN 'unpublished' ELSE '' END,"
+                " domain_worker_domain_id = '', domain_connected_at = NULL,"
+                " domain_error = '', updated_at = ?"
+                " WHERE id = ? AND user_id = ?",
+                (_now(), site_id, user_id),
+            )
+            connection.commit()
+        return self.get(site_id, user_id)  # type: ignore[return-value]
+
+    def worker_name_owner(
+        self, worker_name: str, *, exclude_site_id: str | None = None
+    ) -> dict[str, Any] | None:
+        cleaned = (worker_name or "").strip().lower()
+        if not cleaned:
+            return None
+        with closing(connect(self.path)) as connection:
+            if exclude_site_id:
+                row = connection.execute(
+                    "SELECT id, title, user_id FROM built_sites"
+                    " WHERE lower(worker_name) = ? AND worker_name <> '' AND id <> ?"
+                    " LIMIT 1",
+                    (cleaned, exclude_site_id),
+                ).fetchone()
+            else:
+                row = connection.execute(
+                    "SELECT id, title, user_id FROM built_sites"
+                    " WHERE lower(worker_name) = ? AND worker_name <> '' LIMIT 1",
+                    (cleaned,),
+                ).fetchone()
+        return dict(row) if row is not None else None
+
+    def domain_owner(
+        self, domain: str, *, exclude_site_id: str | None = None
+    ) -> dict[str, Any] | None:
+        cleaned = (domain or "").strip().lower().rstrip(".")
+        if not cleaned:
+            return None
+        with closing(connect(self.path)) as connection:
+            if exclude_site_id:
+                row = connection.execute(
+                    "SELECT id, title, user_id, custom_domain, domain_status"
+                    " FROM built_sites WHERE lower(custom_domain) = ?"
+                    " AND custom_domain <> '' AND id <> ? LIMIT 1",
+                    (cleaned, exclude_site_id),
+                ).fetchone()
+            else:
+                row = connection.execute(
+                    "SELECT id, title, user_id, custom_domain, domain_status"
+                    " FROM built_sites WHERE lower(custom_domain) = ?"
+                    " AND custom_domain <> '' LIMIT 1",
+                    (cleaned,),
+                ).fetchone()
+        return dict(row) if row is not None else None
+
+    def save_worker_name(
+        self,
+        site_id: str,
+        user_id: str,
+        worker_name: str,
+        *,
+        worker_url: str | None = None,
+    ) -> dict[str, Any]:
+        current = self.get(site_id, user_id)
+        if current is None:
+            raise LookupError("That site is not in your account.")
+        owner = self.worker_name_owner(worker_name, exclude_site_id=site_id)
+        if owner is not None:
+            raise ValueError(
+                f"That worker name is already used by “{owner['title']}”. Choose another name."
+            )
+        with closing(connect(self.path)) as connection:
+            if worker_url is None:
+                connection.execute(
+                    "UPDATE built_sites SET worker_name = ?, updated_at = ?"
+                    " WHERE id = ? AND user_id = ?",
+                    (worker_name, _now(), site_id, user_id),
+                )
+            else:
+                connection.execute(
+                    "UPDATE built_sites SET worker_name = ?, worker_url = ?, updated_at = ?"
+                    " WHERE id = ? AND user_id = ?",
+                    (worker_name, worker_url, _now(), site_id, user_id),
+                )
+            connection.commit()
+        return self.get(site_id, user_id)  # type: ignore[return-value]
+
+    def record_publish(
+        self,
+        site_id: str,
+        user_id: str,
+        *,
+        provider: str,
+        worker_name: str,
+        worker_url: str,
+        status: str,
+        error: str | None = None,
+        last_published_at: str | None = None,
+    ) -> dict[str, Any]:
+        current = self.get(site_id, user_id)
+        if current is None:
+            raise LookupError("That site is not in your account.")
+        with closing(connect(self.path)) as connection:
+            connection.execute(
+                "UPDATE built_sites SET publish_provider = ?, worker_name = ?,"
+                " worker_url = ?, publish_status = ?, publish_error = ?,"
+                " last_published_at = COALESCE(?, last_published_at), updated_at = ?"
+                " WHERE id = ? AND user_id = ?",
+                (
+                    provider,
+                    worker_name,
+                    worker_url,
+                    status,
+                    error,
+                    last_published_at,
+                    _now(),
+                    site_id,
+                    user_id,
+                ),
+            )
+            connection.commit()
+        return self.get(site_id, user_id)  # type: ignore[return-value]
+
+    def set_domain(
+        self,
+        site_id: str,
+        user_id: str,
+        *,
+        custom_domain: str,
+        status: str,
+        zone_id: str = "",
+        zone_name: str = "",
+        worker_domain_id: str = "",
+        records: list[dict[str, Any]] | None = None,
+        error: str | None = None,
+        checked_at: str | None = None,
+        connected_at: str | None = None,
+    ) -> dict[str, Any]:
+        current = self.get(site_id, user_id)
+        if current is None:
+            raise LookupError("That site is not in your account.")
+        with closing(connect(self.path)) as connection:
+            connection.execute(
+                "UPDATE built_sites SET custom_domain = ?, domain_status = ?,"
+                " domain_zone_id = ?, domain_zone_name = ?, domain_worker_domain_id = ?,"
+                " domain_dns_records_json = ?, domain_error = ?, domain_checked_at = ?,"
+                " domain_connected_at = ?, updated_at = ?"
+                " WHERE id = ? AND user_id = ?",
+                (
+                    custom_domain,
+                    status,
+                    zone_id,
+                    zone_name,
+                    worker_domain_id,
+                    json.dumps(records or [], ensure_ascii=True),
+                    error or "",
+                    checked_at,
+                    connected_at,
+                    _now(),
+                    site_id,
+                    user_id,
+                ),
+            )
+            connection.commit()
+        return self.get(site_id, user_id)  # type: ignore[return-value]
+
+    def clear_domain(self, site_id: str, user_id: str) -> dict[str, Any]:
+        current = self.get(site_id, user_id)
+        if current is None:
+            raise LookupError("That site is not in your account.")
+        with closing(connect(self.path)) as connection:
+            connection.execute(
+                "UPDATE built_sites SET custom_domain = '', domain_status = '',"
+                " domain_zone_id = '', domain_zone_name = '', domain_worker_domain_id = '',"
+                " domain_dns_records_json = '[]', domain_error = '',"
+                " domain_checked_at = NULL, domain_connected_at = NULL, updated_at = ?"
+                " WHERE id = ? AND user_id = ?",
                 (_now(), site_id, user_id),
             )
             connection.commit()

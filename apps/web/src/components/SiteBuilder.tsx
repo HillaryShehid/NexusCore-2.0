@@ -11,17 +11,23 @@ import {
   ApiError,
   buildBuiltSite,
   builtSitePublicUrl,
+  connectBuiltSiteDomain,
   deleteBuiltSite,
+  disconnectBuiltSiteDomain,
   duplicateBuiltSite,
   getBuiltSite,
+  getBuiltSiteDomainStatus,
   listBuiltSites,
   publishBuiltSite,
   reviewBuiltSite,
   reviseBuiltSite,
   saveBuiltSite,
   unpublishBuiltSite,
+  updateBuiltSiteWorkerName,
   type BuiltSite,
   type BuiltSiteSummary,
+  type SiteDomainResult,
+  type SiteDomainStatus,
 } from '../lib/api'
 import {
   extractEditableText,
@@ -58,6 +64,7 @@ type BusyAction =
   | 'followup'
   | 'publish'
   | 'unpublish'
+  | 'rename'
   | 'duplicate'
   | 'delete'
   | null
@@ -142,8 +149,137 @@ function summaryOf(site: BuiltSite): BuiltSiteSummary {
     published: site.published,
     slug: site.slug,
     published_at: site.published_at,
+    publish_provider: site.publish_provider ?? '',
+    worker_name: site.worker_name ?? '',
+    worker_url: site.worker_url ?? '',
+    publish_status: site.publish_status ?? '',
+    publish_error: site.publish_error ?? null,
+    last_published_at: site.last_published_at ?? null,
+    custom_domain: site.custom_domain ?? '',
+    domain_status: site.domain_status ?? '',
+    domain_zone_id: site.domain_zone_id ?? '',
+    domain_zone_name: site.domain_zone_name ?? '',
+    domain_worker_domain_id: site.domain_worker_domain_id ?? '',
+    domain_error: site.domain_error ?? null,
+    domain_checked_at: site.domain_checked_at ?? null,
+    domain_connected_at: site.domain_connected_at ?? null,
+    domain_dns_records: site.domain_dns_records ?? [],
     created_at: site.created_at,
     updated_at: site.updated_at,
+  }
+}
+
+function primaryPublicUrl(site: BuiltSite | BuiltSiteSummary): string | null {
+  if (!site.published) return null
+  if (site.worker_url && site.publish_status === 'live') return site.worker_url
+  if (site.slug) return builtSitePublicUrl(site.slug)
+  return null
+}
+
+function domainStatusLabel(status: SiteDomainStatus): string {
+  switch (status) {
+    case 'live':
+      return 'Live'
+    case 'pending_dns':
+      return 'Waiting for DNS'
+    case 'failed':
+      return 'Needs attention'
+    case 'unpublished':
+      return 'Paused'
+    default:
+      return 'Not connected'
+  }
+}
+
+function deriveDomainInfo(site: BuiltSite): SiteDomainResult | null {
+  const domain = site.custom_domain || ''
+  if (!domain) return null
+  const rawStatus = site.domain_status || 'pending_dns'
+  const status: SiteDomainStatus =
+    rawStatus === 'live' ||
+    rawStatus === 'pending_dns' ||
+    rawStatus === 'failed' ||
+    rawStatus === 'unpublished'
+      ? rawStatus
+      : 'pending_dns'
+  const workerHost = site.worker_name
+    ? `${site.worker_name}.hilalinventions.workers.dev`
+    : ''
+  const stored = site.domain_dns_records ?? []
+  const records =
+    stored.length > 0
+      ? stored
+      : status === 'pending_dns' && workerHost
+        ? [
+            {
+              type: 'CNAME',
+              name: domain,
+              target: workerHost,
+              proxied: null,
+              note: "Add this at the customer's domain registrar. Use @ if the registrar asks for the root name.",
+            },
+          ]
+        : []
+  const target = records[0]?.target ?? workerHost
+  const pending = status === 'pending_dns' || status === 'failed'
+  return {
+    site_id: site.id,
+    domain,
+    status,
+    connected: status === 'live',
+    live_url: status === 'live' ? `https://${domain}` : null,
+    worker_url:
+      site.worker_url ?? (workerHost ? `https://${workerHost}` : null),
+    zone_in_account: Boolean(site.domain_zone_id),
+    dns_records: records,
+    nameservers: [],
+    instructions:
+      pending && target
+        ? `At the domain registrar, add a CNAME record: name ${domain}, target ${target}. If the domain uses Cloudflare nameservers, add the domain to this Cloudflare account and press Check again; Nexus will attach the Worker custom domain automatically.`
+        : null,
+    customer_message:
+      pending && target
+        ? `To connect ${domain} to your website, add this CNAME record at your domain registrar: ${domain} -> ${target}. Tell me when it is saved.`
+        : null,
+    message:
+      status === 'live'
+        ? 'Domain is connected.'
+        : status === 'pending_dns'
+          ? 'DNS is not pointing to your Worker yet. Add the record below, then press Check again.'
+          : status === 'failed'
+            ? site.domain_error || 'Cloudflare could not connect this domain yet.'
+            : 'Publish the site again to bring this domain back online.',
+    error: site.domain_error ?? null,
+    checked_at: site.domain_checked_at ?? null,
+  }
+}
+
+function publishFeedback(
+  updated: BuiltSite,
+  republished: boolean,
+): { notice: string; error: string | null } {
+  if (updated.publish_status === 'failed') {
+    return {
+      notice:
+        'Published to the Render fallback link. Cloudflare Workers did not accept the deploy.',
+      error:
+        updated.publish_error ||
+        'Cloudflare could not publish this site to Workers. The Render fallback link still works.',
+    }
+  }
+  if (updated.publish_provider === 'cloudflare_worker' && updated.worker_url) {
+    return {
+      notice: republished
+        ? 'Site republished. The Worker now serves the latest version.'
+        : 'Site published to Cloudflare Workers. The Worker link is live.',
+      error: null,
+    }
+  }
+  return {
+    notice: republished
+      ? 'Site republished. The public link now serves the latest version.'
+      : 'Site published. The public link is ready to share.',
+    error: null,
   }
 }
 
@@ -157,7 +293,9 @@ function thumbnailTone(site: BuiltSiteSummary): string {
 
 function statusLabel(site: BuiltSiteSummary): string {
   if (site.status === 'failed') return 'Failed'
-  if (site.published) return 'Published'
+  if (site.published) {
+    return site.publish_status === 'failed' ? 'Fallback live' : 'Published'
+  }
   return 'Ready'
 }
 
@@ -192,6 +330,12 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
   const [checking, setChecking] = useState(false)
   const [checkResult, setCheckResult] = useState<SiteCheckResult | null>(null)
   const [checkError, setCheckError] = useState<string | null>(null)
+  const [workerNameInput, setWorkerNameInput] = useState('')
+  const [domainPanelOpen, setDomainPanelOpen] = useState(false)
+  const [domainInput, setDomainInput] = useState('')
+  const [domainBusy, setDomainBusy] = useState<'connect' | 'check' | 'remove' | null>(null)
+  const [domainResult, setDomainResult] = useState<SiteDomainResult | null>(null)
+  const [domainError, setDomainError] = useState<string | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const openTokenRef = useRef(0)
   const checkTokenRef = useRef(0)
@@ -246,10 +390,38 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
       setCheckError(null)
       setChecking(false)
       setReviewSummary(null)
+      setWorkerNameInput(site.worker_name ?? '')
+      setDomainPanelOpen(false)
+      setDomainInput('')
+      setDomainBusy(null)
+      setDomainResult(null)
+      setDomainError(null)
       checkTokenRef.current += 1
     },
     [],
   )
+
+  const applyDomainResult = useCallback((result: SiteDomainResult) => {
+    setDomainResult(result.status === 'none' ? null : result)
+    const patch = {
+      custom_domain: result.domain ?? '',
+      domain_status: result.status === 'none' ? '' : result.status,
+      domain_dns_records: result.dns_records,
+      domain_error: result.error,
+      domain_checked_at: result.checked_at,
+      domain_connected_at: result.connected
+        ? (result.checked_at ?? new Date().toISOString())
+        : null,
+    }
+    setSelected((current) =>
+      current && current.id === result.site_id ? { ...current, ...patch } : current,
+    )
+    setSites((current) =>
+      current.map((item) =>
+        item.id === result.site_id ? { ...item, ...patch } : item,
+      ),
+    )
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -670,12 +842,16 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
         : await publishBuiltSite(latest.id)
       setSelected(updated)
       setSavedHtml(updated.html)
+      setWorkerNameInput(updated.worker_name ?? '')
+      setDomainResult(null)
       upsertSummary(updated)
-      setNotice(
-        updated.published
-          ? 'Site published. The public link is ready to share.'
-          : 'Site unpublished. The public link no longer works.',
-      )
+      if (latest.published) {
+        setNotice('Site unpublished. The public link no longer works.')
+      } else {
+        const feedback = publishFeedback(updated, false)
+        setNotice(feedback.notice)
+        setEditorError(feedback.error)
+      }
     } catch (cause) {
       setEditorError(
         message(
@@ -690,17 +866,152 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
     }
   }
 
-  async function copyPublicLink() {
-    if (!selected?.slug) return
-    const url = builtSitePublicUrl(selected.slug)
+  async function handleRepublish() {
+    if (!selected || selected.status !== 'ready' || busyAction || building) return
+    let latest = selected
+    if (dirty) {
+      const saved = await saveCurrent(true)
+      if (!saved) return
+      latest = saved
+    }
+    setBusyAction('publish')
+    setEditorError(null)
+    setNotice(null)
+    try {
+      const updated = await publishBuiltSite(latest.id)
+      setSelected(updated)
+      setSavedHtml(updated.html)
+      setWorkerNameInput(updated.worker_name ?? '')
+      setDomainResult(null)
+      upsertSummary(updated)
+      const feedback = publishFeedback(updated, true)
+      setNotice(feedback.notice)
+      setEditorError(feedback.error)
+    } catch (cause) {
+      setEditorError(message(cause, 'Could not republish this site.'))
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
+  async function copyText(value: string, label: string) {
     try {
       if (!navigator.clipboard?.writeText) {
         throw new Error('Clipboard is not available.')
       }
-      await navigator.clipboard.writeText(url)
-      setNotice('Public link copied.')
+      await navigator.clipboard.writeText(value)
+      setNotice(`${label} copied.`)
     } catch {
-      setNotice('Clipboard is not available here. Select the link and copy it.')
+      setNotice(
+        `Clipboard is not available here. Select the ${label.toLowerCase()} and copy it.`,
+      )
+    }
+  }
+
+  async function copyPublicLink() {
+    if (!selected) return
+    const url = primaryPublicUrl(selected)
+    if (!url) return
+    await copyText(url, 'Public link')
+  }
+
+  async function handleSaveWorkerName(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!selected || selected.status !== 'ready' || busyAction || building) return
+    const name = workerNameInput.trim().toLowerCase()
+    if (!name) {
+      setEditorError('Enter a worker name first.')
+      return
+    }
+    setBusyAction('rename')
+    setEditorError(null)
+    setNotice(null)
+    try {
+      const updated = await updateBuiltSiteWorkerName(selected.id, name)
+      setSelected(updated)
+      setSavedHtml(updated.html)
+      setWorkerNameInput(updated.worker_name ?? '')
+      setDomainResult(null)
+      upsertSummary(updated)
+      setNotice(
+        updated.published && updated.publish_provider === 'cloudflare_worker'
+          ? 'Worker name saved. The live Worker and custom domain were updated.'
+          : 'Worker name saved. It will be used next time you publish.',
+      )
+    } catch (cause) {
+      setEditorError(message(cause, 'Could not save that worker name.'))
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
+  async function handleConnectDomain(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!selected || selected.status !== 'ready' || busyAction || building || domainBusy) {
+      return
+    }
+    const domain = domainInput.trim()
+    if (!domain) {
+      setDomainError('Enter a customer domain, like shopname.ca.')
+      return
+    }
+    setDomainBusy('connect')
+    setDomainError(null)
+    setEditorError(null)
+    setNotice(null)
+    try {
+      const result = await connectBuiltSiteDomain(selected.id, domain)
+      applyDomainResult(result)
+      setDomainInput('')
+      setDomainPanelOpen(true)
+      setNotice(
+        result.status === 'live'
+          ? `Domain ${result.domain ?? domain} is live.`
+          : result.message || 'Add the DNS record below, then press Check again.',
+      )
+    } catch (cause) {
+      setDomainError(message(cause, 'Could not connect that domain.'))
+    } finally {
+      setDomainBusy(null)
+    }
+  }
+
+  async function handleCheckDomain() {
+    if (!selected || domainBusy) return
+    setDomainBusy('check')
+    setDomainError(null)
+    setNotice(null)
+    try {
+      const result = await getBuiltSiteDomainStatus(selected.id)
+      applyDomainResult(result)
+      setNotice(
+        result.status === 'live'
+          ? `Domain ${result.domain ?? selected.custom_domain} is live.`
+          : result.message || 'Still waiting for DNS. Add the record and try again.',
+      )
+    } catch (cause) {
+      setDomainError(message(cause, 'Could not check that domain.'))
+    } finally {
+      setDomainBusy(null)
+    }
+  }
+
+  async function handleRemoveDomain() {
+    if (!selected || domainBusy) return
+    const domain = selected.custom_domain || 'this custom domain'
+    if (!window.confirm(`Remove the custom domain ${domain}?`)) return
+    setDomainBusy('remove')
+    setDomainError(null)
+    setNotice(null)
+    try {
+      const result = await disconnectBuiltSiteDomain(selected.id)
+      applyDomainResult(result)
+      setDomainPanelOpen(false)
+      setNotice('Custom domain removed.')
+    } catch (cause) {
+      setDomainError(message(cause, 'Could not remove that domain.'))
+    } finally {
+      setDomainBusy(null)
     }
   }
 
@@ -750,8 +1061,24 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
     }
   }
 
-  const publicUrl =
+  const renderUrl =
     selected?.published && selected.slug ? builtSitePublicUrl(selected.slug) : null
+  const workerLiveUrl =
+    selected?.published && selected.worker_url && selected.publish_status === 'live'
+      ? selected.worker_url
+      : null
+  const primaryUrl = workerLiveUrl ?? renderUrl
+  const domainLiveUrl =
+    selected?.published && selected.custom_domain && selected.domain_status === 'live'
+      ? `https://${selected.custom_domain}`
+      : null
+  const domainInfo = selected
+    ? domainResult && domainResult.site_id === selected.id
+      ? domainResult.domain
+        ? domainResult
+        : null
+      : deriveDomainInfo(selected)
+    : null
   const isBuilder = mode === 'builder'
   const titleId = isBuilder ? 'builder-title' : 'websites-title'
 
@@ -1233,18 +1560,42 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                 </div>
               </div>
 
-              {publicUrl ? (
+              {primaryUrl ? (
                 <div className="wb-published-row">
                   <div className="wb-published-copy">
-                    <p className="wb-published-label">Published link</p>
+                    <p className="wb-published-label">
+                      {workerLiveUrl ? 'Live Worker site' : 'Published link (Render fallback)'}
+                    </p>
                     <a
                       className="wb-public-link"
-                      href={publicUrl}
+                      href={primaryUrl}
                       rel="noreferrer"
                       target="_blank"
                     >
-                      {publicUrl}
+                      {primaryUrl}
                     </a>
+                    {workerLiveUrl && renderUrl && (
+                      <p className="wb-published-fallback">
+                        Render fallback:{' '}
+                        <a href={renderUrl} rel="noreferrer" target="_blank">
+                          {renderUrl}
+                        </a>
+                      </p>
+                    )}
+                    {domainLiveUrl && (
+                      <p className="wb-published-domain">
+                        Custom domain:{' '}
+                        <a href={domainLiveUrl} rel="noreferrer" target="_blank">
+                          {domainLiveUrl}
+                        </a>
+                      </p>
+                    )}
+                    {selected.publish_status === 'failed' && (
+                      <p className="wb-inline-error" role="alert">
+                        {selected.publish_error ||
+                          'Cloudflare could not publish this site to Workers. The Render fallback link still works.'}
+                      </p>
+                    )}
                   </div>
                   <div className="wb-published-actions">
                     <button
@@ -1253,6 +1604,14 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                       type="button"
                     >
                       Copy link
+                    </button>
+                    <button
+                      className="wb-btn wb-btn-quiet"
+                      disabled={busyAction !== null || building}
+                      onClick={() => void handleRepublish()}
+                      type="button"
+                    >
+                      {busyAction === 'publish' ? 'Republishing…' : 'Republish'}
                     </button>
                     <button
                       className="wb-btn wb-btn-quiet"
@@ -1267,8 +1626,10 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
               ) : (
                 <div className="wb-publish-row">
                   <p className="wb-hint">
-                    Publish gives you a public link on this server. It needs no sign-in
-                    and runs in a sandbox so its scripts cannot touch NexusCore.
+                    Publish gives you a public link on this server and, when Cloudflare is
+                    configured, its own Worker at &lt;worker-name&gt;.hilalinventions.workers.dev.
+                    It needs no sign-in and runs in a sandbox so its scripts cannot touch
+                    NexusCore.
                   </p>
                   <button
                     className="wb-btn wb-btn-quiet"
@@ -1279,6 +1640,286 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                     {busyAction === 'publish' ? 'Publishing…' : 'Publish'}
                   </button>
                 </div>
+              )}
+
+              <form className="wb-worker-form" onSubmit={handleSaveWorkerName}>
+                <label htmlFor="wb-worker-name">
+                  <span>Worker name</span>
+                  <div className="wb-worker-input-row">
+                    <input
+                      autoComplete="off"
+                      disabled={busyAction !== null || building}
+                      id="wb-worker-name"
+                      maxLength={63}
+                      onChange={(event) => setWorkerNameInput(event.target.value)}
+                      placeholder="auto from site name"
+                      spellCheck={false}
+                      value={workerNameInput}
+                    />
+                    <span className="wb-worker-suffix">.hilalinventions.workers.dev</span>
+                  </div>
+                </label>
+                <button
+                  className="wb-btn wb-btn-quiet"
+                  disabled={
+                    busyAction !== null ||
+                    building ||
+                    !workerNameInput.trim() ||
+                    workerNameInput.trim().toLowerCase() === (selected.worker_name ?? '')
+                  }
+                  type="submit"
+                >
+                  {busyAction === 'rename' ? 'Saving name…' : 'Save name'}
+                </button>
+                <p className="wb-hint">
+                  Lowercase letters, numbers and hyphens. This is the site's own Worker
+                  address. Changing it on a live site moves the Worker and custom domain.
+                </p>
+              </form>
+
+              {selected.published &&
+                selected.publish_provider === 'cloudflare_worker' &&
+                selected.publish_status === 'live' && (
+                  <div className="wb-domain-block">
+                    <div className="wb-domain-head">
+                      <div>
+                        <p className="wb-published-label">Custom domain</p>
+                        <p className="wb-hint">
+                          Connect a customer domain like shopname.ca. Cloudflare zones
+                          attach automatically; other domains get exact DNS records to add.
+                        </p>
+                      </div>
+                      {!domainInfo && !domainPanelOpen && (
+                        <button
+                          className="wb-btn wb-btn-quiet"
+                          disabled={domainBusy !== null || busyAction !== null || building}
+                          onClick={() => {
+                            setDomainPanelOpen(true)
+                            setDomainError(null)
+                          }}
+                          type="button"
+                        >
+                          Connect domain
+                        </button>
+                      )}
+                    </div>
+                    {domainPanelOpen && !domainInfo && (
+                      <form className="wb-domain-form" onSubmit={handleConnectDomain}>
+                        <label htmlFor="wb-domain-input">
+                          <span>Customer domain</span>
+                          <input
+                            autoComplete="off"
+                            disabled={domainBusy !== null}
+                            id="wb-domain-input"
+                            maxLength={253}
+                            onChange={(event) => setDomainInput(event.target.value)}
+                            placeholder="shopname.ca"
+                            spellCheck={false}
+                            value={domainInput}
+                          />
+                        </label>
+                        <div className="wb-domain-actions">
+                          <button
+                            className="wb-btn wb-btn-primary"
+                            disabled={domainBusy !== null || !domainInput.trim()}
+                            type="submit"
+                          >
+                            {domainBusy === 'connect' ? 'Connecting…' : 'Connect domain'}
+                          </button>
+                          <button
+                            className="wb-btn wb-btn-quiet"
+                            disabled={domainBusy !== null}
+                            onClick={() => {
+                              setDomainPanelOpen(false)
+                              setDomainError(null)
+                            }}
+                            type="button"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                    {domainError && (
+                      <p className="wb-inline-error" role="alert">
+                        {domainError}
+                      </p>
+                    )}
+                    {domainInfo && (
+                      <div className={`wb-domain-card is-${domainInfo.status}`}>
+                        <div className="wb-domain-summary">
+                          <div className="wb-domain-title-row">
+                            <strong>{domainInfo.domain}</strong>
+                            <span className={`wb-domain-pill is-${domainInfo.status}`}>
+                              {domainStatusLabel(domainInfo.status)}
+                            </span>
+                          </div>
+                          {domainInfo.live_url && (
+                            <a
+                              className="wb-public-link"
+                              href={domainInfo.live_url}
+                              rel="noreferrer"
+                              target="_blank"
+                            >
+                              {domainInfo.live_url}
+                            </a>
+                          )}
+                          {domainInfo.message && (
+                            <p className="wb-hint">{domainInfo.message}</p>
+                          )}
+                          {domainInfo.error && (
+                            <p className="wb-inline-error" role="alert">
+                              {domainInfo.error}
+                            </p>
+                          )}
+                        </div>
+                        {domainInfo.status !== 'live' &&
+                          domainInfo.dns_records.length > 0 && (
+                            <div className="wb-dns-box">
+                              <p className="wb-dns-title">DNS record to add at the registrar</p>
+                              {domainInfo.dns_records.map((record, index) => (
+                                <div
+                                  className="wb-dns-record"
+                                  key={`${record.type}-${record.name}-${index}`}
+                                >
+                                  <div className="wb-dns-field">
+                                    <span>Type</span>
+                                    <code>{record.type}</code>
+                                    <button
+                                      className="wb-btn wb-btn-quiet"
+                                      onClick={() => void copyText(record.type, 'Record type')}
+                                      type="button"
+                                    >
+                                      Copy
+                                    </button>
+                                  </div>
+                                  <div className="wb-dns-field">
+                                    <span>Name</span>
+                                    <code>{record.name}</code>
+                                    <button
+                                      className="wb-btn wb-btn-quiet"
+                                      onClick={() => void copyText(record.name, 'Record name')}
+                                      type="button"
+                                    >
+                                      Copy
+                                    </button>
+                                  </div>
+                                  <div className="wb-dns-field">
+                                    <span>Target</span>
+                                    <code>{record.target}</code>
+                                    <button
+                                      className="wb-btn wb-btn-quiet"
+                                      onClick={() => void copyText(record.target, 'Record target')}
+                                      type="button"
+                                    >
+                                      Copy
+                                    </button>
+                                  </div>
+                                  {record.note && (
+                                    <p className="wb-hint">{record.note}</p>
+                                  )}
+                                </div>
+                              ))}
+                              <button
+                                className="wb-btn wb-btn-quiet"
+                                onClick={() =>
+                                  void copyText(
+                                    domainInfo.dns_records
+                                      .map(
+                                        (record) =>
+                                          `${record.type} ${record.name} ${record.target}`,
+                                      )
+                                      .join('\n'),
+                                    'DNS record',
+                                  )
+                                }
+                                type="button"
+                              >
+                                Copy record
+                              </button>
+                            </div>
+                          )}
+                        {domainInfo.nameservers.length > 0 && (
+                          <div className="wb-dns-box">
+                            <p className="wb-dns-title">Cloudflare nameservers</p>
+                            <code className="wb-nameservers">
+                              {domainInfo.nameservers.join(', ')}
+                            </code>
+                            <button
+                              className="wb-btn wb-btn-quiet"
+                              onClick={() =>
+                                void copyText(
+                                  domainInfo.nameservers.join(', '),
+                                  'Nameservers',
+                                )
+                              }
+                              type="button"
+                            >
+                              Copy nameservers
+                            </button>
+                          </div>
+                        )}
+                        {domainInfo.instructions && (
+                          <p className="wb-hint">{domainInfo.instructions}</p>
+                        )}
+                        {domainInfo.customer_message && (
+                          <div className="wb-customer-message">
+                            <p className="wb-dns-title">Text the customer</p>
+                            <p>{domainInfo.customer_message}</p>
+                            <button
+                              className="wb-btn wb-btn-quiet"
+                              onClick={() =>
+                                void copyText(
+                                  domainInfo.customer_message ?? '',
+                                  'Customer message',
+                                )
+                              }
+                              type="button"
+                            >
+                              Copy message
+                            </button>
+                          </div>
+                        )}
+                        <div className="wb-domain-actions">
+                          {domainInfo.status !== 'live' && (
+                            <button
+                              className="wb-btn wb-btn-primary"
+                              disabled={
+                                domainBusy !== null || busyAction !== null || building
+                              }
+                              onClick={() => void handleCheckDomain()}
+                              type="button"
+                            >
+                              {domainBusy === 'check' ? 'Checking…' : 'Check again'}
+                            </button>
+                          )}
+                          <button
+                            className="wb-btn wb-btn-quiet"
+                            disabled={domainBusy !== null || busyAction !== null || building}
+                            onClick={() => void handleRemoveDomain()}
+                            type="button"
+                          >
+                            {domainBusy === 'remove' ? 'Removing…' : 'Remove domain'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              {selected.published &&
+                selected.publish_provider === 'cloudflare_worker' &&
+                selected.publish_status === 'failed' && (
+                  <p className="wb-hint">
+                    Cloudflare did not accept the last Worker deploy. Fix the error above
+                    and press Republish before connecting a custom domain.
+                  </p>
+                )}
+              {selected.published && selected.publish_provider !== 'cloudflare_worker' && (
+                <p className="wb-hint">
+                  Cloudflare Workers is not configured on the server, so this site uses the
+                  Render fallback link. Set CLOUDFLARE_API_TOKEN to publish per-site Workers
+                  and connect domains.
+                </p>
               )}
 
               {dirty && (
@@ -1452,6 +2093,56 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                       ? ` · ${[site.provider, site.model].filter(Boolean).join(' / ') || 'model'}`
                       : ''}
                   </p>
+                  {site.published && (
+                    <div className="wb-site-live">
+                      {site.worker_url && site.publish_status === 'live' ? (
+                        <a
+                          aria-label={`Open live Worker site for ${site.title}`}
+                          className="wb-site-live-link"
+                          href={site.worker_url}
+                          rel="noreferrer"
+                          target="_blank"
+                        >
+                          {site.worker_url}
+                        </a>
+                      ) : site.slug ? (
+                        <a
+                          aria-label={`Open published link for ${site.title}`}
+                          className="wb-site-live-link"
+                          href={builtSitePublicUrl(site.slug)}
+                          rel="noreferrer"
+                          target="_blank"
+                        >
+                          {builtSitePublicUrl(site.slug)}
+                        </a>
+                      ) : null}
+                      {site.worker_url && site.publish_status === 'live' && site.slug && (
+                        <a
+                          aria-label={`Open Render fallback for ${site.title}`}
+                          className="wb-site-fallback-link"
+                          href={builtSitePublicUrl(site.slug)}
+                          rel="noreferrer"
+                          target="_blank"
+                        >
+                          Render fallback
+                        </a>
+                      )}
+                      {site.custom_domain && site.domain_status === 'live' && (
+                        <a
+                          aria-label={`Open custom domain for ${site.title}`}
+                          className="wb-site-live-link"
+                          href={`https://${site.custom_domain}`}
+                          rel="noreferrer"
+                          target="_blank"
+                        >
+                          {site.custom_domain}
+                        </a>
+                      )}
+                      {site.publish_status === 'failed' && site.publish_error && (
+                        <p className="wb-site-error">{site.publish_error}</p>
+                      )}
+                    </div>
+                  )}
                   {site.status === 'failed' && (
                     <p className="wb-site-error">
                       {site.error || 'Nexus could not finish this site.'}

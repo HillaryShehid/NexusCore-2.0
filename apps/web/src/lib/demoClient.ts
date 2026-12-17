@@ -3434,9 +3434,70 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
       published: site.published,
       slug: site.slug,
       published_at: site.published_at,
+      publish_provider: site.publish_provider ?? '',
+      worker_name: site.worker_name ?? '',
+      worker_url: site.worker_url ?? '',
+      publish_status: site.publish_status ?? '',
+      publish_error: site.publish_error ?? null,
+      last_published_at: site.last_published_at ?? null,
+      custom_domain: site.custom_domain ?? '',
+      domain_status: site.domain_status ?? '',
+      domain_zone_id: site.domain_zone_id ?? '',
+      domain_zone_name: site.domain_zone_name ?? '',
+      domain_worker_domain_id: site.domain_worker_domain_id ?? '',
+      domain_error: site.domain_error ?? null,
+      domain_checked_at: site.domain_checked_at ?? null,
+      domain_connected_at: site.domain_connected_at ?? null,
+      domain_dns_records: site.domain_dns_records ?? [],
       created_at: site.created_at,
       updated_at: site.updated_at,
     })
+    const workerNameFor = (title: string, id: string): string => {
+      const base = title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 48)
+      return base.length >= 3 ? base : `site-${id.replace(/[^a-z0-9]/g, '').slice(-8)}`
+    }
+    const domainResult = (site: BuiltSite) => {
+      const domain = site.custom_domain || ''
+      const status = domain ? (site.domain_status || 'pending_dns') : 'none'
+      const records = domain ? (site.domain_dns_records ?? []) : []
+      const target = records[0]?.target ?? ''
+      const pending = status === 'pending_dns' || status === 'failed'
+      return {
+        site_id: site.id,
+        domain: domain || null,
+        status,
+        connected: status === 'live',
+        live_url: status === 'live' && domain ? `https://${domain}` : null,
+        worker_url: site.worker_url || null,
+        zone_in_account: Boolean(site.domain_zone_id),
+        dns_records: records,
+        nameservers: [],
+        instructions:
+          pending && target
+            ? `At the domain registrar, add a CNAME record: name ${domain}, target ${target}. If the domain uses Cloudflare nameservers, add the domain to this Cloudflare account and press Check again; Nexus will attach the Worker custom domain automatically.`
+            : null,
+        customer_message:
+          pending && target
+            ? `To connect ${domain} to your website, add this CNAME record at your domain registrar: ${domain} -> ${target}. Tell me when it is saved.`
+            : null,
+        message:
+          status === 'live'
+            ? 'Domain is connected.'
+            : status === 'pending_dns'
+              ? 'DNS is not pointing to your Worker yet. Add the record below, then press Check again.'
+              : status === 'failed'
+                ? site.domain_error || 'Cloudflare could not connect this domain yet.'
+                : status === 'unpublished'
+                  ? 'Publish the site again to bring this domain back online.'
+                  : 'No custom domain is connected.',
+        error: site.domain_error ?? null,
+        checked_at: site.domain_checked_at ?? null,
+      }
+    }
     if (!id && method === 'GET') {
       return [...state.builtSites]
         .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
@@ -3461,6 +3522,21 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
         published: false,
         slug: null,
         published_at: null,
+        publish_provider: '',
+        worker_name: '',
+        worker_url: '',
+        publish_status: '',
+        publish_error: null,
+        last_published_at: null,
+        custom_domain: '',
+        domain_status: '',
+        domain_zone_id: '',
+        domain_zone_name: '',
+        domain_worker_domain_id: '',
+        domain_error: null,
+        domain_checked_at: null,
+        domain_connected_at: null,
+        domain_dns_records: [],
         created_at: stamp,
         updated_at: stamp,
       }
@@ -3494,7 +3570,7 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
         }
         return undefined
       }
-      if (sub && method === 'POST') {
+      if (sub && (method === 'POST' || sub === 'worker-name' || sub === 'domain')) {
         if (sub === 'duplicate') {
           const stamp = nowIso()
           const copy: BuiltSite = {
@@ -3504,6 +3580,21 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
             published: false,
             slug: null,
             published_at: null,
+            publish_provider: '',
+            worker_name: '',
+            worker_url: '',
+            publish_status: '',
+            publish_error: null,
+            last_published_at: null,
+            custom_domain: '',
+            domain_status: '',
+            domain_zone_id: '',
+            domain_zone_name: '',
+            domain_worker_domain_id: '',
+            domain_error: null,
+            domain_checked_at: null,
+            domain_connected_at: null,
+            domain_dns_records: [],
             created_at: stamp,
             updated_at: stamp,
           }
@@ -3517,16 +3608,113 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
           if (!site.slug) {
             site.slug = `site-demo-${state.builtSites.indexOf(site) + 1}`
           }
+          if (!site.worker_name) {
+            site.worker_name = workerNameFor(site.title, site.id)
+          }
           site.published = true
           site.published_at = site.published_at ?? nowIso()
+          site.publish_provider = 'cloudflare_worker'
+          site.worker_url = `https://${site.worker_name}.hilalinventions.workers.dev`
+          site.publish_status = 'live'
+          site.publish_error = null
+          site.last_published_at = nowIso()
           site.updated_at = nowIso()
           return site
         }
         if (sub === 'unpublish') {
           site.published = false
           site.published_at = null
+          site.publish_status = 'unpublished'
+          if (site.custom_domain) site.domain_status = 'unpublished'
           site.updated_at = nowIso()
           return site
+        }
+        if (sub === 'worker-name' && method === 'PATCH') {
+          const name = text(payload.worker_name).trim().toLowerCase()
+          if (!/^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])?$/.test(name)) {
+            fail('Use 3 to 63 lowercase letters, numbers and hyphens.')
+          }
+          if (['nexus', 'nexuscore', 'nexuscore-2-0', 'nexuscore-2'].includes(name)) {
+            fail('That worker name is reserved for Nexus.')
+          }
+          if (state.builtSites.some((item) => item.id !== site.id && item.worker_name === name)) {
+            fail('That worker name is already used by another site. Choose another name.')
+          }
+          site.worker_name = name
+          site.worker_url = `https://${name}.hilalinventions.workers.dev`
+          if (site.custom_domain && site.domain_status === 'pending_dns') {
+            site.domain_dns_records = [
+              {
+                type: 'CNAME',
+                name: site.custom_domain,
+                target: `${name}.hilalinventions.workers.dev`,
+                proxied: null,
+                note: "Add this at the customer's domain registrar. Use @ if the registrar asks for the root name.",
+              },
+            ]
+          }
+          site.updated_at = nowIso()
+          return site
+        }
+        if (sub === 'domain' && method === 'POST') {
+          if (!site.published || site.publish_status !== 'live' || !site.worker_name) {
+            fail('Publish the site to Cloudflare Workers before connecting a domain.')
+          }
+          const domain = text(payload.domain).trim().toLowerCase().replace(/\.$/, '')
+          if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(domain)) {
+            fail('That domain name is not valid. Use letters, numbers and hyphens, like shopname.ca.')
+          }
+          if (domain === `${site.worker_name}.hilalinventions.workers.dev`) {
+            fail("That is already the site's Worker address. Enter the customer's own domain.")
+          }
+          if (site.custom_domain && site.custom_domain !== domain) {
+            fail('This site already has a custom domain. Remove it before connecting a different domain.')
+          }
+          if (state.builtSites.some((item) => item.id !== site.id && item.custom_domain === domain)) {
+            fail('That domain is already connected to another site. Remove it there first.')
+          }
+          site.custom_domain = domain
+          site.domain_status = 'pending_dns'
+          site.domain_zone_id = ''
+          site.domain_zone_name = ''
+          site.domain_worker_domain_id = ''
+          site.domain_error = null
+          site.domain_checked_at = nowIso()
+          site.domain_connected_at = null
+          site.domain_dns_records = [
+            {
+              type: 'CNAME',
+              name: domain,
+              target: `${site.worker_name}.hilalinventions.workers.dev`,
+              proxied: null,
+              note: "Add this at the customer's domain registrar. Use @ if the registrar asks for the root name.",
+            },
+          ]
+          site.updated_at = nowIso()
+          return domainResult(site)
+        }
+        if (sub === 'domain' && subId === 'status' && method === 'GET') {
+          if (site.custom_domain && site.domain_status === 'pending_dns') {
+            site.domain_status = 'live'
+            site.domain_connected_at = nowIso()
+            site.domain_checked_at = nowIso()
+            site.domain_dns_records = []
+            site.updated_at = nowIso()
+          }
+          return domainResult(site)
+        }
+        if (sub === 'domain' && method === 'DELETE') {
+          site.custom_domain = ''
+          site.domain_status = ''
+          site.domain_zone_id = ''
+          site.domain_zone_name = ''
+          site.domain_worker_domain_id = ''
+          site.domain_error = null
+          site.domain_checked_at = null
+          site.domain_connected_at = null
+          site.domain_dns_records = []
+          site.updated_at = nowIso()
+          return domainResult(site)
         }
         if (sub === 'revise') {
           if (site.status !== 'ready') {

@@ -370,6 +370,21 @@ CREATE TABLE IF NOT EXISTS built_sites (
     slug TEXT UNIQUE,
     published INTEGER NOT NULL DEFAULT 0,
     published_at TEXT,
+    publish_provider TEXT NOT NULL DEFAULT '',
+    worker_name TEXT NOT NULL DEFAULT '',
+    worker_url TEXT NOT NULL DEFAULT '',
+    publish_status TEXT NOT NULL DEFAULT '',
+    last_published_at TEXT,
+    publish_error TEXT,
+    custom_domain TEXT NOT NULL DEFAULT '',
+    domain_status TEXT NOT NULL DEFAULT '',
+    domain_zone_id TEXT NOT NULL DEFAULT '',
+    domain_zone_name TEXT NOT NULL DEFAULT '',
+    domain_worker_domain_id TEXT NOT NULL DEFAULT '',
+    domain_dns_records_json TEXT NOT NULL DEFAULT '[]',
+    domain_error TEXT NOT NULL DEFAULT '',
+    domain_checked_at TEXT,
+    domain_connected_at TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -894,6 +909,38 @@ def _initialize(path: str | Path) -> None:
             connection.execute(
                 "ALTER TABLE built_sites ADD COLUMN review_changed INTEGER NOT NULL DEFAULT 0"
             )
+        # Cloudflare Worker hosting and custom domains add publish metadata to
+        # existing built sites without changing their Render /s/<slug> link.
+        built_site_columns = _columns(connection, "built_sites")
+        for name, definition in (
+            ("publish_provider", "TEXT NOT NULL DEFAULT ''"),
+            ("worker_name", "TEXT NOT NULL DEFAULT ''"),
+            ("worker_url", "TEXT NOT NULL DEFAULT ''"),
+            ("publish_status", "TEXT NOT NULL DEFAULT ''"),
+            ("last_published_at", "TEXT"),
+            ("publish_error", "TEXT"),
+            ("custom_domain", "TEXT NOT NULL DEFAULT ''"),
+            ("domain_status", "TEXT NOT NULL DEFAULT ''"),
+            ("domain_zone_id", "TEXT NOT NULL DEFAULT ''"),
+            ("domain_zone_name", "TEXT NOT NULL DEFAULT ''"),
+            ("domain_worker_domain_id", "TEXT NOT NULL DEFAULT ''"),
+            ("domain_dns_records_json", "TEXT NOT NULL DEFAULT '[]'"),
+            ("domain_error", "TEXT NOT NULL DEFAULT ''"),
+            ("domain_checked_at", "TEXT"),
+            ("domain_connected_at", "TEXT"),
+        ):
+            if name not in built_site_columns:
+                connection.execute(
+                    f"ALTER TABLE built_sites ADD COLUMN {name} {definition}"
+                )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_built_sites_worker_name"
+            " ON built_sites (worker_name)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_built_sites_custom_domain"
+            " ON built_sites (custom_domain)"
+        )
         assign_first_admin(connection)
 
         # The CREATE TABLE above leaves an older memories table untouched, and

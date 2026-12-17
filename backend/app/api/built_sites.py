@@ -13,6 +13,7 @@ import json
 import logging
 import re
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from functools import lru_cache
 from typing import Any, Literal, NoReturn
 
@@ -24,7 +25,12 @@ from starlette.concurrency import run_in_threadpool
 from app.api.auth import AuthUser, get_current_user
 from app.api.chat import get_gateway
 from app.core.config import settings
+from app.services import cloudflare_service
 from app.services.built_site_store import BuiltSiteStore
+from app.services.cloudflare_service import (
+    CloudflareError,
+    CloudflareNotConfiguredError,
+)
 from app.services.model_gateway import (
     ModelGateway,
     ProviderBusyError,
@@ -126,6 +132,21 @@ class BuiltSiteSummaryOut(BaseModel):
     published: bool
     slug: str | None = None
     published_at: str | None = None
+    publish_provider: str = ""
+    worker_name: str = ""
+    worker_url: str = ""
+    publish_status: str = ""
+    publish_error: str | None = None
+    last_published_at: str | None = None
+    custom_domain: str = ""
+    domain_status: str = ""
+    domain_zone_id: str = ""
+    domain_zone_name: str = ""
+    domain_worker_domain_id: str = ""
+    domain_error: str | None = None
+    domain_checked_at: str | None = None
+    domain_connected_at: str | None = None
+    domain_dns_records: list[dict[str, Any]] = Field(default_factory=list)
     created_at: str
     updated_at: str
 
@@ -142,6 +163,39 @@ class BuildSiteIn(BaseModel):
 
 class SiteEditIn(BaseModel):
     html: str = Field(min_length=1, max_length=HTML_LIMIT)
+
+
+class SiteWorkerNameIn(BaseModel):
+    worker_name: str = Field(min_length=1, max_length=80)
+
+
+class SiteDomainIn(BaseModel):
+    domain: str = Field(min_length=3, max_length=253)
+
+
+class DnsRecordOut(BaseModel):
+    type: str
+    name: str
+    target: str
+    proxied: bool | None = None
+    note: str = ""
+
+
+class SiteDomainOut(BaseModel):
+    site_id: str
+    domain: str | None = None
+    status: Literal["none", "pending_dns", "live", "failed", "unpublished"] = "none"
+    connected: bool = False
+    live_url: str | None = None
+    worker_url: str | None = None
+    zone_in_account: bool = False
+    dns_records: list[DnsRecordOut] = Field(default_factory=list)
+    nameservers: list[str] = Field(default_factory=list)
+    instructions: str | None = None
+    customer_message: str | None = None
+    message: str | None = None
+    error: str | None = None
+    checked_at: str | None = None
 
 
 class SiteReviseIn(BaseModel):
@@ -262,6 +316,333 @@ def _owned(store: BuiltSiteStore, site_id: str, user_id: str) -> dict[str, Any]:
     if site is None:
         raise HTTPException(status_code=404, detail="That site is not in your account.")
     return site
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _cloudflare_http_error(exc: CloudflareError) -> HTTPException:
+    if isinstance(exc, CloudflareNotConfiguredError):
+        return HTTPException(status_code=503, detail=str(exc))
+    return HTTPException(status_code=502, detail=str(exc))
+
+
+def _unique_worker_name(store: BuiltSiteStore, title: str, site_id: str) -> str:
+    base = cloudflare_service.slugify_worker_name(title, site_id)
+    candidate = base
+    for index in range(2, 100):
+        if store.worker_name_owner(candidate, exclude_site_id=site_id) is None:
+            return candidate
+        suffix = f"-{index}"
+        candidate = f"{base[: 63 - len(suffix)].rstrip('-')}{suffix}"
+    raise HTTPException(
+        status_code=409,
+        detail="Could not find a free worker name. Edit the worker name and try again.",
+    )
+
+
+def _ensure_worker_name_available(
+    store: BuiltSiteStore,
+    worker_name: str,
+    site_id: str,
+    current_name: str,
+) -> None:
+    owner = store.worker_name_owner(worker_name, exclude_site_id=site_id)
+    if owner is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=f"That worker name is already used by “{owner['title']}”. Choose another name.",
+        )
+    if cloudflare_service.cloudflare_configured() and worker_name != current_name:
+        try:
+            exists = cloudflare_service.worker_exists(worker_name)
+        except CloudflareError as exc:
+            raise _cloudflare_http_error(exc) from exc
+        if exists:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "That worker name is already used by another Cloudflare Worker. "
+                    "Choose another name."
+                ),
+            )
+
+
+def _domain_records(domain: str, worker_name: str) -> list[dict[str, Any]]:
+    return [
+        {
+            "type": "CNAME",
+            "name": domain,
+            "target": cloudflare_service.worker_hostname(worker_name),
+            "proxied": None,
+            "note": (
+                "Add this at the customer's domain registrar. Use @ if the registrar "
+                "asks for the root name."
+            ),
+        }
+    ]
+
+
+def _domain_instructions(
+    domain: str, worker_name: str, *, zone_in_account: bool
+) -> str:
+    host = cloudflare_service.worker_hostname(worker_name)
+    if zone_in_account:
+        return (
+            "Cloudflare manages DNS for this domain. The Worker custom domain is "
+            "attached automatically."
+        )
+    return (
+        f"At the domain registrar, add a CNAME record: name {domain}, target {host}. "
+        "If the domain uses Cloudflare nameservers, add the domain to this Cloudflare "
+        "account and press Check again; Nexus will attach the Worker custom domain "
+        "automatically."
+    )
+
+
+def _domain_customer_message(domain: str, worker_name: str) -> str:
+    host = cloudflare_service.worker_hostname(worker_name)
+    return (
+        f"To connect {domain} to your website, add this CNAME record at your domain "
+        f"registrar: {domain} -> {host}. Tell me when it is saved."
+    )
+
+
+def _domain_response(
+    site: dict[str, Any],
+    *,
+    message: str | None = None,
+    error: str | None = None,
+    zone_in_account: bool | None = None,
+    nameservers: list[str] | None = None,
+) -> SiteDomainOut:
+    domain = str(site.get("custom_domain") or "") or None
+    worker_name = str(site.get("worker_name") or "")
+    raw_status = str(site.get("domain_status") or "")
+    if not domain:
+        status: Literal["none", "pending_dns", "live", "failed", "unpublished"] = "none"
+    elif raw_status in ("pending_dns", "live", "failed", "unpublished"):
+        status = raw_status  # type: ignore[assignment]
+    else:
+        status = "pending_dns"
+    stored_error = error if error is not None else (site.get("domain_error") or None)
+    if message is None:
+        message = {
+            "none": "No custom domain is connected.",
+            "pending_dns": (
+                "DNS is not pointing to your Worker yet. Add the record below, then "
+                "press Check again."
+            ),
+            "live": "Domain is connected.",
+            "failed": stored_error or "Cloudflare could not connect this domain yet.",
+            "unpublished": "Publish the site again to bring this domain back online.",
+        }[status]
+    records = site.get("domain_dns_records")
+    if not isinstance(records, list):
+        records = []
+    if status == "pending_dns" and not records and domain and worker_name:
+        records = _domain_records(domain, worker_name)
+    zone_in = (
+        bool(site.get("domain_zone_id")) if zone_in_account is None else zone_in_account
+    )
+    worker_url = str(site.get("worker_url") or "") or (
+        cloudflare_service.worker_url(worker_name) if worker_name else None
+    )
+    return SiteDomainOut(
+        site_id=str(site["id"]),
+        domain=domain,
+        status=status,
+        connected=status == "live",
+        live_url=f"https://{domain}" if status == "live" and domain else None,
+        worker_url=worker_url,
+        zone_in_account=zone_in,
+        dns_records=[DnsRecordOut(**item) for item in records if isinstance(item, dict)],
+        nameservers=list(nameservers or []),
+        instructions=(
+            _domain_instructions(domain, worker_name, zone_in_account=zone_in)
+            if domain and worker_name
+            else None
+        ),
+        customer_message=(
+            _domain_customer_message(domain, worker_name)
+            if domain and worker_name and status in ("pending_dns", "failed")
+            else None
+        ),
+        message=message,
+        error=stored_error,
+        checked_at=site.get("domain_checked_at"),
+    )
+
+
+def _attach_domain_for_site(
+    store: BuiltSiteStore,
+    site: dict[str, Any],
+    user_id: str,
+    domain: str,
+    zone: dict[str, Any],
+) -> dict[str, Any]:
+    worker_name = str(site.get("worker_name") or "")
+    if not worker_name:
+        raise HTTPException(
+            status_code=409,
+            detail="Publish the site to Cloudflare Workers before connecting a domain.",
+        )
+    zone_id = str(zone.get("id") or "").strip()
+    zone_name = str(zone.get("name") or "").strip().lower()
+    if not zone_id or not zone_name:
+        raise HTTPException(
+            status_code=502,
+            detail="Cloudflare returned a zone without an id or name. Try again.",
+        )
+    try:
+        existing = cloudflare_service.find_worker_domain(domain)
+    except CloudflareError as exc:
+        raise _cloudflare_http_error(exc) from exc
+    if existing and str(existing.get("service") or "") != worker_name:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"That domain is already connected to another Worker "
+                f"({existing.get('service')}). Remove it there first."
+            ),
+        )
+    if existing and str(existing.get("service") or "") == worker_name:
+        attached = existing
+    else:
+        try:
+            attached = cloudflare_service.attach_worker_domain(
+                worker_name, domain, zone_id, zone_name
+            )
+        except CloudflareError as exc:
+            raise _cloudflare_http_error(exc) from exc
+    now = _now()
+    return store.set_domain(
+        str(site["id"]),
+        user_id,
+        custom_domain=domain,
+        status="live",
+        zone_id=zone_id,
+        zone_name=zone_name,
+        worker_domain_id=str(attached.get("id") or ""),
+        records=[],
+        error=None,
+        checked_at=now,
+        connected_at=now,
+    )
+
+
+def _restore_domain_after_publish(
+    store: BuiltSiteStore, site: dict[str, Any], user_id: str
+) -> dict[str, Any]:
+    domain = str(site.get("custom_domain") or "")
+    zone_id = str(site.get("domain_zone_id") or "")
+    zone_name = str(site.get("domain_zone_name") or "")
+    worker_name = str(site.get("worker_name") or "")
+    if not domain or not zone_id or not worker_name:
+        return site
+    if site.get("domain_worker_domain_id"):
+        return site
+    now = _now()
+    try:
+        existing = cloudflare_service.find_worker_domain(domain)
+        if existing and str(existing.get("service") or "") == worker_name:
+            attached = existing
+        else:
+            attached = cloudflare_service.attach_worker_domain(
+                worker_name, domain, zone_id, zone_name
+            )
+    except CloudflareError as exc:
+        logger.warning(
+            "Could not reconnect custom domain %s after publish: %s", domain, exc
+        )
+        return store.set_domain(
+            str(site["id"]),
+            user_id,
+            custom_domain=domain,
+            status="failed",
+            zone_id=zone_id,
+            zone_name=zone_name,
+            worker_domain_id="",
+            records=site.get("domain_dns_records") or [],
+            error=str(exc),
+            checked_at=now,
+            connected_at=None,
+        )
+    return store.set_domain(
+        str(site["id"]),
+        user_id,
+        custom_domain=domain,
+        status="live",
+        zone_id=zone_id,
+        zone_name=zone_name,
+        worker_domain_id=str(attached.get("id") or ""),
+        records=[],
+        error=None,
+        checked_at=now,
+        connected_at=now,
+    )
+
+
+def _publish_to_cloudflare(
+    store: BuiltSiteStore, site: dict[str, Any], user_id: str
+) -> dict[str, Any]:
+    current_name = str(site.get("worker_name") or "")
+    try:
+        if current_name:
+            worker_name = cloudflare_service.clean_worker_name(current_name)
+        else:
+            worker_name = _unique_worker_name(store, str(site["title"]), str(site["id"]))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    _ensure_worker_name_available(store, worker_name, str(site["id"]), current_name)
+    if worker_name != current_name:
+        try:
+            site = store.save_worker_name(
+                str(site["id"]),
+                user_id,
+                worker_name,
+                worker_url=cloudflare_service.worker_url(worker_name),
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+    try:
+        cloudflare_service.deploy_site_worker(
+            worker_name, str(site["html"]), title=str(site["title"])
+        )
+    except CloudflareNotConfiguredError:
+        return store.record_publish(
+            str(site["id"]),
+            user_id,
+            provider="render",
+            worker_name=worker_name,
+            worker_url=cloudflare_service.worker_url(worker_name),
+            status="fallback",
+            error=None,
+            last_published_at=_now(),
+        )
+    except CloudflareError as exc:
+        return store.record_publish(
+            str(site["id"]),
+            user_id,
+            provider="cloudflare_worker",
+            worker_name=worker_name,
+            worker_url=cloudflare_service.worker_url(worker_name),
+            status="failed",
+            error=str(exc),
+            last_published_at=None,
+        )
+    updated = store.record_publish(
+        str(site["id"]),
+        user_id,
+        provider="cloudflare_worker",
+        worker_name=worker_name,
+        worker_url=cloudflare_service.worker_url(worker_name),
+        status="live",
+        error=None,
+        last_published_at=_now(),
+    )
+    return _restore_domain_after_publish(store, updated, user_id)
 
 
 @router.get("", response_model=list[BuiltSiteSummaryOut])
@@ -656,10 +1037,22 @@ def publish_built_site(
             status_code=409, detail="Only a finished site can be published."
         )
     try:
-        site = store.publish(site_id, user.id)
+        published = store.publish(site_id, user.id)
     except (LookupError, ValueError) as exc:
         _raise(exc)
-    return BuiltSiteOut(**site)
+    if not cloudflare_service.cloudflare_configured():
+        site = store.record_publish(
+            site_id,
+            user.id,
+            provider="render",
+            worker_name=str(published.get("worker_name") or ""),
+            worker_url=str(published.get("worker_url") or ""),
+            status="fallback",
+            error=None,
+            last_published_at=_now(),
+        )
+        return BuiltSiteOut(**site)
+    return BuiltSiteOut(**_publish_to_cloudflare(store, published, user.id))
 
 
 @router.post("/{site_id}/unpublish", response_model=BuiltSiteOut)
@@ -668,11 +1061,392 @@ def unpublish_built_site(
     store: BuiltSiteStore = Depends(get_built_site_store),
     user: AuthUser = Depends(get_current_user),
 ) -> BuiltSiteOut:
+    current = _owned(store, site_id, user.id)
+    if cloudflare_service.cloudflare_configured() and current.get("worker_name"):
+        if current.get("domain_worker_domain_id"):
+            try:
+                cloudflare_service.detach_worker_domain(
+                    str(current["domain_worker_domain_id"])
+                )
+            except CloudflareError as exc:
+                raise _cloudflare_http_error(exc) from exc
+        try:
+            cloudflare_service.delete_worker(str(current["worker_name"]))
+        except CloudflareError as exc:
+            raise _cloudflare_http_error(exc) from exc
     try:
         site = store.unpublish(site_id, user.id)
     except (LookupError, ValueError) as exc:
         _raise(exc)
     return BuiltSiteOut(**site)
+
+
+@router.patch("/{site_id}/worker-name", response_model=BuiltSiteOut)
+def update_worker_name(
+    site_id: str,
+    payload: SiteWorkerNameIn,
+    store: BuiltSiteStore = Depends(get_built_site_store),
+    user: AuthUser = Depends(get_current_user),
+) -> BuiltSiteOut:
+    current = _owned(store, site_id, user.id)
+    try:
+        name = cloudflare_service.clean_worker_name(payload.worker_name)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    old_name = str(current.get("worker_name") or "")
+    if name == old_name:
+        return BuiltSiteOut(**current)
+    _ensure_worker_name_available(store, name, site_id, old_name)
+    new_url = cloudflare_service.worker_url(name)
+    if (
+        current.get("published")
+        and current.get("publish_provider") == "cloudflare_worker"
+        and old_name
+        and cloudflare_service.cloudflare_configured()
+    ):
+        try:
+            cloudflare_service.deploy_site_worker(
+                name, str(current["html"]), title=str(current["title"])
+            )
+        except CloudflareError as exc:
+            raise _cloudflare_http_error(exc) from exc
+        custom_domain = str(current.get("custom_domain") or "")
+        zone_id = str(current.get("domain_zone_id") or "")
+        zone_name = str(current.get("domain_zone_name") or "")
+        domain_id = str(current.get("domain_worker_domain_id") or "")
+        new_domain_id = domain_id
+        if custom_domain and zone_id:
+            detached = False
+            try:
+                if domain_id:
+                    cloudflare_service.detach_worker_domain(domain_id)
+                    detached = True
+                attached = cloudflare_service.attach_worker_domain(
+                    name, custom_domain, zone_id, zone_name
+                )
+                new_domain_id = str(attached.get("id") or "")
+            except CloudflareError as exc:
+                if detached:
+                    try:
+                        cloudflare_service.attach_worker_domain(
+                            old_name, custom_domain, zone_id, zone_name
+                        )
+                    except CloudflareError:
+                        pass
+                try:
+                    cloudflare_service.delete_worker(name)
+                except CloudflareError:
+                    pass
+                raise _cloudflare_http_error(exc) from exc
+        try:
+            updated = store.save_worker_name(
+                site_id, user.id, name, worker_url=new_url
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if custom_domain and zone_id:
+            now = _now()
+            updated = store.set_domain(
+                site_id,
+                user.id,
+                custom_domain=custom_domain,
+                status="live",
+                zone_id=zone_id,
+                zone_name=zone_name,
+                worker_domain_id=new_domain_id,
+                records=[],
+                error=None,
+                checked_at=now,
+                connected_at=current.get("domain_connected_at") or now,
+            )
+        elif custom_domain:
+            updated = store.set_domain(
+                site_id,
+                user.id,
+                custom_domain=custom_domain,
+                status="pending_dns",
+                zone_id="",
+                zone_name="",
+                worker_domain_id="",
+                records=_domain_records(custom_domain, name),
+                error=None,
+                checked_at=_now(),
+                connected_at=None,
+            )
+        try:
+            cloudflare_service.delete_worker(old_name)
+        except CloudflareError as exc:
+            logger.warning(
+                "Old worker %s could not be deleted after rename: %s",
+                old_name,
+                exc,
+            )
+        return BuiltSiteOut(**updated)
+    try:
+        updated = store.save_worker_name(site_id, user.id, name, worker_url=new_url)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return BuiltSiteOut(**updated)
+
+
+@router.post("/{site_id}/domain", response_model=SiteDomainOut)
+def connect_site_domain(
+    site_id: str,
+    payload: SiteDomainIn,
+    store: BuiltSiteStore = Depends(get_built_site_store),
+    user: AuthUser = Depends(get_current_user),
+) -> SiteDomainOut:
+    current = _owned(store, site_id, user.id)
+    if current["status"] != "ready":
+        raise HTTPException(
+            status_code=409, detail="Only a finished site can connect a domain."
+        )
+    if (
+        not current.get("published")
+        or current.get("publish_provider") != "cloudflare_worker"
+        or current.get("publish_status") != "live"
+        or not current.get("worker_name")
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="Publish the site to Cloudflare Workers before connecting a domain.",
+        )
+    try:
+        domain = cloudflare_service.clean_domain(payload.domain)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    worker_name = str(current["worker_name"])
+    if domain == cloudflare_service.worker_hostname(worker_name):
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "That is already the site's Worker address. Enter the customer's own domain."
+            ),
+        )
+    existing_domain = str(current.get("custom_domain") or "")
+    if existing_domain and existing_domain != domain:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "This site already has a custom domain. Remove it before connecting a "
+                "different domain."
+            ),
+        )
+    owner = store.domain_owner(domain, exclude_site_id=site_id)
+    if owner is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"That domain is already connected to “{owner['title']}”. Remove it there first."
+            ),
+        )
+    if not cloudflare_service.cloudflare_configured():
+        raise HTTPException(
+            status_code=503,
+            detail="Cloudflare Workers is not configured. Set CLOUDFLARE_API_TOKEN on the server.",
+        )
+    try:
+        zone = cloudflare_service.find_zone(domain)
+    except CloudflareError as exc:
+        raise _cloudflare_http_error(exc) from exc
+    if zone is not None:
+        updated = _attach_domain_for_site(store, current, user.id, domain, zone)
+        return _domain_response(
+            updated,
+            message="Domain is connected. Cloudflare DNS is handled automatically.",
+            zone_in_account=True,
+            nameservers=[str(item) for item in (zone.get("name_servers") or [])],
+        )
+    records = _domain_records(domain, worker_name)
+    now = _now()
+    updated = store.set_domain(
+        site_id,
+        user.id,
+        custom_domain=domain,
+        status="pending_dns",
+        zone_id="",
+        zone_name="",
+        worker_domain_id="",
+        records=records,
+        error=None,
+        checked_at=now,
+        connected_at=None,
+    )
+    return _domain_response(
+        updated,
+        message=(
+            "Add the DNS record below at the customer's registrar, then press Check again."
+        ),
+        zone_in_account=False,
+    )
+
+
+@router.get("/{site_id}/domain/status", response_model=SiteDomainOut)
+def site_domain_status(
+    site_id: str,
+    store: BuiltSiteStore = Depends(get_built_site_store),
+    user: AuthUser = Depends(get_current_user),
+) -> SiteDomainOut:
+    current = _owned(store, site_id, user.id)
+    domain = str(current.get("custom_domain") or "")
+    if not domain:
+        return _domain_response(current)
+    worker_name = str(current.get("worker_name") or "")
+    status = str(current.get("domain_status") or "pending_dns")
+    if status == "live":
+        return _domain_response(
+            current,
+            message="Domain is connected.",
+            zone_in_account=bool(current.get("domain_zone_id")),
+        )
+    if status == "unpublished":
+        return _domain_response(current)
+    if not current.get("published") or not worker_name:
+        return _domain_response(
+            current,
+            message="Publish the site to Cloudflare Workers before checking this domain.",
+        )
+    if not cloudflare_service.cloudflare_configured():
+        raise HTTPException(
+            status_code=503,
+            detail="Cloudflare Workers is not configured. Set CLOUDFLARE_API_TOKEN on the server.",
+        )
+    try:
+        zone = cloudflare_service.find_zone(domain)
+    except CloudflareError as exc:
+        raise _cloudflare_http_error(exc) from exc
+    now = _now()
+    if zone is not None:
+        zone_id = str(zone.get("id") or "")
+        zone_name = str(zone.get("name") or "")
+        try:
+            existing = cloudflare_service.find_worker_domain(domain)
+            if existing and str(existing.get("service") or "") != worker_name:
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        f"That domain is already connected to another Worker "
+                        f"({existing.get('service')})."
+                    ),
+                )
+            if existing and str(existing.get("service") or "") == worker_name:
+                attached = existing
+            else:
+                attached = cloudflare_service.attach_worker_domain(
+                    worker_name, domain, zone_id, zone_name
+                )
+        except CloudflareError as exc:
+            updated = store.set_domain(
+                site_id,
+                user.id,
+                custom_domain=domain,
+                status="failed",
+                zone_id=zone_id,
+                zone_name=zone_name,
+                worker_domain_id="",
+                records=current.get("domain_dns_records") or [],
+                error=str(exc),
+                checked_at=now,
+                connected_at=None,
+            )
+            return _domain_response(
+                updated,
+                message="Cloudflare could not connect this domain yet.",
+                error=str(exc),
+                zone_in_account=True,
+            )
+        updated = store.set_domain(
+            site_id,
+            user.id,
+            custom_domain=domain,
+            status="live",
+            zone_id=zone_id,
+            zone_name=zone_name,
+            worker_domain_id=str(attached.get("id") or ""),
+            records=[],
+            error=None,
+            checked_at=now,
+            connected_at=now,
+        )
+        return _domain_response(
+            updated,
+            message="Domain is connected. Cloudflare DNS is handled automatically.",
+            zone_in_account=True,
+            nameservers=[str(item) for item in (zone.get("name_servers") or [])],
+        )
+    try:
+        resolved = cloudflare_service.dns_points_to_worker(domain, worker_name)
+    except Exception:  # noqa: BLE001 - a DNS lookup failure stays pending
+        resolved = False
+    if resolved:
+        updated = store.set_domain(
+            site_id,
+            user.id,
+            custom_domain=domain,
+            status="live",
+            zone_id="",
+            zone_name="",
+            worker_domain_id="",
+            records=[],
+            error=None,
+            checked_at=now,
+            connected_at=now,
+        )
+        return _domain_response(
+            updated,
+            message="Domain is connected. DNS now points to your Worker.",
+            zone_in_account=False,
+        )
+    records = _domain_records(domain, worker_name)
+    updated = store.set_domain(
+        site_id,
+        user.id,
+        custom_domain=domain,
+        status="pending_dns",
+        zone_id="",
+        zone_name="",
+        worker_domain_id="",
+        records=records,
+        error=None,
+        checked_at=now,
+        connected_at=None,
+    )
+    return _domain_response(
+        updated,
+        message=(
+            "DNS is not pointing to your Worker yet. Add the record below, then press "
+            "Check again."
+        ),
+        zone_in_account=False,
+    )
+
+
+@router.delete("/{site_id}/domain", response_model=SiteDomainOut)
+def remove_site_domain(
+    site_id: str,
+    store: BuiltSiteStore = Depends(get_built_site_store),
+    user: AuthUser = Depends(get_current_user),
+) -> SiteDomainOut:
+    current = _owned(store, site_id, user.id)
+    domain = str(current.get("custom_domain") or "")
+    if not domain:
+        return _domain_response(current)
+    domain_id = str(current.get("domain_worker_domain_id") or "")
+    zone_id = str(current.get("domain_zone_id") or "")
+    if cloudflare_service.cloudflare_configured() and (domain_id or zone_id):
+        try:
+            if not domain_id:
+                existing = cloudflare_service.find_worker_domain(domain)
+                if existing and str(existing.get("service") or "") == str(
+                    current.get("worker_name") or ""
+                ):
+                    domain_id = str(existing.get("id") or "")
+            if domain_id:
+                cloudflare_service.detach_worker_domain(domain_id)
+        except CloudflareError as exc:
+            raise _cloudflare_http_error(exc) from exc
+    updated = store.clear_domain(site_id, user.id)
+    return _domain_response(updated, message="Custom domain removed.")
 
 
 @public_router.get("/s/{slug}", response_class=HTMLResponse)

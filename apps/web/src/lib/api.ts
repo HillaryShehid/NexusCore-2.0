@@ -1955,6 +1955,38 @@ export function deletePartner(partnerId: string): Promise<void> {
 
 export type BuiltSiteStatus = 'ready' | 'failed'
 
+export type SiteDnsRecord = {
+  type: string
+  name: string
+  target: string
+  proxied?: boolean | null
+  note?: string
+}
+
+export type SiteDomainStatus =
+  | 'none'
+  | 'pending_dns'
+  | 'live'
+  | 'failed'
+  | 'unpublished'
+
+export type SiteDomainResult = {
+  site_id: string
+  domain: string | null
+  status: SiteDomainStatus
+  connected: boolean
+  live_url: string | null
+  worker_url: string | null
+  zone_in_account: boolean
+  dns_records: SiteDnsRecord[]
+  nameservers: string[]
+  instructions: string | null
+  customer_message: string | null
+  message: string | null
+  error: string | null
+  checked_at: string | null
+}
+
 export type BuiltSiteSummary = {
   id: string
   title: string
@@ -1970,6 +2002,21 @@ export type BuiltSiteSummary = {
   published: boolean
   slug: string | null
   published_at: string | null
+  publish_provider?: string
+  worker_name?: string
+  worker_url?: string
+  publish_status?: string
+  publish_error?: string | null
+  last_published_at?: string | null
+  custom_domain?: string
+  domain_status?: string
+  domain_zone_id?: string
+  domain_zone_name?: string
+  domain_worker_domain_id?: string
+  domain_error?: string | null
+  domain_checked_at?: string | null
+  domain_connected_at?: string | null
+  domain_dns_records?: SiteDnsRecord[]
   created_at: string
   updated_at: string
 }
@@ -2075,6 +2122,43 @@ export function unpublishBuiltSite(siteId: string): Promise<BuiltSite> {
   return jsonPost<BuiltSite>(
     `/api/built-sites/${encodeURIComponent(siteId)}/unpublish`,
     {},
+  )
+}
+
+export function updateBuiltSiteWorkerName(
+  siteId: string,
+  workerName: string,
+): Promise<BuiltSite> {
+  return jsonPatch<BuiltSite>(
+    `/api/built-sites/${encodeURIComponent(siteId)}/worker-name`,
+    { worker_name: workerName },
+  )
+}
+
+export function connectBuiltSiteDomain(
+  siteId: string,
+  domain: string,
+): Promise<SiteDomainResult> {
+  return jsonPost<SiteDomainResult>(
+    `/api/built-sites/${encodeURIComponent(siteId)}/domain`,
+    { domain },
+  )
+}
+
+export function disconnectBuiltSiteDomain(
+  siteId: string,
+): Promise<SiteDomainResult> {
+  return request<SiteDomainResult>(
+    `/api/built-sites/${encodeURIComponent(siteId)}/domain`,
+    { method: 'DELETE' },
+  )
+}
+
+export function getBuiltSiteDomainStatus(
+  siteId: string,
+): Promise<SiteDomainResult> {
+  return request<SiteDomainResult>(
+    `/api/built-sites/${encodeURIComponent(siteId)}/domain/status`,
   )
 }
 
