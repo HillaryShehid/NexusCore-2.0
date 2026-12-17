@@ -954,30 +954,38 @@ class OwnerToolExecutor:
                         else " Ask with a table name for full column flags."
                     )
                 ]
-                for table in matches[:40]:
-                    quoted = '"' + table.replace('"', '""') + '"'
-                    columns = connection.execute(
-                        f"PRAGMA table_info({quoted})"
-                    ).fetchall()
-                    parts: list[str] = []
-                    for column in columns:
-                        name = str(column["name"])
-                        ctype = str(column["type"] or "TEXT")
-                        tags: list[str] = []
-                        if int(column["pk"] or 0):
-                            tags.append("PK")
-                        if (
-                            requested
-                            and int(column["notnull"] or 0)
-                            and not int(column["pk"] or 0)
-                        ):
-                            tags.append("NOT NULL")
-                        suffix = f" ({', '.join(tags)})" if tags else ""
-                        parts.append(f"{name} {ctype}{suffix}")
-                    lines.append(
-                        f"{table} ({len(columns)} columns): "
-                        + (", ".join(parts) if parts else "(no columns)")
-                    )
+                if not requested:
+                    # Keep the overview compact so every table name fits in the
+                    # tool output budget; full columns are one table-name ask away.
+                    summary: list[str] = []
+                    for table in matches[:40]:
+                        quoted = '"' + table.replace('"', '""') + '"'
+                        columns = connection.execute(
+                            f"PRAGMA table_info({quoted})"
+                        ).fetchall()
+                        summary.append(f"{table} ({len(columns)})")
+                    lines.append("Tables: " + ", ".join(summary))
+                else:
+                    for table in matches[:40]:
+                        quoted = '"' + table.replace('"', '""') + '"'
+                        columns = connection.execute(
+                            f"PRAGMA table_info({quoted})"
+                        ).fetchall()
+                        parts: list[str] = []
+                        for column in columns:
+                            name = str(column["name"])
+                            ctype = str(column["type"] or "TEXT")
+                            tags: list[str] = []
+                            if int(column["pk"] or 0):
+                                tags.append("PK")
+                            if int(column["notnull"] or 0) and not int(column["pk"] or 0):
+                                tags.append("NOT NULL")
+                            suffix = f" ({', '.join(tags)})" if tags else ""
+                            parts.append(f"{name} {ctype}{suffix}")
+                        lines.append(
+                            f"{table} ({len(columns)} columns): "
+                            + (", ".join(parts) if parts else "(no columns)")
+                        )
                 if len(matches) > 40:
                     lines.append(
                         "… more tables not shown; ask for a specific table name."

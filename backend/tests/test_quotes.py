@@ -466,6 +466,13 @@ def test_public_site_has_quote_form_and_worker_csp_allows_backend() -> None:
         title="tzhhmsites",
         connect_src=[BACKEND_ORIGIN],
         form_action=[BACKEND_ORIGIN],
+        allow_forms=True,
+        allow_popups=True,
+        allow_same_origin=True,
+    )
+    assert (
+        "sandbox allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
+        in script
     )
     assert f"connect-src {BACKEND_ORIGIN};" in script
     assert f"form-action {BACKEND_ORIGIN}" in script

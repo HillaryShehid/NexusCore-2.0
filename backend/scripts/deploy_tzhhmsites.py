@@ -34,6 +34,9 @@ def main() -> int:
         title="tzhhmsites — Toronto web design studio",
         connect_src=[BACKEND_ORIGIN],
         form_action=[BACKEND_ORIGIN],
+        allow_forms=True,
+        allow_popups=True,
+        allow_same_origin=True,
     )
     print(f"Published {result['worker_url']} (worker {result['worker_name']})")
     return 0

@@ -302,10 +302,24 @@ def _clean_csp_sources(sources: tuple[str, ...] | list[str]) -> tuple[str, ...]:
 
 
 def worker_site_csp(
-    *, connect_src: tuple[str, ...] | list[str] = (), form_action: tuple[str, ...] | list[str] = ()
+    *,
+    connect_src: tuple[str, ...] | list[str] = (),
+    form_action: tuple[str, ...] | list[str] = (),
+    allow_forms: bool = False,
+    allow_popups: bool = False,
+    allow_same_origin: bool = False,
 ) -> str:
     """Return the sandbox CSP, optionally allowing one API origin for a form."""
     csp = WORKER_SITE_CSP
+    sandbox = "sandbox allow-scripts"
+    if allow_same_origin:
+        sandbox += " allow-same-origin"
+    if allow_forms:
+        sandbox += " allow-forms"
+    if allow_popups:
+        sandbox += " allow-popups allow-popups-to-escape-sandbox"
+    if sandbox != "sandbox allow-scripts":
+        csp = csp.replace("sandbox allow-scripts", sandbox, 1)
     connect = _clean_csp_sources(connect_src)
     form = _clean_csp_sources(form_action)
     if connect:
@@ -321,10 +335,21 @@ def build_worker_script(
     title: str = "",
     connect_src: tuple[str, ...] | list[str] = (),
     form_action: tuple[str, ...] | list[str] = (),
+    allow_forms: bool = False,
+    allow_popups: bool = False,
+    allow_same_origin: bool = False,
 ) -> str:
     """Return a small ES module Worker that serves one complete HTML page."""
     html_json = json.dumps(html, ensure_ascii=True)
-    csp_json = json.dumps(worker_site_csp(connect_src=connect_src, form_action=form_action))
+    csp_json = json.dumps(
+        worker_site_csp(
+            connect_src=connect_src,
+            form_action=form_action,
+            allow_forms=allow_forms,
+            allow_popups=allow_popups,
+            allow_same_origin=allow_same_origin,
+        )
+    )
     title_json = json.dumps(str(title or "")[:200], ensure_ascii=True)
     return f"""// Nexus published site worker. Generated file; edits are overwritten.
 const SITE_TITLE = {title_json};
@@ -367,6 +392,9 @@ def deploy_site_worker(
     title: str = "",
     connect_src: tuple[str, ...] | list[str] = (),
     form_action: tuple[str, ...] | list[str] = (),
+    allow_forms: bool = False,
+    allow_popups: bool = False,
+    allow_same_origin: bool = False,
 ) -> dict[str, Any]:
     """Create or update one per-site Worker with the complete HTML document."""
     name = clean_worker_name(worker_name)
@@ -377,6 +405,9 @@ def deploy_site_worker(
         title=title,
         connect_src=connect_src,
         form_action=form_action,
+        allow_forms=allow_forms,
+        allow_popups=allow_popups,
+        allow_same_origin=allow_same_origin,
     )
     metadata = {
         "main_module": f"{name}.mjs",
