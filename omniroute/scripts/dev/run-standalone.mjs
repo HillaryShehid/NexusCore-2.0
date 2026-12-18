@@ -36,7 +36,12 @@ childEnv.NODE_OPTIONS = buildStandaloneNodeOptions(childEnv, maxOldSpaceMb);
 // rather than trusting the spoofable Host header.
 const entry = existsSync("server-ws.mjs") ? "server-ws.mjs" : "server.js";
 
-spawnWithForwardedSignals(process.execPath, [entry], {
+// Keep V8's young generation and optimizing compiler from reserving more
+// memory than a small hosted instance needs. These are CLI flags because
+// NODE_OPTIONS does not allow --optimize-for-size.
+const serverArgs = ["--max-semi-space-size=8", "--optimize-for-size", entry];
+
+spawnWithForwardedSignals(process.execPath, serverArgs, {
   stdio: "inherit",
   env: childEnv,
 });
