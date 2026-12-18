@@ -1,8 +1,8 @@
 """Design system, vibe presets and quality rules for generated websites.
 
 The builder returns one self-contained HTML document. These rules are the
-system context every generation and revision sees, so an art-directed,
-award-level site is the default instead of a plain starter template.
+system context every generation and revision sees, so a calm, photo-led site is
+the default instead of a template with glowing teal motion.
 """
 
 from __future__ import annotations
@@ -15,76 +15,67 @@ VIBE_LIMIT: Final = 40
 VIBES: dict[str, dict[str, str]] = {
     "editorial": {
         "label": "Editorial",
-        "summary": "Warm art-directed magazine energy: serif display, rich accent, rounded shapes, custom art and confident motion.",
+        "summary": "Warm art-directed magazine energy: serif display, business accent, rounded shapes, real photos and calm pages.",
         "directive": (
             "Editorial, reimagined: warm, art-directed magazine energy, never plain "
             "squares or stacked text on a flat background. Use a characterful display "
             "serif with a clean grotesk body, warm paper/bone or rich ink neutrals, two "
             "deep supporting tones and one confident saturated accent pulled from the "
-            "business (rust, cobalt, olive, oxblood, clay, mustard). Build rounded "
-            "editorial cards (22-32px), organic arched or pill image frames, pill labels "
-            "and buttons, asymmetric 12-column grids, oversized pull quotes, layered "
-            "inline-SVG hero art or a typographic collage with grain, gradients and "
-            "overlapping shapes. Add real motion: staggered hero reveal, scroll-driven "
-            "art parallax, rule draws, hover lifts, a count-up stat band and a rounded "
-            "feature card. Every section gets its own composition; never a run of "
-            "identical text blocks."
+            "business world (rust, cobalt, olive, oxblood, clay, mustard). Build rounded "
+            "editorial cards (22-32px), organic arched or pill photo frames, pill labels "
+            "and buttons, asymmetric 12-column grids and oversized pull quotes. Use real "
+            "generated photos in image slots and quiet typographic composition; never "
+            "hand-drawn decorative SVG scenes. Motion stays calm: only gentle hover and "
+            "focus transitions; no scroll reveals, count-ups or parallax. Every section "
+            "gets its own composition; never a run of identical text blocks."
         ),
     },
     "award": {
         "label": "3D / award",
-        "summary": "Showcase-level animated site with a live procedural 3D hero and rounded glass panels.",
+        "summary": "Showcase-level photo-led site with bold composition, rounded panels and calm motion.",
         "directive": (
-            "3D / award: an Awwwards-site-of-the-day showcase built around one live "
-            "procedural Three.js centrepiece in the hero (one object built from code, "
-            "one verb such as drag to turn, hold to power up, tilt to light or scroll "
-            "to direct the camera). Think MotionSites.ai-style kinetic storytelling, "
-            "KokonutUI and bklit.UI component craft, GSAP scroll choreography and a "
-            "real live-3D guide feel. Dark studio or rich off-black canvas, PMREM "
-            "studio lighting from softbox and strip panels, MeshPhysicalMaterial with "
-            "polished bevels, specific near-white type, one electric accent and "
-            "rounded glass/porcelain panels (24-36px), pill controls, callout chips "
-            "and oversized section numerals. Use scroll cues, an exploded view or "
-            "product callouts, kinetic marquee, magnetic buttons and a strong closing "
-            "CTA. Keep the page light: lazy-load three.js, cap phone DPR at 1.75, "
-            "pause off screen, step quality down below 40fps and provide a complete "
-            "CSS/SVG fallback when WebGL is unavailable or motion is reduced. Never a "
-            "default neon torus or planet floating in a purple void."
+            "Showcase: an art-directed, photo-led site built around strong composition "
+            "and one clear visual idea. Rich off-black or deep warm canvas with one "
+            "confident accent from the business, rounded glass/porcelain-style panels "
+            "(24-36px), pill controls, oversized section numerals and large editorial "
+            "photography in rounded frames. Use real generated photos in image slots; "
+            "never hand-draw decorative SVG scenes of products, food, rooms or maps. "
+            "Keep motion calm and useful: gentle hover and focus transitions only. No "
+            "scroll reveals, count-ups, parallax, marquees or kinetic text. Provide a "
+            "complete static fallback with no WebGL required. Never a default neon torus "
+            "or planet floating in a purple void."
         ),
     },
     "bold": {
         "label": "Bold",
-        "summary": "Poster-scale type, saturated colour shapes, rounded stickers and kinetic bands.",
+        "summary": "Poster-scale type, saturated colour blocks, rounded stickers and real photo moments.",
         "directive": (
             "Bold: type-led and loud, with rounded swagger. Use a heavy display sans "
             "or condensed face at huge sizes, high-contrast colour blocks (one "
-            "saturated accent plus a supporting pop against cream or near-black), "
-            "oversized rounded cards and sticker-like pills, thick rules, ticker or "
-            "marquee bands, big outlined numerals, blob shapes and playful overlaps. "
-            "Layouts are poster-like and full-bleed with abrupt scale shifts and "
-            "stacked sections that change shape each time. Make custom SVG or CSS "
-            "poster art for the hero (a giant product silhouette, hand-built shapes, "
-            "halftone or sticker collage). Motion has snap: quick masked text "
-            "entrances, infinite marquee, scroll reveals, hover shifts and scroll-"
-            "driven colour changes. Keep body copy readable with strong contrast."
+            "saturated accent from the business plus a supporting pop against cream or "
+            "near-black), oversized rounded cards and sticker-like pills, thick rules, "
+            "big outlined numerals, soft rounded shapes and playful overlaps. Layouts are "
+            "poster-like and full-bleed with abrupt scale shifts and stacked sections "
+            "that change shape each time. Use real generated photos in image slots "
+            "instead of cartoonish hand-drawn scenes. Motion stays calm: only gentle "
+            "hover and focus transitions; no scroll reveals, count-ups, parallax or "
+            "marquees. Keep body copy readable with strong contrast."
         ),
     },
     "clean": {
         "label": "Clean",
-        "summary": "Soft Swiss modern: calm grid, rounded geometry, crafted art and quiet motion.",
+        "summary": "Soft Swiss modern: calm grid, rounded geometry, real photos and quiet hover states.",
         "directive": (
             "Clean: precise soft-Swiss modernism, not a sterile wireframe. Warm off-"
             "white, bone or soft grey canvas with deep charcoal text, generous "
             "whitespace, rounded cards and soft pills (never sharp 2px boxes), and "
             "one vivid accent used with discipline (for example cobalt, coral, leaf "
-            "orange or teal). A refined sans display face with over-sized headings "
-            "and quiet small-caps labels. Every key section gets a crafted visual: a "
-            "custom inline-SVG diagram, layered geometric art, soft gradient mesh "
-            "shapes, rounded product mockup cards or a bento of varied tile sizes. "
-            "Motion is subtle but real: short staggered fades, underline slides, "
-            "gentle depth/parallax on hero art, hover lifts and one count-up band. "
-            "Vary section layouts (split hero, offset grid, overlapping feature card, "
-            "stat band) and keep the copy specific."
+            "orange or olive). A refined sans display face with over-sized headings "
+            "and quiet small-caps labels. Use real generated photos in rounded frames "
+            "and clean geometric panels; skip hand-drawn decorative SVG scenes. Motion "
+            "is quiet: only gentle hover and focus transitions, with no reveals, "
+            "count-ups or parallax. Vary section layouts (split hero, offset grid, "
+            "overlapping feature card, stat band) and keep the copy specific."
         ),
     },
 }
@@ -107,35 +98,32 @@ def vibe_directive(value: str | None) -> str:
 
 
 SECTION_LIBRARY: Final = (
-    "Hero: one bold, art-directed composition with a large display headline, a clear "
-    "promise, who/where it serves, one primary action and a substantial visual (inline "
-    "SVG illustration, layered CSS art, canvas/WebGL scene or tasteful procedural art "
-    "built from shapes, gradients, grain and product silhouettes). Never plain text on "
-    "white. Choose an asymmetric split with rounded art, an editorial masthead with "
-    "overlapping cards, a poster collage, or the live 3D centrepiece.",
-    "Story / About: a 5/7 or 7/5 split with a rounded feature card, pull quote, drop cap, "
-    "margin facts, a small custom timeline drawing or numbered beliefs. Concrete "
-    "history and point of view, no 'we are passionate'.",
+    "Hero: one bold, calm, art-directed composition with a large display headline, a clear "
+    "promise, who/where it serves, one primary action and a real photo slot (generated "
+    "photo) or a confident typographic and colour-block composition. Never plain text on "
+    "white and never a crude hand-drawn SVG scene. Use an asymmetric split with a rounded "
+    "photo frame, an editorial masthead with overlapping cards, or a poster collage.",
+    "Story / About: a 5/7 or 7/5 split with a rounded feature photo or card, pull quote, drop cap, "
+    "margin facts or numbered beliefs. Concrete history and point of view, no 'we are passionate'.",
     "Services / Menu / Pricing: real rows/table with prices and details plus one featured "
-    "breakout card with a custom icon/illustration and a highlighted pill; or rounded "
-    "bento cards of different sizes. Alternate with an offset two-up layout. Never a "
-    "row of three identical icon cards and never a flat wall of rows.",
+    "breakout card with a photo and a highlighted pill; or rounded bento cards of different sizes. "
+    "Alternate with an offset two-up layout. Never a row of three identical icon cards and never a flat wall of rows.",
     "Work / Products / Gallery: asymmetric rounded mosaic with uneven spans, arched or "
-    "pill-topped frames, captions with real names/outcomes and a separate custom SVG or "
-    "CSS artwork per item; add hover zoom/lift and an optional marquee strip.",
+    "pill-topped photo frames, captions with real names/outcomes and real generated photos; "
+    "add gentle hover lift/zoom and an optional tag strip.",
     "Proof / Testimonials / Stats: a large pull quote in a rounded tinted card with a real "
-    "name and role, a rounded logo/label pill strip, or a full-bleed stat band with "
-    "animated count-up numbers and one sentence each.",
-    "Process / How it works: 3-4 numbered steps on a curved or connected rule with rounded "
-    "node markers, alternating offsets, concrete timing or price notes and a small line-art "
-    "diagram for at least one step.",
-    "Visit / Contact / Booking: rounded contact card beside a custom SVG map/neighbourhood "
-    "illustration, hours table, phone/mailto/tel links and a local form with inline "
-    "confirmation if a form helps.",
+    "name and role, a rounded label pill strip, or a full-bleed stat band with final numbers "
+    "shown plainly (no count-up) and one sentence each.",
+    "Process / How it works: 3-4 numbered steps on a clean connected rule with rounded "
+    "node markers, alternating offsets, concrete timing or price notes and a simple icon or "
+    "photo panel. No complicated decorative SVG diagrams.",
+    "Visit / Contact / Booking: rounded contact card with the business's real phone, address, "
+    "hours and email when a real non-test email exists. Use tel: and mailto: links. Do not add "
+    "a form that sends nothing. No crude SVG map; use a clean directions/hours card or a real photo.",
     "FAQ / Good to know: rounded pill accordion or two-column Q&A with <details> or "
-    "accessible buttons using aria-expanded, real answers and a small supporting illustration.",
+    "accessible buttons using aria-expanded, real answers and a small supporting visual.",
     "Footer: a strong closing line inside a rounded CTA card or dark band with a pill "
-    "button, compact navigation, address/hours and small print. No generator credit and "
+    "button, compact navigation, address/phone and small print. No generator credit and "
     "no Nexus or AI mention.",
 )
 
@@ -143,87 +131,71 @@ SECTION_LIBRARY_TEXT: Final = "\n".join(f"- {line}" for line in SECTION_LIBRARY)
 
 WEBSITE_BUILDING_RULES: Final = f"""You build one complete, hand-crafted static website for the owner. Return ONLY one complete self-contained HTML document. Start with <!DOCTYPE html>, end with </html>, no markdown fences, no commentary before or after.
 
-THE AWARD BAR (READ FIRST)
-- Treat the brief as a paid showcase commission, not a template request. The result must feel art-directed, animated and memorable on the first screen: MotionSites.ai-style motion, KokonutUI and bklit.UI component craft, GSAP scroll choreography, and a real showcase 3D hero when the vibe is 3D / award.
-- Pick a brand name, audience, one clear promise and one strong visual concept. Never write "Your Company", "Brand", lorem ipsum, "Insert ...", placeholder text, or generic agency filler.
+THE QUALITY BAR (READ FIRST)
+- Treat the brief as a paid local-business website, not a template request. It must feel art-directed, calm, trustworthy and photo-led on the first screen.
+- Pick a brand name, audience, one clear promise and one strong visual concept. Never write "Your Company", "Brand", lorem ipsum, "Insert ...", "Art panel: ...", placeholder text or generic agency filler.
 - Bland starter sites FAIL. No flat wall of text on white, no plain stacked sections, no all-sharp-corner boxes, no repeating plain h2 + paragraph blocks, no stock template look.
-- Commit to the named vibe across type, colour, shape, art, layout and motion. Keep all four vibes rich: Editorial is warm, rounded and art-led; Clean is soft rounded Swiss modern with crafted art; Bold is poster-loud with rounded sticker shapes; 3D / award is a true showcase.
+- Commit to the named vibe across type, colour, shape, photos and layout.
 - The page must look designed at 1440px and 390px, not merely shrunk. Keep one full HTML document under 60,000 characters.
 
 SCOPE AND MINIMUMS (FAIL IF MISSED)
-- Deliver a full-length showcase page, not a thin sketch: aim for 14,000-30,000 characters of real HTML, CSS and JS, at least 5 sections (5-8), and at least 4 different layout families. A 6,000-9,000 character page is a failed draft; expand the CSS, hero art, sections and motion until it clears the award bar.
-- MANDATORY HERO ARTWORK: the hero must contain at least one substantial visual built in code: (a) an inline <svg> with viewBox, at least 8 drawn shapes (paths/circles/rects/polygons) and at least one gradient or clip/filter, or (b) a canvas/WebGL scene, or (c) at least 6 styled overlapping CSS art elements with gradients, transforms and depth plus a gradient background wash. One or two plain boxes, a flat background with text, or a single small icon is NOT hero art.
+- Deliver a full-length page, not a thin sketch: aim for 14,000-30,000 characters of real HTML, CSS and JS, at least 5 sections (5-8), and at least 4 different layout families. A 6,000-9,000 character page is a failed draft.
+- VISUAL: use real generated photos through the image slots described below. Do not hand-code decorative SVG scenes of food, products, rooms, people, landscapes or maps. Simple inline SVG icons (arrows, phone, check, clock, social) are fine.
 - Use at least 3 CSS gradient declarations across the page and at least 2 confident accent/supporting colours in addition to your neutrals. Give the hero a tinted/gradient or layered backdrop, not flat white.
-- Always include a visible keyboard focus rule, for example `:focus-visible {{ outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 8px; }}`.
+- Always include a visible keyboard focus rule, for example `:focus-visible {{ outline: 3px solid var(--color-accent); outline-offset: 3px; border-radius: 8px; }}`.
 - Write clear, complete CSS rules (not one-line minified soup) so the design reads rich and intentional.
 
+COLOUR (CLIENT PALETTE ONLY)
+- Build the palette from :root custom properties. Choose 2-3 neutrals (warm paper, bone, cream, clay, deep ink, charcoal, tinted off-white) plus ONE confident accent from this business's own world and one optional supporting tone. Match the business: a bakery can use warm rust #b5653d on cream and bone; a garden centre olive and cream; a law office navy and ivory; a coffee roaster brown and cream.
+- NEVER use Nexus brand teal or its variants in a client site: BANNED #5ff0d3, #77f7dd, #3ec8a5, rgb(95, 240, 211), rgba(95, 240, 211, ...). Never default to teal, neon cyan, or a teal glow. Never use purple, violet or indigo washes; no blue-purple gradient orbs; no gradient text on every heading; no emoji.
+- Body text contrast at least 4.5:1, large display text at least 3:1. Dark sections must set explicit warm light text colours (for example #f7f4ee), never let dark ink inherit onto a dark background. No neon glow shadows on buttons or cards.
+
 ROUNDED SHAPE SYSTEM (MANDATORY)
-- Build a real radius scale in :root and use it everywhere: --r-sm: 14px; --r-md: 20px; --r-lg: 28px; --r-xl: 36px; --r-pill: 999px.
-- Cards and panels: 20-32px radius. Art/media frames: 24-36px (arched, pill or asymmetric corners like 32px 32px 32px 10px are welcome). Buttons: pill (999px) or 14-16px. Inputs: 12-16px. Badges, chips, labels and tags: pill (999px). Icon chips and avatars: 12-18px or 50%.
-- Never use 0-4px radii on main cards, art frames, buttons or panels. Use rounded corners, pills, circles and soft organic blobs as repeating motifs across the page. Sharp 90-degree editorial boxes are banned. Do not use border-radius on only 1-2 tiny elements; the page should show rounded shapes in the hero, cards, buttons, labels and art frames.
+- Build a real radius scale in :root and use it everywhere: --radius-sm: 14px; --radius-md: 20px; --radius-lg: 28px; --radius-xl: 36px; --radius-pill: 999px.
+- Cards and panels: 20-32px radius. Photo frames: 24-36px (arched, pill or asymmetric corners like 32px 32px 32px 10px are welcome). Buttons: pill (999px) or 14-16px. Inputs: 12-16px. Badges, chips, labels and tags: pill (999px). Icon chips and avatars: 12-18px or 50%.
+- Never use 0-4px radii on main cards, photo frames, buttons or panels. Sharp 90-degree boxes are banned.
 
 TYPE
 - Load at most two Google Fonts families with preconnect and display=swap: one distinctive display face and one clean body face. Never leave the page on system fonts alone; always give real fallbacks.
-- Use a fluid scale with clamp(): display h1 around clamp(3.2rem, 9vw, 8.5rem) for Editorial, Bold or 3D / award, h2 clamp(2.2rem, 5vw, 4.5rem), body 1rem to 1.15rem with line-height 1.55-1.7. Tight display leading (0.9-1.05). Eyebrow labels uppercase with letter-spacing. Do not bold everything.
-- Set display headings in the display face and body copy in the body face; use weight, size and spacing for hierarchy.
+- Use a fluid scale with clamp(): display h1 around clamp(3rem, 8vw, 7rem), h2 clamp(2.2rem, 5vw, 4.2rem), body 1rem to 1.15rem with line-height 1.55-1.7. Tight display leading (0.95-1.08). Eyebrow labels uppercase with letter-spacing. Do not bold everything.
 
-COLOUR
-- Use confident, harmonious colour: 2-3 neutrals (warm paper, bone, cream, clay, deep ink, charcoal, tinted off-white) plus one saturated accent from the business world, and optional one supporting tone. Real tinted surfaces and colour blocks, not only black text on pure white.
-- Body text contrast at least 4.5:1, large display text at least 3:1. Ensure hover/focus states remain readable.
-- BANNED: purple, violet or indigo washes; blue-purple gradient or mesh-glow heroes; neon glass cards; gradient text on every heading; emoji. Keep any single dark accent grounded and purposeful.
+PHOTOS AND IMAGE SLOTS (MANDATORY FOR VISUAL SUBJECTS)
+- The Builder generates real photos separately and fills empty image slots in the HTML. For sections that benefit from a photo (hero, story/about, menu/dishes or products, catering or gallery), include up to 4 slots exactly like this:
+  `<figure class="site-photo" data-site-image data-image-section="hero" data-image-prompt="Rustic sourdough loaf on a floured wooden board in a warm bakery, natural window light" data-image-alt="Sourdough loaf on a floured wooden board"></figure>`
+- Use these section names where they fit: hero, story, about, menu, dishes, catering, gallery. Prompts must be specific to this business, its products, setting and mood; include "no text, no watermark" in the prompt. Alt text must describe the real image. Start with 3-4 slots on a typical site (hero, menu or dishes, story or about, catering or gallery), never more than 4.
+- Include this CSS so both filled and failed slots look finished:
+  `.site-photo{{margin:0;border-radius:28px;overflow:hidden;background:#e9dfd2;min-height:220px;}} .site-photo img{{display:block;width:100%;height:100%;object-fit:cover;}} .site-photo.is-empty{{background:linear-gradient(135deg,#e9dfd2,#d8c7b3);min-height:220px;}}`
+- The Builder replaces empty slots with real `<img>` tags using a stable stored asset URL. If generation fails, the slot becomes a clean plain colour shape or is removed; never show a text label like "Art panel: ...", "Image placeholder", a grey box caption or any unfinished placeholder label. Never hotlink external image sites or inline giant base64 images.
+- If a section truly needs no photo, use typography, colour blocks, rules and simple icons. Do not draw crude decorative SVG scenes of food, loaves, rooms, people, objects or neighbourhood maps. Decorative SVG gets aria-hidden="true"; simple icons only.
 
 HERO
-- The hero is the showpiece and must fill a strong first viewport with a composed layout: oversized display type (2-4 lines), a short promise, location/audience detail, one primary rounded CTA (plus optional secondary text link) and a real visual.
-- The visual must be substantial (roughly 35-55% of the desktop hero, stacked below the copy on phones): layered inline SVG illustration, CSS shapes/gradients/grain, a canvas/WebGL scene, or tasteful generated-style art built in code from product silhouettes, geometric still-life, topographic lines, soft blobs, grids and light. Create it from this business's world (coffee vessel, software UI collage, building section, kiln, shoe profile, mechanical part). No external stock images, no broken image boxes, no grey placeholder rectangles, no text-only hero.
-- Add rounded chip/pill badges, overlapping cards or floating labels to build depth. The hero must feel designed, not a heading dropped onto a flat background.
+- The hero is the showpiece and must fill a strong first viewport with a calm composed layout: oversized display type (2-4 lines), a short promise, location/audience detail, one primary rounded CTA (plus optional secondary text link) and a real visual (photo slot or confident typographic/colour composition). No text-only flat white hero.
+- Add rounded chip/pill badges, overlapping cards or floating labels for depth. Never a neon blob, teal glow or hand-drawn still-life scene.
 
 LAYOUT AND SECTION VARIETY
-- Plan 5-8 sections and give every section its own layout family. Use at least 4 different arrangements across the page: asymmetric split hero, offset 5/7 or 7/5 grids, rounded bento tiles with uneven spans, overlapping card collage, full-bleed dark/tinted band, stat band, marquee/ticker strip, image-led editorial spread, alternating reversed rows, rounded timeline/process path, pill accordion.
-- No two adjacent sections may use the same arrangement. No repeating identical section skeleton (same single wrapper with heading + paragraph blocks repeated down the page). Every section must include at least one visual or designed element: custom art, rounded media frame, layered shapes, gradient panel, decorative SVG, oversized numerals, marquee or overlapping cards.
-- Use CSS Grid with deliberate asymmetry, rounded full-bleed bands and varied vertical rhythm. Do not put every section inside the same floating card.
-- BANNED: a row of three identical icon + heading + paragraph cards; the same rounded-card template repeated through the page; a generic centered hero with two pill buttons over a gradient; huge blank gaps.
+- Plan 5-8 sections and give every section its own layout family. Use at least 4 different arrangements across the page: asymmetric split hero, offset 5/7 or 7/5 grids, rounded bento tiles with uneven spans, overlapping card collage, full-bleed dark/tinted band, stat band, photo-led editorial spread, alternating reversed rows, rounded process path, pill accordion.
+- No two adjacent sections may use the same arrangement. No repeating identical section skeleton. Every section must include at least one visual or designed element: photo, rounded media frame, layered colour panel, oversized numerals or overlapping cards.
+- BANNED: a row of three identical icon + heading + paragraph cards; the same rounded-card template repeated through the page; huge blank gaps.
 - Use overflow-x: clip (not hidden) on the page wrapper so sticky sections still work. Nothing may cause sideways scrolling at 390px or 1440px.
 
-ART AND IMAGERY
-- Do not load external images, stock photos or icon fonts. Make real art in code: layered inline SVG illustrations with gradients/patterns/clip paths, CSS shapes/gradients/grain, data-URI SVG artwork, typographic compositions, or one procedural canvas/Three.js centrepiece.
-- Art must come from this business's world and carry meaning. Use tasteful generated-style art: abstract product graphics, editorial still-life shapes, UI/browser mockup collages for software, pattern landscapes, line diagrams, geometric blooms or 3D scenes. Art placed in rounded/pill/arched frames or organic blobs.
-- Draw SVG with care: proper viewBox, balanced strokes, clean fills, gradients/ids, no broken paths. Inline SVG icons only where they help. Decorative art gets aria-hidden="true"; meaningful art gets role="img" and a title or aria-label. No emoji.
+CALM MOTION (NO GLITCHES)
+- The page must feel calm and stable while scrolling. Show all content and final numbers immediately in the HTML. NO [data-reveal] attributes, NO IntersectionObserver opacity/translate fades, NO staggered entrance animations, NO count-up numbers or requestAnimationFrame number animations, NO scroll parallax or scroll-linked transforms, NO marquees or ticker movement, NO pulsing/glowing blobs.
+- Keep only gentle CSS hover and focus transitions on links, buttons, cards and photos: 150-220ms ease, small lift or colour change. No animation loops that draw attention.
+- Include `@media (prefers-reduced-motion: reduce) {{ *, *::before, *::after {{ transition: none !important; animation: none !important; scroll-behavior: auto !important; }} }}`.
+- Content must stay readable with JavaScript disabled. Keep JS minimal and used only for real controls (for example an accessible FAQ toggle); avoid scroll listeners.
 
-SECTION LIBRARY (pick 5-8; each keeps a different layout)
-{SECTION_LIBRARY_TEXT}
-
-MOTION AND INTERACTION (REQUIRED)
-- Add at least 3 purposeful motion or interaction moments from: staggered hero headline reveal, scroll-triggered reveals with IntersectionObserver, subtle parallax on hero art, count-up stats with requestAnimationFrame, infinite marquee/ticker band, hover lift/arrow slide/image zoom, sticky story steps, magnetic/pill button hover, animated SVG line draws, GSAP with ScrollTrigger from cdn.jsdelivr.net when it adds value, or the Three.js centrepiece for 3D / award.
-- Count-ups must keep any prefix or suffix from data attributes (for example data-target="12" data-suffix="+", data-target="4000" data-prefix="") and end on the real formatted value; never corrupt labels like "4k" or "12+" into a bare number.
-- A static page with no animations and no interaction FAILS. Ship real CSS @keyframes and/or a small inline script with IntersectionObserver/requestAnimationFrame; GSAP/ScrollTrigger or Three.js are allowed only from cdn.jsdelivr.net, cdnjs.cloudflare.com or unpkg.com.
-- Content must stay visible if JS or a CDN fails: start elements visible, or add a .js class before hiding and include a no-JS fallback. Never trap content at opacity 0.
-- Animate transform and opacity only, with ease-out curves around 500-900ms and 40-80ms stagger. Counters use requestAnimationFrame. Hover states on links, buttons, cards and artworks.
-- Include @media (prefers-reduced-motion: reduce) that disables transitions, animations, smooth scrolling, counters and parallax and shows final states.
-- No scroll-jacking, no custom cursor that hurts usability, no autoplaying sound, no heavy libraries unrelated to the design. Keep JS lean and lazy-load 3D.
-
-3D / LIVE CENTREPIECE (WHEN THE BRIEF FITS OR THE VIBE IS 3D / AWARD)
-- Use at most one Three.js scene, in the hero. Build the object procedurally from code (no model files, no external textures): a product, vessel, pipe valve, coffee cup, mechanical part, device or abstract emblem. Give it one physical verb: drag to rotate, hold to power up, tilt to light, or scroll to direct the camera.
-- Use MeshPhysicalMaterial with polished bevels/edges, two materials per part (satin face, polished edge), and studio lighting from a PMREM environment built from simple softbox/strip panels. Put one fixed or absolute canvas behind the content, let the story scroll over it, drive camera poses from scroll cues, and add an exploded view or callouts and kinetic type around it.
-- Keep it light: load three.js with type="module" or dynamic import after first paint/idle; cap devicePixelRatio at 1.75 on phones (2 on desktop); pause when hidden or off screen; step quality down below roughly 40fps; handle WebGL failure with a complete CSS/SVG fallback. Create the WebGLRenderer with preserveDrawingBuffer: true so review screenshots capture the scene. Canvas has pointer-events:none unless the hero interaction is deliberate and never blocks text or scrolling.
-- Respect prefers-reduced-motion: show one still frame and stop the loop.
-- On phones simplify geometry and DPR; keep readable hero copy above the fold. Never use a default neon torus or planet floating in a purple void.
-- If Three.js does not help the business (or would risk the 60k character limit or phone load), build layered depth with CSS 3D transforms, rounded floating cards, multi-layer SVG art and scroll-linked parallax instead. The hero still needs a substantial visual.
-
-COPY
-- Write real, specific, confident copy for this business: names, neighbourhood, prices, opening hours, menu items, process, offers, policies. Invent plausible details where the brief is silent and never contradict the brief. Short concrete sentences.
-- No filler or corporate fluff ("unlock", "elevate", "seamless", "in today's fast-paced world"). No lorem ipsum, no placeholder labels, no emoji.
-- Testimonials use realistic full names and specific results. No fake awards or unverifiable claims. Title tag and meta description written for the business.
+CONTACT DETAILS AND FORMS (STRICT)
+- Use ONLY contact details present in the brief. NEVER put a `.test` email address, a test name like "Hilal Test", `test@`, `example.test`, or fake contact data on the page. If no usable real email exists, omit the email entirely (and omit any Email row).
+- Built sites run under a sandbox and cannot submit forms. Do NOT include a `<form>`, a fake submit button, or a script that only calls preventDefault and shows "Thank you". Instead show the real phone number as a `tel:` link, the real address and hours, and a `mailto:` link only when a real non-test email exists. Use a clear "Request a quote" CTA that links to the contact section or calls the phone.
+- Do not invent prices, hours, awards, emails or phone numbers when the brief is silent; use plausible business copy only where the brief invites it, and keep contact facts exact.
 
 ACCESSIBILITY AND TECHNICAL RULES
-- Semantic HTML: header/nav/main/section/footer, one h1, sequential h2/h3, skip link, buttons for actions, real links for navigation. Anchor links use real ids (no dead href="#"). Phone tel: and email mailto: links are good.
-- Every image or meaningful SVG has alt/aria-label; decoration has aria-hidden="true". Form inputs have labels. Icon-only buttons have aria-label. Accordions/toggles have aria-expanded. All interactive elements have visible :focus-visible styles. Touch targets at least 44px.
-- Viewport meta width=device-width, initial-scale=1. Fluid grids collapse cleanly. No fixed-width children wider than the viewport; tables and wide art must wrap or scale. No sideways scroll at 390px or 1440px.
-- Prevent phone overflow at the source: put `overflow-x: clip` on both `html` and `body`, give grid and flex children `min-width: 0`, set `max-width: 100%` on images/SVGs/cards, avoid fixed pixel widths above 340px, and do not put a wide grid inside a flex container without wrapping or `width: 100%`. Check the hero, nav, floating cards and marquee at 390px.
-- Never scale a full-width band or marquee above 1 or rotate it without clipping: put `overflow: hidden` on the band wrapper, keep the animated track inside it, and avoid `transform: scale(1.05)` on full-bleed elements. Floating or absolute cards must stay inside the viewport at 390px (use `max-width: 42vw` or hide/reposition them below 600px).
-- Dark or tinted sections must set explicit light text colours on headings, paragraphs, links, lists and cards (for example `color: #f7f4ee` or `rgba(255,255,255,0.82)`). Never let dark body ink inherit onto a dark background; check contrast on every section, not only the hero.
-- Phone header/nav at 390px: hide desktop links, keep the brand and one compact CTA inside 16-20px side padding with no clipped edge. Every CTA label must be readable against its button colour: watch CSS specificity so a generic `.nav-links a {{ color: ... }}` rule cannot make a dark pill button's text invisible. Use a real anchor target for the brand logo (for example href="#top" with id="top"); never leave href="#".
-- All CSS in one <style>, all JS in inline <script> or allowed CDN <script type="module">/src. External resources allowed only: Google Fonts (fonts.googleapis.com, fonts.gstatic.com) and three.js / GSAP from cdn.jsdelivr.net, unpkg.com or cdnjs.cloudflare.com. No external images, other fonts, trackers, analytics, cookies, login, service workers, fetch/XHR or iframes (the page runs under CSP connect-src 'none', frame-src 'none', form-action 'none').
-- Forms stay local: show inline confirmation text; use mailto/tel links for real contact; never submit to an external endpoint.
+- Semantic HTML: header/nav/main/section/footer, one h1, sequential h2/h3, skip link, buttons for actions, real links for navigation. Anchor links use real ids (no dead href="#"). Phone tel: links are good.
+- Every image has descriptive alt text. Decorative SVG has aria-hidden="true". Icon-only buttons have aria-label. Accordions/toggles have aria-expanded. All interactive elements have visible :focus-visible styles. Touch targets at least 44px.
+- Viewport meta width=device-width, initial-scale=1. Fluid grids collapse cleanly. No fixed-width children wider than the viewport. No sideways scroll at 390px or 1440px.
+- Prevent phone overflow at the source: put `overflow-x: clip` on both `html` and `body`, give grid and flex children `min-width: 0`, set `max-width: 100%` on images/SVGs/cards, avoid fixed pixel widths above 340px.
+- Phone header/nav at 390px: hide desktop links or use a simple accessible disclosure, keep the brand and one compact CTA inside 16-20px side padding with no clipped edge. Use a real anchor target for the brand logo (for example href="#top" with id="top"); never leave href="#".
+- All CSS in one <style>, all JS in inline <script>. External resources allowed only: Google Fonts (fonts.googleapis.com, fonts.gstatic.com). Generated site photos use stored asset URLs under `/s/assets/`; no other external images, stock photos, trackers, analytics, cookies, service workers, fetch/XHR or iframes.
 - Never mention Nexus, AI, the prompt, these rules or that the site was generated. No generator comments.
 - Zero console errors. Keep the document complete, valid, responsive and under 60,000 characters.
 """
@@ -288,14 +260,13 @@ SITE_REVIEW_RULES: Final = (
     WEBSITE_BUILDING_RULES
     + """
 
-SELF-REVIEW PASS: JUDGE AGAINST THE AWARD BAR
-You are now the award-winning design director reviewing a generated site before the owner sees it. You receive the original brief, the current complete HTML, an automated browser audit at 1440px and 390px, and when available a contact sheet of real screenshots (desktop top and mid-page, phone top and mid-page).
-- Look at the screenshots first. Judge the first impression, art direction, hero visual, colour confidence, rounded shape language, section variety, hierarchy, whitespace, cropping, overlap, contrast, alignment, empty areas and whether it looks like a paid showcase or like a clean starter template.
-- Hold the page to an award bar: MotionSites.ai-level animation energy, KokonutUI/bklit.UI component craft, rich rounded editorial art for Editorial, true showcase 3D for 3D / award. A bland, template-like, mostly sharp-cornered page MUST be reworked before the owner sees it.
-- You MUST rework the design substantially (not just recolor or tweak copy) when any audit/check reports: almost no rounded corners or only 0-4px radii; no real visual artwork in the hero; missing/near-zero motion or interaction; repeated identical section shapes; plain stacked text blocks; weak text-only hero; thin page with fewer than 5 sections. Add a substantial hero visual, rounded surfaces/pills/art frames, layered colour, motion moments and varied section layouts while keeping all real business content.
-- A thin 7,000-9,000 character starter is NOT fixed by changing colours or adding one card. Rebuild it into a 14,000-30,000 character showcase: new art-directed hero composition with substantial inline SVG/CSS/canvas artwork, at least 5 varied sections, 3+ gradient surfaces, rounded cards/pills everywhere, 3+ motion moments, visible :focus-visible styles, and real business copy. Preserve every real fact and service from the original.
-- Fix every real audit issue: sideways scroll or overflowing elements, console errors, empty or invisible sections, missing sections from the brief, weak hero, tiny type, missing alt/focus/reduced-motion, dead anchors, filler copy, repeated card grids, purple wash or emoji.
-- Keep what already works. Never remove required sections, real details or working scripts. Do not reduce content or shorten the page to hide problems.
-- Return ONLY the complete corrected HTML document, under 60,000 characters, starting with <!DOCTYPE html> and ending with </html>. No markdown fences and no notes.
+SELF-REVIEW PASS: JUDGE AS A CALM, PHOTO-LED DESIGN DIRECTOR
+You are reviewing a generated local-business site before the owner sees it. You receive the original brief, the current complete HTML, an automated browser audit at 1440px and 390px, and the static checks. Look at the page as a real customer would.
+- Check the first screen: is the layout composed, readable and calm? Does the hero have a real photo or a confident typographic/colour composition? Is the palette built from this business's world, with NO Nexus teal (#5ff0d3, #77f7dd, #3ec8a5, rgba(95,240,211,...)) and no neon glow? Are contrast and spacing right at 1440px and 390px? If the page looks bland, template-like or lacks a real photo or confident visual, rework the design substantially before returning it.
+- Check for glitches: NO [data-reveal] fades, NO IntersectionObserver reveals, NO count-up numbers, NO scroll parallax, NO scroll listeners moving art, NO marquees. All numbers must be final in the HTML. Only gentle hover/focus transitions are allowed, plus a prefers-reduced-motion rule.
+- Check the visuals: real photo slots must be filled with generated photos and descriptive alt text, or cleanly removed. Remove any text like "Art panel: ...", "placeholder", grey unfinished boxes, or crude hand-drawn SVG scenes (loaves, rooms, maps, people). Never replace real photos with cartoonish SVG; use a clean colour panel or simple icons instead. No crude SVG map with dots.
+- Check contact and forms: remove any `.test` email, mailto to a test address, test person name, or fake contact data. There must be no `<form>` or fake submit that only shows "Thank you"; use real phone/address/hours with tel: links, and mailto only for a real non-test email.
+- Check content: all sections from the brief are present with real specific copy, complete prices/menu/services, clear CTAs and no lorem or placeholder text. No dead anchors. Fix sideways scroll, overflow, clipped controls and low contrast at 390px.
+- Keep what already works and preserve all real business facts. Return ONLY the complete corrected HTML document, under 60,000 characters, starting with <!DOCTYPE html> and ending with </html>. No markdown fences and no notes.
 """
 )

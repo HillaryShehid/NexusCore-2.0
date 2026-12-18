@@ -39,7 +39,7 @@ from app.services.web_tools import (
 )
 
 FIXED_NOW = datetime(2026, 12, 16, 12, 0, tzinfo=timezone.utc)
-TOOL_SCHEMA_NAMES = {"web_search", "read_url", "read_my_vision"}
+TOOL_SCHEMA_NAMES = {"web_search", "read_url", "read_my_vision", "generate_image"}
 
 
 def build_hosted(tmp_path: Path):

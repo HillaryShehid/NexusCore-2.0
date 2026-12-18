@@ -9,9 +9,11 @@ without an authentication requirement.
 
 from __future__ import annotations
 
+import html as html_lib
 import json
 import logging
 import re
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -26,8 +28,10 @@ from starlette.concurrency import run_in_threadpool
 from app.api.auth import AuthUser, get_current_user
 from app.api.chat import get_gateway
 from app.core.config import settings
-from app.services import cloudflare_service
+from app.services import cloudflare_service, image_generation
 from app.services.built_site_store import BuiltSiteStore
+from app.services.image_generation import ImageGenerationError
+from app.services.image_store import ImageStore
 from app.services.business_foundation_store import BusinessFoundationStore
 from app.services.cloudflare_service import (
     CloudflareError,
@@ -81,9 +85,50 @@ from app.services.site_builder import (
     provider_failure_message,
     review_prompt,
     revise_prompt,
+    sanitize_site_html,
+    strip_test_emails_from_text,
 )
 
 logger = logging.getLogger(__name__)
+
+MAX_SITE_IMAGES = 6
+MAX_AUTO_IMAGE_SLOTS = 4
+IMAGE_SECTION_ALIASES = {
+    "hero": "hero",
+    "home": "hero",
+    "story": "story",
+    "about": "about",
+    "menu": "menu",
+    "dishes": "dishes",
+    "food": "dishes",
+    "catering": "catering",
+    "gallery": "gallery",
+    "contact": "contact",
+    "general": "general",
+}
+IMAGE_SECTION_GUIDANCE = {
+    "hero": "Wide editorial hero photograph for the business, showing its signature product or place in warm natural light",
+    "story": "Warm editorial photograph for the story section, showing the people, craft or workspace behind the business",
+    "about": "Warm editorial photograph for the about section, showing the business's craft, team or interior",
+    "menu": "Appetising editorial food or product photograph for the menu section, arranged on a simple surface in warm natural light",
+    "dishes": "Appetising editorial food or product photograph for the dishes section, arranged on a simple surface in warm natural light",
+    "catering": "Warm editorial photograph of a generous catering spread on a wooden table, natural light, inviting and uncluttered",
+    "gallery": "Editorial gallery photograph of the business's work, products or space in warm natural light",
+    "contact": "Warm editorial photograph of the storefront or welcoming interior of the business",
+    "general": "Warm editorial photograph that fits this business, natural light, uncluttered",
+}
+_IMAGE_SLOT_PATTERN = re.compile(
+    r"<(figure|div)\b[^>]*\bdata-site-image\b[^>]*>\s*</\1\s*>",
+    re.IGNORECASE | re.DOTALL,
+)
+_ATTR_PATTERN = re.compile(r'([a-zA-Z0-9_-]+)\s*=\s*"([^"]*)"')
+_SECTION_PATTERN = re.compile(
+    r'<section\b[^>]*>.*?</section\s*>', re.IGNORECASE | re.DOTALL
+)
+_PHOTO_FIGURE_PATTERN = re.compile(
+    r'<figure\b[^>]*class\s*=\s*"[^"]*site-photo[^"]*"[^>]*>.*?</figure\s*>',
+    re.IGNORECASE | re.DOTALL,
+)
 
 SITE_CSP = (
     "sandbox allow-scripts; "
@@ -298,6 +343,38 @@ class SiteReviewOut(BaseModel):
     used_vision: bool
 
 
+class SiteImageIn(BaseModel):
+    section: str = Field(default="hero", max_length=40)
+    prompt: str | None = Field(default=None, max_length=500)
+    alt: str | None = Field(default=None, max_length=200)
+    width: int = Field(default=1024, ge=256, le=1536)
+    height: int = Field(default=768, ge=256, le=1536)
+    style: str | None = Field(default=None, max_length=160)
+    seed: int | None = None
+    insert: bool = True
+
+
+class SiteImageAssetOut(BaseModel):
+    id: str
+    url: str
+    alt: str
+    section: str
+    prompt: str
+    width: int
+    height: int
+    size_bytes: int
+    provider: str
+    mime_type: str
+
+
+class SiteImageOut(BaseModel):
+    asset: SiteImageAssetOut
+    site: BuiltSiteOut
+    inserted: bool
+    count: int
+    limit: int = MAX_SITE_IMAGES
+
+
 _DATA_IMAGE_PATTERN = re.compile(
     r"^data:image/(?:png|jpe?g|webp);base64,[A-Za-z0-9+/=\s]+$"
 )
@@ -402,6 +479,222 @@ def _owned(store: BuiltSiteStore, site_id: str, user_id: str) -> dict[str, Any]:
     if site is None:
         raise HTTPException(status_code=404, detail="That site is not in your account.")
     return site
+
+
+def _public_base(request: Request | None) -> str:
+    configured = (settings.public_backend_url or "").strip().rstrip("/")
+    if configured:
+        return configured
+    if request is not None:
+        return str(request.base_url).rstrip("/")
+    return image_generation.DEFAULT_BACKEND_BASE
+
+
+def _clean_image_section(value: str | None) -> str:
+    key = " ".join((value or "").split()).lower()[:40]
+    if key in IMAGE_SECTION_ALIASES:
+        return IMAGE_SECTION_ALIASES[key]
+    for alias, canonical in IMAGE_SECTION_ALIASES.items():
+        if alias in key:
+            return canonical
+    return "general"
+
+
+def _image_prompt_for_site(
+    site: dict[str, Any],
+    section: str,
+    override: str | None = None,
+) -> str:
+    if override and override.strip():
+        return " ".join(override.split())[:500]
+    guidance = IMAGE_SECTION_GUIDANCE.get(section, IMAGE_SECTION_GUIDANCE["general"])
+    title = " ".join(str(site.get("title") or "the business").split())[:120]
+    brief = strip_test_emails_from_text(str(site.get("prompt") or ""))[:260]
+    return (
+        f"{guidance}. Subject: {title}. Business context: {brief}. "
+        "Warm natural light, realistic editorial photograph, no text, no watermark, no logo."
+    )[:700]
+
+
+def _image_alt_for_site(site: dict[str, Any], section: str, override: str | None = None) -> str:
+    if override and override.strip():
+        return " ".join(override.split())[:200]
+    title = " ".join(str(site.get("title") or "the business").split())[:90]
+    return (
+        {
+            "hero": f"Signature product and setting for {title}",
+            "story": f"The craft and workspace behind {title}",
+            "about": f"Inside the business: {title}",
+            "menu": f"Fresh menu items from {title}",
+            "dishes": f"Signature dishes from {title}",
+            "catering": f"Catering spread by {title}",
+            "gallery": f"Work and space at {title}",
+            "contact": f"Storefront and welcome at {title}",
+        }.get(section, f"Photo of {title}")
+    )[:200]
+
+
+def _photo_figure(url: str, alt: str, width: int, height: int) -> str:
+    safe_url = html_lib.escape(url, quote=True)
+    safe_alt = html_lib.escape(alt, quote=True)
+    return (
+        '<figure class="site-photo" style="margin:0;border-radius:28px;overflow:hidden;'
+        'background:#e9dfd2;min-height:220px;">'
+        f'<img src="{safe_url}" alt="{safe_alt}" loading="lazy" decoding="async" '
+        f'width="{int(width)}" height="{int(height)}" style="display:block;width:100%;'
+        'height:100%;object-fit:cover;"></figure>'
+    )
+
+
+def _empty_photo_shape() -> str:
+    return (
+        '<div class="site-photo is-empty" aria-hidden="true" style="margin:0;'
+        'border-radius:28px;min-height:220px;background:linear-gradient(135deg,#e9dfd2,#d8c7b3);">'
+        "</div>"
+    )
+
+
+def _generate_and_store_asset(
+    *,
+    image_store: ImageStore,
+    user_id: str,
+    site_id: str | None,
+    site: dict[str, Any],
+    section: str,
+    prompt: str,
+    alt: str,
+    width: int,
+    height: int,
+    base_url: str,
+    style: str | None = None,
+    seed: int | None = None,
+) -> dict[str, Any]:
+    generated = image_generation.generate_image(
+        prompt,
+        width,
+        height,
+        style=style,
+        seed=seed,
+    )
+    record = image_store.save(
+        user_id=user_id,
+        prompt=prompt,
+        content=generated.content,
+        mime_type=generated.mime_type,
+        site_id=site_id,
+        section=section,
+        alt_text=alt,
+        width=generated.width or width,
+        height=generated.height or height,
+        provider=generated.provider,
+    )
+    record["url"] = image_generation.asset_url(str(record["id"]), base_url)
+    return record
+
+
+def _fill_site_image_slots(
+    html: str,
+    site: dict[str, Any],
+    image_store: ImageStore,
+    base_url: str,
+    *,
+    limit: int = MAX_AUTO_IMAGE_SLOTS,
+) -> str:
+    """Fill data-site-image slots with real stored photos, or clean shapes."""
+    document = html or ""
+    matches = list(_IMAGE_SLOT_PATTERN.finditer(document))
+    if not matches:
+        return document
+    existing = image_store.count_for_site(str(site["id"]))
+    allowed = max(0, min(limit, MAX_SITE_IMAGES - existing))
+    jobs: list[dict[str, Any] | None] = []
+    for index, match in enumerate(matches):
+        if index >= allowed:
+            jobs.append(None)
+            continue
+        attrs = {
+            key.lower(): html_lib.unescape(value)
+            for key, value in _ATTR_PATTERN.findall(match.group(0))
+        }
+        section = _clean_image_section(
+            attrs.get("data-image-section") or attrs.get("data-section") or "general"
+        )
+        prompt = _image_prompt_for_site(site, section, attrs.get("data-image-prompt"))
+        alt = _image_alt_for_site(site, section, attrs.get("data-image-alt"))
+        jobs.append({"section": section, "prompt": prompt, "alt": alt})
+
+    def run(job: dict[str, Any] | None) -> str:
+        if job is None:
+            return _empty_photo_shape()
+        try:
+            record = _generate_and_store_asset(
+                image_store=image_store,
+                user_id=str(site["user_id"]),
+                site_id=str(site["id"]),
+                site=site,
+                section=job["section"],
+                prompt=job["prompt"],
+                alt=job["alt"],
+                width=1024,
+                height=768,
+                base_url=base_url,
+                style="warm natural light editorial photograph",
+            )
+            return _photo_figure(record["url"], record["alt_text"], 1024, 768)
+        except Exception as exc:  # noqa: BLE001 - a failed image must not break a build
+            logger.warning("Site image slot failed for %s: %s", site.get("id"), exc)
+            return _empty_photo_shape()
+
+    active = [job for job in jobs if job is not None]
+    if len(active) > 1:
+        with ThreadPoolExecutor(max_workers=min(4, len(active))) as pool:
+            generated_results = list(pool.map(run, jobs))
+    else:
+        generated_results = [run(job) for job in jobs]
+
+    parts: list[str] = []
+    last = 0
+    for match, replacement in zip(matches, generated_results):
+        parts.append(document[last : match.start()])
+        parts.append(replacement)
+        last = match.end()
+    parts.append(document[last:])
+    return "".join(parts)
+
+
+def _insert_image_into_section(html: str, section: str, figure: str) -> tuple[str, bool]:
+    """Place a generated photo in the matching section or its existing photo."""
+    document = html or ""
+    aliases = [section]
+    if section in {"menu", "dishes"}:
+        aliases = ["menu", "dishes"]
+    elif section in {"story", "about"}:
+        aliases = ["story", "about"]
+    for sec_match in _SECTION_PATTERN.finditer(document):
+        block = sec_match.group(0)
+        opening = block[: block.find(">", 0) + 1] if ">" in block else ""
+        id_match = re.search(r'\bid\s*=\s*["\']([^"\']+)["\']', opening, re.IGNORECASE)
+        label = (id_match.group(1) if id_match else "").lower()
+        text_start = re.sub(r"<[^>]+>", " ", block[:500]).lower()
+        if not any(alias in label or alias in text_start for alias in aliases):
+            continue
+        slot = _IMAGE_SLOT_PATTERN.search(block)
+        if slot is not None:
+            new_block = block[: slot.start()] + figure + block[slot.end() :]
+        else:
+            photo = _PHOTO_FIGURE_PATTERN.search(block)
+            if photo is not None:
+                new_block = block[: photo.start()] + figure + block[photo.end() :]
+            else:
+                close = block.lower().rfind("</section")
+                if close == -1:
+                    break
+                new_block = block[:close] + figure + block[close:]
+        return document[: sec_match.start()] + new_block + document[sec_match.end() :], True
+    if "</main>" in document.lower():
+        index = document.lower().rfind("</main>")
+        return document[:index] + figure + document[index:], True
+    return document, False
 
 
 def _link_quote_after_build(
@@ -956,6 +1249,7 @@ async def build_site(
         prompt = clean_prompt(payload.prompt)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    prompt = strip_test_emails_from_text(prompt) or prompt
     preset = clean_preset(payload.preset)
     vibe = clean_vibe(payload.vibe)
     kind = (
@@ -1016,6 +1310,8 @@ async def build_site(
         )
         return BuiltSiteOut(**failed)
 
+    if kind == "site":
+        html = sanitize_site_html(html, prompt)
     site = store.create(
         prompt=prompt,
         title=extract_title(html, fallback_title(prompt, preset, kind)),
@@ -1031,6 +1327,19 @@ async def build_site(
         source_thread_id=source_thread_id,
         user_id=user.id,
     )
+    if kind == "site" and _IMAGE_SLOT_PATTERN.search(site["html"]):
+        filled = await run_in_threadpool(
+            _fill_site_image_slots,
+            site["html"],
+            site,
+            ImageStore(store.path),
+            _public_base(request),
+        )
+        if filled.strip() != site["html"].strip():
+            try:
+                site = store.save_html(site["id"], user.id, filled)
+            except (LookupError, ValueError):
+                logger.exception("Could not save filled image slots for site %s", site.get("id"))
     _link_quote_after_build(store.path, user.id, source_quote_id, site)
     _link_lead_after_build(store.path, user.id, source_lead_id, site)
     return BuiltSiteOut(**site)
@@ -1052,8 +1361,12 @@ def save_built_site(
     store: BuiltSiteStore = Depends(get_built_site_store),
     user: AuthUser = Depends(get_current_user),
 ) -> BuiltSiteOut:
+    current = _owned(store, site_id, user.id)
+    html = payload.html
+    if clean_kind(current.get("kind")) == "site":
+        html = sanitize_site_html(html, str(current.get("prompt") or ""))
     try:
-        site = store.save_html(site_id, user.id, payload.html)
+        site = store.save_html(site_id, user.id, html)
     except (LookupError, ValueError) as exc:
         _raise(exc)
     return BuiltSiteOut(**site)
@@ -1063,6 +1376,7 @@ def save_built_site(
 def revise_built_site(
     site_id: str,
     payload: SiteReviseIn,
+    request: Request,
     store: BuiltSiteStore = Depends(get_built_site_store),
     gateway: ModelGateway = Depends(get_gateway),
     user: AuthUser = Depends(get_current_user),
@@ -1103,6 +1417,15 @@ def revise_built_site(
     if html is None:
         _log_incomplete_html(answer)
         raise HTTPException(status_code=502, detail=_invalid_html_error(answer))
+    if kind == "site":
+        html = sanitize_site_html(html, str(current.get("prompt") or ""))
+        if _IMAGE_SLOT_PATTERN.search(html):
+            html = _fill_site_image_slots(
+                html,
+                current,
+                ImageStore(store.path),
+                _public_base(request),
+            )
     try:
         updated = store.save_revision(
             site_id,
@@ -1163,6 +1486,7 @@ def _review_issues(audit: dict[str, Any], static_issues: list[str]) -> list[str]
 def review_built_site(
     site_id: str,
     payload: SiteReviewIn,
+    request: Request,
     store: BuiltSiteStore = Depends(get_built_site_store),
     gateway: ModelGateway = Depends(get_gateway),
     user: AuthUser = Depends(get_current_user),
@@ -1282,6 +1606,15 @@ def review_built_site(
                 retry.model or "-",
                 retry.status_code,
             )
+    if not is_app:
+        html = sanitize_site_html(html, str(current.get("prompt") or ""))
+        if _IMAGE_SLOT_PATTERN.search(html):
+            html = _fill_site_image_slots(
+                html,
+                current,
+                ImageStore(store.path),
+                _public_base(request),
+            )
     final_static = html_quick_audit(html, kind=kind)
     remaining = award_bar_issues(html, kind=kind)
     if retried:
@@ -1346,6 +1679,91 @@ def review_built_site(
     )
 
 
+@router.post("/{site_id}/images", response_model=SiteImageOut)
+def generate_site_image(
+    site_id: str,
+    payload: SiteImageIn,
+    request: Request,
+    store: BuiltSiteStore = Depends(get_built_site_store),
+    user: AuthUser = Depends(get_current_user),
+) -> SiteImageOut:
+    """Build one real photo for a section and store it as a stable asset."""
+    current = _owned(store, site_id, user.id)
+    if current["status"] != "ready":
+        raise HTTPException(
+            status_code=409, detail="This build failed. Build the site again instead."
+        )
+    image_store = ImageStore(store.path)
+    existing = image_store.count_for_site(site_id)
+    if existing >= MAX_SITE_IMAGES:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"This site already has {MAX_SITE_IMAGES} generated images. "
+                "Delete one or keep the current images."
+            ),
+        )
+    section = _clean_image_section(payload.section)
+    prompt = _image_prompt_for_site(current, section, payload.prompt)
+    alt = _image_alt_for_site(current, section, payload.alt)
+    width = max(256, min(int(payload.width), 1536))
+    height = max(256, min(int(payload.height), 1536))
+    try:
+        record = _generate_and_store_asset(
+            image_store=image_store,
+            user_id=user.id,
+            site_id=site_id,
+            site=current,
+            section=section,
+            prompt=prompt,
+            alt=alt,
+            width=width,
+            height=height,
+            base_url=_public_base(request),
+            style=payload.style,
+            seed=payload.seed,
+        )
+    except ImageGenerationError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except Exception:  # noqa: BLE001 - keep the endpoint safe on any provider fault
+        logger.exception("Image generation failed for site %s", site_id)
+        raise HTTPException(
+            status_code=502, detail="Could not generate an image right now."
+        ) from None
+
+    inserted = False
+    if payload.insert:
+        figure = _photo_figure(
+            record["url"], record["alt_text"], record["width"], record["height"]
+        )
+        new_html, inserted = _insert_image_into_section(current["html"], section, figure)
+        if inserted:
+            new_html = sanitize_site_html(new_html, str(current.get("prompt") or ""))
+            try:
+                current = store.save_html(site_id, user.id, new_html)
+            except (LookupError, ValueError) as exc:
+                _raise(exc)
+    asset = SiteImageAssetOut(
+        id=str(record["id"]),
+        url=str(record["url"]),
+        alt=str(record["alt_text"]),
+        section=str(record["section"]),
+        prompt=str(record["prompt"]),
+        width=int(record["width"]),
+        height=int(record["height"]),
+        size_bytes=int(record["size_bytes"]),
+        provider=str(record["provider"]),
+        mime_type=str(record["mime_type"]),
+    )
+    return SiteImageOut(
+        asset=asset,
+        site=BuiltSiteOut(**current),
+        inserted=inserted,
+        count=image_store.count_for_site(site_id),
+        limit=MAX_SITE_IMAGES,
+    )
+
+
 @router.post("/{site_id}/duplicate", response_model=BuiltSiteOut, status_code=201)
 def duplicate_built_site(
     site_id: str,
@@ -1386,6 +1804,10 @@ def delete_built_site(
                 raise _cloudflare_http_error(exc) from exc
     if not store.delete(site_id, user.id):
         raise HTTPException(status_code=404, detail="That site is not in your account.")
+    try:
+        ImageStore(store.path).delete_for_site(site_id)
+    except Exception:  # noqa: BLE001 - the site is already deleted
+        logger.exception("Could not delete image assets for site %s", site_id)
     try:
         from app.services.researcher_store import ResearcherStore
 
@@ -2036,6 +2458,28 @@ def check_site_watches_now(
     except (LookupError, ValueError) as exc:
         _raise(exc)
     return SiteWatchCheckOut(**result)
+
+
+@public_router.get("/s/assets/{asset_id}")
+def serve_generated_image(
+    asset_id: str,
+    store: BuiltSiteStore = Depends(get_built_site_store),
+) -> Response:
+    """Serve one stored generated image at its stable public URL."""
+    if not re.fullmatch(r"[a-f0-9]{16,64}", asset_id or ""):
+        raise HTTPException(status_code=404, detail="That image was not found.")
+    asset = ImageStore(store.path).get_image(asset_id)
+    if asset is None:
+        raise HTTPException(status_code=404, detail="That image was not found.")
+    return Response(
+        content=asset["content"],
+        media_type=str(asset["mime_type"]),
+        headers={
+            "Cache-Control": "public, max-age=31536000, immutable",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+        },
+    )
 
 
 @public_router.get("/s/{slug}", response_class=HTMLResponse)

@@ -475,4 +475,4 @@ def test_vision_tool_is_offered_in_the_tool_schemas() -> None:
         for item in TOOL_SCHEMAS
         if isinstance(item.get("function"), dict)
     }
-    assert names == {"web_search", "read_url", "read_my_vision"}
+    assert names == {"web_search", "read_url", "read_my_vision", "generate_image"}

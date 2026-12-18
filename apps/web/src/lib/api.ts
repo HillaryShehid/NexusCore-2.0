@@ -2534,6 +2534,46 @@ export function reviseBuiltSite(
   )
 }
 
+export type SiteImageAsset = {
+  id: string
+  url: string
+  alt: string
+  section: string
+  prompt: string
+  width: number
+  height: number
+  size_bytes: number
+  provider: string
+  mime_type: string
+}
+
+export type SiteImageResult = {
+  asset: SiteImageAsset
+  site: BuiltSite
+  inserted: boolean
+  count: number
+  limit: number
+}
+
+export function generateBuiltSiteImage(
+  siteId: string,
+  input: {
+    section: string
+    prompt?: string
+    alt?: string
+    width?: number
+    height?: number
+    style?: string
+    seed?: number
+    insert?: boolean
+  },
+): Promise<SiteImageResult> {
+  return jsonPost<SiteImageResult>(
+    `/api/built-sites/${encodeURIComponent(siteId)}/images`,
+    input,
+  )
+}
+
 export function duplicateBuiltSite(siteId: string): Promise<BuiltSite> {
   return jsonPost<BuiltSite>(
     `/api/built-sites/${encodeURIComponent(siteId)}/duplicate`,

@@ -84,6 +84,28 @@ _CSS_VAR_PATTERN = re.compile(r"var\(\s*(--[\w-]+)\s*(?:,\s*([^)]+))?\)")
 _CSS_VAR_DEF_PATTERN = re.compile(r"(--[\w-]+)\s*:\s*([^;}{]+)")
 _RADIUS_NUMBER_PATTERN = re.compile(r"(-?\d*\.?\d+)\s*(px|rem|em|vw|vh|%|pt)?", re.IGNORECASE)
 _SVG_BLOCK_PATTERN = re.compile(r"<svg\b[^>]*>.*?</svg\s*>", re.IGNORECASE | re.DOTALL)
+_NEXUS_TEAL_PATTERN = re.compile(
+    r"#(?:5ff0d3|77f7dd|3ec8a5)\b"
+    r"|rgba?\(\s*95\s*,\s*240\s*,\s*211\b"
+    r"|\b95\s*,\s*240\s*,\s*211\b",
+    re.IGNORECASE,
+)
+_TEST_EMAIL_PATTERN = re.compile(
+    r"\b[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)*test\b", re.IGNORECASE
+)
+_PLACEHOLDER_ART_PATTERN = re.compile(
+    r"\bart\s+panel\s*:|\bimage\s+placeholder\b|\bplaceholder\s+image\b"
+    r"|\bphoto\s+placeholder\b|\bartwork\s+placeholder\b",
+    re.IGNORECASE,
+)
+_GLITCH_PATTERN = re.compile(
+    r"\bdata-reveal\b|\bdata-count(?:er|up)?\b|\bdata-target\b|\bparallax\b",
+    re.IGNORECASE,
+)
+_TEST_EMAIL_ANCHOR_PATTERN = re.compile(
+    r"<a\b[^>]*href\s*=\s*[\"']mailto:[^\"']*@[^\"']*\.test[^\"']*[\"'][^>]*>.*?</a\s*>",
+    re.IGNORECASE | re.DOTALL,
+)
 _VOID_TAGS: Final = frozenset(
     {
         "area",
@@ -299,24 +321,25 @@ def build_prompt(
     parts.append(
         "Plan quietly before writing code:\n"
         "- Brand name, audience, one-line promise and one memorable visual concept.\n"
-        "- Confident palette: 2-3 warm/cool neutrals + one accent from the business (never purple or indigo).\n"
-        "- Rounded scale: 20-32px cards and art frames, 14-16px controls, pill labels and buttons; no sharp 0-4px main surfaces.\n"
+        "- Palette from the business's own world: 2-3 warm/cool neutrals + one accent that fits the business. NEVER use Nexus brand teal (#5ff0d3, #77f7dd, #3ec8a5, rgba(95,240,211,...)) or a purple wash.\n"
+        "- Rounded scale: 20-32px cards and photo frames, 14-16px controls, pill labels and buttons; no sharp 0-4px main surfaces.\n"
         "- One distinctive display Google Font + one body Google Font.\n"
         "- 5-8 sections, each with a different named layout from the section library, using at least 4 arrangement families.\n"
-        "- Substantial hero visual: a real inline SVG artwork (8+ shapes, gradients) or 6+ layered CSS art elements with gradients, canvas/WebGL, or tasteful procedural art; never text on a flat background and never one or two plain boxes.\n"
-        "- 3+ motion moments (scroll reveals, hero stagger, count-ups, parallax, marquee, hover), keeps counter suffixes intact, and includes the prefers-reduced-motion fallback.\n"
+        "- Real photos through 3-4 empty image slots (`<figure class=\"site-photo\" data-site-image data-image-section=\"hero\" data-image-prompt=\"...\" data-image-alt=\"...\"></figure>`). Never hand-draw decorative SVG scenes of food, rooms, products, people or maps; never a placeholder text label.\n"
+        "- Calm motion only: final numbers in HTML, no [data-reveal] fades, no count-ups, no scroll parallax, no marquee, no scroll listeners; gentle hover/focus transitions only, with prefers-reduced-motion.\n"
+        "- Real contact details from the brief; never a `.test` email or fake data, and no `<form>` or fake submit. Use tel: links and a mailto: link only for a real email.\n"
         "- Visible :focus-visible styles and at least 3 CSS gradients across the page.\n"
         "- Full-length finish: 14,000-30,000 characters of HTML/CSS/JS and 5-8 real sections. Do not stop at a thin 7,000-character sketch."
     )
     parts.append(
-        "Award bar: art-directed, animated and memorable like MotionSites.ai-style showcase "
-        "sites, KokonutUI/bklit.UI component craft, GSAP/ScrollTrigger motion and a real "
-        "showcase 3D hero when it fits. Bold rounded hero with a real visual, confident colour, "
-        "rounded corners throughout, varied layouts (offset grids, overlapping cards, marquee, "
-        "stat bands, image-led spreads), real copy, accessible contrast and focus states, and a "
-        "clean phone layout at 390px. No bland starter, no stacked text blocks, no all-sharp "
-        "boxes, no repeated icon cards, no purple wash, no emoji, no filler. The page must still "
-        "read with JavaScript disabled."
+        "Quality bar: calm, art-directed and photo-led for a real local business. Bold rounded hero "
+        "with a real generated photo or confident type/colour composition, a business-specific palette "
+        "(rust, olive, cobalt, clay, oxblood), rounded corners throughout, varied layouts (offset grids, "
+        "overlapping cards, stat bands, photo-led spreads), real copy, accessible contrast and focus "
+        "states, and a clean phone layout at 390px. No bland starter, no stacked text blocks, no "
+        "all-sharp boxes, no repeated icon cards, no Nexus teal, no neon glow, no purple wash, no "
+        "emoji, no filler, no crude hand-drawn SVG scenes, no placeholder labels, no fake forms. "
+        "The page must still read with JavaScript disabled."
     )
     parts.append("Return only the complete HTML document.")
     return "\n\n".join(parts)
@@ -399,8 +422,10 @@ def revise_prompt(
         change = clean_instruction(instruction)
         task = (
             f"Apply this change from the owner to the current site: {change}. "
-            "Keep the rest of the site's content, rounded visual language, hero art, "
-            "motion and working scripts unless the change requires touching them. "
+            "Keep the rest of the site's content, rounded visual language, photo slots, "
+            "calm layout and working scripts unless the change requires touching them. "
+            "Never add Nexus teal, [data-reveal], count-ups, parallax, crude SVG scenes, "
+            "placeholder labels, `.test` emails or fake forms. "
             "Return the complete updated HTML document, not only the changed part."
         )
     elif mode == "section":
@@ -409,19 +434,23 @@ def revise_prompt(
             raise ValueError("Choose a section to regenerate.")
         task = (
             f"Rewrite only the section identified by “{target}”. Keep every "
-            "other section's content, rounded shape language, hero art, motion and "
-            "working scripts the same. Make the section art-directed and distinct, "
-            "never a plain block stack. Return the complete updated HTML document, "
-            "not only the section."
+            "other section's content, rounded shape language, photo slots, calm layout "
+            "and working scripts the same. Make the section art-directed and distinct, "
+            "never a plain block stack. Never add Nexus teal, reveal/count-up/parallax "
+            "motion, crude SVG scenes, placeholder labels, `.test` emails or fake forms. "
+            "Return the complete updated HTML document, not only the section."
         )
     elif mode == "different":
         task = (
-            "Make this site clearly different and more award-worthy than the current "
-            "version. Use a fresh visual concept, hero composition, custom hero art, "
-            "rounded shape system, richer colour, motion and varied section layouts, "
-            "while keeping the same core business, purpose, key facts and design vibe "
-            "from the original brief. Do not reuse the same section skeletons or card "
-            "grid. Return the complete updated HTML document."
+            "Make this site clearly different and more polished than the current "
+            "version. Use a fresh visual concept, calm photo-led hero composition, "
+            "real generated photo slots, a palette from the business's world, rounded "
+            "shape system and varied section layouts, while keeping the same core "
+            "business, purpose, key facts, real contact details and design vibe from "
+            "the original brief. Do not reuse the same section skeletons or card grid. "
+            "Never add Nexus teal, reveal/count-up/parallax motion, crude SVG scenes, "
+            "placeholder labels, `.test` emails or fake forms. Return the complete "
+            "updated HTML document."
         )
     else:
         raise ValueError(
@@ -554,41 +583,48 @@ def review_prompt(
         f"Browser audit (1440px and 390px):\n<audit>\n{audit_text}\n</audit>\n\n"
         f"Static checks:\n{issues}\n\n"
         + (
-            "SECOND PASS - THE FIRST REVIEW LEFT AWARD-BAR GAPS:\n"
+            "SECOND PASS - THE FIRST REVIEW LEFT QUALITY BAR GAPS:\n"
             "The previous review pass did not clear the static checks listed above. "
             "Fix every one of them in this pass instead of only tweaking colours or copy: "
             "if the page is thin, rebuild it at 14,000-30,000 characters with 5+ varied "
-            "sections, real inline-SVG/CSS/canvas hero artwork, gradients, rounded surfaces, "
-            "3+ motion moments, focus styles and reduced-motion support; keep all real "
-            "business content and return the complete polished HTML under 60,000 characters.\n\n"
+            "sections, real generated photo slots, gradients, rounded surfaces, calm hover "
+            "states, focus styles and reduced-motion support; keep all real business content "
+            "and return the complete polished HTML under 60,000 characters.\n\n"
             if second_pass
             else ""
         )
         + "Current HTML:\n<current_site>\n"
         f"{current_html}\n</current_site>\n\n"
-        "Award bar: this must feel like a paid showcase site (MotionSites.ai-style motion, "
-        "KokonutUI/bklit.UI component craft, rounded shapes, a real hero visual, rich "
-        "colour and varied layouts), not a clean starter. Judge the screenshots harshly. "
-        "If the page looks bland, template-like, like flat stacked text blocks, mostly "
-        "sharp corners, or lacks a real visual or real motion, rework the design "
-        "substantially before returning it; do not just tweak copy or colours. Never return "
-        "the current HTML unchanged when the static checks report almost no rounded "
-        "corners, no real visual artwork, no motion, a thin draft, or repeated section layouts.\n\n"
+        "Quality bar: this must feel like a calm, photo-led local-business website with "
+        "rounded shapes, a business-specific palette, a real hero photo or confident "
+        "typographic composition, and varied layouts, not a clean starter. Judge the "
+        "screenshots harshly. If the page looks bland, template-like, like flat stacked "
+        "text blocks, mostly sharp corners, or lacks a real photo or confident visual, "
+        "rework the design substantially before returning it; do not just tweak copy or "
+        "colours. Never return the current HTML unchanged when the static checks report "
+        "almost no rounded corners, no real visual artwork, a thin draft, repeated section "
+        "layouts, Nexus teal, glitch motion, placeholder labels, test emails, a local-only "
+        "form, or no real photos.\n\n"
         "Before returning, verify the new HTML meets the full delivery bar: 14,000-30,000 "
-        "characters, 5+ sections with distinct layouts, substantial hero artwork (inline SVG "
-        "with 8+ shapes and a gradient, or 6+ layered CSS art elements with gradients, or a "
-        "canvas/WebGL scene), 3+ CSS gradients, 3+ rounded surfaces, 3+ motion moments, "
-        "visible :focus-visible styles and a prefers-reduced-motion fallback. If the current "
-        "HTML is a thin 7,000-11,000 character draft, rebuild it around a stronger concept "
-        "and hero composition while preserving every real business fact and service.\n\n"
-        "Look for and fix: sideways scroll or overflowing elements, console errors, empty or "
-        "invisible sections, missing sections from the brief, a weak text-only hero, tiny "
-        "or default-looking display type, low contrast, repeated icon-card grids, repeated "
-        "plain section skeletons, lorem or filler copy, purple wash, emoji, missing alt "
-        "text or focus styles, dead anchors, missing reduced-motion fallback, an empty-looking "
-        "or clipped header CTA (check button text colour and CSS specificity), clipped "
-        "controls at 390px, and anything in the screenshots that looks broken, cramped, "
-        "empty, bland or template-made. "
+        "characters, 5+ sections with distinct layouts, real generated photos or a confident "
+        "typographic/colour hero composition, 3+ CSS gradients, 3+ rounded surfaces, final "
+        "numbers shown plainly, visible :focus-visible styles and a prefers-reduced-motion "
+        "fallback. If the current HTML is a thin 7,000-11,000 character draft, rebuild it "
+        "around a stronger concept and hero composition while preserving every real business "
+        "fact and service.\n\n"
+        "Look for and fix: Nexus brand teal (#5ff0d3, #77f7dd, #3ec8a5, rgba(95,240,211,...)) "
+        "anywhere in CSS, gradients or SVG; [data-reveal] fades, IntersectionObserver "
+        "reveals, count-ups, scroll parallax or marquees; 'Art panel:' or other placeholder "
+        "labels; crude hand-drawn SVG scenes of food, loaves, rooms, people or maps; any "
+        ".test email, mailto to a test address, test person name or fake contact; any "
+        "<form> or fake submit; sideways scroll or overflowing elements; console errors; "
+        "empty or invisible sections; missing sections from the brief; a weak text-only "
+        "hero; tiny or default-looking display type; low contrast; repeated icon-card grids; "
+        "repeated plain section skeletons; lorem or filler copy; purple wash; emoji; missing "
+        "alt text or focus styles; dead anchors; missing reduced-motion fallback; an "
+        "empty-looking or clipped header CTA (check button text colour and CSS specificity); "
+        "clipped controls at 390px; and anything in the screenshots that looks broken, "
+        "cramped, empty, bland or template-made. "
         "Phone overflow and low-contrast text are release blockers: if the audit reports "
         "sideways scroll, find the exact wide element (flex/grid min-content, fixed widths, "
         "absolute floating cards, SVG width) and fix it with min-width: 0, max-width: 100%, "
@@ -634,6 +670,86 @@ def _visible_text(html: str) -> str:
     stripped = _STYLE_PATTERN.sub(" ", stripped)
     stripped = re.sub(r"<[^>]+>", " ", stripped)
     return " ".join(html_lib.unescape(stripped).split())
+
+
+def nexus_teal_in_html(html: str) -> bool:
+    """True when HTML contains Nexus brand teal colours."""
+    return bool(_NEXUS_TEAL_PATTERN.search(html or ""))
+
+
+def business_accent_for(prompt: str | None) -> tuple[str, str, str]:
+    """Pick a safe fallback accent from the business words in the brief."""
+    text = " ".join((prompt or "").lower().split())
+    if re.search(
+        r"\b(?:bakery|bake|bread|sourdough|pastr|patisserie|cafe|coffee|restaurant"
+        r"|catering|food|caterer|bistro|kitchen|chocolate|pizza|deli|brunch)\b",
+        text,
+    ):
+        return "#b5653d", "#9a5231", "#8c4a2a"
+    if re.search(
+        r"\b(?:law|legal|account|finance|bookkeep|insurance|consult|architect)\b", text
+    ):
+        return "#1f3a5f", "#162c49", "#2a4a73"
+    if re.search(
+        r"\b(?:garden|florist|flower|plant|landscap|farm|nursery|organic|wellness)\b",
+        text,
+    ):
+        return "#5b6f3a", "#47592c", "#6f844a"
+    if re.search(r"\b(?:salon|barber|beauty|spa|nail|hair|studio|boutique)\b", text):
+        return "#9c4f5f", "#7f3e4d", "#b05f70"
+    return "#b5653d", "#9a5231", "#8c4a2a"
+
+
+def remove_nexus_teal(html: str, prompt: str | None = "") -> str:
+    """Replace Nexus brand teal with a business-world accent from the brief."""
+    document = html or ""
+    if not _NEXUS_TEAL_PATTERN.search(document):
+        return document
+    accent, hover, deep = business_accent_for(prompt)
+    red, green, blue = (int(accent[i : i + 2], 16) for i in (1, 3, 5))
+    document = re.sub(r"#5ff0d3\b", accent, document, flags=re.IGNORECASE)
+    document = re.sub(r"#77f7dd\b", hover, document, flags=re.IGNORECASE)
+    document = re.sub(r"#3ec8a5\b", deep, document, flags=re.IGNORECASE)
+    document = re.sub(
+        r"rgba?\(\s*95\s*,\s*240\s*,\s*211\s*,\s*([0-9.]+)\s*\)",
+        lambda match: f"rgba({red}, {green}, {blue}, {match.group(1)})",
+        document,
+        flags=re.IGNORECASE,
+    )
+    document = re.sub(
+        r"rgba?\(\s*95\s*,\s*240\s*,\s*211\s*\)",
+        f"rgb({red}, {green}, {blue})",
+        document,
+        flags=re.IGNORECASE,
+    )
+    return document
+
+
+def strip_test_emails_from_text(text: str) -> str:
+    """Remove `.test` email addresses from a prompt before it reaches a model."""
+    value = _TEST_EMAIL_PATTERN.sub("", text or "")
+    value = re.sub(r"\s*,\s*,+", ", ", value)
+    value = re.sub(r"\(\s*,\s*", "(", value)
+    value = re.sub(r"\(\s*\)", "", value)
+    return " ".join(value.split())
+
+
+def remove_test_emails(html: str) -> str:
+    """Strip `.test` emails and mailto links from generated site HTML."""
+    document = _TEST_EMAIL_ANCHOR_PATTERN.sub("", html or "")
+    document = _TEST_EMAIL_PATTERN.sub("", document)
+    document = re.sub(
+        r"<p\b[^>]*>\s*(?:<strong>)?\s*Email\s*:?\s*(?:</strong>)?\s*</p\s*>",
+        "",
+        document,
+        flags=re.IGNORECASE,
+    )
+    return document
+
+
+def sanitize_site_html(html: str, prompt: str | None = "") -> str:
+    """Guarantee client sites never carry Nexus teal or `.test` emails."""
+    return remove_test_emails(remove_nexus_teal(html, prompt))
 
 
 def _resolve_css_vars(css: str) -> str:
@@ -753,6 +869,26 @@ def _has_motion(document: str, styles: str, scripts: str) -> bool:
             re.IGNORECASE,
         )
     )
+
+
+def _external_image_hotlinks(document: str) -> list[str]:
+    """Return external image URLs except the Builder's own stored assets."""
+    found: list[str] = []
+    for tag in _IMG_TAG_PATTERN.findall(document or ""):
+        match = re.search(r"\bsrc\s*=\s*[\"']([^\"']+)[\"']", tag, re.IGNORECASE)
+        if not match:
+            continue
+        src = match.group(1).strip()
+        if re.match(r"https?://", src, re.IGNORECASE) and "/s/assets/" not in src:
+            found.append(src)
+    for match in re.finditer(
+        r"url\(\s*[\"']?(https?://[^)]*\.(?:png|jpe?g|webp|gif|avif)[^)]*)[\"']?\s*\)",
+        document or "",
+        re.IGNORECASE,
+    ):
+        if "/s/assets/" not in match.group(1):
+            found.append(match.group(1))
+    return found
 
 
 def _repeated_section_layouts(document: str) -> tuple[int, int]:
@@ -939,11 +1075,16 @@ def _site_quick_audit(html: str) -> list[str]:
             "inline-SVG/CSS art, canvas/WebGL scene or layered graphic; do not ship "
             "a text-only flat page."
         )
-    if not _has_motion(document, styles, scripts):
+    if _GLITCH_PATTERN.search(document) or re.search(
+        r"addEventListener\s*\(\s*[\"']scroll[\"']|onscroll\s*=|IntersectionObserver"
+        r"|requestAnimationFrame",
+        scripts,
+        re.IGNORECASE,
+    ):
         issues.append(
-            "No motion or interaction found. Add scroll reveals, a staggered hero "
-            "entrance, count-ups, a marquee or hover motion with a "
-            "prefers-reduced-motion fallback."
+            "Glitch motion found: remove [data-reveal] fades, count-ups, scroll parallax, "
+            "scroll listeners, marquees and entrance animations. Keep final numbers in HTML "
+            "and use only gentle hover/focus transitions with prefers-reduced-motion."
         )
     repeated_sections, total_sections = _repeated_section_layouts(document)
     if repeated_sections >= 3 and total_sections >= 4:
@@ -955,6 +1096,28 @@ def _site_quick_audit(html: str) -> list[str]:
 
     if _FILLER_PATTERN.search(visible):
         issues.append("Placeholder or generic filler copy found; replace it with real business copy.")
+    if _PLACEHOLDER_ART_PATTERN.search(visible) or re.search(
+        r"art\s+panel\s*:", document, re.IGNORECASE
+    ):
+        issues.append(
+            "Placeholder art label found (for example 'Art panel: ...'); use a real generated "
+            "photo or remove the box. Never show placeholder labels."
+        )
+    if nexus_teal_in_html(document):
+        issues.append(
+            "Nexus brand teal found (#5ff0d3 / #77f7dd / #3ec8a5 / rgba(95,240,211,...)); "
+            "client sites must use an accent from the business palette, never Nexus teal."
+        )
+    if _TEST_EMAIL_PATTERN.search(document):
+        issues.append(
+            "Test email address found in the page; use the business's real contact details "
+            "and never put a .test address on a client site."
+        )
+    if re.search(r"<form\b", document, re.IGNORECASE):
+        issues.append(
+            "Local-only form found; built sites cannot send forms. Remove the fake submit "
+            "and show real contact details with tel:/mailto: links instead."
+        )
     emoji = sorted(set(_EMOJI_PATTERN.findall(visible)))
     if emoji:
         issues.append(
@@ -986,8 +1149,12 @@ def _site_quick_audit(html: str) -> list[str]:
     missing_alt = sum(1 for tag in images if not _ALT_ATTR_PATTERN.search(tag))
     if missing_alt:
         issues.append(f"{missing_alt} <img> element(s) are missing an alt attribute.")
-    if _EXTERNAL_IMG_PATTERN.search(document):
-        issues.append("External image requests found; make the artwork inline or procedural.")
+    hotlinks = _external_image_hotlinks(document)
+    if hotlinks:
+        issues.append(
+            "External image hotlink found (" + hotlinks[0][:80] + "); use stored generated "
+            "site assets under /s/assets/ or no external images."
+        )
 
     ids = set(_ID_ATTR_PATTERN.findall(document))
     dead_anchors: list[str] = []
@@ -1030,7 +1197,11 @@ def award_bar_issues(html: str, kind: str | None = "site") -> list[str]:
     prefixes = (
         "Almost no rounded corners",
         "No real visual artwork found",
-        "No motion or interaction found",
+        "Glitch motion found",
+        "Placeholder art label found",
+        "Nexus brand teal found",
+        "Test email address found",
+        "Local-only form found",
         "sections repeat the same layout skeleton",
         "Page is only ",
         "Document is ",
@@ -1123,6 +1294,7 @@ __all__ = [
     "VIBE_LIMIT",
     "WEBSITE_BUILDING_RULES",
     "build_prompt",
+    "business_accent_for",
     "clean_instruction",
     "clean_kind",
     "detect_kind",
@@ -1135,10 +1307,15 @@ __all__ = [
     "fallback_title",
     "format_audit",
     "html_quick_audit",
+    "nexus_teal_in_html",
     "provider_details",
     "provider_failure_message",
+    "remove_nexus_teal",
+    "remove_test_emails",
     "review_prompt",
     "revise_prompt",
+    "sanitize_site_html",
+    "strip_test_emails_from_text",
     "vibe_directive",
     "vibe_label",
 ]

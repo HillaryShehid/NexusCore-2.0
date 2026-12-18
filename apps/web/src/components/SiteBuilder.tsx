@@ -18,6 +18,7 @@ import {
   deleteBuiltSiteWatch,
   disconnectBuiltSiteDomain,
   duplicateBuiltSite,
+  generateBuiltSiteImage,
   getBuiltSite,
   getBuiltSiteDomainStatus,
   getRouterPicker,
@@ -69,6 +70,7 @@ function auditNeedsSecondPass(issues: string[] | undefined): boolean {
 type BusyAction =
   | 'save'
   | 'section'
+  | 'image'
   | 'different'
   | 'followup'
   | 'publish'
@@ -1017,6 +1019,39 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
     void handleRevise('followup')
   }
 
+  async function handleGenerateImage() {
+    if (!selected || selected.status !== 'ready' || busyAction || building) return
+    if (selected.kind === 'app') return
+    let latest = selected
+    if (dirty) {
+      const saved = await saveCurrent(true)
+      if (!saved) return
+      latest = saved
+    }
+    const section = sectionKey || 'hero'
+    setBusyAction('image')
+    setEditorError(null)
+    setNotice(null)
+    try {
+      const result = await generateBuiltSiteImage(latest.id, {
+        section,
+        insert: true,
+      })
+      showSite(result.site)
+      upsertSummary(result.site)
+      setNotice(
+        `Generated a real photo for the ${section} section. ${result.count} of ${result.limit} images used.`,
+      )
+      autoCheck(result.site.html, 'site')
+    } catch (cause) {
+      setEditorError(
+        message(cause, 'Nexus could not generate an image for this section.'),
+      )
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
   async function handlePublishToggle() {
     if (!selected || selected.status !== 'ready' || busyAction || building) return
     let latest = selected
@@ -1916,6 +1951,19 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                 >
                   {busyAction === 'section' ? 'Redoing section…' : 'Regenerate section'}
                 </button>
+                {selected.kind !== 'app' && (
+                  <button
+                    className="wb-btn wb-btn-quiet"
+                    disabled={
+                      busyAction !== null || building || selected.status !== 'ready'
+                    }
+                    onClick={() => void handleGenerateImage()}
+                    title="Create a real photo and place it in the selected section"
+                    type="button"
+                  >
+                    {busyAction === 'image' ? 'Generating image…' : 'Generate image'}
+                  </button>
+                )}
                 <button
                   className="wb-btn wb-btn-quiet"
                   disabled={busyAction !== null || building}
@@ -1945,7 +1993,7 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                     placeholder={
                       selected.kind === 'app'
                         ? 'Add a filter for open tasks, change the accent to teal, add a summary card'
-                        : 'Make the hero bigger, change colors to warm teal'
+                        : 'Make the hero photo warmer, change colors to rust and cream'
                     }
                     value={followup}
                   />

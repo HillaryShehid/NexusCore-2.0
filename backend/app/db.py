@@ -462,6 +462,27 @@ CREATE TABLE IF NOT EXISTS built_site_watch_changes (
 CREATE INDEX IF NOT EXISTS idx_built_site_watch_changes_site
     ON built_site_watch_changes (site_id, id DESC);
 
+-- Generated image assets for Builder sites and Nexus chat. HTML references the
+-- stable URL /s/assets/<id> and image bytes never go into the page source.
+CREATE TABLE IF NOT EXISTS generated_images (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    site_id TEXT,
+    section TEXT NOT NULL DEFAULT '',
+    prompt TEXT NOT NULL DEFAULT '',
+    alt_text TEXT NOT NULL DEFAULT '',
+    mime_type TEXT NOT NULL DEFAULT 'image/jpeg',
+    width INTEGER NOT NULL DEFAULT 0,
+    height INTEGER NOT NULL DEFAULT 0,
+    size_bytes INTEGER NOT NULL DEFAULT 0,
+    provider TEXT NOT NULL DEFAULT '',
+    data_base64 TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_generated_images_site
+    ON generated_images (site_id, created_at ASC);
+
 CREATE TABLE IF NOT EXISTS emails (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL DEFAULT 'local-owner',

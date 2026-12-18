@@ -4037,6 +4037,37 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
         }
         return undefined
       }
+      if (sub === 'images' && method === 'POST') {
+        const section = text(payload.section).trim().toLowerCase() || 'hero'
+        const art = encodeURIComponent(
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e9d8c4"/><stop offset="1" stop-color="#b5653d"/></linearGradient></defs><rect width="800" height="600" fill="url(#g)"/><circle cx="570" cy="180" r="110" fill="#f7f0e4" opacity="0.65"/><path d="M0 470 Q200 360 400 470 T800 450 V600 H0 Z" fill="#8c4a2a" opacity="0.55"/></svg>',
+        )
+        const url = `data:image/svg+xml;charset=utf-8,${art}`
+        const alt = text(payload.alt).trim() || `Photo for the ${section} section`
+        const figure = `<figure class="site-photo" style="margin:0;border-radius:28px;overflow:hidden;background:#e9dfd2;"><img src="${url}" alt="${alt.replace(/"/g, '&quot;')}" loading="lazy" style="display:block;width:100%;height:100%;object-fit:cover;"></figure>`
+        site.html = site.html.includes('</main>')
+          ? site.html.replace('</main>', `${figure}</main>`)
+          : `${site.html}${figure}`
+        site.updated_at = nowIso()
+        return {
+          asset: {
+            id: nextStringId('image'),
+            url,
+            alt,
+            section,
+            prompt: text(payload.prompt).trim() || `Demo image for ${section}`,
+            width: 1024,
+            height: 768,
+            size_bytes: url.length,
+            provider: 'demo',
+            mime_type: 'image/svg+xml',
+          },
+          site,
+          inserted: true,
+          count: 1,
+          limit: 6,
+        }
+      }
       if (sub === 'watches' && method === 'POST' && !subId) {
         const url = text(payload.url).trim()
         if (!/^https?:\/\/[^\s]+$/i.test(url)) {

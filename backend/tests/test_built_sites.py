@@ -14,9 +14,12 @@ from app.api.auth import get_user_store
 from app.api.built_sites import _review_issues, get_built_site_store
 from app.api.chat import get_gateway
 from app.main import create_app
+from app.services import image_generation
 from app.services.auth_store import UserStore
 from app.services.built_site_store import BuiltSiteStore
 from app.services.business_foundation_store import BusinessFoundationStore
+from app.services.image_generation import GeneratedImage, ImageGenerationError
+from app.services.image_store import ImageStore
 from app.services.model_gateway import (
     ModelReply,
     ProviderBusyError,
@@ -40,7 +43,10 @@ from app.services.site_builder import (
     detect_kind,
     extract_html,
     html_quick_audit,
+    nexus_teal_in_html,
+    remove_nexus_teal,
     review_prompt,
+    sanitize_site_html,
 )
 
 GOOD_HTML = """<!DOCTYPE html>
@@ -653,7 +659,8 @@ async def test_build_uses_chosen_vibe_and_self_review_fixes_from_screenshots(tmp
         assert created["preset"] == "product launch"
         build_text = gateway.calls[0]["history"][-1]["content"]
         assert "Design vibe: 3D / award" in build_text
-        assert "MeshPhysicalMaterial" in build_text
+        assert "photo-led" in build_text.lower()
+        assert "data-site-image" in build_text
         assert "Style preset: product launch" in build_text
         assert gateway.calls[0]["context"] == WEBSITE_BUILDING_RULES
         assert gateway.calls[0]["max_tokens"] == BUILD_MAX_TOKENS
@@ -816,7 +823,8 @@ def test_design_prompt_defaults_and_static_audit_find_template_slop() -> None:
     assert clean_vibe("something-else") == "editorial"
     award = build_prompt("A live 3D product page", vibe="award")
     assert "Design vibe: 3D / award" in award
-    assert "MeshPhysicalMaterial" in award
+    assert "photo-led" in award.lower()
+    assert "data-site-image" in award
     assert "Design vibe: Clean" in build_prompt("A quiet studio", vibe="clean")
     assert "Style preset: agency" in build_prompt("A studio", preset="agency")
 
@@ -920,44 +928,51 @@ body{margin:0;background:var(--paper);color:var(--ink);font-family:'DM Sans',Ari
 <section class="services"><div class="hero-card"><h2>Throw, glaze, fire.</h2><div class="bento"><article class="pill">Beginner wheel</article><article class="pill">Glaze lab</article></div></div></section>
 <section class="work"><div class="mosaic"><figure class="visual"><svg role="img" aria-label="Glazed vase" viewBox="0 0 400 300"><rect width="400" height="300" fill="#d98b62"/><path d="M150 60 Q200 20 250 60 L270 240 Q200 280 130 240 Z" fill="#f4e7d8"/><circle cx="200" cy="150" r="30" fill="#70805a"/></svg></figure><div class="stat-band"><p class="pill">12 years</p><strong>4,800</strong><p>bowls made by hand in Leslieville.</p></div></div></section>
 <section class="contact"><div class="contact-card"><h2>Come make something.</h2><p>Weekend classes and studio visits on Queen Street East.</p></div></section>
-<script>const io=new IntersectionObserver((entries)=>{entries.forEach((entry)=>{if(entry.isIntersecting)entry.target.classList.add('in')})});document.querySelectorAll('section').forEach((el)=>io.observe(el));</script>
+<script>document.querySelectorAll('details').forEach(function (item) { item.addEventListener('toggle', function () {}); });</script>
 </body></html>"""
 
 
-def test_static_audit_enforces_the_award_bar_on_plain_sites() -> None:
+def test_static_audit_enforces_the_quality_bar_on_plain_sites() -> None:
     plain = "\n".join(html_quick_audit(PLAIN_STARTER_HTML)).lower()
     assert "almost no rounded corners" in plain
     assert "no real visual artwork" in plain
-    assert "no motion or interaction" in plain
     assert "repeat the same layout" in plain
     assert "thin draft" in plain
+    assert "glitch motion found" not in plain
 
     rich = "\n".join(html_quick_audit(RICH_SHOWCASE_HTML)).lower()
     assert "almost no rounded corners" not in rich
     assert "no real visual artwork" not in rich
-    assert "no motion or interaction" not in rich
     assert "repeat the same layout" not in rich
+    assert "glitch motion found" not in rich
+    assert "nexus brand teal found" not in rich
 
 
-def test_design_prompts_require_an_award_level_rounded_animated_site() -> None:
+def test_design_prompts_require_a_calm_rounded_photo_led_site() -> None:
     rules = WEBSITE_BUILDING_RULES.lower()
-    assert "award bar" in rules
+    assert "quality bar" in rules
     assert "rounded shape system" in rules
     assert "never use 0-4px radii" in rules
-    assert "motionsites" in rules
-    assert "kokonutui" in rules
+    assert "never use nexus brand teal" in rules
+    assert "data-site-image" in rules
+    assert "no [data-reveal]" in rules
     assert "repeating identical section skeleton" in rules
+    assert "art panel" in rules
     review_rules = SITE_REVIEW_RULES.lower()
-    assert "no real visual artwork" in review_rules
-    assert "must rework the design" in review_rules
+    assert "glitches" in review_rules
+    assert "no nexus teal" in review_rules
+    assert "rework the design" in review_rules
 
     editorial = build_prompt("A studio site for a Toronto software team", vibe="editorial").lower()
-    assert "award bar" in editorial
+    assert "quality bar" in editorial
     assert "rounded" in editorial
-    assert "never text on a flat background" in editorial or "not text on white" in rules
+    assert "data-site-image" in editorial
+    assert "never use nexus brand teal" in editorial
+    assert "no [data-reveal]" in editorial
     review = review_prompt(RICH_SHOWCASE_HTML, "A studio site", "Desktop audit", static_issues=[]).lower()
-    assert "award bar" in review
+    assert "quality bar" in review
     assert "rework the design substantially" in review
+    assert "nexus brand teal" in review
     assert "second pass" not in review
     second = review_prompt(
         RICH_SHOWCASE_HTML,
@@ -1274,3 +1289,188 @@ async def test_app_quote_build_marks_quote_with_built_app_activity(tmp_path) -> 
     assert updated["built_site_id"] == site["id"]
     assert any(item["action"] == "Finished built-app draft" for item in updated["activity"])
     assert any("(app " in item["detail"] for item in updated["activity"])
+
+
+def test_nexus_teal_check_and_sanitizer_remove_teal_and_test_emails() -> None:
+    teal_html = GOOD_HTML.replace(
+        "</style>",
+        ".hero { color: #5ff0d3; background: rgba(95, 240, 211, 0.35); }"
+        ".hero a:hover { color: #77f7dd; } "
+        ".grad { background: linear-gradient(90deg, #3ec8a5, #5ff0d3); } </style>",
+    )
+    issues = "\n".join(html_quick_audit(teal_html))
+    assert "Nexus brand teal found" in issues
+    assert nexus_teal_in_html(teal_html) is True
+    cleaned = remove_nexus_teal(teal_html, "A Toronto bakery with bread and pastries")
+    assert nexus_teal_in_html(cleaned) is False
+    assert "#b5653d" in cleaned
+    assert "#9a5231" in cleaned
+    assert "rgba(181, 101, 61, 0.35)" in cleaned
+
+    dirty = GOOD_HTML.replace(
+        "<p>Open daily from 8am at 14 Harbor Lane. Bring a friend.</p>",
+        '<p>Open daily at 14 Harbor Lane. Email aq-live-123@nexuscore.test.</p>'
+        '<p>Email: <a href="mailto:aq-live-123@nexuscore.test">aq-live-123@nexuscore.test</a></p>'
+        "<p>Email: aq@nexuscore.test</p>",
+    )
+    safe = sanitize_site_html(dirty, "coffee roastery")
+    assert "nexuscore.test" not in safe
+    assert "mailto:" not in safe
+    assert "Test email address found" not in "\n".join(html_quick_audit(safe))
+
+
+def test_site_audit_flags_placeholder_test_email_form_and_glitch_motion() -> None:
+    bad = (
+        GOOD_HTML.replace("</style>", ".g { color: #77f7dd; } </style>")
+        .replace(
+            "</section>",
+            '<div>Art panel: hand-shaped loaf on a floured board</div>'
+            "<form><button type=\"submit\">Send</button></form>"
+            "<p>Contact aq-live-1797455735@nexuscore.test</p></section>",
+            1,
+        )
+        .replace(
+            "</body>",
+            "<script>document.querySelector('form').addEventListener('submit', "
+            "function (e) { e.preventDefault(); }); requestAnimationFrame(function () {});"
+            "</script></body>",
+        )
+    )
+    issues = "\n".join(html_quick_audit(bad))
+    assert "Nexus brand teal found" in issues
+    assert "Placeholder art label found" in issues
+    assert "Test email address found" in issues
+    assert "Local-only form found" in issues
+    assert "Glitch motion found" in issues
+    prefixes = "\n".join(award_bar_issues(bad))
+    assert "Nexus brand teal found" in prefixes
+    assert "Glitch motion found" in prefixes
+
+
+SLOT_HTML = GOOD_HTML.replace(
+    "</style>",
+    ".hero { color: #5ff0d3; } "
+    ".site-photo { border-radius: 28px; overflow: hidden; min-height: 220px; } </style>",
+).replace(
+    '<section class="hero" id="hero">',
+    '<section class="hero" id="hero">'
+    '<figure class="site-photo" data-site-image data-image-section="hero" '
+    'data-image-prompt="Sourdough loaf on a wooden board" '
+    'data-image-alt="Sourdough loaf on a wooden board"></figure>',
+)
+
+
+def _fake_generated_image(*args, **kwargs) -> GeneratedImage:
+    return GeneratedImage(
+        content=b"\xff\xd8\xff\xe0fake-jpeg-bytes",
+        mime_type="image/jpeg",
+        provider="pollinations",
+        prompt=str(kwargs.get("prompt") or (args[0] if args else "")),
+        width=1024,
+        height=768,
+    )
+
+
+@pytest.mark.anyio
+async def test_build_removes_teal_fills_photo_slot_and_serves_asset(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(image_generation, "generate_image", _fake_generated_image)
+    gateway = FakeGateway([SLOT_HTML])
+    app, store, _, database = build_app(tmp_path, gateway=gateway)
+    async with client_for(app) as client:
+        response = await client.post(
+            "/api/built-sites",
+            json={"prompt": "A Toronto bakery site with sourdough and pastries"},
+        )
+        assert response.status_code == 201, response.text
+        site = response.json()
+        html = site["html"]
+        assert "#5ff0d3" not in html
+        assert "#b5653d" in html
+        assert "data-site-image" not in html
+        assert "/s/assets/" in html
+        assert 'alt="Sourdough loaf on a wooden board"' in html
+        assert "data:image/jpeg;base64," not in html
+
+        assets = ImageStore(database).list_for_site(site["id"])
+        assert len(assets) == 1
+        asset_id = assets[0]["id"]
+        fetched = await client.get(f"/s/assets/{asset_id}")
+        assert fetched.status_code == 200
+        assert fetched.headers["content-type"].startswith("image/jpeg")
+        assert fetched.content == b"\xff\xd8\xff\xe0fake-jpeg-bytes"
+        assert "immutable" in fetched.headers["cache-control"]
+        assert (await client.get("/s/assets/not-a-real-id")).status_code == 404
+
+
+@pytest.mark.anyio
+async def test_build_image_slot_failure_falls_back_to_plain_shape(tmp_path, monkeypatch) -> None:
+    def fail(*args, **kwargs):
+        raise ImageGenerationError("image service down")
+
+    monkeypatch.setattr(image_generation, "generate_image", fail)
+    gateway = FakeGateway([SLOT_HTML])
+    app, _, _, _ = build_app(tmp_path, gateway=gateway)
+    async with client_for(app) as client:
+        response = await client.post(
+            "/api/built-sites",
+            json={"prompt": "A Toronto bakery site"},
+        )
+        assert response.status_code == 201, response.text
+        html = response.json()["html"]
+        assert "data-site-image" not in html
+        assert "/s/assets/" not in html
+        assert "site-photo is-empty" in html
+        assert "Art panel" not in html
+
+
+@pytest.mark.anyio
+async def test_generate_image_endpoint_caps_and_reports_safe_failure(tmp_path, monkeypatch) -> None:
+    gateway = FakeGateway([GOOD_HTML])
+    app, store, _, database = build_app(tmp_path, gateway=gateway)
+    async with client_for(app) as client:
+        created = (
+            await client.post("/api/built-sites", json={"prompt": "A Toronto bakery site"})
+        ).json()
+        site_id = created["id"]
+
+        monkeypatch.setattr(image_generation, "generate_image", _fake_generated_image)
+        response = await client.post(
+            f"/api/built-sites/{site_id}/images",
+            json={"section": "hero", "alt": "Warm rye loaf on a board"},
+        )
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["inserted"] is True
+        assert body["count"] == 1
+        assert body["limit"] == 6
+        assert body["asset"]["url"].endswith(f"/s/assets/{body['asset']['id']}")
+        assert "site-photo" in body["site"]["html"]
+        assert 'alt="Warm rye loaf on a board"' in body["site"]["html"]
+
+        def fail(*args, **kwargs):
+            raise ImageGenerationError("Pollinations did not answer in time.")
+
+        monkeypatch.setattr(image_generation, "generate_image", fail)
+        failed = await client.post(
+            f"/api/built-sites/{site_id}/images", json={"section": "menu"}
+        )
+        assert failed.status_code == 502
+        assert "did not answer" in failed.json()["detail"]
+
+        image_store = ImageStore(database)
+        while image_store.count_for_site(site_id) < 6:
+            image_store.save(
+                user_id="local-owner",
+                prompt="extra",
+                content=b"\xff\xd8\xff\xe0extra",
+                mime_type="image/jpeg",
+                site_id=site_id,
+                width=1024,
+                height=768,
+                provider="pollinations",
+            )
+        capped = await client.post(
+            f"/api/built-sites/{site_id}/images", json={"section": "story"}
+        )
+        assert capped.status_code == 409
+        assert "6 generated images" in capped.json()["detail"]

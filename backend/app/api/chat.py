@@ -22,6 +22,7 @@ from app.services.clock import clock_context, now_utc, plain_date_line, resolve_
 from app.services.chat_store import ChatStore, title_for
 from app.services.nexus_router import NexusRouter, get_key_pool
 from app.services.knowledge_store import knowledge_store_for
+from app.services.image_store import ImageStore
 from app.services.memory_store import MemoryStore, extract_facts
 from app.services.model_gateway import ModelGateway, ProviderBusyError, ProviderError
 from app.services.owner_tools import OwnerToolExecutor
@@ -386,6 +387,7 @@ def send_message(
                 conversation_id=conversation_id,
                 run_store=ToolRunStore(str(store.path)),
                 knowledge_store=knowledge_store_for(str(store.path)),
+                image_store=ImageStore(str(store.path)),
                 owner_tools=owner_tools,
                 max_calls=(
                     OWNER_MAX_TOOL_CALLS if owner_tools is not None else MAX_TOOL_CALLS

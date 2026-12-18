@@ -508,10 +508,13 @@ def researcher_builder_prompt(lead: dict[str, Any]) -> str:
         f"- Lead source: {lead.get('source') or 'OpenStreetMap'}\n\n"
         "Create a polished, rounded, mobile-friendly website with real copy, clear "
         "calls to action, a services or offerings section, an about section using "
-        "only the facts above, and a contact section with the facts above. Use teal "
-        "#5ff0d3 as the primary accent with small violet accents, real SVG icons, no "
-        "emoji, and no placeholder text. Make it feel hand-crafted and ready for the "
-        "owner to review and publish."
+        "only the facts above, and a contact section with the facts above. Use a "
+        "palette drawn from the business's own world; never use Nexus teal #5ff0d3, "
+        "violet or neon glow. Keep motion calm with gentle hover states only: no "
+        "[data-reveal] fades, count-ups or parallax. Use real generated photo slots "
+        "instead of hand-drawn decorative SVG scenes, no fake submit-only forms, "
+        "never a .test email, no emoji and no placeholder text. Make it feel "
+        "hand-crafted and ready for the owner to review and publish."
     )
     return prompt[:3900]
 

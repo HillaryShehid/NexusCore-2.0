@@ -29,7 +29,9 @@ from urllib.parse import parse_qs, unquote, urljoin, urlsplit, urlunsplit
 
 import httpx
 
+from app.services import image_generation
 from app.services.clock import now_utc
+from app.services.image_store import ImageStore
 from app.services.knowledge_store import (
     KnowledgeStore,
     knowledge_store_for,
@@ -118,6 +120,44 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "generate_image",
+            "description": (
+                "Create a real image from a plain-language prompt. Use when the user "
+                "asks Nexus to make, draw, generate or design a picture, illustration "
+                "or photo. Free and keyless; takes a few seconds. Return the stable "
+                "image URL in the reply as a markdown image: ![short description](url)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "prompt": {
+                        "type": "string",
+                        "description": "Detailed description of the image to create.",
+                    },
+                    "width": {
+                        "type": "integer",
+                        "minimum": 256,
+                        "maximum": 1536,
+                        "description": "Image width in pixels. Default 1024.",
+                    },
+                    "height": {
+                        "type": "integer",
+                        "minimum": 256,
+                        "maximum": 1536,
+                        "description": "Image height in pixels. Default 768.",
+                    },
+                    "style": {
+                        "type": "string",
+                        "description": "Optional short style note, for example 'warm natural light photograph'.",
+                    },
+                },
+                "required": ["prompt"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "read_my_vision",
             "description": (
                 "Read your owner's master vision or master plan status for this "
@@ -168,10 +208,13 @@ def tool_policy(
         )
     limits += ".\n"
     policy = (
-        "Web tools are available for this reply (read-only): web_search, read_url and read_my_vision.\n"
+        "Web tools are available for this reply: web_search, read_url, generate_image and read_my_vision.\n"
         "When the user asks for current information, news, live facts, prices, "
         "schedules, or anything you are unsure of, call web_search first. Call "
         "read_url when a snippet is not enough or the user gives you a link.\n"
+        "When the user asks you to make, draw or generate an image or picture, call "
+        "generate_image, then include the returned stable image URL in your reply "
+        "exactly as a markdown image: ![short description](url).\n"
         "Call read_my_vision when the user asks about your purpose, identity, plans, "
         "master vision or what is built and not built yet. Pass document='status' "
         "for the plan status and section for one specific section.\n"
@@ -780,12 +823,14 @@ class WebToolbox:
         search_fn: Callable[..., tuple[str, list[dict[str, str]]]] | None = None,
         read_fn: Callable[..., dict[str, Any]] | None = None,
         knowledge_store: KnowledgeStore | None = None,
+        image_store: ImageStore | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self.user_id = user_id
         self.conversation_id = conversation_id
         self.run_store = run_store
         self.knowledge_store = knowledge_store
+        self.image_store = image_store
         self.owner_tools = owner_tools
         self.max_calls = max(1, int(max_calls))
         self.max_context_chars = max(200, int(max_context_chars))
@@ -915,6 +960,10 @@ class WebToolbox:
                 limit_query = safe_url_for_log(raw_url) or _clean_text(
                     raw_url, MAX_QUERY_CHARS
                 )
+            elif tool == "generate_image":
+                limit_query = _clean_text(
+                    str(arguments.get("prompt") or ""), MAX_QUERY_CHARS
+                )
             elif tool == "read_my_vision":
                 limit_query = _clean_text(
                     " ".join(
@@ -951,8 +1000,8 @@ class WebToolbox:
         self.calls_used += 1
         if tool in OWNER_TOOL_NAMES:
             return self._execute_owner(tool, arguments, started)
-        if tool not in {"web_search", "read_url", "read_my_vision"}:
-            offered = ["web_search", "read_url", "read_my_vision"]
+        if tool not in {"web_search", "read_url", "read_my_vision", "generate_image"}:
+            offered = ["web_search", "read_url", "read_my_vision", "generate_image"]
             if self.owner_tools is not None:
                 offered.extend(sorted(OWNER_TOOL_NAMES))
             return self._finish(
@@ -973,9 +1022,97 @@ class WebToolbox:
             )
         if tool == "web_search":
             return self._execute_search(arguments, started)
+        if tool == "generate_image":
+            return self._execute_image(arguments, started)
         if tool == "read_my_vision":
             return self._execute_vision(arguments, started)
         return self._execute_read(arguments, started)
+
+    def _execute_image(self, arguments: dict[str, Any], started: float) -> ToolResult:
+        prompt = _clean_text(str(arguments.get("prompt") or ""), 500)
+        if not prompt:
+            return self._finish(
+                ToolResult(
+                    content="generate_image needs a prompt. Describe the image you want.",
+                    ok=False,
+                    detail="missing prompt",
+                    status="error",
+                ),
+                tool="generate_image",
+                query="",
+                started=started,
+            )
+        style = _clean_text(str(arguments.get("style") or ""), 160) or None
+        try:
+            width = int(arguments.get("width") or 1024)
+            height = int(arguments.get("height") or 768)
+        except (TypeError, ValueError):
+            width, height = 1024, 768
+        try:
+            generated = image_generation.generate_image(
+                prompt, width, height, style=style
+            )
+            if self.image_store is None:
+                from app.core.config import settings
+
+                self.image_store = ImageStore(settings.database_path)
+            record = self.image_store.save(
+                user_id=self.user_id,
+                prompt=prompt,
+                content=generated.content,
+                mime_type=generated.mime_type,
+                section="chat",
+                alt_text=prompt[:200],
+                width=generated.width,
+                height=generated.height,
+                provider=generated.provider,
+            )
+            url = image_generation.asset_url(str(record["id"]))
+        except Exception as exc:  # noqa: BLE001 - safe failure for the model and user
+            message = (
+                str(exc)
+                if isinstance(exc, image_generation.ImageGenerationError)
+                else "The image could not be generated right now."
+            )
+            return self._finish(
+                ToolResult(
+                    content=(
+                        f"Could not generate an image for “{prompt[:160]}”: {message} "
+                        "Tell the user plainly that image generation failed and do not "
+                        "pretend an image exists."
+                    ),
+                    ok=False,
+                    detail=message[:240],
+                    status="error",
+                ),
+                tool="generate_image",
+                query=prompt,
+                started=started,
+            )
+        content = (
+            "Generated image ready.\n"
+            f"URL: {url}\n"
+            f"Description: {record.get('alt_text') or prompt[:200]}\n"
+            f"Size: {record.get('width')}x{record.get('height')}, "
+            f"{record.get('size_bytes')} bytes, provider {record.get('provider')}.\n"
+            "Include this exact markdown image in your reply so the user can see it: "
+            f"![{prompt[:90]}]({url})"
+        )
+        return self._finish(
+            ToolResult(
+                content=content,
+                ok=True,
+                detail=(
+                    f"{record.get('provider')}; {record.get('width')}x{record.get('height')}; "
+                    f"{record.get('size_bytes')} bytes"
+                ),
+                result_count=1,
+                status="ok",
+            ),
+            tool="generate_image",
+            query=prompt,
+            started=started,
+        )
 
     def _execute_owner(
         self,

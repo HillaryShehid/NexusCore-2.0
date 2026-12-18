@@ -249,8 +249,11 @@ def quote_builder_prompt(quote: Mapping[str, Any]) -> str:
     need = " ".join(str(quote.get("need") or "").split())
     phone = str(quote.get("phone") or "").strip()
     contact = str(quote.get("email") or "").strip()
+    if contact.lower().endswith(".test") or "@nexuscore.test" in contact.lower():
+        contact = ""
     if phone:
-        contact = f"{contact}, {phone}"
+        contact = f"{contact}, {phone}" if contact else phone
+    contact = contact or "not provided"
     if quote_draft_kind(quote) == "app":
         prompt = (
             f"Build a complete working web app for {quote.get('business_name', '')}, a "
@@ -275,10 +278,13 @@ def quote_builder_prompt(quote: Mapping[str, Any]) -> str:
         "This draft was started from a tzhhmsites quote request. Create a "
         "polished, rounded, mobile-friendly website with real copy, clear calls "
         "to action, a services or menu section, a contact section with the "
-        "client's details, and a warm visual style. Use teal #5ff0d3 as the "
-        "primary accent with small violet accents, real SVG icons, no emoji, and "
-        "no placeholder text. Make it feel hand-crafted and ready for the owner "
-        "to review and publish."
+        "client's real details (never a .test email), and a warm visual style "
+        "pulled from the business's own world. Never use Nexus teal #5ff0d3, "
+        "violet or neon glow. Keep motion calm with gentle hover states only: no "
+        "[data-reveal] fades, count-ups or parallax. Use real generated photo slots "
+        "instead of hand-drawn decorative SVG scenes, no fake submit-only forms, "
+        "no emoji and no placeholder text. Make it feel hand-crafted and ready for "
+        "the owner to review and publish."
     )
     return prompt[:3900]
 
