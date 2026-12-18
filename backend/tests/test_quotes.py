@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from pathlib import Path
 
@@ -477,10 +478,28 @@ def test_public_site_has_quote_form_and_worker_csp_allows_backend() -> None:
         assert field in html
     assert "https://nexus-backend-rhaj.onrender.com/api/quotes" in html
     assert "Maple Bean Coffee" in html
-    assert "FourCents" in html
+    assert "Studio concept" in html
+    assert "Concept cover" in html
     assert "tzhhmsites@agentmail.to" in html
-    assert "5ff0d3" in html
-    assert "a78bfa" in html
+    # Calm editorial palette, not the old dark neon look.
+    assert "#f5f4f4" in html
+    assert "#004536" in html
+    assert "#1a1a1a" in html
+    assert "Instrument+Serif" in html
+    assert "Inter" in html
+    assert "prefers-reduced-motion" in html
+    assert html.count("<h1") == 1
+    assert '<main id="main">' in html
+    assert 'class="skip-link"' in html
+    assert '<details' in html
+    # The public studio site never mentions the product behind its intake.
+    assert "Nexus" not in html
+    assert "NexusCore" not in html
+    assert re.search(r"\bAI\b", html) is None
+    assert "automation" not in html.lower()
+    assert "direct with the builder" not in html.lower()
+    assert "5ff0d3" not in html.lower()
+    assert "a78bfa" not in html.lower()
 
     script = cloudflare_service.build_worker_script(
         html,
