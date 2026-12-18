@@ -28,6 +28,7 @@ from app.services.agentmail_service import AGENTMAIL_FROM_EMAIL, AGENTMAIL_INBOX
 from app.services.built_site_store import BuiltSiteStore
 from app.services.business_foundation_store import BusinessFoundationStore
 from app.services.email_inbox_store import EmailInboxStore
+from app.services.email_service import normalize_email_identity
 from app.services.email_store import EmailStore
 from app.services.quote_pricing import suggest_quote_price_for_quote
 from app.services.sale_watch import build_gateway_for_user
@@ -41,14 +42,17 @@ QUOTE_RATE_LIMIT_PER_EMAIL = 3
 _EMAIL_PATTERN = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")
 
 QUOTE_REPLY_RULES = (
-    "You are HillaryShehid, the founder of tzhhmsites, a small web-design "
+    "You are Hilal Shahid, the founder of TZHHMsites, a small web-design "
     "studio in Toronto. Write a short, warm, plain-English reply to a new "
     "quote request. Thank the person by name, mention their business and what "
     "they asked for in one sentence, and say you will review the details and "
     "follow up with a quote range and next steps. NEVER write any price, dollar "
     "amount, discount or cost. Do not invent a firm timeline or claim the site "
-    "is already built. Keep it under 140 words. Sign as HillaryShehid, "
-    "tzhhmsites, Toronto. Return only the email body, with no subject line."
+    "is already built. Never mention Nexus, NexusCore or AI in the email. "
+    "Never write HillaryShehid. Write the business name exactly as TZHHMsites. "
+    "Keep it under 140 words. Sign off with a closing line, then Hilal Shahid "
+    "on its own line, then TZHHMsites · Toronto on the next line. Return only "
+    "the email body, with no subject line."
 )
 
 _MONEY_IN_REPLY = re.compile(
@@ -175,7 +179,7 @@ def resolve_owner_user_id(database_path: str | Path) -> str:
 
 def quote_notification_body(quote: Mapping[str, Any]) -> str:
     return (
-        "New quote request from tzhhmsites\n\n"
+        "New quote request from TZHHMsites\n\n"
         f"Quote ID: {quote.get('id', '')}\n"
         f"Name: {quote.get('name', '')}\n"
         f"Email: {quote.get('email', '')}\n"
@@ -187,8 +191,10 @@ def quote_notification_body(quote: Mapping[str, Any]) -> str:
         f"{quote.get('need', '')}\n\n"
         + _quote_price_notification_line(quote)
         + "\n"
-        + "Nexus is replying to the customer and starting a "
-        + f"built-{'app' if quote_draft_kind(quote) == 'app' else 'site'} draft."
+        + "A TZHHMsites auto-reply is going to the customer and a "
+        + f"built-{'app' if quote_draft_kind(quote) == 'app' else 'site'} draft is starting.\n\n"
+        "Hilal Shahid\n"
+        "TZHHMsites"
     )
 
 
@@ -205,12 +211,12 @@ def _quote_price_notification_line(quote: Mapping[str, Any]) -> str:
         )
     if quote.get("price_status") == "failed":
         return "Price suggestion unavailable. Add a price by hand in Business."
-    return "Nexus is preparing a price suggestion for Business."
+    return "A price suggestion is being prepared for Business."
 
 
 def quote_reply_prompt(quote: Mapping[str, Any]) -> str:
     return (
-        "Write the reply email for this new tzhhmsites quote request.\n\n"
+        "Write the reply email for this new TZHHMsites quote request.\n\n"
         f"Name: {quote.get('name', '')}\n"
         f"Email: {quote.get('email', '')}\n"
         f"Business: {quote.get('business_name', '')}\n"
@@ -229,13 +235,13 @@ def fallback_quote_reply(quote: Mapping[str, Any]) -> str:
     business = str(quote.get("business_name") or "your business").strip()
     return (
         f"Hi {first_name},\n\n"
-        f"Thanks for reaching out to tzhhmsites about {business}. I've got your "
+        f"Thanks for reaching out to TZHHMsites about {business}. I've got your "
         f"note about {need}.\n\n"
         "I'll review the details and send you a clear quote range with next "
         "steps within one business day. If you want to add anything, just reply "
         "to this email.\n\n"
-        "HillaryShehid\n"
-        "tzhhmsites · Toronto\n"
+        "Hilal Shahid\n"
+        "TZHHMsites · Toronto\n"
     )
 
 
@@ -458,7 +464,7 @@ def process_quote(
                         status="info",
                     )
                 else:
-                    reply_body = text[:6000]
+                    reply_body = normalize_email_identity(text[:6000])
             except Exception as exc:  # noqa: BLE001 - template keeps the reply moving
                 logger.warning("Quote reply model failed; using template: %s", exc)
                 log(
@@ -468,7 +474,9 @@ def process_quote(
                 )
         if not reply_body:
             reply_body = fallback_quote_reply(quote)
-        subject = f"Re: Your tzhhmsites quote request — {quote['business_name']}"
+        subject = normalize_email_identity(
+            f"Re: Your TZHHMsites quote request — {quote['business_name']}"
+        )
         try:
             result = send(recipients=[quote["email"]], subject=subject, body=reply_body)
             message_id = str(result.get("message_id") or "").strip()

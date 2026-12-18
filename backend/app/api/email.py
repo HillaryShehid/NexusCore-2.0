@@ -1,7 +1,9 @@
 """Email API: shared AgentMail mailbox, drafts, automatic sends and replies.
 
 Every Nexus account uses the one shared AgentMail identity
-``Nexus <tzhhmsites@agentmail.to>`` for inbox, drafts, sending and replies.
+``Hilal Shahid <tzhhmsites@agentmail.to>`` for inbox, drafts, sending and replies.
+Outbound subjects and bodies always use the name Hilal Shahid and the business
+name TZHHMsites.
 Legacy Resend/SMTP rows in ``email_accounts`` stay readable and still work when
 AgentMail is not configured, so older installs and tests keep working.
 
@@ -41,6 +43,7 @@ from app.services.email_service import (
     EMAIL_WRITING_RULES,
     EmailSendError,
     draft_prompt,
+    normalize_email_identity,
     parse_draft,
     regenerate_prompt,
     revise_prompt,
@@ -415,8 +418,8 @@ def _deliver_draft(
     Raises EmailSendError or ValueError after recording the failure on the draft.
     """
     email_id = current["id"]
-    subject = current["subject"].strip()
-    body = current["body"].strip()
+    subject = normalize_email_identity(current["subject"].strip())
+    body = normalize_email_identity(current["body"].strip())
     recipients = recipient_list(current["to"])
     if not subject:
         raise ValueError("Add a subject before sending.")

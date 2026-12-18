@@ -780,7 +780,7 @@ describe('Shared AgentMail mailbox', () => {
       expect(screen.getByRole('button', { name: 'Check mail now' })).toBeEnabled(),
     )
     expect(screen.getAllByText('Ready').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Nexus <tzhhmsites@agentmail.to>').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Hilal Shahid <tzhhmsites@agentmail.to>').length).toBeGreaterThan(0)
     expect(await screen.findByText('Sam Customer')).toBeInTheDocument()
     expect(screen.getAllByText(/Willow & Stone Coffee/i).length).toBeGreaterThan(0)
     expect(screen.getByText('Nexus replied')).toBeInTheDocument()

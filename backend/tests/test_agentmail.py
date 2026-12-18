@@ -36,13 +36,13 @@ DRAFT_JSON = json.dumps(
     {
         "to": "client@example.com",
         "subject": "Quote follow-up",
-        "body": "Hi Sam,\n\nHere is the quote follow-up.\n\nBest,\nHilal",
+        "body": "Hi Sam,\n\nHere is the quote follow-up.\n\nBest,\nHilal Shahid\nTZHHMsites",
     }
 )
 REPLY_JSON = json.dumps(
     {
         "subject": "Re: Question about the quote",
-        "body": "Hi Sam,\n\nYes, the quote is confirmed. A person will follow up if anything changes.\n\nBest,\nHilal",
+        "body": "Hi Sam,\n\nYes, the quote is confirmed. A person will follow up if anything changes.\n\nBest,\nHilal Shahid\nTZHHMsites",
     }
 )
 
@@ -203,7 +203,7 @@ async def test_shared_mailbox_settings_need_no_per_user_account(
     assert body["shared"] is True
     assert body["inbox_id"] == "tzhhmsites@agentmail.to"
     assert body["from_email"] == "tzhhmsites@agentmail.to"
-    assert body["from_name"] == "Nexus"
+    assert body["from_name"] == "Hilal Shahid"
     assert body["legacy_configured"] is False
     assert body["ramp_limits"] == {
         "first_hour": 3,
@@ -285,7 +285,7 @@ async def test_saving_agentmail_as_a_per_user_provider_is_refused_without_server
             json={
                 "provider": "agentmail",
                 "from_email": "tzhhmsites@agentmail.to",
-                "from_name": "Nexus",
+                "from_name": "Hilal Shahid",
             },
         )
 
@@ -332,7 +332,7 @@ async def test_nexus_sends_drafts_and_sends_through_agentmail_without_approval(
     assert request["json"] == {
         "to": ["client@example.com"],
         "subject": "Quote follow-up",
-        "text": "Hi Sam,\n\nHere is the quote follow-up.\n\nBest,\nHilal",
+        "text": "Hi Sam,\n\nHere is the quote follow-up.\n\nBest,\nHilal Shahid\nTZHHMsites",
     }
     assert listed.json()[0]["status"] == "sent"
     assert listed.json()[0]["thread_id"] == "thr_am_1"
@@ -507,7 +507,7 @@ async def test_inbound_mail_is_matched_stored_and_auto_replied_once(
         "https://api.agentmail.to/v0/inboxes/tzhhmsites@agentmail.to/messages/in-1/reply"
     )
     assert reply_calls[0]["json"] == {
-        "text": "Hi Sam,\n\nYes, the quote is confirmed. A person will follow up if anything changes.\n\nBest,\nHilal"
+        "text": "Hi Sam,\n\nYes, the quote is confirmed. A person will follow up if anything changes.\n\nBest,\nHilal Shahid\nTZHHMsites"
     }
 
     stored_thread = inbox_store.get_message("in-1")
@@ -619,7 +619,7 @@ async def test_own_sent_mail_and_automated_senders_are_not_auto_replied(
                     "messages": [
                         inbound_summary(
                             "own-1",
-                            **{"from": "Nexus <tzhhmsites@agentmail.to>"},
+                            **{"from": "Hilal Shahid <tzhhmsites@agentmail.to>"},
                         ),
                         inbound_summary(
                             "auto-1",
@@ -739,8 +739,8 @@ def test_agentmail_key_comes_from_env_then_first_line_of_fallback_file(
 
 
 def test_agentmail_parse_address_and_list_helpers() -> None:
-    assert agentmail_service.parse_address("Nexus <TZHHMSites@AgentMail.to>") == (
-        "Nexus",
+    assert agentmail_service.parse_address("Hilal Shahid <TZHHMSites@AgentMail.to>") == (
+        "Hilal Shahid",
         "tzhhmsites@agentmail.to",
     )
     assert agentmail_service.parse_address("plain@example.com") == (

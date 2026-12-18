@@ -595,7 +595,7 @@ function EmailPage() {
           </p>
           <p className="mt-1 text-[10px] text-slate-600">
             {sharedReady
-              ? 'Nexus <tzhhmsites@agentmail.to>'
+              ? 'Hilal Shahid <tzhhmsites@agentmail.to>'
               : configured
                 ? `${senderName} account saved`
                 : 'Drafting and copy still work'}

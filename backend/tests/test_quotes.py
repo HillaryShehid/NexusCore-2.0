@@ -85,7 +85,7 @@ class FakeGateway:
         self.reply_value = reply or FakeReply(
             "Hi Hana,\n\nThanks for reaching out about Willow & Stone Coffee. "
             "I'll review the wholesale ordering page details and follow up with next steps.\n\n"
-            "HillaryShehid\ntzhhmsites · Toronto"
+            "Hilal Shahid\nTZHHMsites · Toronto"
         )
         self.error = error
         self.calls: list[dict] = []
@@ -348,7 +348,7 @@ def test_process_quote_sends_notification_reply_and_starts_draft(tmp_path: Path)
     assert "Suggested price: $3,400 CAD" in notification["body"]
 
     assert reply["recipients"] == ["hana@willowandstone.example"]
-    assert reply["subject"].startswith("Re: Your tzhhmsites quote request")
+    assert reply["subject"].startswith("Re: Your TZHHMsites quote request")
     assert "Willow & Stone Coffee" in reply["subject"]
     assert "Thanks for reaching out" in reply["body"]
     assert len(gateway.calls) == 2
@@ -423,8 +423,10 @@ def test_process_quote_uses_template_when_model_fails(tmp_path: Path) -> None:
     )
 
     assert result["reply_status"] == "sent"
-    assert "Thanks for reaching out to tzhhmsites" in result["reply_body"]
-    assert "HillaryShehid" in result["reply_body"]
+    assert "Thanks for reaching out to TZHHMsites" in result["reply_body"]
+    assert "Hilal Shahid" in result["reply_body"]
+    assert "TZHHMsites · Toronto" in result["reply_body"]
+    assert "HillaryShehid" not in result["reply_body"]
     assert result["draft_status"] == "started"
     actions = [(item["action"], item["status"]) for item in result["activity"]]
     assert ("Reply model unavailable", "info") in actions
@@ -481,6 +483,8 @@ def test_public_site_has_quote_form_and_worker_csp_allows_backend() -> None:
     assert "Studio concept" in html
     assert "Concept cover" in html
     assert "tzhhmsites@agentmail.to" in html
+    assert "HillaryShehid" not in html
+    assert "Hilal Shahid at TZHHMsites" in html
     # Calm editorial palette, not the old dark neon look.
     assert "#f5f4f4" in html
     assert "#004536" in html
@@ -651,7 +655,7 @@ def test_quote_auto_reply_never_sends_a_price(tmp_path: Path) -> None:
     gateway = FakeGateway(
         reply=FakeReply(
             "Hi Hana,\n\nThanks for reaching out. The price is $3,400 CAD for your site.\n\n"
-            "HillaryShehid\ntzhhmsites · Toronto"
+            "Hilal Shahid\nTZHHMsites · Toronto"
         )
     )
     result = process_quote(
@@ -667,7 +671,7 @@ def test_quote_auto_reply_never_sends_a_price(tmp_path: Path) -> None:
     )
     assert result["reply_status"] == "sent"
     assert "$3,400" not in result["reply_body"]
-    assert "Thanks for reaching out to tzhhmsites" in result["reply_body"]
+    assert "Thanks for reaching out to TZHHMsites" in result["reply_body"]
     assert any(item["action"] == "Reply price removed" for item in result["activity"])
 
 

@@ -1,6 +1,6 @@
 """AgentMail transport for the one shared Nexus mailbox.
 
-The mailbox identity is fixed: ``Nexus <tzhhmsites@agentmail.to>``. The API key
+The mailbox identity is fixed: ``Hilal Shahid <tzhhmsites@agentmail.to>``. The API key
 comes from ``AGENTMAIL_API_KEY``. For local development only, the key may also
 be read from line 1 of ``secrets/agentmail-nexus.txt`` (line 2 is ignored).
 The key is never logged, stored in the database, or returned to the browser.
@@ -23,13 +23,13 @@ from urllib.parse import quote
 
 import httpx
 
-from app.services.email_service import EmailSendError
+from app.services.email_service import EmailSendError, normalize_email_identity
 
 logger = logging.getLogger(__name__)
 
 AGENTMAIL_API_BASE: Final = "https://api.agentmail.to/v0"
 AGENTMAIL_INBOX_ID: Final = "tzhhmsites@agentmail.to"
-AGENTMAIL_FROM_NAME: Final = "Nexus"
+AGENTMAIL_FROM_NAME: Final = "Hilal Shahid"
 AGENTMAIL_FROM_EMAIL: Final = AGENTMAIL_INBOX_ID
 AGENTMAIL_TIMEOUT_SECONDS: Final = 20.0
 AGENTMAIL_KEY_FILE_ENV: Final = "NEXUS_AGENTMAIL_KEY_FILE"
@@ -343,14 +343,14 @@ def send_message(
     api_key: str | None = None,
     timeout: float = AGENTMAIL_TIMEOUT_SECONDS,
 ) -> dict[str, str]:
-    """Send a new email from the shared Nexus mailbox."""
+    """Send a new email from the shared TZHHMsites mailbox."""
     key = _require_key(api_key)
     if not recipients:
         raise AgentMailError("Add a recipient before sending.")
     payload = {
         "to": recipients,
-        "subject": subject,
-        "text": body,
+        "subject": normalize_email_identity(subject),
+        "text": normalize_email_identity(body),
     }
     data = _request(
         "POST",
@@ -383,7 +383,7 @@ def reply_to_message(
         "POST",
         _message_path(message_id, "/reply"),
         api_key=key,
-        json={"text": body},
+        json={"text": normalize_email_identity(body)},
         timeout=timeout,
     )
     reply_id = str(data.get("message_id") or "").strip()
@@ -393,6 +393,23 @@ def reply_to_message(
             "AgentMail accepted the reply but did not return a message id."
         )
     return {"message_id": reply_id, "thread_id": thread_id}
+
+
+def update_inbox_display_name(
+    display_name: str = AGENTMAIL_FROM_NAME,
+    *,
+    api_key: str | None = None,
+    timeout: float = AGENTMAIL_TIMEOUT_SECONDS,
+) -> dict[str, Any]:
+    """Set the From display name on the shared inbox. The address stays the same."""
+    key = _require_key(api_key)
+    return _request(
+        "PATCH",
+        _inbox_path(),
+        api_key=key,
+        json={"display_name": display_name},
+        timeout=timeout,
+    )
 
 
 def list_messages(

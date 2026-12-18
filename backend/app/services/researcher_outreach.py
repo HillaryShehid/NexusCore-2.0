@@ -343,7 +343,7 @@ def send_outreach(
         body = _ensure_unsubscribe(str(lead.get("suggested_email_body") or "").strip())
         if not body.strip():
             body = _ensure_unsubscribe(
-                f"Hi there,\n\nI came across {lead['name']} and would like to help with a simple website.\n\nHillaryShehid\ntzhhmsites"
+                f"Hi there,\n\nI came across {lead['name']} and would like to help with a simple website.\n\nHilal Shahid\nTZHHMsites"
             )
         try:
             result = mailer(recipients=[recipient], subject=subject, body=body)

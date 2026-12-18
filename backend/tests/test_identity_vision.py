@@ -80,7 +80,7 @@ def test_identity_block_is_short_and_keeps_existing_voice_rules() -> None:
     assert len(IDENTITY_PURPOSE) < 2200
     for phrase in (
         "one shared brain with specialized roles",
-        "Hilal (HillaryShehid) owns you",
+        "Hilal Shahid owns you",
         "web-design business",
         "central operating system",
         "Built today:",
@@ -195,7 +195,7 @@ async def test_research_and_builder_instances_receive_identity_block(tmp_path) -
     for call in pool.calls:
         contents = system_contents(call)
         assert any(IDENTITY_PURPOSE in content for content in contents)
-        assert any("Hilal (HillaryShehid)" in content for content in contents)
+        assert any("Hilal Shahid owns you" in content for content in contents)
 
     # A custom voice still carries the identity block on a specialized role.
     users.set_personality("local-owner", "You are Nova. You are terse.")

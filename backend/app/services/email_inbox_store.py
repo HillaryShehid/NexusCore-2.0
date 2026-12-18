@@ -16,6 +16,7 @@ from typing import Any
 from uuid import uuid4
 
 from app.db import LOCAL_USER_ID, connect, initialize
+from app.services.email_service import OWNER_EMAIL_NAME
 
 AUTO_REPLY_STATUSES = ("pending", "processing", "replied", "failed", "skipped")
 SYNC_SETTING_NAME = "email_inbox_sync"
@@ -422,12 +423,13 @@ class EmailInboxStore:
                 "  auto_reply, auto_reply_status, auto_reply_error, labels,"
                 "  matched_company_id, matched_company_name, matched_user_id,"
                 "  created_at, updated_at)"
-                " VALUES (?, ?, ?, 'outbound', ?, 'Nexus', ?, ?, ?, ?, ?, ?, ?, 'not_applicable', NULL, '[]', ?, ?, ?, ?, ?)",
+                " VALUES (?, ?, ?, 'outbound', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'not_applicable', NULL, '[]', ?, ?, ?, ?, ?)",
                 (
                     uuid4().hex,
                     provider_id,
                     thread,
                     _clean(from_email, 254).lower(),
+                    OWNER_EMAIL_NAME,
                     json.dumps(to_list[:50], ensure_ascii=True),
                     _clean(subject, 300),
                     _clean(body, 20000),

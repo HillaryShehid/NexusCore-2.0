@@ -213,8 +213,8 @@ def suggested_email(lead: Lead, city: str, niche: str) -> tuple[str, str]:
         "like a hand getting a clear site online, reply to this email and I'll "
         "send a few ideas.\n\n"
         f"{UNSUBSCRIBE_LINE}\n\n"
-        "HillaryShehid\n"
-        "tzhhmsites"
+        "Hilal Shahid\n"
+        "TZHHMsites"
     )
     return subject[:160], body
 
