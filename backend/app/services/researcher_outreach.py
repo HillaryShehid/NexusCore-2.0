@@ -524,6 +524,7 @@ def build_draft_for_lead(
     store: ResearcherStore | None = None,
     business_store: BusinessFoundationStore | None = None,
     built_store: BuiltSiteStore | None = None,
+    gateway: Any = None,
 ) -> dict[str, Any]:
     """Create (or return) the Builder draft linked to a lead and its thread."""
     path = Path(database_path or settings.database_path)
@@ -577,6 +578,25 @@ def build_draft_for_lead(
                 )
         except Exception:  # noqa: BLE001 - the draft still exists
             logger.exception("Could not update company status for lead %s.", lead_id)
+    # Hand the interested lead to the Business quote flow once and suggest a
+    # price from the known scope. A pricing failure never stops the draft.
+    try:
+        from app.services.quote_intake import ensure_quote_from_lead
+        from app.services.quote_pricing import suggest_quote_price_for_quote
+
+        quote = ensure_quote_from_lead(
+            user_id, updated, database_path=path, store=business_store
+        )
+        if quote is not None and gateway is not None:
+            suggest_quote_price_for_quote(
+                user_id,
+                quote["id"],
+                database_path=path,
+                store=business_store,
+                gateway=gateway,
+            )
+    except Exception:  # noqa: BLE001 - the Builder draft already exists
+        logger.exception("Could not create a quote for lead %s.", lead_id)
     return {"lead": updated, "site": site, "created": True}
 
 
@@ -725,6 +745,7 @@ def handle_outreach_reply(
     store: ResearcherStore | None = None,
     business_store: BusinessFoundationStore | None = None,
     built_store: BuiltSiteStore | None = None,
+    gateway: Any = None,
 ) -> dict[str, Any]:
     """Update the lead from an inbound reply and decide whether Nexus replies."""
     path = Path(database_path)
@@ -794,6 +815,7 @@ def handle_outreach_reply(
                 store=store,
                 business_store=business_store,
                 built_store=built_store,
+                gateway=gateway,
             )
             updated = built["lead"]
         except Exception as exc:  # noqa: BLE001 - the alert still reaches the owner

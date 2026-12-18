@@ -571,6 +571,10 @@ CREATE TABLE IF NOT EXISTS business_companies (
     assigned_to TEXT,
     notes TEXT NOT NULL DEFAULT '',
     research_profile TEXT NOT NULL DEFAULT '{}',
+    accepted_price_cents INTEGER,
+    accepted_price_note TEXT NOT NULL DEFAULT '',
+    accepted_price_currency TEXT NOT NULL DEFAULT 'CAD',
+    accepted_price_at TEXT,
     created_at TEXT NOT NULL,
     last_touched_at TEXT NOT NULL
 );
@@ -662,6 +666,23 @@ CREATE TABLE IF NOT EXISTS business_quotes (
         CHECK (draft_status IN ('pending', 'started', 'failed')),
     draft_error TEXT NOT NULL DEFAULT '',
     built_site_id TEXT,
+    source TEXT NOT NULL DEFAULT 'tzhhmsites quote form',
+    source_ref TEXT NOT NULL DEFAULT '',
+    price_status TEXT NOT NULL DEFAULT 'pending',
+    price_recommended_cents INTEGER,
+    price_low_cents INTEGER,
+    price_high_cents INTEGER,
+    price_currency TEXT NOT NULL DEFAULT 'CAD',
+    price_reasons_json TEXT NOT NULL DEFAULT '[]',
+    price_confidence TEXT NOT NULL DEFAULT '',
+    price_confidence_note TEXT NOT NULL DEFAULT '',
+    price_scope_json TEXT NOT NULL DEFAULT '{}',
+    price_error TEXT NOT NULL DEFAULT '',
+    price_source TEXT NOT NULL DEFAULT '',
+    price_suggested_at TEXT,
+    accepted_price_cents INTEGER,
+    accepted_price_note TEXT NOT NULL DEFAULT '',
+    accepted_price_at TEXT,
     activity_json TEXT NOT NULL DEFAULT '[]',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
@@ -1189,6 +1210,47 @@ def _initialize(path: str | Path) -> None:
                 " applied_on_sale = on_sale"
                 " WHERE applied_price_cents IS NULL AND price_cents IS NOT NULL"
             )
+        # Dynamic quote pricing adds suggestion and accepted-price fields to
+        # existing quotes and mirrors the accepted price on the company row.
+        company_columns = _columns(connection, "business_companies")
+        for name, definition in (
+            ("accepted_price_cents", "INTEGER"),
+            ("accepted_price_note", "TEXT NOT NULL DEFAULT ''"),
+            ("accepted_price_currency", "TEXT NOT NULL DEFAULT 'CAD'"),
+            ("accepted_price_at", "TEXT"),
+        ):
+            if name not in company_columns:
+                connection.execute(
+                    f"ALTER TABLE business_companies ADD COLUMN {name} {definition}"
+                )
+        quote_columns = _columns(connection, "business_quotes")
+        for name, definition in (
+            ("source", "TEXT NOT NULL DEFAULT 'tzhhmsites quote form'"),
+            ("source_ref", "TEXT NOT NULL DEFAULT ''"),
+            ("price_status", "TEXT NOT NULL DEFAULT 'pending'"),
+            ("price_recommended_cents", "INTEGER"),
+            ("price_low_cents", "INTEGER"),
+            ("price_high_cents", "INTEGER"),
+            ("price_currency", "TEXT NOT NULL DEFAULT 'CAD'"),
+            ("price_reasons_json", "TEXT NOT NULL DEFAULT '[]'"),
+            ("price_confidence", "TEXT NOT NULL DEFAULT ''"),
+            ("price_confidence_note", "TEXT NOT NULL DEFAULT ''"),
+            ("price_scope_json", "TEXT NOT NULL DEFAULT '{}'"),
+            ("price_error", "TEXT NOT NULL DEFAULT ''"),
+            ("price_source", "TEXT NOT NULL DEFAULT ''"),
+            ("price_suggested_at", "TEXT"),
+            ("accepted_price_cents", "INTEGER"),
+            ("accepted_price_note", "TEXT NOT NULL DEFAULT ''"),
+            ("accepted_price_at", "TEXT"),
+        ):
+            if name not in quote_columns:
+                connection.execute(
+                    f"ALTER TABLE business_quotes ADD COLUMN {name} {definition}"
+                )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_business_quotes_source_ref"
+            " ON business_quotes (user_id, source_ref)"
+        )
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_built_sites_worker_name"
             " ON built_sites (worker_name)"

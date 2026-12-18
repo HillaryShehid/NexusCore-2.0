@@ -6,6 +6,7 @@ import ResearcherPanel from '../components/ResearcherPanel'
 import { useDisplayName } from '../lib/auth'
 import {
   ApiError,
+  acceptBusinessQuotePrice,
   createBusinessCall,
   createBusinessCompany,
   createBusinessPayment,
@@ -21,6 +22,7 @@ import {
   listBusinessQuotes,
   listBusinessTeam,
   retryBusinessQuote,
+  suggestBusinessQuotePrice,
   updateBusinessCompany,
   updateBusinessPayment,
   type BusinessCall,
@@ -260,7 +262,8 @@ function quoteNeedsRetry(quote: BusinessQuote): boolean {
   if (
     quote.notification_status === 'failed' ||
     quote.reply_status === 'failed' ||
-    quote.draft_status === 'failed'
+    quote.draft_status === 'failed' ||
+    quote.price_status === 'failed'
   ) {
     return true
   }
@@ -275,6 +278,170 @@ function quoteNeedsRetry(quote: BusinessQuote): boolean {
 
 function scrollToForm(id: string): void {
   document.getElementById(id)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+}
+
+type QuotePriceDraft = { amount: string; note: string }
+
+function priceCentsToInput(cents: number | null | undefined): string {
+  if (cents == null) return ''
+  return (cents / 100).toFixed(2)
+}
+
+function defaultPriceDraft(quote: BusinessQuote): QuotePriceDraft {
+  return {
+    amount: priceCentsToInput(quote.accepted_price_cents ?? quote.price_recommended_cents),
+    note: quote.accepted_price_note ?? '',
+  }
+}
+
+function priceLabel(confidence: string): string {
+  if (confidence === 'high') return 'High'
+  if (confidence === 'medium') return 'Medium'
+  if (confidence === 'low') return 'Low'
+  return 'Not rated'
+}
+
+function QuotePriceBlock({
+  quote,
+  draft,
+  saving,
+  suggesting,
+  onDraftChange,
+  onAccept,
+  onSuggest,
+}: {
+  quote: BusinessQuote
+  draft: QuotePriceDraft
+  saving: boolean
+  suggesting: boolean
+  onDraftChange: (changes: Partial<QuotePriceDraft>) => void
+  onAccept: () => void
+  onSuggest: () => void
+}) {
+  const currency = quote.price_currency || 'CAD'
+  const hasSuggestion =
+    quote.price_status === 'ready' && quote.price_recommended_cents != null
+  const accepted = quote.accepted_price_cents != null
+  return (
+    <section
+      aria-label={`Price for ${quote.business_name}`}
+      className={`biz-price${accepted ? ' is-accepted' : ''}`}
+    >
+      <div className="biz-price-head">
+        <div>
+          <h4 className="biz-subhead">Price suggestion</h4>
+          <p className="biz-price-source">
+            Dynamic from the scope in this request. No fixed packages.
+          </p>
+        </div>
+        <span className={`biz-badge biz-price-badge-${quote.price_status}`}>
+          {accepted ? 'Accepted' : hasSuggestion ? 'Suggested' : quote.price_status === 'failed' ? 'Needs a price' : 'Working on it'}
+        </span>
+      </div>
+
+      {hasSuggestion ? (
+        <>
+          <div className="biz-price-main">
+            <div>
+              <p className="biz-price-label">Recommended</p>
+              <p className="biz-price-amount">
+                {formatCents(quote.price_recommended_cents ?? 0, currency)}
+              </p>
+            </div>
+            <div>
+              <p className="biz-price-label">Range</p>
+              <p className="biz-price-range">
+                {quote.price_low_cents != null && quote.price_high_cents != null
+                  ? `${formatCents(quote.price_low_cents, currency)} – ${formatCents(quote.price_high_cents, currency)}`
+                  : 'Not available'}
+              </p>
+            </div>
+            <div>
+              <p className="biz-price-label">Confidence</p>
+              <p className={`biz-price-confidence is-${quote.price_confidence || 'unknown'}`}>
+                {priceLabel(quote.price_confidence)}
+              </p>
+            </div>
+          </div>
+          {quote.price_reasons.length > 0 && (
+            <div className="biz-price-reasons">
+              <p className="biz-price-label">Why this range</p>
+              <ul>
+                {quote.price_reasons.map((reason, index) => (
+                  <li key={`${quote.id}-reason-${index}`}>{reason}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {quote.price_confidence_note && (
+            <p className="biz-price-confidence-note">{quote.price_confidence_note}</p>
+          )}
+        </>
+      ) : quote.price_status === 'failed' ? (
+        <div className="biz-price-missing" role="status">
+          <p>
+            Nexus could not suggest a price right now. Add a price by hand below,
+            or try the suggestion again.
+          </p>
+          <button
+            className="biz-link-button"
+            disabled={suggesting}
+            onClick={onSuggest}
+            type="button"
+          >
+            {suggesting ? 'Trying again…' : 'Try price again'}
+          </button>
+        </div>
+      ) : (
+        <p className="biz-price-pending" role="status">
+          Nexus is reading the scope and suggesting a price…
+        </p>
+      )}
+
+      {accepted && (
+        <p className="biz-price-accepted" role="status">
+          Accepted price: {formatCents(quote.accepted_price_cents ?? 0, currency)}
+          {quote.accepted_price_note ? ` · ${quote.accepted_price_note}` : ''}
+        </p>
+      )}
+
+      <form
+        aria-label={`Set price for ${quote.business_name}`}
+        className="biz-price-form"
+        onSubmit={(event) => {
+          event.preventDefault()
+          onAccept()
+        }}
+      >
+        <label htmlFor={`quote-price-amount-${quote.id}`}>
+          <span>{accepted ? 'Edit price (CAD)' : 'Accept or edit price (CAD)'}</span>
+          <input
+            id={`quote-price-amount-${quote.id}`}
+            inputMode="decimal"
+            onChange={(event) => onDraftChange({ amount: event.target.value })}
+            placeholder="e.g. 3400"
+            value={draft.amount}
+          />
+        </label>
+        <label
+          className="biz-price-note-field"
+          htmlFor={`quote-price-note-${quote.id}`}
+        >
+          <span>Price note</span>
+          <input
+            id={`quote-price-note-${quote.id}`}
+            maxLength={2000}
+            onChange={(event) => onDraftChange({ note: event.target.value })}
+            placeholder="What the price includes or leaves out"
+            value={draft.note}
+          />
+        </label>
+        <button className="button biz-price-save" disabled={saving} type="submit">
+          {saving ? 'Saving…' : accepted ? 'Save price' : 'Accept price'}
+        </button>
+      </form>
+    </section>
+  )
 }
 
 function BusinessPage() {
@@ -295,6 +462,9 @@ function BusinessPage() {
   const [notice, setNotice] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [retryingQuoteId, setRetryingQuoteId] = useState<string | null>(null)
+  const [priceDrafts, setPriceDrafts] = useState<Record<string, QuotePriceDraft>>({})
+  const [savingPriceQuoteId, setSavingPriceQuoteId] = useState<string | null>(null)
+  const [suggestingPriceQuoteId, setSuggestingPriceQuoteId] = useState<string | null>(null)
   const [researcherAlerts, setResearcherAlerts] = useState(0)
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
@@ -405,6 +575,64 @@ function BusinessPage() {
       setActionError(errorMessage(cause, 'Could not retry this quote. Try again.'))
     } finally {
       setRetryingQuoteId(null)
+    }
+  }
+
+  function updatePriceDraft(quote: BusinessQuote, changes: Partial<QuotePriceDraft>) {
+    setPriceDrafts((current) => ({
+      ...current,
+      [quote.id]: { ...(current[quote.id] ?? defaultPriceDraft(quote)), ...changes },
+    }))
+  }
+
+  async function acceptQuotePrice(quote: BusinessQuote) {
+    clearMessages()
+    const draft = priceDrafts[quote.id] ?? defaultPriceDraft(quote)
+    const cents = amountToCents(draft.amount)
+    if (cents === null) {
+      setActionError('Write a price of zero or more, for example 3400.')
+      return
+    }
+    setSavingPriceQuoteId(quote.id)
+    try {
+      const updated = await acceptBusinessQuotePrice(quote.id, {
+        amount_cents: cents,
+        note: draft.note.trim(),
+      })
+      setQuotes((current) =>
+        current.map((item) => (item.id === quote.id ? updated : item)),
+      )
+      setPriceDrafts((current) => {
+        const next = { ...current }
+        delete next[quote.id]
+        return next
+      })
+      setNotice(`Saved the price for ${quote.business_name}.`)
+      await refresh()
+    } catch (cause) {
+      setActionError(errorMessage(cause, 'Could not save that price. Try again.'))
+    } finally {
+      setSavingPriceQuoteId(null)
+    }
+  }
+
+  async function retryQuotePrice(quote: BusinessQuote) {
+    clearMessages()
+    setSuggestingPriceQuoteId(quote.id)
+    try {
+      const updated = await suggestBusinessQuotePrice(quote.id)
+      setQuotes((current) =>
+        current.map((item) => (item.id === quote.id ? updated : item)),
+      )
+      setNotice(
+        updated.price_status === 'ready'
+          ? 'Nexus suggested a price from the scope.'
+          : 'Nexus could not suggest a price. Add a price by hand.',
+      )
+    } catch (cause) {
+      setActionError(errorMessage(cause, 'Could not suggest a price. Try again.'))
+    } finally {
+      setSuggestingPriceQuoteId(null)
     }
   }
 
@@ -1012,10 +1240,24 @@ function BusinessPage() {
 
                       <p className="biz-row-text">{quote.need}</p>
 
+                      <QuotePriceBlock
+                        draft={priceDrafts[quote.id] ?? defaultPriceDraft(quote)}
+                        onAccept={() => void acceptQuotePrice(quote)}
+                        onDraftChange={(changes) => updatePriceDraft(quote, changes)}
+                        onSuggest={() => void retryQuotePrice(quote)}
+                        quote={quote}
+                        saving={savingPriceQuoteId === quote.id}
+                        suggesting={suggestingPriceQuoteId === quote.id}
+                      />
+
                       <dl className="biz-facts biz-quote-facts">
                         <div>
                           <dt>Budget</dt>
                           <dd>{quote.budget || 'Not provided'}</dd>
+                        </div>
+                        <div>
+                          <dt>Source</dt>
+                          <dd>{quote.source || 'tzhhmsites quote form'}</dd>
                         </div>
                         <div>
                           <dt>Notification</dt>
@@ -1243,6 +1485,20 @@ function BusinessPage() {
                           <dt>Website</dt>
                           <dd>{labelOf(WEBSITE_OPTIONS, company.website_status)}</dd>
                         </div>
+                        {company.accepted_price_cents != null && (
+                          <div>
+                            <dt>Agreed price</dt>
+                            <dd>
+                              {formatCents(
+                                company.accepted_price_cents,
+                                company.accepted_price_currency || 'CAD',
+                              )}
+                              {company.accepted_price_note
+                                ? ` · ${company.accepted_price_note}`
+                                : ''}
+                            </dd>
+                          </div>
+                        )}
                         <div>
                           <dt>Owner</dt>
                           <dd>{company.assigned_to_name ?? 'Unassigned'}</dd>

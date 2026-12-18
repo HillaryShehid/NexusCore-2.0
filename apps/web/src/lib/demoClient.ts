@@ -2300,6 +2300,34 @@ function seedDemoBusinessFoundation(): DemoBusinessFoundation {
       draft_status: 'started',
       draft_error: '',
       built_site_id: 'built-1',
+      source: 'tzhhmsites quote form',
+      price_status: 'ready',
+      price_recommended_cents: 340000,
+      price_low_cents: 280000,
+      price_high_cents: 420000,
+      price_currency: 'CAD',
+      price_reasons: [
+        'A wholesale ordering page needs product listings and order details.',
+        'A simple checkout adds payment and confirmation work.',
+        'The spring roast launch needs a clear call to action.',
+      ],
+      price_confidence: 'medium',
+      price_confidence_note:
+        'The scope is clear on ordering and checkout. Confirm the number of products before a firm quote.',
+      price_scope: {
+        kind: 'site',
+        kind_label: 'Web app',
+        pages: null,
+        features: ['Payments', 'Forms'],
+        urgency: '',
+        vague: false,
+      },
+      price_error: '',
+      price_source: 'demo model',
+      price_suggested_at: stamp,
+      accepted_price_cents: null,
+      accepted_price_note: '',
+      accepted_price_at: null,
       activity: [
         {
           at: stamp,
@@ -2566,6 +2594,40 @@ function handleDemoBusiness(
     if (sub && subId === 'retry' && method === 'POST') {
       const quote = demoFoundation.quotes.find((item) => item.id === sub)
       if (!quote) notFound('quote')
+      return done(quote)
+    }
+    if (sub && subId === 'price' && method === 'POST') {
+      const quote = demoFoundation.quotes.find((item) => item.id === sub)
+      if (!quote) notFound('quote')
+      quote.price_status = 'ready'
+      quote.price_error = ''
+      return done(quote)
+    }
+    if (sub && subId === 'price' && method === 'PATCH') {
+      const quote = demoFoundation.quotes.find((item) => item.id === sub)
+      if (!quote) notFound('quote')
+      const cents = Number(payload.amount_cents)
+      if (!Number.isFinite(cents) || cents < 0) fail('Write a price of zero or more.')
+      const note = text(payload.note).trim().slice(0, 2000)
+      const stamp = nowIso()
+      quote.accepted_price_cents = Math.round(cents)
+      quote.accepted_price_note = note
+      quote.accepted_price_at = stamp
+      quote.updated_at = stamp
+      quote.activity.push({
+        at: stamp,
+        action: 'Accepted quote price',
+        detail: `$${Math.floor(quote.accepted_price_cents / 100).toLocaleString('en-CA')} CAD${note ? `. Note: ${note}` : '.'}`,
+        status: 'ok',
+      })
+      const company = demoFoundation.companies.find((item) => item.id === quote.company_id)
+      if (company) {
+        company.accepted_price_cents = quote.accepted_price_cents
+        company.accepted_price_note = note
+        company.accepted_price_currency = 'CAD'
+        company.accepted_price_at = stamp
+        company.last_touched_at = stamp
+      }
       return done(quote)
     }
     return { handled: false }

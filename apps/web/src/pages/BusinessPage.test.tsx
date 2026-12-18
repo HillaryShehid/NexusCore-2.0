@@ -139,6 +139,25 @@ function sampleQuote(overrides: Partial<BusinessQuote> = {}): BusinessQuote {
     draft_error: '',
     built_site_id: 'site-1',
     built_site_draft: true,
+    source: 'tzhhmsites quote form',
+    price_status: 'ready',
+    price_recommended_cents: 340000,
+    price_low_cents: 280000,
+    price_high_cents: 420000,
+    price_currency: 'CAD',
+    price_reasons: [
+      'The ordering page needs product listings and order details.',
+      'A simple checkout adds payment setup.',
+    ],
+    price_confidence: 'medium',
+    price_confidence_note: 'Confirm the number of products before a firm quote.',
+    price_scope: { kind: 'site', pages: null, features: ['Payments'], vague: false },
+    price_error: '',
+    price_source: 'test-model',
+    price_suggested_at: stamp,
+    accepted_price_cents: null,
+    accepted_price_note: '',
+    accepted_price_at: null,
     activity: [
       {
         at: stamp,
@@ -356,6 +375,45 @@ function installServer(options: ServerOptions = {}) {
     if (quoteRetryMatch && method === 'POST') {
       const quote = state.quotes.find((item) => item.id === quoteRetryMatch[1])
       if (!quote) return jsonResponse({ detail: 'Quote not found.' }, 404)
+      return jsonResponse(quote)
+    }
+    const quotePriceMatch = path.match(/^\/api\/business\/quotes\/([^/]+)\/price$/)
+    if (quotePriceMatch && method === 'POST') {
+      const quote = state.quotes.find((item) => item.id === quotePriceMatch[1])
+      if (!quote) return jsonResponse({ detail: 'Quote not found.' }, 404)
+      quote.price_status = 'ready'
+      quote.price_recommended_cents = 320000
+      quote.price_low_cents = 260000
+      quote.price_high_cents = 400000
+      quote.price_reasons = ['Nexus read the scope again.']
+      quote.price_confidence = 'medium'
+      quote.price_confidence_note = ''
+      quote.price_error = ''
+      return jsonResponse(quote)
+    }
+    if (quotePriceMatch && method === 'PATCH' && body) {
+      const quote = state.quotes.find((item) => item.id === quotePriceMatch[1])
+      if (!quote) return jsonResponse({ detail: 'Quote not found.' }, 404)
+      quote.accepted_price_cents = Number(body.amount_cents)
+      quote.accepted_price_note = String(body.note ?? '')
+      quote.accepted_price_at = '2026-12-18T12:00:00+00:00'
+      quote.updated_at = '2026-12-18T12:00:00+00:00'
+      quote.activity = [
+        ...quote.activity,
+        {
+          at: '2026-12-18T12:00:00+00:00',
+          action: 'Accepted quote price',
+          detail: 'Saved by the owner.',
+          status: 'ok',
+        },
+      ]
+      const company = state.companies.find((item) => item.id === quote.company_id)
+      if (company) {
+        company.accepted_price_cents = quote.accepted_price_cents
+        company.accepted_price_note = quote.accepted_price_note
+        company.accepted_price_currency = 'CAD'
+        company.accepted_price_at = quote.accepted_price_at
+      }
       return jsonResponse(quote)
     }
     if (path === '/api/business/payments' && method === 'POST' && body) {
@@ -1040,5 +1098,106 @@ describe('Business page', () => {
     expect(within(teamRegion).getByText('Avery Stone')).toBeInTheDocument()
     expect(within(teamRegion).getByText('avery@example.com')).toBeInTheDocument()
     expect(within(teamRegion).getByText('No open follow-ups')).toBeInTheDocument()
+  })
+
+  it('shows the dynamic price suggestion, reasons and confidence, then saves an edited price', async () => {
+    const quote = sampleQuote()
+    const server = installServer({ quotes: [quote] })
+    renderPage()
+
+    const region = await screen.findByRole('region', { name: 'Quote requests' })
+    const article = within(region).getByRole('article', {
+      name: 'Quote from Hana Sato at Willow & Stone Coffee',
+    })
+    const price = within(article).getByRole('region', {
+      name: 'Price for Willow & Stone Coffee',
+    })
+    expect(within(price).getByText(/3,400\.00/)).toBeInTheDocument()
+    expect(within(price).getByText(/2,800\.00/)).toBeInTheDocument()
+    expect(within(price).getByText('Why this range')).toBeInTheDocument()
+    expect(
+      within(price).getByText('The ordering page needs product listings and order details.'),
+    ).toBeInTheDocument()
+    expect(
+      within(price).getByText('Confirm the number of products before a firm quote.'),
+    ).toBeInTheDocument()
+    expect(within(price).getByText('Medium')).toBeInTheDocument()
+
+    const amount = within(price).getByLabelText('Accept or edit price (CAD)')
+    expect(amount).toHaveValue('3400.00')
+    fireEvent.change(amount, { target: { value: '3600' } })
+    fireEvent.change(within(price).getByLabelText('Price note'), {
+      target: { value: 'Includes online ordering.' },
+    })
+    fireEvent.click(within(price).getByRole('button', { name: 'Accept price' }))
+
+    await waitFor(() =>
+      expect(
+        server.requests.some(
+          (item) =>
+            item.method === 'PATCH' && item.url === '/api/business/quotes/quote-1/price',
+        ),
+      ).toBe(true),
+    )
+    const patch = server.requests.find(
+      (item) => item.method === 'PATCH' && item.url === '/api/business/quotes/quote-1/price',
+    )
+    expect(patch?.body).toEqual({
+      amount_cents: 360000,
+      note: 'Includes online ordering.',
+    })
+    expect(await screen.findByText('Saved the price for Willow & Stone Coffee.')).toBeInTheDocument()
+    expect(
+      within(price).getByText(/Accepted price:.*3,600\.00.*Includes online ordering\./),
+    ).toBeInTheDocument()
+    expect(within(price).getByRole('button', { name: 'Save price' })).toBeInTheDocument()
+  })
+
+  it('shows a plain failed price state with a manual price input and retry', async () => {
+    const failedQuote = sampleQuote({
+      id: 'quote-4',
+      price_status: 'failed',
+      price_recommended_cents: null,
+      price_low_cents: null,
+      price_high_cents: null,
+      price_reasons: [],
+      price_confidence: '',
+      price_confidence_note: '',
+      price_error: 'Nexus could not suggest a price right now. Add a price by hand.',
+    })
+    const server = installServer({ quotes: [failedQuote] })
+    renderPage()
+
+    const region = await screen.findByRole('region', { name: 'Quote requests' })
+    const article = within(region).getByRole('article', {
+      name: 'Quote from Hana Sato at Willow & Stone Coffee',
+    })
+    const price = within(article).getByRole('region', {
+      name: 'Price for Willow & Stone Coffee',
+    })
+    expect(
+      within(price).getByText(/Nexus could not suggest a price right now/),
+    ).toBeInTheDocument()
+    const amount = within(price).getByLabelText('Accept or edit price (CAD)')
+    expect(amount).toHaveValue('')
+    fireEvent.change(amount, { target: { value: '2500' } })
+    fireEvent.click(within(price).getByRole('button', { name: 'Accept price' }))
+    await waitFor(() =>
+      expect(
+        server.requests.some(
+          (item) =>
+            item.method === 'PATCH' && item.url === '/api/business/quotes/quote-4/price',
+        ),
+      ).toBe(true),
+    )
+    fireEvent.click(within(price).getByRole('button', { name: 'Try price again' }))
+    await waitFor(() =>
+      expect(
+        server.requests.some(
+          (item) =>
+            item.method === 'POST' && item.url === '/api/business/quotes/quote-4/price',
+        ),
+      ).toBe(true),
+    )
   })
 })

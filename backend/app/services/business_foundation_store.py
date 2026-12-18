@@ -35,6 +35,8 @@ QUOTE_STATUSES = ("new", "replied", "draft_started")
 QUOTE_NOTIFICATION_STATUSES = ("pending", "sent", "failed")
 QUOTE_REPLY_STATUSES = ("pending", "sent", "failed")
 QUOTE_DRAFT_STATUSES = ("pending", "started", "failed")
+PRICE_STATUSES = ("pending", "ready", "failed")
+PRICE_CONFIDENCES = ("high", "medium", "low")
 _EMAIL_PATTERN = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")
 
 
@@ -921,10 +923,46 @@ class BusinessFoundationStore:
             else []
         )
         quote.pop("activity_json", None)
+        try:
+            reasons = json.loads(str(quote.pop("price_reasons_json", "[]") or "[]"))
+        except (TypeError, ValueError):
+            reasons = []
+        quote["price_reasons"] = (
+            [str(item) for item in reasons if str(item).strip()]
+            if isinstance(reasons, list)
+            else []
+        )
+        try:
+            scope = json.loads(str(quote.pop("price_scope_json", "{}") or "{}"))
+        except (TypeError, ValueError):
+            scope = {}
+        quote["price_scope"] = scope if isinstance(scope, dict) else {}
+        quote.setdefault("source", "tzhhmsites quote form")
+        quote.setdefault("price_status", "pending")
+        quote.setdefault("price_currency", "CAD")
+        quote.setdefault("price_confidence", "")
+        quote.setdefault("price_confidence_note", "")
+        quote.setdefault("price_error", "")
+        quote.setdefault("price_source", "")
+        quote.setdefault("accepted_price_note", "")
         return quote
+
+    def find_quote_by_source_ref(self, user_id: str, source_ref: str) -> dict[str, Any] | None:
+        ref = _text(source_ref, "Source ref", 200)
+        if not ref:
+            return None
+        with connect(self.path) as connection:
+            row = connection.execute(
+                self._quote_select()
+                + " WHERE q.user_id = ? AND q.source_ref = ? ORDER BY q.created_at ASC LIMIT 1",
+                (user_id, ref),
+            ).fetchone()
+        return self._quote_from_row(row) if row else None
 
     def create_quote(self, user_id: str, data: dict[str, Any]) -> dict[str, Any]:
         fields = self._clean_quote_fields(data)
+        source = _text(data.get("source") or "tzhhmsites quote form", "Source", 160)
+        source_ref = _text(data.get("source_ref") or "", "Source ref", 200)
         quote_id = uuid4().hex
         now = _now()
         with connect(self.path) as connection:
@@ -977,8 +1015,8 @@ class BusinessFoundationStore:
             connection.execute(
                 "INSERT INTO business_quotes"
                 " (id, user_id, company_id, name, email, business_name, need, budget,"
-                "  phone, status, created_at, updated_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)",
+                "  phone, status, source, source_ref, created_at, updated_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?)",
                 (
                     quote_id,
                     user_id,
@@ -989,6 +1027,8 @@ class BusinessFoundationStore:
                     fields["need"],
                     fields["budget"],
                     fields["phone"],
+                    source,
+                    source_ref,
                     now,
                     now,
                 ),
@@ -1118,6 +1158,117 @@ class BusinessFoundationStore:
             if cursor.rowcount == 0:
                 raise BusinessNotFound("Quote not found.")
             connection.commit()
+        return self.get_quote(user_id, quote_id)
+
+    def update_quote_price_suggestion(
+        self,
+        user_id: str,
+        quote_id: str,
+        *,
+        status: str,
+        recommended_cents: int | None = None,
+        low_cents: int | None = None,
+        high_cents: int | None = None,
+        currency: str = "CAD",
+        reasons: list[str] | None = None,
+        confidence: str = "",
+        confidence_note: str = "",
+        scope: dict[str, Any] | None = None,
+        error: str = "",
+        source: str = "",
+        suggested_at: str | None = None,
+    ) -> dict[str, Any]:
+        cleaned = _choice(status, "Price status", PRICE_STATUSES)
+        clean_reasons = [
+            _text(item, "Price reason", 240)
+            for item in (reasons or [])
+            if str(item or "").strip()
+        ][:5]
+        confidence_value = confidence if confidence in PRICE_CONFIDENCES else ""
+        with connect(self.path) as connection:
+            cursor = connection.execute(
+                "UPDATE business_quotes SET price_status = ?,"
+                " price_recommended_cents = ?,"
+                " price_low_cents = ?,"
+                " price_high_cents = ?,"
+                " price_currency = ?,"
+                " price_reasons_json = ?,"
+                " price_confidence = ?,"
+                " price_confidence_note = ?,"
+                " price_scope_json = ?,"
+                " price_error = ?,"
+                " price_source = ?,"
+                " price_suggested_at = ?,"
+                " updated_at = ? WHERE id = ? AND user_id = ?",
+                (
+                    cleaned,
+                    int(recommended_cents) if recommended_cents is not None else None,
+                    int(low_cents) if low_cents is not None else None,
+                    int(high_cents) if high_cents is not None else None,
+                    _text(currency or "CAD", "Currency", 8),
+                    json.dumps(clean_reasons, ensure_ascii=True, separators=(",", ":")),
+                    confidence_value,
+                    _text(confidence_note, "Confidence note", 400, multiline=True),
+                    json.dumps(scope or {}, ensure_ascii=True, separators=(",", ":")),
+                    _text(error, "Price error", 1000, multiline=True),
+                    _text(source, "Price source", 200),
+                    suggested_at or _now(),
+                    _now(),
+                    str(quote_id),
+                    user_id,
+                ),
+            )
+            if cursor.rowcount == 0:
+                raise BusinessNotFound("Quote not found.")
+            connection.commit()
+        return self.get_quote(user_id, quote_id)
+
+    def accept_quote_price(
+        self,
+        user_id: str,
+        quote_id: str,
+        *,
+        amount_cents: int,
+        note: str = "",
+    ) -> dict[str, Any]:
+        """Save the owner's accepted price on the quote and its company."""
+        try:
+            cents = int(amount_cents)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Price must be a whole number of cents.") from exc
+        if cents < 0 or cents > 10**12:
+            raise ValueError("Price must be zero or more.")
+        clean_note = _text(note, "Price note", 2000, multiline=True)
+        now = _now()
+        with connect(self.path) as connection:
+            row = connection.execute(
+                "SELECT id, company_id FROM business_quotes WHERE id = ? AND user_id = ?",
+                (str(quote_id), user_id),
+            ).fetchone()
+            if not row:
+                raise BusinessNotFound("Quote not found.")
+            connection.execute(
+                "UPDATE business_quotes SET accepted_price_cents = ?,"
+                " accepted_price_note = ?, accepted_price_at = ?, updated_at = ?"
+                " WHERE id = ? AND user_id = ?",
+                (cents, clean_note, now, now, str(quote_id), user_id),
+            )
+            if row["company_id"]:
+                connection.execute(
+                    "UPDATE business_companies SET accepted_price_cents = ?,"
+                    " accepted_price_note = ?, accepted_price_currency = 'CAD',"
+                    " accepted_price_at = ?, last_touched_at = ?"
+                    " WHERE id = ? AND user_id = ?",
+                    (cents, clean_note, now, now, str(row["company_id"]), user_id),
+                )
+            connection.commit()
+        self.add_quote_activity(
+            user_id,
+            quote_id,
+            "Accepted quote price",
+            f"${cents // 100:,} CAD" + (f". Note: {clean_note}" if clean_note else "."),
+            status="ok",
+        )
         return self.get_quote(user_id, quote_id)
 
     def update_quote_draft(

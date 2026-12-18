@@ -696,3 +696,78 @@ async def test_quote_retry_restarts_only_unfinished_steps(tmp_path, monkeypatch)
         retry = await owner.post(f"/api/business/quotes/{quote['id']}/retry")
         assert retry.status_code == 200, retry.text
         assert started == [(quote["id"], "local-owner")]
+
+
+@pytest.mark.anyio
+async def test_quote_price_suggestion_accept_and_edit_saves_quote_and_company(tmp_path) -> None:
+    app, _, store, _ = build_hosted(tmp_path)
+    async with client_for(app) as owner, client_for(app) as other:
+        await signup(owner, "owner@example.com")
+        await signup(other, "other@example.com")
+        quote = store.create_quote(
+            "local-owner",
+            {
+                "name": "Hana Sato",
+                "email": "hana@example.com",
+                "business_name": "Willow & Stone Coffee",
+                "need": "A 4-page website with online ordering and a contact form.",
+                "source": "Email",
+            },
+        )
+        store.update_quote_price_suggestion(
+            "local-owner",
+            quote["id"],
+            status="ready",
+            recommended_cents=340000,
+            low_cents=280000,
+            high_cents=420000,
+            reasons=["Online ordering adds product and checkout work.", "Four pages need real copy."],
+            confidence="medium",
+            confidence_note="Confirm the number of products.",
+            scope={"kind": "site", "pages": 4, "vague": False},
+        )
+        fetched = await owner.get(f"/api/business/quotes/{quote['id']}")
+        assert fetched.status_code == 200, fetched.text
+        body = fetched.json()
+        assert body["price_status"] == "ready"
+        assert body["price_recommended_cents"] == 340000
+        assert body["price_low_cents"] == 280000
+        assert body["price_high_cents"] == 420000
+        assert len(body["price_reasons"]) == 2
+        assert body["price_confidence"] == "medium"
+        assert body["price_confidence_note"] == "Confirm the number of products."
+        assert body["source"] == "Email"
+
+        # Only the owner can accept or edit the price.
+        denied = await other.patch(
+            f"/api/business/quotes/{quote['id']}/price",
+            json={"amount_cents": 100, "note": "no"},
+        )
+        assert denied.status_code == 404
+
+        accepted = await owner.patch(
+            f"/api/business/quotes/{quote['id']}/price",
+            json={"amount_cents": 350000, "note": "Includes online ordering."},
+        )
+        assert accepted.status_code == 200, accepted.text
+        saved = accepted.json()
+        assert saved["price_recommended_cents"] == 340000
+        assert saved["accepted_price_cents"] == 350000
+        assert saved["accepted_price_note"] == "Includes online ordering."
+        assert saved["accepted_price_at"]
+        assert any(item["action"] == "Accepted quote price" for item in saved["activity"])
+
+        company = await owner.get(f"/api/business/companies/{quote['company_id']}")
+        assert company.status_code == 200
+        assert company.json()["accepted_price_cents"] == 350000
+        assert company.json()["accepted_price_note"] == "Includes online ordering."
+
+        edited = await owner.patch(
+            f"/api/business/quotes/{quote['id']}/price",
+            json={"amount_cents": 325000, "note": "Owner edited the scope."},
+        )
+        assert edited.status_code == 200, edited.text
+        assert edited.json()["accepted_price_cents"] == 325000
+        company = await owner.get(f"/api/business/companies/{quote['company_id']}")
+        assert company.json()["accepted_price_cents"] == 325000
+        assert company.json()["accepted_price_note"] == "Owner edited the scope."

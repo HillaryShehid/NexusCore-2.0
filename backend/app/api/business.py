@@ -106,6 +106,10 @@ class CompanyOut(BaseModel):
     assigned_to_name: str | None = None
     notes: str = ""
     research_profile: dict[str, Any] = Field(default_factory=dict)
+    accepted_price_cents: int | None = None
+    accepted_price_note: str = ""
+    accepted_price_currency: str = "CAD"
+    accepted_price_at: str | None = None
     created_at: str
     last_touched_at: str
     call_count: int = 0
@@ -235,6 +239,22 @@ class QuoteOut(BaseModel):
     draft_error: str = ""
     built_site_id: str | None = None
     built_site_draft: bool = False
+    source: str = "tzhhmsites quote form"
+    price_status: Literal["pending", "ready", "failed"] = "pending"
+    price_recommended_cents: int | None = None
+    price_low_cents: int | None = None
+    price_high_cents: int | None = None
+    price_currency: str = "CAD"
+    price_reasons: list[str] = Field(default_factory=list)
+    price_confidence: str = ""
+    price_confidence_note: str = ""
+    price_scope: dict[str, Any] = Field(default_factory=dict)
+    price_error: str = ""
+    price_source: str = ""
+    price_suggested_at: str | None = None
+    accepted_price_cents: int | None = None
+    accepted_price_note: str = ""
+    accepted_price_at: str | None = None
     activity: list[QuoteActivityOut] = Field(default_factory=list)
     created_at: str
     updated_at: str
@@ -312,6 +332,11 @@ class PaymentUpdate(BaseModel):
     status: PaymentStatus | None = None
     payment_date: str | None = Field(default=None, min_length=1, max_length=10)
     note: str | None = Field(default=None, max_length=2000)
+
+
+class QuotePriceAccept(BaseModel):
+    amount_cents: int = Field(ge=0, le=10**12)
+    note: str = Field(default="", max_length=2000)
 
 
 # ----------------------------------------------------------------- endpoints
@@ -526,7 +551,46 @@ def retry_quote(
             quote["notification_status"] == "sent"
             and quote["reply_status"] == "sent"
             and quote["draft_status"] == "started"
+            and quote.get("price_status") != "failed"
         ):
             return QuoteOut(**quote)
         start_quote_processing(quote_id, user.id, app=request.app)
         return QuoteOut(**store.get_quote(user.id, quote_id))
+
+
+@router.post("/quotes/{quote_id}/price", response_model=QuoteOut)
+def suggest_quote_price(
+    quote_id: str,
+    request: Request,
+    user: AuthUser = Depends(get_current_user),
+    store: BusinessFoundationStore = Depends(get_business_store),
+) -> QuoteOut:
+    """Ask Nexus to suggest a price again for one quote."""
+    from app.services.quote_pricing import suggest_quote_price_for_quote
+
+    with _errors():
+        updated = suggest_quote_price_for_quote(
+            user.id,
+            quote_id,
+            store=store,
+            app=request.app,
+        )
+        return QuoteOut(**updated)
+
+
+@router.patch("/quotes/{quote_id}/price", response_model=QuoteOut)
+def accept_quote_price(
+    quote_id: str,
+    payload: QuotePriceAccept,
+    user: AuthUser = Depends(get_current_user),
+    store: BusinessFoundationStore = Depends(get_business_store),
+) -> QuoteOut:
+    """Save the owner's accepted or edited price and note on the quote."""
+    with _errors():
+        updated = store.accept_quote_price(
+            user.id,
+            quote_id,
+            amount_cents=payload.amount_cents,
+            note=payload.note,
+        )
+        return QuoteOut(**updated)

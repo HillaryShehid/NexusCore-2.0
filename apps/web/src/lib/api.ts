@@ -1612,6 +1612,10 @@ export type BusinessCompany = {
   assigned_to_name: string | null
   notes: string
   research_profile: Record<string, unknown>
+  accepted_price_cents?: number | null
+  accepted_price_note?: string
+  accepted_price_currency?: string
+  accepted_price_at?: string | null
   created_at: string
   last_touched_at: string
   call_count: number
@@ -1792,6 +1796,22 @@ export type BusinessQuote = {
   draft_error: string
   built_site_id: string | null
   built_site_draft?: boolean
+  source: string
+  price_status: 'pending' | 'ready' | 'failed'
+  price_recommended_cents: number | null
+  price_low_cents: number | null
+  price_high_cents: number | null
+  price_currency: string
+  price_reasons: string[]
+  price_confidence: string
+  price_confidence_note: string
+  price_scope: Record<string, unknown>
+  price_error: string
+  price_source: string
+  price_suggested_at: string | null
+  accepted_price_cents: number | null
+  accepted_price_note: string
+  accepted_price_at: string | null
   activity: BusinessQuoteActivity[]
   created_at: string
   updated_at: string
@@ -1929,6 +1949,23 @@ export function retryBusinessQuote(quoteId: string): Promise<BusinessQuote> {
   return request<BusinessQuote>(
     `/api/business/quotes/${encodeURIComponent(quoteId)}/retry`,
     { method: 'POST' },
+  )
+}
+
+export function suggestBusinessQuotePrice(quoteId: string): Promise<BusinessQuote> {
+  return request<BusinessQuote>(
+    `/api/business/quotes/${encodeURIComponent(quoteId)}/price`,
+    { method: 'POST' },
+  )
+}
+
+export function acceptBusinessQuotePrice(
+  quoteId: string,
+  input: { amount_cents: number; note?: string },
+): Promise<BusinessQuote> {
+  return jsonPatch<BusinessQuote>(
+    `/api/business/quotes/${encodeURIComponent(quoteId)}/price`,
+    input,
   )
 }
 

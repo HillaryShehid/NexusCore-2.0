@@ -437,7 +437,7 @@ def sync_agentmail_inbox(
                     from app.services.researcher_outreach import handle_outreach_reply
 
                     outreach_result = handle_outreach_reply(
-                        database_path, stored, match
+                        database_path, stored, match, gateway=gateway
                     )
                 except Exception:  # noqa: BLE001 - inbox sync must keep going
                     logger.exception(
@@ -453,6 +453,42 @@ def sync_agentmail_inbox(
                         ),
                     )
                     continue
+                # A new inbound email that asks for a quote becomes a Business
+                # quote request, so Nexus can suggest a price from its scope.
+                if not outreach_result.get("matched"):
+                    try:
+                        from app.services.quote_intake import (
+                            create_quote_from_email,
+                            looks_like_quote_request_email,
+                            resolve_owner_user_id,
+                        )
+                        from app.services.quote_pricing import (
+                            suggest_quote_price_for_quote,
+                        )
+
+                        if looks_like_quote_request_email(
+                            stored.get("subject"), stored.get("body")
+                        ):
+                            quote_user = str(match.get("user_id") or resolve_owner_user_id(database_path))
+                            quote = create_quote_from_email(
+                                user_id=quote_user,
+                                message=stored,
+                                company_id=match.get("company_id"),
+                                company_name=str(match.get("company_name") or ""),
+                                database_path=database_path,
+                            )
+                            if quote is not None and gateway is not None:
+                                suggest_quote_price_for_quote(
+                                    quote_user,
+                                    quote["id"],
+                                    database_path=database_path,
+                                    gateway=gateway,
+                                )
+                    except Exception:  # noqa: BLE001 - inbox sync must keep going
+                        logger.exception(
+                            "Could not create a Business quote from email %s.",
+                            message_id,
+                        )
                 if auto_reply and gateway is not None:
                     result = deliver_inbound_reply(
                         email_store,

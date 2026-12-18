@@ -441,9 +441,39 @@ def _run_pass(
         quotes = business.list_quotes(user_id, limit=100)
         checked["quotes"] = len(quotes)
         for quote in quotes:
+            # A quote created from email or a lead with no model yet gets its
+            # price suggestion on the next pass with a real gateway.
+            if (
+                quote.get("price_status") == "pending"
+                and quote.get("accepted_price_cents") is None
+                and gateway() is not None
+            ):
+                try:
+                    from app.services.quote_pricing import (
+                        suggest_quote_price_for_quote,
+                    )
+
+                    suggest_quote_price_for_quote(
+                        user_id,
+                        quote["id"],
+                        database_path=path,
+                        store=business,
+                        gateway=gateway(),
+                    )
+                except Exception:  # noqa: BLE001 - pricing is best effort per pass
+                    logger.exception(
+                        "Could not suggest a price for quote %s during a pass.",
+                        quote.get("id"),
+                    )
             business_name = quote.get("business_name") or "a business"
             created = _parse_time(quote.get("created_at"))
-            if created and moment - created <= NEW_ITEM_WINDOW:
+            # Leads already get an "Interested lead" notice; do not send a
+            # second notice for the quote that was handed off from that lead.
+            if (
+                quote.get("source") != "Researcher lead"
+                and created
+                and moment - created <= NEW_ITEM_WINDOW
+            ):
                 need(
                     f"quote:{quote['id']}:new",
                     kind="quote",
@@ -503,6 +533,7 @@ def _run_pass(
                         store=researcher,
                         business_store=business,
                         built_store=built_store,
+                        gateway=gateway(),
                     )
                     lead = result["lead"]
                     if result.get("created"):

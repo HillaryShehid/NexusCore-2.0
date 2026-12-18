@@ -29,6 +29,7 @@ from app.services.built_site_store import BuiltSiteStore
 from app.services.business_foundation_store import BusinessFoundationStore
 from app.services.email_inbox_store import EmailInboxStore
 from app.services.email_store import EmailStore
+from app.services.quote_pricing import suggest_quote_price_for_quote
 from app.services.sale_watch import build_gateway_for_user
 from app.services.site_builder import detect_kind
 
@@ -44,10 +45,16 @@ QUOTE_REPLY_RULES = (
     "studio in Toronto. Write a short, warm, plain-English reply to a new "
     "quote request. Thank the person by name, mention their business and what "
     "they asked for in one sentence, and say you will review the details and "
-    "follow up with next steps and a clear plan. Do not invent a price, a "
-    "firm timeline, or claim the site is already built. Keep it under 140 "
-    "words. Sign as HillaryShehid, tzhhmsites, Toronto. Return only the email "
-    "body, with no subject line."
+    "follow up with a quote range and next steps. NEVER write any price, dollar "
+    "amount, discount or cost. Do not invent a firm timeline or claim the site "
+    "is already built. Keep it under 140 words. Sign as HillaryShehid, "
+    "tzhhmsites, Toronto. Return only the email body, with no subject line."
+)
+
+_MONEY_IN_REPLY = re.compile(
+    r"(\$\s*\d|\d[\d,.]*\s*(?:cad|usd|dollars?)\b|\b(?:cad|usd)\s*\$?\s*\d|"
+    r"\b(?:price|cost|quote|total|fee)\s+(?:is|will be|would be|starts? at|comes? to)\s*\$?\d)",
+    re.IGNORECASE,
 )
 
 
@@ -178,9 +185,27 @@ def quote_notification_body(quote: Mapping[str, Any]) -> str:
         f"Submitted: {quote.get('created_at', '')}\n\n"
         "What they need:\n"
         f"{quote.get('need', '')}\n\n"
-        "Nexus is replying to the customer and starting a "
-        f"built-{'app' if quote_draft_kind(quote) == 'app' else 'site'} draft."
+        + _quote_price_notification_line(quote)
+        + "\n"
+        + "Nexus is replying to the customer and starting a "
+        + f"built-{'app' if quote_draft_kind(quote) == 'app' else 'site'} draft."
     )
+
+
+def _quote_price_notification_line(quote: Mapping[str, Any]) -> str:
+    if quote.get("price_status") == "ready" and quote.get("price_recommended_cents"):
+        low = int(quote.get("price_low_cents") or 0)
+        high = int(quote.get("price_high_cents") or 0)
+        recommended = int(quote.get("price_recommended_cents") or 0)
+        currency = str(quote.get("price_currency") or "CAD")
+        return (
+            f"Suggested price: ${recommended // 100:,} {currency} "
+            f"(range ${low // 100:,}–${high // 100:,}). "
+            "Review or edit it in Business before sending a firm price."
+        )
+    if quote.get("price_status") == "failed":
+        return "Price suggestion unavailable. Add a price by hand in Business."
+    return "Nexus is preparing a price suggestion for Business."
 
 
 def quote_reply_prompt(quote: Mapping[str, Any]) -> str:
@@ -206,9 +231,9 @@ def fallback_quote_reply(quote: Mapping[str, Any]) -> str:
         f"Hi {first_name},\n\n"
         f"Thanks for reaching out to tzhhmsites about {business}. I've got your "
         f"note about {need}.\n\n"
-        "I'll review the details and reply with next steps and a clear plan "
-        "within one business day. If you want to add anything, just reply to "
-        "this email.\n\n"
+        "I'll review the details and send you a clear quote range with next "
+        "steps within one business day. If you want to add anything, just reply "
+        "to this email.\n\n"
         "HillaryShehid\n"
         "tzhhmsites · Toronto\n"
     )
@@ -339,6 +364,36 @@ def process_quote(
         except Exception:  # noqa: BLE001 - logging must not stop the flow
             logger.exception("Could not add quote activity for %s.", quote_id)
 
+    gateway = gateway
+    if gateway is None and app is not None:
+        try:
+            gateway = build_gateway_for_user(app, user_id)
+        except Exception:  # noqa: BLE001 - keep the quote moving without a model
+            logger.exception("Could not build a model gateway for quote %s.", quote_id)
+            gateway = None
+
+    # 0. Suggest a price from the scope. This is for the owner only and never
+    # sends a price to the customer.
+    if quote.get("price_status") != "ready" and quote.get("accepted_price_cents") is None:
+        try:
+            quote = suggest_quote_price_for_quote(
+                user_id,
+                quote_id,
+                store=store,
+                gateway=gateway,
+            )
+        except Exception as exc:  # noqa: BLE001 - pricing must not stop the flow
+            logger.warning("Quote pricing step failed: %s", exc)
+            try:
+                quote = store.update_quote_price_suggestion(
+                    user_id,
+                    quote_id,
+                    status="failed",
+                    error="Nexus could not suggest a price right now. Add a price by hand.",
+                )
+            except Exception:  # noqa: BLE001 - keep going
+                quote = store.get_quote(user_id, quote_id)
+
     # 1. Notify the owner inbox from the shared mailbox.
     if quote.get("notification_status") != "sent":
         subject = f"New quote request — {quote['business_name']} ({quote['name']})"
@@ -373,16 +428,11 @@ def process_quote(
             )
             log("Quote notification failed", message, status="failed")
 
-    # 2. Draft and send the customer reply from the shared mailbox.
+    # 2. Draft and send the customer reply from the shared mailbox. The auto
+    # reply never contains a firm price; it only says a quote range is coming.
     quote = store.get_quote(user_id, quote_id)
     if quote.get("reply_status") != "sent":
         reply_body = ""
-        if gateway is None and app is not None:
-            try:
-                gateway = build_gateway_for_user(app, user_id)
-            except Exception:  # noqa: BLE001 - fall back to the template
-                logger.exception("Could not build a model gateway for quote %s.", quote_id)
-                gateway = None
         if gateway is not None:
             try:
                 reply = gateway.reply(
@@ -395,7 +445,14 @@ def process_quote(
                 text = str(getattr(reply, "text", "") or "").strip()
                 if not text:
                     raise RuntimeError("The model returned an empty reply.")
-                reply_body = text[:6000]
+                if _MONEY_IN_REPLY.search(text):
+                    log(
+                        "Reply price removed",
+                        "The drafted reply mentioned a price. Nexus used the safe template instead so no firm price went out.",
+                        status="info",
+                    )
+                else:
+                    reply_body = text[:6000]
             except Exception as exc:  # noqa: BLE001 - template keeps the reply moving
                 logger.warning("Quote reply model failed; using template: %s", exc)
                 log(
@@ -477,6 +534,191 @@ def process_quote(
             log("Built-site draft failed", message, status="failed")
 
     return store.get_quote(user_id, quote_id)
+
+
+def looks_like_quote_request_email(subject: Any, body: Any) -> bool:
+    """Return True when an inbound email looks like a new website quote request."""
+    text = " ".join(f"{subject or ''} {body or ''}".lower().split())[:6000]
+    if not text:
+        return False
+    has_quote = any(
+        cue in text
+        for cue in (
+            "quote",
+            "pricing",
+            "price",
+            "how much",
+            "estimate",
+            "cost",
+            "budget",
+        )
+    )
+    has_project = any(
+        cue in text
+        for cue in (
+            "website",
+            "web site",
+            "landing page",
+            "web app",
+            "online store",
+            "redesign",
+            "booking",
+            "portfolio",
+            "business site",
+            "new site",
+            "app for",
+            "my site",
+        )
+    )
+    has_request = any(
+        cue in text
+        for cue in (
+            "need",
+            "looking for",
+            "want",
+            "would like",
+            "can you",
+            "could you",
+            "please",
+            "request",
+            "interested in",
+            "get a",
+            "send a",
+            "quote for",
+            "pricing for",
+            "how much",
+        )
+    )
+    return bool(has_quote and has_project and has_request)
+
+
+def create_quote_from_email(
+    *,
+    user_id: str,
+    message: Mapping[str, Any],
+    company_id: str | None = None,
+    company_name: str = "",
+    database_path: str | Path | None = None,
+    store: BusinessFoundationStore | None = None,
+) -> dict[str, Any] | None:
+    """Save an email quote request as a Business quote once per message."""
+    store = store or BusinessFoundationStore(database_path or settings.database_path)
+    message_id = str(message.get("message_id") or message.get("id") or "").strip()
+    email = str(message.get("from_email") or "").strip().lower()
+    if not _EMAIL_PATTERN.match(email):
+        return None
+    source_ref = f"email:{message_id}" if message_id else ""
+    if source_ref:
+        existing = store.find_quote_by_source_ref(user_id, source_ref)
+        if existing is not None:
+            return existing
+    from_name = str(message.get("from_name") or "").strip()
+    subject = " ".join(str(message.get("subject") or "").split())[:300]
+    body = str(message.get("body") or "").replace("\x00", "").strip()
+    need = (f"Subject: {subject}\n\n{body}" if subject else body).strip()[:4000]
+    if not need:
+        need = subject or "Quote request by email."
+    local_part = email.split("@", 1)[0]
+    business_name = " ".join((company_name or from_name or local_part).split())[:160] or "Email lead"
+    quote = store.create_quote(
+        user_id,
+        {
+            "name": (from_name or local_part)[:120],
+            "email": email,
+            "business_name": business_name,
+            "need": need,
+            "budget": "",
+            "phone": "",
+            "source": "Email",
+            "source_ref": source_ref,
+        },
+    )
+    # Attach the quote to an existing company when the inbox matched one.
+    if company_id and not quote.get("company_id"):
+        try:
+            with connect(store.path) as connection:
+                connection.execute(
+                    "UPDATE business_quotes SET company_id = ? WHERE id = ? AND user_id = ?",
+                    (company_id, quote["id"], user_id),
+                )
+                connection.commit()
+            quote = store.get_quote(user_id, quote["id"])
+        except Exception:  # noqa: BLE001 - the quote already exists and is usable
+            logger.exception("Could not link an email quote to its company.")
+    return quote
+
+
+def ensure_quote_from_lead(
+    user_id: str,
+    lead: Mapping[str, Any],
+    *,
+    database_path: str | Path | None = None,
+    store: BusinessFoundationStore | None = None,
+) -> dict[str, Any] | None:
+    """Hand an interested Researcher lead to the Business quote flow once."""
+    store = store or BusinessFoundationStore(database_path or settings.database_path)
+    lead_id = str(lead.get("id") or "").strip()
+    email = str(lead.get("email") or profile_email(lead)).strip().lower()
+    if not _EMAIL_PATTERN.match(email):
+        return None
+    source_ref = f"lead:{lead_id}" if lead_id else ""
+    if source_ref:
+        existing = store.find_quote_by_source_ref(user_id, source_ref)
+        if existing is not None:
+            return existing
+    name = str(lead.get("name") or "Researcher lead").strip()[:160]
+    category = str(lead.get("category") or "").strip()
+    place = str(lead.get("place") or lead.get("address") or "").strip()
+    reply_body = str(lead.get("reply_body") or "").replace("\x00", "").strip()
+    offerings = lead.get("offerings") if isinstance(lead.get("offerings"), list) else []
+    missing = lead.get("missing_online") if isinstance(lead.get("missing_online"), list) else []
+    lines = [
+        f"Website project for {name}"
+        + (f", a {category} business" if category else "")
+        + (f" in {place}." if place else "."),
+    ]
+    if reply_body:
+        lines.append(f"What the owner said: {reply_body[:1000]}")
+    if offerings:
+        lines.append("What they offer: " + "; ".join(str(item) for item in offerings[:6]))
+    if missing:
+        lines.append("Missing online: " + "; ".join(str(item) for item in missing[:6]))
+    lines.append(
+        "The lead replied with interest to tzhhmsites outreach. "
+        "Scope details were not confirmed yet."
+    )
+    contact_name = str(lead.get("contact_name") or name)[:120]
+    quote = store.create_quote(
+        user_id,
+        {
+            "name": contact_name,
+            "email": email,
+            "business_name": name,
+            "need": "\n".join(lines)[:4000],
+            "budget": "",
+            "phone": str(lead.get("phone") or "")[:80],
+            "source": "Researcher lead",
+            "source_ref": source_ref,
+        },
+    )
+    company_id = lead.get("company_id")
+    if company_id and not quote.get("company_id"):
+        try:
+            with connect(store.path) as connection:
+                connection.execute(
+                    "UPDATE business_quotes SET company_id = ? WHERE id = ? AND user_id = ?",
+                    (str(company_id), quote["id"], user_id),
+                )
+                connection.commit()
+            quote = store.get_quote(user_id, quote["id"])
+        except Exception:  # noqa: BLE001 - the quote already exists and is usable
+            logger.exception("Could not link a lead quote to its company.")
+    return quote
+
+
+def profile_email(lead: Mapping[str, Any]) -> str:
+    profile = lead.get("profile") if isinstance(lead.get("profile"), dict) else {}
+    return str(profile.get("email") or "")
 
 
 def start_quote_processing(
