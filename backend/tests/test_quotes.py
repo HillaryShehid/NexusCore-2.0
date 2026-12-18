@@ -492,6 +492,14 @@ def test_public_site_has_quote_form_and_worker_csp_allows_backend() -> None:
     assert '<main id="main">' in html
     assert 'class="skip-link"' in html
     assert '<details' in html
+    # Hero copy is visible straight away; only sections below use the reveal.
+    assert "for local businesses." in html
+    assert "for local business." not in html
+    hero_start = html.index('<h1 class="hero-stack"')
+    hero_end = html.index("</section>", hero_start)
+    hero = html[hero_start:hero_end]
+    assert "data-reveal" not in hero
+    assert "data-reveal" in html[hero_end:]
     # The public studio site never mentions the product behind its intake.
     assert "Nexus" not in html
     assert "NexusCore" not in html
