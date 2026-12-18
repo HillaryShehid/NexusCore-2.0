@@ -85,6 +85,27 @@ test("hosted mode forces all five local-only providers off by id and alias", () 
   assert.deepEqual(withLocalOnlyBlockedProviders(["openai"], false), ["openai"]);
 });
 
+test("hosted mode defaults the browser pool off unless explicitly enabled", async () => {
+  const { getBrowserPoolStatus } = await import("../../open-sse/services/browserPool.ts");
+  const prevHosted = process.env.OMNIROUTE_HOSTED;
+  const prevPool = process.env.OMNIROUTE_BROWSER_POOL;
+  try {
+    delete process.env.OMNIROUTE_BROWSER_POOL;
+    process.env.OMNIROUTE_HOSTED = "true";
+    assert.equal(getBrowserPoolStatus().enabled, false);
+    process.env.OMNIROUTE_BROWSER_POOL = "on";
+    assert.equal(getBrowserPoolStatus().enabled, true);
+    process.env.OMNIROUTE_HOSTED = "false";
+    delete process.env.OMNIROUTE_BROWSER_POOL;
+    assert.equal(getBrowserPoolStatus().enabled, true);
+  } finally {
+    if (prevHosted === undefined) delete process.env.OMNIROUTE_HOSTED;
+    else process.env.OMNIROUTE_HOSTED = prevHosted;
+    if (prevPool === undefined) delete process.env.OMNIROUTE_BROWSER_POOL;
+    else process.env.OMNIROUTE_BROWSER_POOL = prevPool;
+  }
+});
+
 test("low-memory Chromium flags include container-safe options", () => {
   const args = lowMemoryChromiumArgs({ headless: true });
   for (const flag of [

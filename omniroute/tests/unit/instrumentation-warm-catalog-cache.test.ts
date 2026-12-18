@@ -329,6 +329,19 @@ test("isBackgroundServicesDisabled correctly parses environment flag values", ()
   }
 });
 
+test("hosted runtime disables background services by default unless explicitly enabled", () => {
+  assert.equal(isBackgroundServicesDisabled({ OMNIROUTE_HOSTED: "true" }), true);
+  assert.equal(isBackgroundServicesDisabled({ RENDER: "true" }), true);
+  assert.equal(
+    isBackgroundServicesDisabled({
+      OMNIROUTE_HOSTED: "true",
+      OMNIROUTE_DISABLE_BACKGROUND_SERVICES: "false",
+    }),
+    false
+  );
+  assert.equal(isBackgroundServicesDisabled({ OMNIROUTE_HOSTED: "false" }), false);
+});
+
 test("the isolated E2E batch processor requires both explicit test flags", () => {
   const base = {
     NODE_ENV: "development",

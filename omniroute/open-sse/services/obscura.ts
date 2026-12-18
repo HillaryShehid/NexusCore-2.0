@@ -17,6 +17,7 @@
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:net";
+import { isHostedRuntime } from "../config/localOnlyNoAuthProviders.ts";
 
 export interface ObscuraConnection {
   /** Playwright Browser connected over CDP to the shared Obscura server. */
@@ -30,7 +31,7 @@ let starting: Promise<{ child: ChildProcess | null; endpoint: string } | null> |
 
 export function isObscuraUsable(): boolean {
   const flag = process.env.OMNIROUTE_BROWSER_POOL;
-  if (flag === undefined) return true;
+  if (flag === undefined || flag.trim() === "") return !isHostedRuntime();
   return flag !== "off" && flag !== "0" && flag !== "false";
 }
 

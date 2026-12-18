@@ -31,7 +31,8 @@ Set these on the OmniRoute Render service:
 
 - `NEXUS_OMNIROUTE_SSO_SECRET`: the same value as the Nexus backend.
 - `REQUIRE_API_KEY=true`: keep `/v1` behind OmniRoute gateway keys.
-- `OMNIROUTE_MEMORY_MB=450`: keep Node inside the free Render memory limit.
+- `OMNIROUTE_MEMORY_MB=320`: keep the Node heap inside the free Render memory limit.
+- `OMNIROUTE_RSS_PRESSURE_MB=430`: return a clean 503 before the process reaches the 512 MB Render limit.
 - `NODE_ENV=production`.
 - `DATA_DIR=/app/data`: SQLite location inside the container.
 - `OMNIROUTE_HOSTED=true`: selects hosted mode and, because Render injects
@@ -39,9 +40,12 @@ Set these on the OmniRoute Render service:
   `runner-cli` Docker stage to skip the local CLI binaries and install the
   Playwright Chromium runtime instead. Ordinary local `docker build` runs keep
   the CLI image unchanged.
-- `OMNIROUTE_BROWSER_POOL=on`, `WEB_COOKIE_USE_BROWSER=1` and
-  `OMNIROUTE_BROWSER_POOL_IDLE_MS=15000`: keep the browser pool enabled and
-  short-lived.
+- `OMNIROUTE_BROWSER_POOL=off` and `WEB_COOKIE_USE_BROWSER=0`: keep the pooled
+  browser off on the free instance. Hosted mode defaults the pool off when the
+  variable is unset. Set `OMNIROUTE_BROWSER_POOL=on` to turn it back on.
+- `OMNIROUTE_DISABLE_BACKGROUND_SERVICES=true`: skip background schedulers and
+  the boot-time model catalog warmup on the free instance. Hosted mode defaults
+  this off when the variable is unset. Set it to `false` to turn them back on.
 - `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`: the same NexusCore Turso
   database as the backend. Both must be set; with them OmniRoute keeps a
   compressed SQLite snapshot in the `omniroute_state` table and restores it on
@@ -52,12 +56,14 @@ The hosted image includes Playwright, Chromium and `chromium-headless-shell`.
 Headless browser launches use low-memory flags and the smaller headless shell;
 the full Chromium at `/usr/bin/chromium` remains available as
 `CLOUDFLARE_PLAYGROUND_CHROME_PATH` if a fingerprint fallback is ever needed.
-The idle browser pool shuts down after 15 seconds, and Cloudflare Playground
-releases an idle pooled browser before launching its own. Cloudflare's small
-same-origin page has been measured well inside the Render free plan's 512 MB
-memory budget. DuckDuckGo's full chat page uses more memory, and its network
-path from Render is blocked, so the hosted service does not rely on keeping
-that full page resident.
+The pooled browser is off by default on the free instance, so no Chromium
+process stays resident beside the gateway. Cloudflare Playground still launches
+its own short-lived browser on demand and releases an idle pooled browser first;
+its small same-origin page has been measured well inside the Render free plan's
+512 MB memory budget. DuckDuckGo's browser path needs the pool, so set
+`OMNIROUTE_BROWSER_POOL=on` if you want it on a larger plan. Its full chat page
+uses more memory, and its network path from Render is blocked, so the hosted
+service does not rely on keeping that full page resident.
 
 `/api/auth/nexus-exchange` is public only as a route, but it requires a valid
 signed token and a valid expiry before it sets the dashboard cookie. A request
@@ -140,7 +146,10 @@ Chromium inside the `nexus-route` container. Chromium runs headless with
 low-memory flags (one renderer, a 128 MB page JS heap, `/dev/shm` disabled) and
 the smaller headless shell. Cloudflare Playground loads a small same-origin
 endpoint and opens its chat WebSocket from page context instead of loading the
-full Playground app, which keeps the browser peak well inside 512 MB.
+full Playground app, which keeps the browser peak well inside 512 MB. It launches
+that browser on demand per request even when the shared browser pool is off.
+DuckDuckGo's browser path uses the shared pool, so it is off by default on the
+free instance; set `OMNIROUTE_BROWSER_POOL=on` to enable it.
 
 DuckDuckGo remains dependent on its upstream anti-abuse checks and on the
 host's network path to `duck.ai`. The fast HTTP attempt waits at most 12 seconds

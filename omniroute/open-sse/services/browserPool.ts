@@ -27,6 +27,7 @@
 import { Buffer } from "node:buffer";
 
 import { lowMemoryChromiumArgs, resolveChromiumOverride } from "../utils/playwrightChromium.ts";
+import { isHostedRuntime } from "../config/localOnlyNoAuthProviders.ts";
 import { connectObscuraBrowser } from "./obscura.ts";
 import { ensureVirtualDisplay, stopVirtualDisplay } from "./virtualDisplay.ts";
 import { toPlaywrightProxy, isRelayProxyRecord } from "../utils/playwrightProxy.ts";
@@ -187,7 +188,10 @@ async function resolveCloakLaunch(): Promise<((opts: unknown) => Promise<Browser
 
 function isPoolEnabled(): boolean {
   const flag = process.env.OMNIROUTE_BROWSER_POOL;
-  if (flag === undefined) return true;
+  // Hosted NexusRoute runs on a small free instance: keep the pooled browser
+  // off unless the operator explicitly turns it on. Cloudflare Playground still
+  // launches its own short-lived browser on demand.
+  if (flag === undefined || flag.trim() === "") return !isHostedRuntime();
   return flag !== "off" && flag !== "0" && flag !== "false";
 }
 
