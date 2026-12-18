@@ -325,6 +325,11 @@ ENV HOSTNAME=0.0.0.0
 # above the default cap.
 ENV OMNIROUTE_MEMORY_MB=1024
 ENV NODE_OPTIONS="--max-old-space-size=${OMNIROUTE_MEMORY_MB}"
+# Keep glibc from retaining a large per-thread arena fleet after Next.js,
+# SQLite and fetch workers load. These only affect native allocation, not V8.
+ENV MALLOC_ARENA_MAX=2 \
+    MALLOC_TRIM_THRESHOLD_=131072 \
+    MALLOC_MMAP_THRESHOLD_=131072
 
 # Data directory inside Docker — must match the volume mount in docker-compose.yml
 ENV DATA_DIR=/app/data
