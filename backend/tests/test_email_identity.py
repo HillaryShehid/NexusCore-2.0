@@ -17,6 +17,7 @@ from app.services.email_service import (
     parse_draft,
     parse_inbound_reply,
     regenerate_prompt,
+    strip_optout_lines,
 )
 from app.services.quote_intake import (
     QUOTE_REPLY_RULES,
@@ -25,6 +26,57 @@ from app.services.quote_intake import (
     quote_reply_prompt,
 )
 from app.services.researcher import Lead, suggested_email
+
+
+_OPTOUT_TERMS = ("unsubscribe", "stop sending", "opt out", "opt-out", "reply stop")
+
+
+def _assert_no_optout(text: str) -> None:
+    lowered = text.lower()
+    for term in _OPTOUT_TERMS:
+        assert term not in lowered, f"{term!r} found in outbound email: {text!r}"
+
+
+def test_outbound_identity_guard_flags_optout_lines() -> None:
+    for line in (
+        'If you\'d rather not hear from me again, reply "unsubscribe" and I won\'t email you again.',
+        "Reply STOP to stop sending these emails.",
+        "You can opt out at any time.",
+        "Please reply to opt-out.",
+        "Let me know if you want me to stop emailing you.",
+    ):
+        problems = email_identity_problems("Hi Sam,\n\nThanks.\n\n" + line + "\n\nHilal Shahid\nTZHHMsites")
+        assert any("opt-out" in item.lower() for item in problems), line
+
+    assert email_identity_problems("Hi Sam,\n\nThanks for your reply.\n\nHilal Shahid\nTZHHMsites") == []
+
+
+def test_normalizer_strips_optout_lines_and_keeps_natural_copy() -> None:
+    raw = (
+        "Hi Sam,\n\n"
+        "I build simple websites for local businesses.\n\n"
+        'If you\'d rather not hear from me again, reply "unsubscribe" and I won\'t email you again.\n\n'
+        "Hilal Shahid\n"
+        "TZHHMsites"
+    )
+    fixed = normalize_email_identity(raw)
+    _assert_no_optout(fixed)
+    assert "I build simple websites for local businesses." in fixed
+    assert fixed.endswith("Hilal Shahid\nTZHHMsites")
+    assert email_identity_problems(fixed) == []
+
+    inline = "Thanks for the note. Reply STOP to opt out. I will send ideas tomorrow."
+    cleaned = strip_optout_lines(inline)
+    _assert_no_optout(cleaned)
+    assert cleaned == "Thanks for the note. I will send ideas tomorrow."
+
+
+def test_drafting_prompts_forbid_optout_lines() -> None:
+    for rules in (EMAIL_WRITING_RULES, INBOUND_REPLY_RULES, QUOTE_REPLY_RULES):
+        lowered = rules.lower()
+        assert "unsubscribe" in lowered
+        assert "stop sending" in lowered
+        assert "never" in lowered or "do not" in lowered
 
 
 def test_shared_mailbox_identity_constants() -> None:
@@ -135,8 +187,42 @@ def test_templates_sign_hilal_shahid_and_tzhhmsites() -> None:
     )
     subject, body = suggested_email(lead, "Toronto", "bakeries")
     assert body.endswith("Hilal Shahid\nTZHHMsites")
+    _assert_no_optout(subject)
+    _assert_no_optout(body)
     assert email_identity_problems(subject) == []
     assert email_identity_problems(body) == []
+
+
+def test_parse_and_templates_strip_any_optout_line() -> None:
+    bad = 'Hi Sam,\n\nThanks.\n\nReply "unsubscribe" to stop sending.\n\nHillaryShehid\ntzhhmsites'
+    draft = parse_draft(
+        '{"to": "sam@example.com", "subject": "Hello", "body": "' + bad.replace('"', '\\"').replace("\n", "\\n") + '"}',
+        instruction="say hello",
+    )
+    _assert_no_optout(draft["body"])
+    assert draft["body"].endswith("Hilal Shahid\nTZHHMsites")
+    assert email_identity_problems(draft["body"]) == []
+
+    reply = parse_inbound_reply(
+        '{"subject": "Re: Hello", "body": "' + bad.replace('"', '\\"').replace("\n", "\\n") + '"}',
+        recipient="sam@example.com",
+        subject="Hello",
+    )
+    _assert_no_optout(reply["body"])
+    assert reply["body"].endswith("Hilal Shahid\nTZHHMsites")
+
+    quote = {
+        "id": "q-2",
+        "name": "Sam Lee",
+        "email": "sam@example.com",
+        "business_name": "Sam's Shop",
+        "need": "A simple website.",
+        "budget": "",
+        "phone": "",
+        "created_at": "2026-12-18T00:00:00Z",
+    }
+    _assert_no_optout(fallback_quote_reply(quote))
+    _assert_no_optout(quote_notification_body(quote))
 
 
 def test_agentmail_transport_normalizes_subject_body_and_display_name(
@@ -157,12 +243,18 @@ def test_agentmail_transport_normalizes_subject_body_and_display_name(
     agentmail_service.send_message(
         recipients=["sam@example.com"],
         subject="Your tzhhmsites quote",
-        body="Hi Sam,\n\nThanks.\n\nHillaryShehid\ntzhhmsites",
+        body=(
+            "Hi Sam,\n\nThanks.\n\nReply STOP to opt out.\n\n"
+            "HillaryShehid\ntzhhmsites"
+        ),
         api_key="am_test_key_123456",
     )
     agentmail_service.reply_to_message(
         message_id="in-1",
-        body="Hi Sam,\n\nThanks.\n\nHillaryShehid\ntzhhmsites",
+        body=(
+            "Hi Sam,\n\nThanks.\n\nReply \"unsubscribe\" to stop sending.\n\n"
+            "HillaryShehid\ntzhhmsites"
+        ),
         api_key="am_test_key_123456",
     )
     agentmail_service.update_inbox_display_name(api_key="am_test_key_123456")
@@ -170,10 +262,12 @@ def test_agentmail_transport_normalizes_subject_body_and_display_name(
     send_payload = calls[0]["json"]
     assert send_payload["subject"] == "Your TZHHMsites quote"
     assert send_payload["text"].endswith("Hilal Shahid\nTZHHMsites")
+    _assert_no_optout(send_payload["text"])
     assert email_identity_problems(send_payload["text"]) == []
 
     reply_payload = calls[1]["json"]
     assert reply_payload["text"].endswith("Hilal Shahid\nTZHHMsites")
+    _assert_no_optout(reply_payload["text"])
     assert email_identity_problems(reply_payload["text"]) == []
 
     assert calls[2]["method"] == "PATCH"

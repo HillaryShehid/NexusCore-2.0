@@ -58,7 +58,7 @@ function sampleLead(overrides: Partial<ResearcherLead> = {}): ResearcherLead {
     suggested_email: '',
     suggested_email_subject: 'Quick question about Northwind Bakery in Toronto',
     suggested_email_body:
-      "Hi there,\n\nI came across Northwind Bakery. I couldn't find a website for you online.\n\nIf you'd rather not hear from me again, reply \"unsubscribe\" and I won't email you again.",
+      "Hi there,\n\nI came across Northwind Bakery. I couldn't find a website for you online.\n\nHilal Shahid\nTZHHMsites",
     email_thread_id: null,
     sent_message_id: null,
     sent_at: null,
@@ -207,7 +207,7 @@ describe('ResearcherPanel', () => {
       'https://www.openstreetmap.org/node/42',
     )
     expect(within(region).getByText(/Quick question about Northwind Bakery in Toronto/)).toBeInTheDocument()
-    expect(within(region).getByText(/reply "unsubscribe"/)).toBeInTheDocument()
+    expect(within(region).getByText(/I couldn't find a website for you online/)).toBeInTheDocument()
     expect(within(region).getByText(/3 different recipients in the first hour/)).toBeInTheDocument()
   })
 

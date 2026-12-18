@@ -50,6 +50,8 @@ QUOTE_REPLY_RULES = (
     "amount, discount or cost. Do not invent a firm timeline or claim the site "
     "is already built. Never mention Nexus, NexusCore or AI in the email. "
     "Never write HillaryShehid. Write the business name exactly as TZHHMsites. "
+    "Do not include an unsubscribe line, an opt-out line, \"stop sending\", or "
+    "any line that tells the recipient to stop or reply STOP. "
     "Keep it under 140 words. Sign off with a closing line, then Hilal Shahid "
     "on its own line, then TZHHMsites · Toronto on the next line. Return only "
     "the email body, with no subject line."

@@ -33,8 +33,8 @@ from app.services.business_foundation_store import BusinessFoundationStore
 from app.services.email_inbox_store import EmailInboxStore
 from app.services.email_store import EmailStore
 from app.services.overpass import OverpassError
+from app.services.email_service import normalize_email_identity
 from app.services.researcher import (
-    UNSUBSCRIBE_LINE,
     build_profile,
     research_leads,
 )
@@ -76,12 +76,6 @@ def _now_iso(now: datetime | None = None) -> str:
     if current.tzinfo is None:
         current = current.replace(tzinfo=timezone.utc)
     return current.astimezone(timezone.utc).isoformat(timespec="seconds")
-
-
-def _ensure_unsubscribe(body: str) -> str:
-    if "unsubscribe" in body.lower():
-        return body
-    return f"{body.rstrip()}\n\n{UNSUBSCRIBE_LINE}\n"
 
 
 def _company_fields(profile: dict[str, Any], place: str) -> dict[str, Any]:
@@ -337,12 +331,16 @@ def send_outreach(
             continue
         if not store.claim_send(user_id, lead["id"]):
             continue
-        subject = str(lead.get("suggested_email_subject") or "").strip()
+        subject = normalize_email_identity(
+            str(lead.get("suggested_email_subject") or "").strip()
+        )
         if not subject:
             subject = f"Quick question about {lead['name']}"
-        body = _ensure_unsubscribe(str(lead.get("suggested_email_body") or "").strip())
+        body = normalize_email_identity(
+            str(lead.get("suggested_email_body") or "").strip()
+        )
         if not body.strip():
-            body = _ensure_unsubscribe(
+            body = normalize_email_identity(
                 f"Hi there,\n\nI came across {lead['name']} and would like to help with a simple website.\n\nHilal Shahid\nTZHHMsites"
             )
         try:

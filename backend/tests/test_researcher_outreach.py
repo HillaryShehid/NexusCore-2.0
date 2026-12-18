@@ -82,7 +82,11 @@ def test_build_profile_uses_public_facts_and_writes_a_personal_email():
         "Facebook",
     }
     assert "Northwind Bakery" in profile["suggested_email_body"]
-    assert "unsubscribe" in profile["suggested_email_body"].lower()
+    lowered = profile["suggested_email_body"].lower()
+    assert "unsubscribe" not in lowered
+    assert "stop sending" not in lowered
+    assert "opt out" not in lowered and "opt-out" not in lowered
+    assert "reply stop" not in lowered
     assert profile["suggested_email"] == ""
 
 
@@ -209,7 +213,12 @@ def test_send_outreach_respects_ramp_limits_and_never_double_sends(tmp_path: Pat
     assert result["queued"] == 1
     assert "limit" in result["note"].lower()
     assert len(calls) == 3
-    assert all("unsubscribe" in call["body"].lower() for call in calls)
+    for call in calls:
+        lowered = call["body"].lower()
+        assert "unsubscribe" not in lowered
+        assert "stop sending" not in lowered
+        assert "opt out" not in lowered and "opt-out" not in lowered
+        assert "reply stop" not in lowered
     statuses = {lead["id"]: lead["status"] for lead in store.list_leads("local-owner")}
     assert list(statuses.values()).count("sent") == 3
     assert list(statuses.values()).count("queued") == 1

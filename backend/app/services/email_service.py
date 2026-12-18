@@ -41,21 +41,72 @@ _BUSINESS_MENTION = re.compile(
     r"(?<![A-Za-z0-9@._/-])tzhhmsites(?![@A-Za-z0-9]|\.[A-Za-z0-9])",
     re.IGNORECASE,
 )
+# Any line or sentence that tells the recipient to stop, opt out or unsubscribe.
+_OPTOUT_MENTION = re.compile(
+    r"(?i)\b(?:"
+    r"unsubscribe|"
+    r"opt[\s-]?out|"
+    r"stop\s+(?:sending|emailing|contacting|messaging|all\s+emails|these\s+emails|emails|messages)|"
+    r"(?:reply|send|text)\s+[\"']?stop\b|"
+    r"rather\s+not\s+hear\s+from|"
+    r"won'?t\s+email\s+you\s+again|"
+    r"will\s+not\s+email\s+you\s+again|"
+    r"no\s+longer\s+(?:wish|want)\s+to\s+(?:receive|hear)|"
+    r"(?:remove|take)\s+(?:me|us|you)\s+(?:from|off)|"
+    r"(?:do\s+not|don'?t|never)\s+(?:contact|email|message)|"
+    r"no\s+more\s+(?:emails|messages)|"
+    r"leave\s+(?:me|us)\s+alone|"
+    r"stop\s+all\s+(?:emails|messages|contact)"
+    r")\b"
+)
+
+
+def strip_optout_lines(text: str) -> str:
+    """Remove any unsubscribe or stop-contact line from outbound email text.
+
+    Whole lines are dropped. When a line also has normal copy, only the
+    opt-out sentences are removed. The remaining copy is kept natural.
+    """
+    if not text:
+        return text
+    raw = str(text)
+    normalized = raw.replace("\r\n", "\n").replace("\r", "\n")
+    changed = False
+    lines: list[str] = []
+    for line in normalized.split("\n"):
+        if not _OPTOUT_MENTION.search(line):
+            lines.append(line)
+            continue
+        changed = True
+        sentences = re.split(r"(?<=[.!?])\s+", line.strip())
+        kept = [
+            sentence
+            for sentence in sentences
+            if sentence.strip() and not _OPTOUT_MENTION.search(sentence)
+        ]
+        if kept:
+            lines.append(" ".join(kept))
+    if not changed:
+        return raw
+    result = "\n".join(lines)
+    result = re.sub(r"\n{3,}", "\n\n", result)
+    return result.strip()
 
 
 def normalize_email_identity(text: str) -> str:
-    """Fix the owner name and business casing in outbound email text.
+    """Fix the owner name, business casing and opt-out lines in outbound text.
 
     Email addresses such as tzhhmsites@agentmail.to and URLs stay lower-case.
     """
     if not text:
         return text
     cleaned = _BAD_OWNER_NAME.sub(OWNER_EMAIL_NAME, str(text))
-    return _BUSINESS_MENTION.sub(BUSINESS_EMAIL_NAME, cleaned)
+    cleaned = _BUSINESS_MENTION.sub(BUSINESS_EMAIL_NAME, cleaned)
+    return strip_optout_lines(cleaned)
 
 
 def email_identity_problems(text: str) -> list[str]:
-    """Return identity problems found in an outbound email subject or body."""
+    """Return identity and opt-out problems in an outbound email subject or body."""
     raw = str(text or "")
     problems: list[str] = []
     if _BAD_OWNER_NAME.search(raw):
@@ -66,6 +117,10 @@ def email_identity_problems(text: str) -> list[str]:
                 f"Email text has the business name as {match.group(0)!r}; use TZHHMsites."
             )
             break
+    if _OPTOUT_MENTION.search(raw):
+        problems.append(
+            "Email text contains an opt-out or stop-contact line; remove it."
+        )
     return problems
 
 
@@ -79,7 +134,9 @@ EMAIL_WRITING_RULES: Final = (
     "of TZHHMsites. Write the business name exactly as TZHHMsites, never as "
     "tzhhmsites or Nexus. Sign every email with a normal closing line, then "
     "Hilal Shahid on its own line, then TZHHMsites on the next line. Never write "
-    "HillaryShehid. Never invent names, numbers, dates, links or email "
+    "HillaryShehid. Do not include an unsubscribe line, an opt-out line, "
+    "\"stop sending\", or any line that tells the recipient to stop or reply "
+    "STOP. Never invent names, numbers, dates, links or email "
     "addresses that the owner did not provide. If the owner did not give a "
     "recipient address, leave \"to\" empty. Leave placeholders only when the owner "
     "must fill a detail; do not guess it. "
@@ -104,7 +161,9 @@ INBOUND_REPLY_RULES: Final = (
     "TZHHMsites. Write the business name exactly as TZHHMsites, never as "
     "tzhhmsites or Nexus. Sign every reply with a normal closing line, then "
     "Hilal Shahid on its own line, then TZHHMsites on the next line. Never write "
-    "HillaryShehid. Use ordinary business English, a normal greeting and "
+    "HillaryShehid. Do not include an unsubscribe line, an opt-out line, "
+    "\"stop sending\", or any line that tells the recipient to stop or reply "
+    "STOP. Use ordinary business English, a normal greeting and "
     "sign-off, and short paragraphs. Do not use markdown, headings, emoji, jokes "
     "or hard selling. Return ONLY a JSON object with the keys \"subject\" and "
     "\"body\". Both values must be strings. Do not include code fences or commentary."
@@ -566,6 +625,8 @@ def send_email_via_account(
     body: str,
 ) -> str:
     """Send through the saved legacy provider: Resend or SMTP."""
+    subject = normalize_email_identity(subject)
+    body = normalize_email_identity(body)
     if account.get("provider") == "smtp":
         return send_via_smtp(
             account, recipients=recipients, subject=subject, body=body

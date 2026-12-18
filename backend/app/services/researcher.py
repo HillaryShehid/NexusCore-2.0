@@ -30,11 +30,6 @@ MAX_CHECKED = 25
 CHECK_WORKERS = 6
 
 
-UNSUBSCRIBE_LINE = (
-    'If you\'d rather not hear from me again, reply "unsubscribe" and I won\'t email you again.'
-)
-
-
 @dataclass(frozen=True)
 class Lead:
     name: str
@@ -212,7 +207,6 @@ def suggested_email(lead: Lead, city: str, niche: str) -> tuple[str, str]:
         "I build simple, mobile-friendly websites for local businesses. If you'd "
         "like a hand getting a clear site online, reply to this email and I'll "
         "send a few ideas.\n\n"
-        f"{UNSUBSCRIBE_LINE}\n\n"
         "Hilal Shahid\n"
         "TZHHMsites"
     )
