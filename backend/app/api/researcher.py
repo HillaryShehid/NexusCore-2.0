@@ -24,6 +24,7 @@ from app.services.researcher_outreach import (
     OutreachError,
     build_draft_for_lead,
     overview,
+    refresh_lead_contacts,
     run_research,
     send_outreach,
 )
@@ -159,6 +160,26 @@ def update_lead_email(
         raise HTTPException(status_code=422, detail="Enter a valid email address.")
     try:
         return store.update_lead(user.id, lead_id, email=email)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post("/leads/{lead_id}/contacts")
+def refresh_lead_contact_details(
+    lead_id: str,
+    store: ResearcherStore = Depends(get_researcher_store),
+    business_store: BusinessFoundationStore = Depends(get_business_store),
+    user: AuthUser = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Search public sources again for one lead's contact details."""
+    try:
+        return refresh_lead_contacts(
+            user.id,
+            lead_id,
+            database_path=store.path,
+            store=store,
+            business_store=business_store,
+        )
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 

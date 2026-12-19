@@ -464,7 +464,9 @@ function EmailPage() {
       const saved = await saveIfDirty()
       if (!saved) return
       if (!saved.to.trim()) {
-        setEditorError('Add a recipient in the To field before sending.')
+        setEditorError(
+          'No email address is set. Add a recipient in the To field, or open Researcher on the Business page to use the lead contact form, phone or social page.',
+        )
         return
       }
       if (!saved.subject.trim()) {
@@ -747,6 +749,14 @@ function EmailPage() {
                     type="text"
                     value={to}
                   />
+                  {!readOnly && !to.trim() && (
+                    <span className="mt-1.5 block text-[10px] leading-relaxed text-slate-500">
+                      No email address is set for this draft. If this is a
+                      Researcher lead with no public email, open Researcher on the
+                      Business page and use its contact form, phone or social page.
+                      You can copy this message there.
+                    </span>
+                  )}
                 </label>
                 <label className="block" htmlFor="email-subject">
                   <span className="text-[11px] font-medium text-slate-400">Subject</span>
@@ -1027,7 +1037,9 @@ function EmailPage() {
                       </span>
                       <span className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
                         <span className="min-w-0 truncate">
-                          {item.to ? `To: ${item.to}` : 'No recipient yet'}
+                          {item.to
+                            ? `To: ${item.to}`
+                            : 'No email address — use contact options in Researcher'}
                         </span>
                         {item.auto_sent && (
                           <span className="rounded-full border border-teal/20 bg-teal/[0.07] px-2 py-0.5 text-[10px] text-teal-100">

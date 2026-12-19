@@ -6,6 +6,7 @@ import {
   approveResearcherLead,
   buildResearcherDraft,
   getResearcherOverview,
+  refreshResearcherLeadContacts,
   removeResearcherLead,
   runResearcherSearch,
   startResearcherOutreach,
@@ -26,6 +27,7 @@ const STATUS_LABELS: Record<ResearcherLeadStatus, string> = {
   review: 'Needs review',
   approved: 'Approved',
   queued: 'Queued',
+  contact_ready: 'Ready to contact',
   sending: 'Sending',
   sent: 'Sent',
   replied: 'Replied',
@@ -41,21 +43,33 @@ const STATUS_ORDER: Record<ResearcherLeadStatus, number> = {
   review: 0,
   approved: 1,
   queued: 2,
-  failed: 3,
-  skipped: 4,
-  interested: 5,
-  replied: 6,
-  sent: 7,
-  draft_started: 8,
-  not_interested: 9,
-  sending: 10,
-  removed: 11,
+  contact_ready: 3,
+  failed: 4,
+  skipped: 5,
+  interested: 6,
+  replied: 7,
+  sent: 8,
+  draft_started: 9,
+  not_interested: 10,
+  sending: 11,
+  removed: 12,
 }
 
 const WEBSITE_LABELS: Record<string, string> = {
   none: 'No website',
   old: 'Old website',
   needs_work: 'Needs work',
+  found: 'Website found online',
+}
+
+function leadEmails(lead: ResearcherLead): string[] {
+  const list = lead.emails?.length ? lead.emails : lead.email ? [lead.email] : []
+  return Array.from(new Set(list.filter(Boolean)))
+}
+
+function leadPhones(lead: ResearcherLead): string[] {
+  const list = lead.phones?.length ? lead.phones : lead.phone ? [lead.phone] : []
+  return Array.from(new Set(list.filter(Boolean)))
 }
 
 function message(cause: unknown, fallback: string): string {
@@ -123,6 +137,7 @@ export default function ResearcherPanel({ basePath, onChanged, onAlerts }: Props
   const [approvingAll, setApprovingAll] = useState(false)
   const [outreachBusy, setOutreachBusy] = useState(false)
   const [busyLeadId, setBusyLeadId] = useState<string | null>(null)
+  const [contactBusyId, setContactBusyId] = useState<string | null>(null)
   const [emailDrafts, setEmailDrafts] = useState<Record<string, string>>({})
 
   const load = useCallback(async () => {
@@ -381,6 +396,59 @@ export default function ResearcherPanel({ basePath, onChanged, onAlerts }: Props
     }
   }
 
+  async function copyLeadMessage(lead: ResearcherLead) {
+    clearMessages()
+    const subject = (lead.suggested_email_subject || '').trim()
+    const body = (lead.suggested_email_body || '').trim()
+    if (!subject && !body) {
+      setActionError('No suggested message is ready for this lead yet.')
+      return
+    }
+    const text = [subject ? `Subject: ${subject}` : '', body].filter(Boolean).join('\n\n')
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error('Clipboard is not available.')
+      }
+      await navigator.clipboard.writeText(text)
+      setNotice(
+        `Message for ${lead.name} copied. Paste it into the contact form, email or message box.`,
+      )
+    } catch {
+      setActionError(
+        'Clipboard is not available here. Open “Suggested email”, select the text and copy it.',
+      )
+    }
+  }
+
+  async function findContacts(lead: ResearcherLead) {
+    clearMessages()
+    setContactBusyId(lead.id)
+    try {
+      const updated = await refreshResearcherLeadContacts(lead.id)
+      replaceLead(updated)
+      const emails = leadEmails(updated)
+      const formUrl = updated.contact_form_url || updated.contact_page_url
+      const phones = leadPhones(updated)
+      const socials = Object.keys(updated.socials ?? {})
+      if (emails.length > 0) {
+        setNotice(`Found ${emails.length} email address${emails.length === 1 ? '' : 'es'} for ${updated.name}.`)
+      } else if (formUrl) {
+        setNotice(`No public email found for ${updated.name}. A contact form is ready on the lead card.`)
+      } else if (phones.length > 0) {
+        setNotice(`No public email found for ${updated.name}. Phone: ${phones[0]}.`)
+      } else if (socials.length > 0) {
+        setNotice(`No public email found for ${updated.name}. Use the social page on the lead card.`)
+      } else {
+        setNotice(`Searched public sources for ${updated.name}. No contact route was found yet.`)
+      }
+      onChanged?.()
+    } catch (cause) {
+      setActionError(message(cause, 'Could not search contact details for that lead.'))
+    } finally {
+      setContactBusyId(null)
+    }
+  }
+
   return (
     <section
       aria-labelledby="business-researcher-title"
@@ -574,11 +642,22 @@ export default function ResearcherPanel({ basePath, onChanged, onAlerts }: Props
               lead.status === 'review' ||
               lead.status === 'approved' ||
               lead.status === 'queued' ||
+              lead.status === 'contact_ready' ||
               lead.status === 'failed' ||
               lead.status === 'skipped'
             const emailValue = emailDrafts[lead.id] ?? lead.email
             const socialEntries = Object.entries(lead.socials ?? {})
             const sources = lead.sources ?? []
+            const emails = leadEmails(lead)
+            const phones = leadPhones(lead)
+            const contactFormUrl = lead.contact_form_url || lead.contact_page_url
+            const discoveredWebsites = (lead.discovered_websites ?? []).filter(
+              (url) => url && url !== lead.website,
+            )
+            const firstSocialUrl = socialEntries[0]?.[1] ?? ''
+            const hasContactRoute = Boolean(
+              lead.email || contactFormUrl || phones.length > 0 || socialEntries.length > 0,
+            )
             return (
               <li id={`lead-${lead.id}`} key={lead.id}>
                 <article
@@ -610,8 +689,40 @@ export default function ResearcherPanel({ basePath, onChanged, onAlerts }: Props
                       <dd>{lead.address || lead.place || 'Not listed'}</dd>
                     </div>
                     <div>
+                      <dt>Email</dt>
+                      <dd>
+                        {emails.length === 0 ? (
+                          'No public email found yet'
+                        ) : (
+                          emails.map((email) => (
+                            <a
+                              className="inline-link biz-researcher-email-link"
+                              href={`mailto:${email}`}
+                              key={email}
+                            >
+                              {email}
+                            </a>
+                          ))
+                        )}
+                      </dd>
+                    </div>
+                    <div>
                       <dt>Phone</dt>
-                      <dd>{lead.phone || 'Not listed'}</dd>
+                      <dd>
+                        {phones.length === 0 ? (
+                          'Not found yet'
+                        ) : (
+                          phones.map((phone) => (
+                            <a
+                              className="inline-link"
+                              href={`tel:${phone.replace(/[^+\d]/g, '')}`}
+                              key={phone}
+                            >
+                              {phone}
+                            </a>
+                          ))
+                        )}
+                      </dd>
                     </div>
                     <div>
                       <dt>Website</dt>
@@ -628,8 +739,46 @@ export default function ResearcherPanel({ basePath, onChanged, onAlerts }: Props
                         ) : (
                           'No website listed'
                         )}
+                        {discoveredWebsites.length > 0 && (
+                          <span className="biz-researcher-extra-links">
+                            {discoveredWebsites.map((url) => (
+                              <a
+                                className="inline-link"
+                                href={url}
+                                key={url}
+                                rel="noreferrer"
+                                target="_blank"
+                              >
+                                {url}
+                              </a>
+                            ))}
+                          </span>
+                        )}
                       </dd>
                     </div>
+                    <div>
+                      <dt>Contact form / page</dt>
+                      <dd>
+                        {contactFormUrl ? (
+                          <a
+                            className="inline-link"
+                            href={contactFormUrl}
+                            rel="noreferrer"
+                            target="_blank"
+                          >
+                            {lead.contact_form_url ? 'Open contact form' : 'Open contact page'}
+                          </a>
+                        ) : (
+                          'None found yet'
+                        )}
+                      </dd>
+                    </div>
+                    {lead.owner_name && (
+                      <div>
+                        <dt>Owner / contact name</dt>
+                        <dd>{lead.owner_name}</dd>
+                      </div>
+                    )}
                     <div>
                       <dt>Social profiles</dt>
                       <dd>
@@ -708,9 +857,26 @@ export default function ResearcherPanel({ basePath, onChanged, onAlerts }: Props
                       <span className="biz-researcher-hint">
                         {lead.email
                           ? 'Public email from the listing. Edit it if you have a better contact.'
-                          : 'No public email found. Add one before approving this lead.'}
+                          : contactFormUrl
+                            ? 'No public email found. Use the contact form on this card, or add an email you found.'
+                            : phones.length > 0
+                              ? 'No public email found. Call the number on this card, or add an email you found.'
+                              : socialEntries.length > 0
+                                ? 'No public email found. Use the social page on this card, or add an email you found.'
+                                : 'No public email found yet. Choose Find contact info to search again, or add an email you found.'}
                       </span>
                     </label>
+                  )}
+
+                  {emails.length > 0 && lead.status === 'contact_ready' && (
+                    <p className="biz-researcher-hint">
+                      No email was sent. Use Send to and Approve for email, or copy the message for the contact form or social page.
+                    </p>
+                  )}
+                  {emails.length === 0 && !hasContactRoute && (
+                    <p className="biz-researcher-hint">
+                      No contact route found yet. Choose Find contact info to search public sources again, or add an email above.
+                    </p>
                   )}
 
                   <details
@@ -747,6 +913,60 @@ export default function ResearcherPanel({ basePath, onChanged, onAlerts }: Props
                     </p>
                   )}
 
+                  <div className="biz-row-actions biz-researcher-contact-actions">
+                    {contactFormUrl && (
+                      <a
+                        className="biz-link-button"
+                        href={contactFormUrl}
+                        rel="noreferrer"
+                        target="_blank"
+                      >
+                        {lead.contact_form_url ? 'Open contact form' : 'Open contact page'}
+                      </a>
+                    )}
+                    {emails.length > 0 && (
+                      <a
+                        className="biz-link-button"
+                        href={`mailto:${emails[0]}?subject=${encodeURIComponent(lead.suggested_email_subject || '')}`}
+                      >
+                        Open email draft
+                      </a>
+                    )}
+                    {phones.length > 0 && (
+                      <a
+                        className="biz-link-button"
+                        href={`tel:${phones[0].replace(/[^+\d]/g, '')}`}
+                      >
+                        Call {phones[0]}
+                      </a>
+                    )}
+                    {!contactFormUrl && phones.length === 0 && firstSocialUrl && (
+                      <a
+                        className="biz-link-button"
+                        href={firstSocialUrl}
+                        rel="noreferrer"
+                        target="_blank"
+                      >
+                        Open {socialEntries[0][0]}
+                      </a>
+                    )}
+                    <button
+                      className="biz-link-button"
+                      onClick={() => void copyLeadMessage(lead)}
+                      type="button"
+                    >
+                      Copy message
+                    </button>
+                    <button
+                      className="biz-link-button"
+                      disabled={contactBusyId === lead.id}
+                      onClick={() => void findContacts(lead)}
+                      type="button"
+                    >
+                      {contactBusyId === lead.id ? 'Searching contacts…' : 'Find contact info'}
+                    </button>
+                  </div>
+
                   <div className="biz-row-actions">
                     {lead.status === 'review' && (
                       <button
@@ -756,6 +976,16 @@ export default function ResearcherPanel({ basePath, onChanged, onAlerts }: Props
                         type="button"
                       >
                         {busyLeadId === lead.id ? 'Approving…' : 'Approve'}
+                      </button>
+                    )}
+                    {lead.status === 'contact_ready' && lead.email && (
+                      <button
+                        className="biz-link-button"
+                        disabled={busyLeadId === lead.id}
+                        onClick={() => void approveLead(lead)}
+                        type="button"
+                      >
+                        {busyLeadId === lead.id ? 'Saving…' : 'Approve for email'}
                       </button>
                     )}
                     {(lead.status === 'failed' || lead.status === 'skipped') && (

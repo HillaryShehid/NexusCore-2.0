@@ -53,3 +53,19 @@ def offline_free_catalog(monkeypatch):
     )
     monkeypatch.setattr(free_catalog, "httpx", stub)
     yield
+
+
+@pytest.fixture(autouse=True)
+def offline_contact_lookup(monkeypatch):
+    """Keep Researcher contact lookups offline unless a test injects fakes."""
+    from app.services import contact_finder
+
+    def offline(*args, **kwargs):
+        raise contact_finder.ContactLookupError("offline in tests")
+
+    def offline_search(*args, **kwargs):
+        raise contact_finder.ContactLookupError("offline in tests")
+
+    monkeypatch.setattr(contact_finder, "fetch_html", offline)
+    monkeypatch.setattr(contact_finder, "_default_search", offline_search)
+    yield

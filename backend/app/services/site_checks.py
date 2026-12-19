@@ -41,6 +41,7 @@ class SiteReport:
     mobile_viewport: bool = False
     last_year: int | None = None
     error: str | None = None
+    html: str = ""
 
 
 def latest_copyright_year(html: str) -> int | None:
@@ -140,4 +141,5 @@ def check_site(
         https=secure,
         mobile_viewport=bool(VIEWPORT.search(html)),
         last_year=latest_copyright_year(html),
+        html=html if 200 <= status_code < 400 else "",
     )

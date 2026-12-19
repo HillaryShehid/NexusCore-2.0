@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -185,6 +186,79 @@ def _approved_lead(
         place="Toronto",
     )
     return store.update_lead(user_id, lead["id"], status="approved")
+
+
+def _manual_lead(
+    store: ResearcherStore,
+    name: str,
+    *,
+    contact_form_url: str = "",
+    phone: str | None = "+1 416 555 0100",
+    user_id: str = "local-owner",
+) -> dict:
+    lead = replace(
+        make_lead(name),
+        phone=phone,
+        contact_form_url=contact_form_url,
+    )
+    profile = build_profile(lead, "Toronto", "bakeries")
+    stored = store.create_lead(
+        user_id,
+        profile,
+        company_id=None,
+        query="bakeries in Toronto",
+        niche="bakeries",
+        place="Toronto",
+    )
+    return store.update_lead(user_id, stored["id"], status="approved")
+
+
+def test_send_outreach_marks_no_email_leads_with_contact_routes_as_contact_ready(
+    tmp_path: Path,
+):
+    path = tmp_path / "manual.db"
+    store = ResearcherStore(path)
+    form_lead = _manual_lead(
+        store,
+        "Form Bakery",
+        contact_form_url="https://formbakery.example/contact",
+    )
+    phone_lead = _manual_lead(store, "Phone Bakery")
+    bare_lead = replace(make_lead("Bare Bakery"), phone=None, email=None, socials={})
+    bare_profile = build_profile(bare_lead, "Toronto", "bakeries")
+    bare = store.create_lead(
+        "local-owner",
+        bare_profile,
+        company_id=None,
+        query="bakeries in Toronto",
+        niche="bakeries",
+        place="Toronto",
+    )
+    bare = store.update_lead("local-owner", bare["id"], status="approved")
+
+    calls: list[dict] = []
+
+    def fake_mailer(*, recipients, subject, body):
+        calls.append({"recipients": recipients})
+        return {"message_id": "msg-1", "thread_id": "thread-1"}
+
+    result = send_outreach(
+        "local-owner",
+        database_path=path,
+        mailer=fake_mailer,
+        now=datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc),
+        store=store,
+    )
+
+    assert calls == []
+    assert result["sent"] == 0
+    assert result["manual"] == 2
+    assert result["failed"] == 1
+    assert store.get_lead("local-owner", form_lead["id"])["status"] == "contact_ready"
+    assert store.get_lead("local-owner", phone_lead["id"])["status"] == "contact_ready"
+    failed = store.get_lead("local-owner", bare["id"])
+    assert failed["status"] == "failed"
+    assert "Find contact info" in failed["outreach_error"]
 
 
 def test_send_outreach_respects_ramp_limits_and_never_double_sends(tmp_path: Path):

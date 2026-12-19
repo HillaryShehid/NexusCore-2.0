@@ -1973,6 +1973,7 @@ export type ResearcherLeadStatus =
   | 'review'
   | 'approved'
   | 'queued'
+  | 'contact_ready'
   | 'sending'
   | 'sent'
   | 'replied'
@@ -1999,9 +2000,17 @@ export type ResearcherLead = {
   address: string
   phone: string
   email: string
+  emails: string[]
+  phones: string[]
   website: string
-  website_status: BusinessWebsiteStatus
+  discovered_websites: string[]
+  website_status: BusinessWebsiteStatus | 'found'
   socials: Record<string, string>
+  contact_form_url: string
+  contact_page_url: string
+  contact_links: ResearcherSourceLink[]
+  owner_name: string
+  best_contact_method: 'email' | 'contact_form' | 'phone' | 'social' | 'website' | 'none'
   offerings: string[]
   missing_online: string[]
   sources: ResearcherSourceLink[]
@@ -2064,6 +2073,7 @@ export type ResearcherOutreachResult = {
   queued: number
   failed: number
   skipped: number
+  manual?: number
   note: string
   quota: ResearcherQuota
   leads: ResearcherLead[]
@@ -2123,6 +2133,15 @@ export function startResearcherOutreach(
   return jsonPost<ResearcherOutreachResult>('/api/business/researcher/outreach', {
     ...(leadIds ? { lead_ids: leadIds } : {}),
   })
+}
+
+export function refreshResearcherLeadContacts(
+  leadId: string,
+): Promise<ResearcherLead> {
+  return request<ResearcherLead>(
+    `/api/business/researcher/leads/${encodeURIComponent(leadId)}/contacts`,
+    { method: 'POST' },
+  )
 }
 
 export function buildResearcherDraft(leadId: string): Promise<ResearcherBuildResult> {

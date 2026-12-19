@@ -59,6 +59,9 @@ class Business:
     offerings: tuple[str, ...] = ()
     description: str | None = None
     source_url: str = ""
+    emails: tuple[str, ...] = ()
+    phones: tuple[str, ...] = ()
+    owner_name: str | None = None
 
 
 def _clean(value: str) -> str:
@@ -155,11 +158,22 @@ def _address(tags: dict[str, Any]) -> str | None:
     return ", ".join(pieces) or None
 
 
+def _phones(tags: dict[str, Any]) -> tuple[str, ...]:
+    phones: list[str] = []
+    for key in ("phone", "contact:phone", "contact:mobile", "mobile"):
+        raw = tags.get(key)
+        if not raw:
+            continue
+        for part in re.split(r"[;,]", str(raw)):
+            cleaned = part.strip()
+            if cleaned and cleaned not in phones:
+                phones.append(cleaned)
+    return tuple(phones[:5])
+
+
 def _phone(tags: dict[str, Any]) -> str | None:
-    phone = tags.get("phone") or tags.get("contact:phone")
-    if not phone:
-        return None
-    return str(phone).strip() or None
+    phones = _phones(tags)
+    return phones[0] if phones else None
 
 
 _EMAIL_PATTERN = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")
@@ -179,14 +193,24 @@ _SOCIAL_HOSTS = {
 }
 
 
+def _emails(tags: dict[str, Any]) -> tuple[str, ...]:
+    emails: list[str] = []
+    for key in ("email", "contact:email"):
+        raw = tags.get(key)
+        if not raw:
+            continue
+        for part in re.split(r"[;,]", str(raw)):
+            cleaned = part.strip().lower()
+            if cleaned.startswith("mailto:"):
+                cleaned = cleaned[7:].strip()
+            if _EMAIL_PATTERN.match(cleaned) and cleaned not in emails:
+                emails.append(cleaned)
+    return tuple(emails[:5])
+
+
 def _email(tags: dict[str, Any]) -> str | None:
-    raw = tags.get("email") or tags.get("contact:email")
-    if not raw:
-        return None
-    cleaned = str(raw).strip().lower()
-    if cleaned.startswith("mailto:"):
-        cleaned = cleaned[7:].strip()
-    return cleaned if _EMAIL_PATTERN.match(cleaned) else None
+    emails = _emails(tags)
+    return emails[0] if emails else None
 
 
 def _social_url(value: Any) -> str | None:
@@ -214,7 +238,25 @@ def _socials(tags: dict[str, Any]) -> dict[str, str]:
             if url:
                 socials[key] = url
                 break
+    for key, tag_names in (
+        ("youtube", ("contact:youtube", "youtube")),
+        ("linkedin", ("contact:linkedin", "linkedin")),
+        ("whatsapp", ("contact:whatsapp", "whatsapp")),
+    ):
+        for tag in tag_names:
+            url = _social_url(tags.get(tag))
+            if url:
+                socials[key] = url
+                break
     return socials
+
+
+def _owner_name(tags: dict[str, Any]) -> str | None:
+    for key in ("owner", "contact:person", "operator"):
+        value = tags.get(key)
+        if value and str(value).strip():
+            return " ".join(str(value).split())[:120]
+    return None
 
 
 def _humanize(value: Any) -> str:
@@ -299,6 +341,8 @@ def parse_businesses(payload: Any) -> list[Business]:
         osm = f"{element.get('type', 'node')}/{element.get('id', '')}"
         website = _website(tags.get("website") or tags.get("contact:website"))
         socials = _socials(tags)
+        emails = _emails(tags)
+        phones = _phones(tags)
         # A Facebook or Instagram page is a social profile, not a real website.
         if website:
             host = (urlparse(website).hostname or "").lower()
@@ -310,15 +354,18 @@ def parse_businesses(payload: Any) -> list[Business]:
             Business(
                 name=name,
                 website=website,
-                phone=_phone(tags),
+                phone=phones[0] if phones else None,
                 address=_address(tags),
                 osm=osm,
                 category=_category(tags),
-                email=_email(tags),
+                email=emails[0] if emails else None,
                 socials=socials,
                 offerings=_offerings(tags),
                 description=str(tags.get("description") or "").strip() or None,
                 source_url=_source_url(osm),
+                emails=emails,
+                phones=phones,
+                owner_name=_owner_name(tags),
             )
         )
     return businesses

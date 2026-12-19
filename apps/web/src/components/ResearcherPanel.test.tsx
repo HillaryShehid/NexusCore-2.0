@@ -40,10 +40,18 @@ function sampleLead(overrides: Partial<ResearcherLead> = {}): ResearcherLead {
     category: 'Bakery',
     address: '12 Main St, Toronto',
     phone: '+1 416 555 0100',
+    phones: ['+1 416 555 0100'],
     email: '',
+    emails: [],
     website: '',
+    discovered_websites: [],
     website_status: 'none',
     socials: { facebook: 'https://facebook.com/northwind' },
+    contact_form_url: '',
+    contact_page_url: '',
+    contact_links: [],
+    owner_name: '',
+    best_contact_method: 'phone',
     offerings: ['Cakes', 'Bread'],
     missing_online: ['No website listed', 'No public email listed'],
     sources: [
@@ -166,6 +174,22 @@ function installFetch(initial: ResearcherLead[], quotaValue = quota) {
       leads = leads.map((item) => (item.id === updated.id ? updated : item))
       return jsonResponse(updated)
     }
+    const contactsMatch = url.match(
+      /^\/api\/business\/researcher\/leads\/([^/]+)\/contacts$/,
+    )
+    if (contactsMatch && method === 'POST') {
+      const lead = leads.find((item) => item.id === contactsMatch[1])
+      if (!lead) return jsonResponse({ detail: 'Lead not found.' }, 404)
+      const updated = {
+        ...lead,
+        email: 'hello@northwind.example',
+        emails: ['hello@northwind.example'],
+        best_contact_method: 'email' as const,
+        status: 'review' as const,
+      }
+      leads = leads.map((item) => (item.id === updated.id ? updated : item))
+      return jsonResponse(updated)
+    }
     const emailMatch = url.match(/^\/api\/business\/researcher\/leads\/([^/]+)$/)
     if (emailMatch && method === 'PATCH') {
       const lead = leads.find((item) => item.id === emailMatch[1])
@@ -272,6 +296,69 @@ describe('ResearcherPanel', () => {
       expect(
         requests.some((item) => item.url === '/api/business/researcher/leads/lead-2/ack'),
       ).toBe(true),
+    )
+  })
+
+  it('shows every contact detail and offers contact, copy and lookup actions', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    })
+    const requests = installFetch([
+      sampleLead({
+        id: 'lead-contact',
+        name: 'Maple Bakery',
+        status: 'contact_ready',
+        email: '',
+        emails: [],
+        phone: '',
+        phones: ['+1 416 555 0111'],
+        website: 'https://maplebakery.example',
+        discovered_websites: ['https://www.instagram.com/maplebakery'],
+        website_status: 'found',
+        socials: { instagram: 'https://www.instagram.com/maplebakery' },
+        contact_form_url: 'https://maplebakery.example/contact',
+        contact_page_url: 'https://maplebakery.example/contact',
+        owner_name: 'Jane Doe',
+        best_contact_method: 'contact_form',
+      }),
+    ])
+    render(<ResearcherPanel basePath="" />)
+
+    const region = await screen.findByRole('region', { name: 'Researcher' })
+    expect(within(region).getByText('Ready to contact')).toBeInTheDocument()
+    expect(within(region).getByText('Jane Doe')).toBeInTheDocument()
+    expect(within(region).getAllByRole('link', { name: 'Open contact form' })[0]).toHaveAttribute(
+      'href',
+      'https://maplebakery.example/contact',
+    )
+    expect(within(region).getByRole('link', { name: 'Call +1 416 555 0111' })).toHaveAttribute(
+      'href',
+      'tel:+14165550111',
+    )
+    expect(within(region).getByRole('link', { name: 'https://www.instagram.com/maplebakery' })).toHaveAttribute(
+      'href',
+      'https://www.instagram.com/maplebakery',
+    )
+
+    fireEvent.click(within(region).getByRole('button', { name: 'Copy message' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalled())
+    expect(String(writeText.mock.calls[0][0])).toContain('Northwind Bakery')
+    expect(await within(region).findByText(/Message for Maple Bakery copied/)).toBeInTheDocument()
+
+    fireEvent.click(within(region).getByRole('button', { name: 'Find contact info' }))
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (item) => item.url === '/api/business/researcher/leads/lead-contact/contacts',
+        ),
+      ).toBe(true),
+    )
+    expect(await within(region).findByText(/Found 1 email address for Maple Bakery/)).toBeInTheDocument()
+    expect(within(region).getByRole('link', { name: 'hello@northwind.example' })).toHaveAttribute(
+      'href',
+      'mailto:hello@northwind.example',
     )
   })
 

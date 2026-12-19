@@ -35,7 +35,10 @@ from app.services.email_store import EmailStore
 from app.services.overpass import OverpassError
 from app.services.email_service import normalize_email_identity
 from app.services.researcher import (
+    best_contact_method,
     build_profile,
+    enrich_lead_contacts,
+    lead_from_record,
     research_leads,
 )
 from app.services.researcher_store import ResearcherStore
@@ -139,6 +142,47 @@ def _save_company(
     return str(existing["id"])
 
 
+def _refresh_existing_lead(
+    store: ResearcherStore,
+    user_id: str,
+    prior: dict[str, Any],
+    profile: dict[str, Any],
+) -> dict[str, Any]:
+    """Merge newly found contact details into a lead already in the queue."""
+    updates: dict[str, Any] = {
+        "profile_json": profile,
+        "socials_json": profile.get("socials") or {},
+        "offerings_json": profile.get("what_they_offer") or [],
+        "missing_online_json": profile.get("missing_online") or [],
+        "sources_json": profile.get("source_links") or [],
+    }
+    email = str(profile.get("email") or "").strip().lower()
+    found_new_email = bool(email and not prior.get("email"))
+    if found_new_email:
+        updates["email"] = email
+    if profile.get("phone") and not prior.get("phone"):
+        updates["phone"] = str(profile["phone"])
+    if profile.get("address") and not prior.get("address"):
+        updates["address"] = str(profile["address"])
+    if profile.get("website") and (
+        not prior.get("website") or str(prior.get("website_status") or "") in {"", "none", "found"}
+    ):
+        updates["website"] = str(profile["website"])
+        updates["website_status"] = str(profile.get("website_status") or "none")
+    if (
+        found_new_email
+        and prior.get("status") == "failed"
+        and "email" in str(prior.get("outreach_error") or "").lower()
+    ):
+        updates["status"] = "review"
+        updates["outreach_error"] = ""
+    try:
+        return store.update_lead(user_id, str(prior["id"]), **updates)
+    except Exception:  # noqa: BLE001 - keep the old lead if a refresh fails
+        logger.exception("Could not refresh contact details for lead %s", prior.get("id"))
+        return prior
+
+
 def run_research(
     user_id: str,
     query: str,
@@ -167,7 +211,7 @@ def run_research(
             company_id=company_id,
         )
         if prior is not None:
-            existing.append(prior)
+            existing.append(_refresh_existing_lead(store, user_id, prior, profile))
             continue
         saved = store.create_lead(
             user_id,
@@ -189,6 +233,66 @@ def run_research(
         "leads": [*created, *existing],
         "quota": store.quota(user_id),
     }
+
+
+def refresh_lead_contacts(
+    user_id: str,
+    lead_id: str,
+    *,
+    database_path: str | Path | None = None,
+    store: ResearcherStore | None = None,
+    business_store: BusinessFoundationStore | None = None,
+    enricher: Callable[[Any, str, str], Any] | None = None,
+) -> dict[str, Any]:
+    """Run a fresh public contact lookup for one existing lead."""
+    path = Path(database_path or settings.database_path)
+    store = store or ResearcherStore(path)
+    business_store = business_store or BusinessFoundationStore(path)
+    current = store.get_lead(user_id, lead_id)
+    lead = lead_from_record(current)
+    city = str(current.get("place") or "")
+    niche = str(current.get("niche") or "")
+    enrich = enricher or enrich_lead_contacts
+    enriched = enrich(lead, city, niche)
+    profile = build_profile(enriched, city, niche)
+    updates: dict[str, Any] = {
+        "profile_json": profile,
+        "socials_json": profile.get("socials") or {},
+        "offerings_json": profile.get("what_they_offer") or [],
+        "missing_online_json": profile.get("missing_online") or [],
+        "sources_json": profile.get("source_links") or [],
+    }
+    email = str(profile.get("email") or "").strip().lower()
+    if email and not current.get("email"):
+        updates["email"] = email
+    if profile.get("phone") and not current.get("phone"):
+        updates["phone"] = str(profile["phone"])
+    if profile.get("address") and not current.get("address"):
+        updates["address"] = str(profile["address"])
+    if profile.get("website") and (
+        not current.get("website")
+        or str(current.get("website_status") or "") in {"", "none", "found"}
+    ):
+        updates["website"] = str(profile["website"])
+        updates["website_status"] = str(profile.get("website_status") or "none")
+    if current.get("status") == "failed" and "email" in str(current.get("outreach_error") or "").lower():
+        if email or best_contact_method(enriched) != "none":
+            updates["status"] = "review"
+            updates["outreach_error"] = ""
+    if not current.get("suggested_email_subject"):
+        updates["suggested_email_subject"] = profile["suggested_email_subject"]
+    if not current.get("suggested_email_body"):
+        updates["suggested_email_body"] = profile["suggested_email_body"]
+    updated = store.update_lead(user_id, lead_id, **updates)
+    company_id = current.get("company_id")
+    if company_id:
+        try:
+            business_store.update_company(
+                user_id, str(company_id), {"research_profile": profile}
+            )
+        except Exception:  # noqa: BLE001 - the lead refresh already succeeded
+            logger.exception("Could not refresh company profile for lead %s", lead_id)
+    return updated
 
 
 def overview(
@@ -228,6 +332,22 @@ def _queue_remaining(
             store.update_lead(user_id, lead["id"], status="queued")
             queued += 1
     return queued
+
+
+def _lead_contact_method(lead: dict[str, Any]) -> str:
+    profile = lead.get("profile") if isinstance(lead.get("profile"), dict) else {}
+    for value in (lead.get("best_contact_method"), profile.get("best_contact_method")):
+        if value in {"contact_form", "phone", "social", "website"}:
+            return str(value)
+    if lead.get("contact_form_url") or lead.get("contact_page_url"):
+        return "contact_form"
+    if lead.get("phone"):
+        return "phone"
+    if lead.get("socials"):
+        return "social"
+    if lead.get("website"):
+        return "website"
+    return "none"
 
 
 def send_outreach(
@@ -273,7 +393,7 @@ def send_outreach(
             reversed(store.list_leads(user_id, statuses=("approved", "queued"), limit=200))
         )
 
-    sent = queued = failed = skipped = 0
+    sent = queued = failed = skipped = manual = 0
     note = ""
     if not candidates:
         return {
@@ -281,20 +401,8 @@ def send_outreach(
             "queued": 0,
             "failed": 0,
             "skipped": 0,
+            "manual": 0,
             "note": "No approved leads are waiting. Approve the leads you want first.",
-            "quota": store.quota(user_id, now=current),
-            "leads": store.list_leads(user_id),
-        }
-
-    quota = store.quota(user_id, now=current)
-    if quota["limit_reached"]:
-        queued = _queue_remaining(store, user_id, candidates)
-        return {
-            "sent": 0,
-            "queued": queued,
-            "failed": 0,
-            "skipped": 0,
-            "note": quota["note"],
             "quota": store.quota(user_id, now=current),
             "leads": store.list_leads(user_id),
         }
@@ -302,24 +410,39 @@ def send_outreach(
     rate_limited = False
     rate_note = ""
     for index, candidate in enumerate(candidates):
-        quota = store.quota(user_id, now=current)
-        if quota["limit_reached"]:
-            queued += _queue_remaining(store, user_id, candidates[index:])
-            note = quota["note"]
-            break
         lead = store.get_lead(user_id, candidate["id"])
         if lead["status"] not in {"approved", "queued"}:
             continue
         recipient = str(lead.get("email") or "").strip().lower()
         if not recipient or not _EMAIL_PATTERN.match(recipient):
-            store.update_lead(
-                user_id,
-                lead["id"],
-                status="failed",
-                outreach_error="No valid email address. Add one, then approve the lead again.",
-            )
-            failed += 1
+            method = _lead_contact_method(lead)
+            if method != "none":
+                # No email, but the lead card has a real route: a contact form,
+                # phone or social page. Do not call this a failed send.
+                store.update_lead(
+                    user_id,
+                    lead["id"],
+                    status="contact_ready",
+                    outreach_error="",
+                )
+                manual += 1
+            else:
+                store.update_lead(
+                    user_id,
+                    lead["id"],
+                    status="failed",
+                    outreach_error=(
+                        "No contact route found yet. Use Find contact info to search "
+                        "again, or add an email and approve the lead again."
+                    ),
+                )
+                failed += 1
             continue
+        quota = store.quota(user_id, now=current)
+        if quota["limit_reached"]:
+            queued += _queue_remaining(store, user_id, candidates[index:])
+            note = quota["note"]
+            break
         if store.has_sent_to_recipient(user_id, recipient):
             store.update_lead(
                 user_id,
@@ -422,17 +545,34 @@ def send_outreach(
                 f"{sent} sent. {remaining_queued} queued for later because the "
                 "AgentMail limit is reached."
             )
-        elif sent:
-            note = f"Sent {sent} outreach email{'s' if sent != 1 else ''}."
-        elif failed:
-            note = "No email was sent. Check the error on each lead."
-        elif skipped:
-            note = "No email was sent. These addresses were already emailed."
+        else:
+            parts: list[str] = []
+            if sent:
+                parts.append(f"Sent {sent} outreach email{'s' if sent != 1 else ''}.")
+            if manual:
+                verb = "has" if manual == 1 else "have"
+                parts.append(
+                    f"{manual} lead{'s' if manual != 1 else ''} {verb} no email; use the "
+                    "contact form, phone or social page shown on the card."
+                )
+            if failed:
+                parts.append(
+                    f"{failed} lead{'s' if failed != 1 else ''} still "
+                    f"{'needs' if failed == 1 else 'need'} a contact route. Check the error on "
+                    "each lead."
+                )
+            if skipped:
+                parts.append(
+                    f"{skipped} address{'es were' if skipped != 1 else ' was'} already emailed."
+                )
+            if parts:
+                note = ("" if sent else "No email was sent. ") + " ".join(parts)
     return {
         "sent": sent,
         "queued": queued,
         "failed": failed,
         "skipped": skipped,
+        "manual": manual,
         "note": note,
         "quota": store.quota(user_id, now=current),
         "leads": store.list_leads(user_id),
@@ -449,8 +589,8 @@ def process_outreach_queue(
     path = Path(database_path or settings.database_path)
     store = ResearcherStore(path)
     if mailer is None and not agentmail_service.agentmail_configured():
-        return {"users": 0, "sent": 0, "queued": 0, "failed": 0, "skipped": 0}
-    total = {"users": 0, "sent": 0, "queued": 0, "failed": 0, "skipped": 0}
+        return {"users": 0, "sent": 0, "queued": 0, "failed": 0, "skipped": 0, "manual": 0}
+    total = {"users": 0, "sent": 0, "queued": 0, "failed": 0, "skipped": 0, "manual": 0}
     for user_id in store.queued_user_ids():
         try:
             result = send_outreach(
@@ -464,7 +604,7 @@ def process_outreach_queue(
             logger.exception("Researcher outreach queue failed for %s.", user_id)
             continue
         total["users"] += 1
-        for key in ("sent", "queued", "failed", "skipped"):
+        for key in ("sent", "queued", "failed", "skipped", "manual"):
             total[key] += int(result.get(key) or 0)
     return total
 

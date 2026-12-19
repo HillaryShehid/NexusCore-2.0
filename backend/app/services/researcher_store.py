@@ -22,6 +22,7 @@ LEAD_STATUSES = (
     "review",
     "approved",
     "queued",
+    "contact_ready",
     "sending",
     "sent",
     "replied",
@@ -40,10 +41,21 @@ _JSON_FIELDS = {
     "sources_json": ("sources", []),
     "profile_json": ("profile", {}),
 }
+_JSON_COLUMNS = set(_JSON_FIELDS)
 _UPDATABLE = {
     "company_id",
     "email",
     "status",
+    "phone",
+    "address",
+    "website",
+    "website_status",
+    "source_url",
+    "socials_json",
+    "offerings_json",
+    "missing_online_json",
+    "sources_json",
+    "profile_json",
     "suggested_email_subject",
     "suggested_email_body",
     "email_thread_id",
@@ -99,6 +111,55 @@ def _row(row: Any) -> dict[str, Any]:
     for column, (name, fallback) in _JSON_FIELDS.items():
         data[name] = _json_load(data.pop(column, None), fallback)
     data["suggested_email"] = data.get("email") or ""
+    profile = data.get("profile") if isinstance(data.get("profile"), dict) else {}
+    emails = profile.get("emails") if isinstance(profile.get("emails"), list) else []
+    if not emails and profile.get("email"):
+        emails = [profile["email"]]
+    if not emails and data.get("email"):
+        emails = [data["email"]]
+    phones = profile.get("phones") if isinstance(profile.get("phones"), list) else []
+    if not phones and data.get("phone"):
+        phones = [data["phone"]]
+    data["emails"] = [str(item) for item in emails if str(item).strip()]
+    data["phones"] = [str(item) for item in phones if str(item).strip()]
+    data["contact_form_url"] = str(
+        profile.get("contact_form_url") or ""
+    )
+    data["contact_page_url"] = str(
+        profile.get("contact_page_url") or ""
+    )
+    data["owner_name"] = str(profile.get("owner_name") or "")
+    discovered = profile.get("discovered_websites")
+    data["discovered_websites"] = (
+        [str(item) for item in discovered if str(item).strip()]
+        if isinstance(discovered, list)
+        else []
+    )
+    links = profile.get("contact_links")
+    data["contact_links"] = (
+        [
+            item
+            for item in links
+            if isinstance(item, dict) and item.get("url")
+        ]
+        if isinstance(links, list)
+        else []
+    )
+    method = str(profile.get("best_contact_method") or "")
+    if not method:
+        if data.get("email"):
+            method = "email"
+        elif data["contact_form_url"] or data["contact_page_url"]:
+            method = "contact_form"
+        elif data.get("phone"):
+            method = "phone"
+        elif data.get("socials"):
+            method = "social"
+        elif data.get("website"):
+            method = "website"
+        else:
+            method = "none"
+    data["best_contact_method"] = method
     return data
 
 
@@ -226,7 +287,9 @@ class ResearcherStore:
                 raise ValueError("Unknown lead status.")
             if key == "draft_status" and value not in DRAFT_STATUSES:
                 raise ValueError("Unknown draft status.")
-            if key in {"email"}:
+            if key in _JSON_COLUMNS:
+                fields[key] = json.dumps(value if value is not None else {}, ensure_ascii=True)
+            elif key in {"email"}:
                 fields[key] = _clean(value, 254).lower()
             elif key in {"reply_body", "suggested_email_body"}:
                 fields[key] = _clean(value, 8000)
@@ -262,15 +325,22 @@ class ResearcherStore:
         lead = self.get_lead(user_id, lead_id)
         if lead["status"] == "approved":
             return lead
-        if lead["status"] not in {"review", "failed", "skipped"}:
-            raise ValueError("Only leads waiting for review or retry can be approved.")
+        if lead["status"] not in {"review", "failed", "skipped", "contact_ready"}:
+            raise ValueError("Only leads waiting for review, retry or manual contact can be approved.")
         return self.update_lead(
             user_id, lead_id, status="approved", outreach_error=""
         )
 
     def remove_lead(self, user_id: str, lead_id: str) -> dict[str, Any]:
         lead = self.get_lead(user_id, lead_id)
-        if lead["status"] not in {"review", "approved", "queued", "failed", "skipped"}:
+        if lead["status"] not in {
+            "review",
+            "approved",
+            "queued",
+            "contact_ready",
+            "failed",
+            "skipped",
+        }:
             raise ValueError("This lead was already contacted. Keep it for history.")
         return self.update_lead(user_id, lead_id, status="removed")
 
