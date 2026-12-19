@@ -23,5 +23,11 @@ has gone to sleep. It does not touch the main Nexus hosting Worker.
      -H "X-Nexus-Cron-Secret: $NEXUS_CRON_SECRET"
    ```
 
-The Worker retries once if the first request hits a cold start or times out.
-The backend pass lock makes overlapping triggers safe.
+The Worker retries up to 3 more times with increasing waits (4 s, 10 s, 20 s)
+when the first request hits a cold start, a 5xx/429 gateway error or a timeout.
+It does not retry a 4xx error such as a wrong secret. The backend pass lock
+makes overlapping triggers safe.
+
+When the backend moves to Railway, set `NEXUS_BACKEND_URL` in `wrangler.toml`
+to the new backend origin and redeploy this Worker. Keep the same
+`NEXUS_CRON_SECRET` value on the new backend service.

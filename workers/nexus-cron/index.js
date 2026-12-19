@@ -2,13 +2,19 @@
  * External 15-minute scheduler for the Nexus autonomous pass.
  *
  * This is a separate Cloudflare Worker from the main Nexus hosting Worker.
- * It wakes the Render backend even after the free service has gone to sleep
+ * It wakes the hosted backend even after the free service has gone to sleep
  * and calls one owner-only/shared-secret backend endpoint.
  *
- * Required Worker secret: NEXUS_CRON_SECRET (same value as Render's env var).
+ * Required Worker secret: NEXUS_CRON_SECRET (same value as the backend env var).
  */
 
 const DEFAULT_BACKEND = "https://nexus-backend-rhaj.onrender.com";
+const RETRY_DELAYS_MS = [4000, 10000, 20000];
+const RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
+
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 async function callPass(env, trigger) {
   const secret = (env.NEXUS_CRON_SECRET || "").trim();
@@ -18,8 +24,10 @@ async function callPass(env, trigger) {
   }
   const backend = (env.NEXUS_BACKEND_URL || DEFAULT_BACKEND).replace(/\/+$/, "");
   const url = `${backend}/api/autonomy/pass`;
+  const maxAttempts = RETRY_DELAYS_MS.length + 1;
   let lastResult = { ok: false, error: "not_attempted" };
-  for (let attempt = 1; attempt <= 2; attempt += 1) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    let retryable = false;
     try {
       const response = await fetch(url, {
         method: "POST",
@@ -47,6 +55,7 @@ async function callPass(env, trigger) {
       if (response.ok) {
         return lastResult;
       }
+      retryable = RETRYABLE_STATUSES.has(response.status);
       console.error(
         `Nexus pass attempt ${attempt} returned ${response.status}: ${text.slice(0, 300)}`,
       );
@@ -56,11 +65,13 @@ async function callPass(env, trigger) {
         attempt,
         error: String(error && error.message ? error.message : error),
       };
+      retryable = true;
       console.error(`Nexus pass attempt ${attempt} failed: ${lastResult.error}`);
     }
-    if (attempt < 2) {
-      await new Promise((resolve) => setTimeout(resolve, 3000));
+    if (!retryable || attempt === maxAttempts) {
+      return lastResult;
     }
+    await wait(RETRY_DELAYS_MS[attempt - 1]);
   }
   return lastResult;
 }

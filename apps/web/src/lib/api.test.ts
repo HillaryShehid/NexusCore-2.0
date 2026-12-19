@@ -73,6 +73,47 @@ describe('backend address', () => {
     )
   })
 
+  it('retries once after a cold-start gateway error and then succeeds', async () => {
+    vi.stubEnv('VITE_API_BASE_URL', '')
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        statusText: 'Service Unavailable',
+        json: async () => ({ detail: 'Service unavailable' }),
+      } as unknown as Response)
+      .mockResolvedValueOnce(
+        okResponse({
+          conversation_id: 'chat-1',
+          reply: 'Hello.',
+          source: 'model',
+          created_at: '2026-12-14T10:00:00+00:00',
+        }),
+      )
+    vi.stubGlobal('fetch', fetchMock)
+
+    await sendChat('hello')
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows a waking-up message when the gateway error does not clear', async () => {
+    vi.stubEnv('VITE_API_BASE_URL', '')
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 502,
+      statusText: 'Bad Gateway',
+      json: async () => ({ detail: 'Bad gateway' }),
+    } as unknown as Response)
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(sendChat('hello')).rejects.toThrow(
+      'Nexus is waking up. Wait a few seconds and try again.',
+    )
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+  })
+
   it('stores the sign-in token and sends it as a Bearer header', async () => {
     vi.stubEnv('VITE_API_BASE_URL', '')
     const fetchMock = vi

@@ -1058,6 +1058,17 @@ async function readError(response: Response): Promise<ErrorDetails> {
   }
 }
 
+// A free host sleeps when idle and wakes on the next request. The first
+// request can fail with a gateway error or a network error while it wakes.
+// Retry briefly before showing an error to the user.
+const COLD_START_RETRY_STATUSES = new Set([502, 503, 504])
+const COLD_START_RETRY_DELAYS_MS = [1200, 3500, 7000]
+
+function coldStartWait(ms: number): Promise<void> {
+  if (ms <= 0 || import.meta.env.MODE === 'test') return Promise.resolve()
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
 const AUTH_TOKEN_KEY = 'nexuscore.auth_token'
 
 /** The bearer token is the primary session path; the cookie is a fallback. */
@@ -1122,13 +1133,41 @@ async function request<T>(
     headers.set('Authorization', `Bearer ${token}`)
   }
 
-  let response: Response
-  try {
-    response = await fetch(apiUrl(path), { credentials: 'include', ...init, headers })
-  } catch (cause) {
-    if (cause instanceof Error && cause.name === 'AbortError') {
-      throw cause
+  const maxAttempts = COLD_START_RETRY_DELAYS_MS.length + 1
+  let response: Response | null = null
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      const candidate = await fetch(apiUrl(path), {
+        credentials: 'include',
+        ...init,
+        headers,
+      })
+      if (COLD_START_RETRY_STATUSES.has(candidate.status)) {
+        if (attempt === maxAttempts - 1) {
+          throw new ApiError(
+            'Nexus is waking up. Wait a few seconds and try again.',
+          )
+        }
+      } else {
+        response = candidate
+        break
+      }
+    } catch (cause) {
+      if (cause instanceof ApiError) {
+        throw cause
+      }
+      if (cause instanceof Error && cause.name === 'AbortError') {
+        throw cause
+      }
+      if (attempt === maxAttempts - 1) {
+        throw new ApiError(
+          'Cannot reach the Nexus backend. Check the backend address and that it is running. On a free host, the service may be waking up; try again in a few seconds.',
+        )
+      }
     }
+    await coldStartWait(COLD_START_RETRY_DELAYS_MS[attempt])
+  }
+  if (!response) {
     throw new ApiError(
       'Cannot reach the Nexus backend. Check the backend address and that it is running.',
     )
