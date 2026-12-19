@@ -173,6 +173,42 @@ def test_run_research_saves_weak_leads_and_company_once(tmp_path: Path, monkeypa
     assert len(store.list_leads("local-owner")) == 1
 
 
+def test_run_research_saves_company_when_website_was_found_online(
+    tmp_path: Path, monkeypatch
+):
+    path = tmp_path / "found-site.db"
+    store = ResearcherStore(path)
+    business_store = BusinessFoundationStore(path)
+    found = replace(
+        make_lead(
+            "Found Bakery",
+            website="https://foundbakery.example",
+            problems=("No website linked in public listing",),
+        ),
+        website_status="found",
+    )
+    monkeypatch.setattr(
+        researcher_outreach,
+        "research_leads",
+        lambda city, niche, limit=10: ([found], 1),
+    )
+
+    result = run_research(
+        "local-owner",
+        "bakeries in Toronto",
+        limit=3,
+        database_path=path,
+        store=store,
+        business_store=business_store,
+    )
+
+    assert result["created"] == 1
+    lead = result["leads"][0]
+    assert lead["website_status"] == "found"
+    company = business_store.get_company("local-owner", lead["company_id"])
+    assert company["website_status"] == "needs_work"
+
+
 def _approved_lead(
     store: ResearcherStore, name: str, email: str, user_id: str = "local-owner"
 ) -> dict:

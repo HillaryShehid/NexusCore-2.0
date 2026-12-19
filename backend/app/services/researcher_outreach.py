@@ -87,11 +87,20 @@ def _company_fields(profile: dict[str, Any], place: str) -> dict[str, Any]:
     services = "; ".join(str(item) for item in offerings if str(item).strip())
     if not services:
         services = str(profile.get("category") or "")
+    raw_status = str(profile.get("website_status") or "none")
+    if raw_status in {"none", "old", "needs_work"}:
+        company_status = raw_status
+    elif str(profile.get("website") or "").strip():
+        # The lead card can say "found" for a discovered site, but the company
+        # record only accepts none, old or needs_work.
+        company_status = "needs_work"
+    else:
+        company_status = "none"
     return {
         "company_name": str(profile.get("name") or "").strip(),
         "location": str(profile.get("address") or place or "").strip(),
         "services": services[:1000],
-        "website_status": str(profile.get("website_status") or "none"),
+        "website_status": company_status,
         "social_google": str(socials.get("google") or ""),
         "social_instagram": str(socials.get("instagram") or ""),
         "social_facebook": str(socials.get("facebook") or ""),
