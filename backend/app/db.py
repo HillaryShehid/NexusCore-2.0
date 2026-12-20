@@ -412,6 +412,11 @@ CREATE TABLE IF NOT EXISTS built_sites (
     sale_watch_error TEXT NOT NULL DEFAULT '',
     sale_watch_last_note TEXT NOT NULL DEFAULT '',
     sale_watch_last_changed_at TEXT,
+    checklist_json TEXT NOT NULL DEFAULT '',
+    checklist_html_hash TEXT NOT NULL DEFAULT '',
+    checklist_checked_at TEXT,
+    launch_ready INTEGER NOT NULL DEFAULT 0,
+    launch_ready_at TEXT,
     draft INTEGER NOT NULL DEFAULT 0,
     source_quote_id TEXT,
     source_lead_id TEXT,
@@ -422,6 +427,22 @@ CREATE TABLE IF NOT EXISTS built_sites (
 
 CREATE INDEX IF NOT EXISTS idx_built_sites_user_updated
     ON built_sites (user_id, updated_at DESC);
+
+-- Every legal launch-checklist run is kept so old builds show what they passed.
+CREATE TABLE IF NOT EXISTS built_site_checklists (
+    id TEXT PRIMARY KEY,
+    site_id TEXT NOT NULL REFERENCES built_sites(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    result_json TEXT NOT NULL,
+    html_hash TEXT NOT NULL DEFAULT '',
+    launch_ready INTEGER NOT NULL DEFAULT 0,
+    required_failed INTEGER NOT NULL DEFAULT 0,
+    recommended_failed INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_built_site_checklists_site
+    ON built_site_checklists (site_id, created_at DESC);
 
 -- Products a built site watches for price drops and sales. The checker stores
 -- the last applied price and keeps a short change history per site.
@@ -1223,6 +1244,11 @@ def _initialize(path: str | Path) -> None:
             ("source_lead_id", "TEXT"),
             ("source_thread_id", "TEXT"),
             ("kind", "TEXT NOT NULL DEFAULT 'site'"),
+            ("checklist_json", "TEXT NOT NULL DEFAULT ''"),
+            ("checklist_html_hash", "TEXT NOT NULL DEFAULT ''"),
+            ("checklist_checked_at", "TEXT"),
+            ("launch_ready", "INTEGER NOT NULL DEFAULT 0"),
+            ("launch_ready_at", "TEXT"),
         ):
             if name not in built_site_columns:
                 connection.execute(

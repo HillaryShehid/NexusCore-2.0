@@ -2564,14 +2564,88 @@ export type BuiltSiteSummary = {
   source_quote_id?: string | null
   source_lead_id?: string | null
   source_thread_id?: string | null
+  launch_ready?: boolean
+  launch_ready_at?: string | null
+  checklist_checked_at?: string | null
+  checklist_required_failed?: number
+  checklist_recommended_failed?: number
   created_at: string
   updated_at: string
 }
 
+export type LaunchChecklistPoint = {
+  id: number
+  title: string
+  why: string
+  must_contain: string
+  severity: 'required' | 'recommended'
+  passed: boolean
+  reason: string
+  auto_fixable: boolean
+}
+
+export type LaunchChecklistResult = {
+  points: LaunchChecklistPoint[]
+  total: number
+  passed: boolean
+  launch_ready: boolean
+  required_failed: number[]
+  recommended_failed: number[]
+  required_total: number
+  recommended_total: number
+  auto_fixable_ids: number[]
+  checked_at?: string | null
+}
+
 export type BuiltSite = BuiltSiteSummary & {
   html: string
+  checklist?: LaunchChecklistResult | null
   watches?: SiteWatch[]
   watch_changes?: SiteWatchChange[]
+}
+
+export async function getBuiltSiteChecklist(
+  siteId: string,
+): Promise<LaunchChecklistResult> {
+  return request<LaunchChecklistResult>(
+    `/api/built-sites/${encodeURIComponent(siteId)}/checklist`,
+  )
+}
+
+export async function runBuiltSiteChecklist(
+  siteId: string,
+): Promise<LaunchChecklistResult> {
+  return jsonPost<LaunchChecklistResult>(
+    `/api/built-sites/${encodeURIComponent(siteId)}/checklist/run`,
+    {},
+  )
+}
+
+export type SiteChecklistFixResult = {
+  site: BuiltSite
+  checklist: LaunchChecklistResult
+  fixed_ids: number[]
+  remaining_required: number[]
+  remaining_recommended: number[]
+  risky_gaps: number[]
+}
+
+export async function fixBuiltSiteChecklist(
+  siteId: string,
+): Promise<SiteChecklistFixResult> {
+  return jsonPost<SiteChecklistFixResult>(
+    `/api/built-sites/${encodeURIComponent(siteId)}/checklist/fix`,
+    {},
+  )
+}
+
+export async function markBuiltSiteLaunchReady(
+  siteId: string,
+): Promise<BuiltSite> {
+  return jsonPost<BuiltSite>(
+    `/api/built-sites/${encodeURIComponent(siteId)}/launch-ready`,
+    {},
+  )
 }
 
 /** Full shareable URL for a published site, pointed at the backend. */

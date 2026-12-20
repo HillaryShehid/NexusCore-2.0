@@ -486,6 +486,56 @@ function installApi(options: MockOptions = {}) {
         return jsonResponse(next)
       }
     }
+    if (id && action === 'checklist' && watchId === 'fix' && method === 'POST') {
+      const site = sites.find((item) => item.id === id)
+      if (!site) return jsonResponse({ detail: 'Missing site.' }, 404)
+      const stamp = '2026-12-15T12:15:00+00:00'
+      const fixedChecklist = {
+        ...(site.checklist ?? {
+          points: [],
+          total: 20,
+          passed: false,
+          launch_ready: false,
+          required_failed: [],
+          recommended_failed: [],
+          required_total: 16,
+          recommended_total: 4,
+          auto_fixable_ids: [],
+        }),
+        points: (site.checklist?.points ?? []).map((point) =>
+          point.id === 1
+            ? {
+                ...point,
+                passed: true,
+                auto_fixable: false,
+                reason: 'Privacy page covers what is collected, why, storage, sharing, deletion and contact.',
+              }
+            : point,
+        ),
+        required_failed: [14],
+        auto_fixable_ids: [],
+        passed: false,
+        launch_ready: false,
+        checked_at: stamp,
+      }
+      const next = {
+        ...site,
+        html: `${site.html}\n<section id="privacy"><h2>Privacy Policy</h2></section>`,
+        checklist: fixedChecklist,
+        launch_ready: false,
+        checklist_checked_at: stamp,
+        updated_at: stamp,
+      }
+      sites = sites.map((item) => (item.id === id ? next : item))
+      return jsonResponse({
+        site: next,
+        checklist: fixedChecklist,
+        fixed_ids: [1],
+        remaining_required: [14],
+        remaining_recommended: [],
+        risky_gaps: [14],
+      })
+    }
     if (id && action === 'duplicate' && method === 'POST') {
       const site = sites.find((item) => item.id === id)
       if (!site) return jsonResponse({ detail: 'Missing site.' }, 404)
@@ -1321,5 +1371,79 @@ describe('Websites builder page', () => {
       source_lead_id: 'lead-1',
       source_thread_id: 'thread-1',
     })
+  })
+
+  it('shows the legal launch checklist with pass/fail and fixes only safe gaps', async () => {
+    const stamp = '2026-12-15T12:00:00+00:00'
+    const checklist = {
+      points: [
+        {
+          id: 1,
+          title: 'Privacy policy',
+          why: 'People must know what personal data the site collects.',
+          must_contain: 'A Privacy page that explains what is collected and why.',
+          severity: 'required' as const,
+          passed: false,
+          reason: 'No Privacy page or section was found.',
+          auto_fixable: true,
+        },
+        {
+          id: 14,
+          title: 'No claims you cannot prove',
+          why: 'Claims must be provable.',
+          must_contain: 'No unproveable claims such as best in the world.',
+          severity: 'required' as const,
+          passed: false,
+          reason: 'Unprovable claim found: “best in the world”.',
+          auto_fixable: false,
+        },
+      ],
+      total: 20,
+      passed: false,
+      launch_ready: false,
+      required_failed: [1, 14],
+      recommended_failed: [],
+      required_total: 16,
+      recommended_total: 4,
+      auto_fixable_ids: [1],
+      checked_at: stamp,
+    }
+    const site = makeSite({
+      launch_ready: false,
+      checklist,
+      checklist_checked_at: stamp,
+    })
+    const { requests } = installApi({ initial: [site] })
+    render(<WebsitesPage />)
+
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Harbor Coffee' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { level: 3, name: '2 required gaps' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('No Privacy page or section was found.')).toBeInTheDocument()
+    expect(
+      screen.getByText('Unprovable claim found: “best in the world”.'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Needs your OK · What must be present')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fix safe gaps' }))
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (item) =>
+            item.method === 'POST' && item.url === '/api/built-sites/site-1/checklist/fix',
+        ),
+      ).toBe(true),
+    )
+    expect(await screen.findByText(/Fixed 1 safe checklist gap\./)).toBeInTheDocument()
+    expect(
+      screen.getByText(/1 gap still need your OK\./),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { level: 3, name: '1 required gap' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Fix safe gaps' })).not.toBeInTheDocument()
   })
 })

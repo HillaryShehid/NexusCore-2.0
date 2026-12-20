@@ -1,0 +1,142 @@
+[
+  {
+    "id": 1,
+    "title": "Privacy policy",
+    "why": "People must know what personal data the site or app collects and how it is used.",
+    "must_contain": "A Privacy page or section that says what data is collected, why, how it is stored and kept, which third parties receive it, how to ask for deletion and who to contact.",
+    "severity": "required"
+  },
+  {
+    "id": 2,
+    "title": "Only collect data you need",
+    "why": "Every extra field is more data you must protect and delete when asked.",
+    "must_contain": "No form or script asks for sensitive or unnecessary personal details, such as date of birth, social insurance number, passport or medical data, unless the task truly needs it.",
+    "severity": "recommended"
+  },
+  {
+    "id": 3,
+    "title": "Ask before collecting form data",
+    "why": "People must understand what they agree to, and marketing consent must be a separate choice.",
+    "must_contain": "Every data-collecting form links to the Privacy page, marketing consent is a separate unticked checkbox, and optional fields stay optional. If there are no forms, this point passes.",
+    "severity": "required"
+  },
+  {
+    "id": 4,
+    "title": "Check third-party tools",
+    "why": "Outside scripts and services can collect user data through your site or app.",
+    "must_contain": "Every outside script or service that receives data is named in the Privacy page, with what data it gets and why. Unused scripts and trackers are removed.",
+    "severity": "recommended"
+  },
+  {
+    "id": 5,
+    "title": "Let people delete their data",
+    "why": "People must be able to ask for their account and personal data to be deleted.",
+    "must_contain": "A clear deletion request method, such as an email link to the real contact address, and a plain statement of how deletion works and how the request is confirmed.",
+    "severity": "required"
+  },
+  {
+    "id": 6,
+    "title": "Handle children's data",
+    "why": "Children need stronger privacy protection, and apps must say if they are meant for children.",
+    "must_contain": "A plain statement in the Privacy page about children, such as that the site or app is not directed to children under 13 and who to contact if a child sent data.",
+    "severity": "recommended"
+  },
+  {
+    "id": 7,
+    "title": "Cookie policy",
+    "why": "People must be able to see which cookies, local storage and trackers a site uses.",
+    "must_contain": "A Cookie page or section that lists the cookies, local storage and trackers actually used. If no cookies or trackers are used, this point passes.",
+    "severity": "required"
+  },
+  {
+    "id": 8,
+    "title": "Working cookie consent",
+    "why": "Non-essential trackers must not load before a person agrees, and saying no must be as easy as saying yes.",
+    "must_contain": "No analytics or ad script loads before consent. A banner offers Accept and Reject with equal prominence, saves the choice and lets the person change it later. If no trackers are used, this point passes.",
+    "severity": "required"
+  },
+  {
+    "id": 9,
+    "title": "Terms and Acceptable Use",
+    "why": "People need clear rules for using the site or app, and what conduct is not allowed.",
+    "must_contain": "A Terms page or section covering user rules, accounts, payments and cancellation, content ownership, liability and disputes, plus an Acceptable Use page or section listing prohibited conduct. Both link from the footer.",
+    "severity": "required"
+  },
+  {
+    "id": 10,
+    "title": "Refund and cancellation policy",
+    "why": "People should know the refund and cancellation rules before they pay.",
+    "must_contain": "Where money is taken, a refund and cancellation section that says which purchases can be refunded, the deadline and conditions, how to cancel and when refunds are paid. If no money is taken, this point passes.",
+    "severity": "required"
+  },
+  {
+    "id": 11,
+    "title": "No hidden fees",
+    "why": "The full price, including mandatory fees, must be shown before a person commits.",
+    "must_contain": "Where prices are shown, mandatory service, booking or processing fees are included in the price shown up front, with no surprise charge added at checkout. If no prices are shown, this point passes.",
+    "severity": "required"
+  },
+  {
+    "id": 12,
+    "title": "No dark patterns",
+    "why": "The design must not push people into choices they would not otherwise make.",
+    "must_contain": "No fake countdown timers, fake low-stock messages, pre-selected paid extras, hidden reject buttons or guilt-trip wording. Cancelling stays as easy as signing up.",
+    "severity": "required"
+  },
+  {
+    "id": 13,
+    "title": "No fake reviews",
+    "why": "Invented reviews, ratings and testimonials are deceptive and can bring penalties.",
+    "must_contain": "No placeholder, invented or AI-generated reviews or ratings. Any real testimonial is attributed, used with permission and discloses if the reviewer was paid or given something free. If no reviews are shown, this point passes.",
+    "severity": "required"
+  },
+  {
+    "id": 14,
+    "title": "No claims you cannot prove",
+    "why": "Advertising rules expect you to prove statements about quality, security, savings, awards or customer numbers.",
+    "must_contain": "No absolute or unprovable claims such as best in the world, 100% secure, guaranteed or invented awards and customer counts. Where AI output is shown, a plain notice says AI can be wrong and a person should check it.",
+    "severity": "required"
+  },
+  {
+    "id": 15,
+    "title": "Show who runs the business",
+    "why": "People need to know who operates the site or app and how to reach them.",
+    "must_contain": "The business name TZHHMsites, real contact details including tzhhmsites@agentmail.to, and the name Hilal Shahid where a person is named. Never HillaryShehid, never a .test email and never lowercase tzhhmsites in body copy.",
+    "severity": "required"
+  },
+  {
+    "id": 16,
+    "title": "Unsubscribe link in marketing emails",
+    "why": "Every marketing email must identify the sender and make it easy to stop future emails.",
+    "must_contain": "Where a marketing or newsletter signup is offered, the page says how to unsubscribe and that opt-outs stop future marketing emails. If no marketing signup exists, this point passes.",
+    "severity": "recommended"
+  },
+  {
+    "id": 17,
+    "title": "Alt text on images",
+    "why": "Screen readers read image descriptions out loud, so images need useful text.",
+    "must_contain": "Every meaningful image has short descriptive alt text that says what it shows or does. Decorative images use empty alt text so screen readers skip them.",
+    "severity": "required"
+  },
+  {
+    "id": 18,
+    "title": "Readable colour contrast",
+    "why": "Text must stay readable for people with low vision and in bright light.",
+    "must_contain": "Normal text has at least 4.5:1 contrast against its background, large text at least 3:1, and controls, borders and focus marks at least 3:1.",
+    "severity": "required"
+  },
+  {
+    "id": 19,
+    "title": "Keyboard and form access",
+    "why": "Some people use only a keyboard or assistive technology and must reach every control.",
+    "must_contain": "Visible focus styles, every form field has a label, real buttons and links instead of clickable divs, and headings run in a real order with one h1 and no skipped levels.",
+    "severity": "required"
+  },
+  {
+    "id": 20,
+    "title": "Licence credits",
+    "why": "Copied fonts, images, icons and open-source code must keep their licence and credit.",
+    "must_contain": "A credits or licence section that names copied third-party work and its licence, including the OmniRoute MIT credit wherever NexusRoute or OmniRoute code is used, and the font or asset licences that apply.",
+    "severity": "required"
+  }
+]

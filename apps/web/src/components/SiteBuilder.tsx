@@ -18,6 +18,7 @@ import {
   deleteBuiltSiteWatch,
   disconnectBuiltSiteDomain,
   duplicateBuiltSite,
+  fixBuiltSiteChecklist,
   generateBuiltSiteImage,
   getBuiltSite,
   getBuiltSiteDomainStatus,
@@ -78,6 +79,7 @@ type BusyAction =
   | 'rename'
   | 'duplicate'
   | 'delete'
+  | 'checklist'
   | null
 
 const PRESETS = [
@@ -395,6 +397,8 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
   const [checking, setChecking] = useState(false)
   const [checkResult, setCheckResult] = useState<SiteCheckResult | null>(null)
   const [checkError, setCheckError] = useState<string | null>(null)
+  const [checklistError, setChecklistError] = useState<string | null>(null)
+  const [checklistBusy, setChecklistBusy] = useState(false)
   const [workerNameInput, setWorkerNameInput] = useState('')
   const [domainPanelOpen, setDomainPanelOpen] = useState(false)
   const [domainInput, setDomainInput] = useState('')
@@ -462,6 +466,8 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
       setCheckResult(null)
       setCheckError(null)
       setChecking(false)
+      setChecklistError(null)
+      setChecklistBusy(false)
       setReviewSummary(null)
       setWorkerNameInput(site.worker_name ?? '')
       setDomainPanelOpen(false)
@@ -1048,6 +1054,43 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
         message(cause, 'Nexus could not generate an image for this section.'),
       )
     } finally {
+      setBusyAction(null)
+    }
+  }
+
+  async function handleFixChecklist() {
+    if (!selected || selected.status !== 'ready' || busyAction || building || checklistBusy) {
+      return
+    }
+    setChecklistBusy(true)
+    setBusyAction('checklist')
+    setChecklistError(null)
+    setNotice(null)
+    try {
+      const result = await fixBuiltSiteChecklist(selected.id)
+      setSelected(result.site)
+      setSavedHtml(result.site.html)
+      setWorkerNameInput(result.site.worker_name ?? '')
+      upsertSummary(result.site)
+      const remaining = result.remaining_required.length + result.remaining_recommended.length
+      if (result.fixed_ids.length > 0) {
+        setNotice(
+          `Fixed ${result.fixed_ids.length} safe checklist gap${result.fixed_ids.length === 1 ? '' : 's'}.` +
+            (remaining > 0
+              ? ` ${remaining} gap${remaining === 1 ? '' : 's'} still need your OK.`
+              : ' This build now passes every checklist point.'),
+        )
+      } else {
+        setNotice(
+          remaining > 0
+            ? 'No safe gap could be fixed automatically. The remaining gaps need your OK.'
+            : 'No safe gaps to fix. The checklist already passes.',
+        )
+      }
+    } catch (cause) {
+      setChecklistError(message(cause, 'Nexus could not fix the checklist gaps.'))
+    } finally {
+      setChecklistBusy(false)
       setBusyAction(null)
     }
   }
@@ -2070,6 +2113,83 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                     ))}
                   </ul>
                 </div>
+              )}
+
+              {selected.checklist && (
+                <section
+                  aria-labelledby="wb-checklist-title"
+                  className={`wb-legal${selected.checklist.launch_ready ? ' is-ready' : ' is-blocked'}`}
+                >
+                  <div className="wb-check-head">
+                    <div>
+                      <p className="eyebrow">Legal launch checklist</p>
+                      <h3 id="wb-checklist-title">
+                        {selected.checklist.launch_ready
+                          ? 'Launch-ready'
+                          : `${selected.checklist.required_failed.length} required gap${
+                              selected.checklist.required_failed.length === 1 ? '' : 's'
+                            }`}
+                      </h3>
+                    </div>
+                    <span>
+                      {selected.checklist.points.filter((point) => point.passed).length} of{' '}
+                      {selected.checklist.total} passed
+                    </span>
+                  </div>
+                  <p className="wb-hint">
+                    Required points must pass before this {selected.kind === 'app' ? 'app' : 'site'}{' '}
+                    can be marked launch-ready or published. Risky changes need your OK.
+                  </p>
+                  {selected.checklist.auto_fixable_ids.length > 0 && (
+                    <div className="wb-legal-actions">
+                      <button
+                        className="wb-btn wb-btn-primary"
+                        disabled={busyAction !== null || building || checklistBusy}
+                        onClick={() => void handleFixChecklist()}
+                        type="button"
+                      >
+                        {checklistBusy ? 'Fixing safe gaps…' : 'Fix safe gaps'}
+                      </button>
+                      <span>
+                        Safe fixes only: legal pages, identity, credits, focus style and the AI note.
+                        Other gaps need your OK.
+                      </span>
+                    </div>
+                  )}
+                  {checklistError && (
+                    <p className="wb-inline-error" role="alert">
+                      {checklistError}
+                    </p>
+                  )}
+                  <ul className="wb-legal-list">
+                    {selected.checklist.points.map((point) => (
+                      <li className={point.passed ? 'is-ok' : 'is-bad'} key={point.id}>
+                        <span>{point.passed ? 'Pass' : 'Fix'}</span>
+                        <div>
+                          <strong>
+                            {point.id}. {point.title}{' '}
+                            <em className={point.severity === 'required' ? 'is-required' : 'is-recommended'}>
+                              {point.severity === 'required' ? 'Required' : 'Recommended'}
+                            </em>
+                          </strong>
+                          <small>{point.reason}</small>
+                          {!point.passed && (
+                            <details>
+                              <summary>
+                                {point.auto_fixable
+                                  ? 'Safe to fix automatically'
+                                  : 'Needs your OK'}
+                                {' · '}What must be present
+                              </summary>
+                              <p>{point.why}</p>
+                              <p>{point.must_contain}</p>
+                            </details>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               )}
 
               {isBuilder && (

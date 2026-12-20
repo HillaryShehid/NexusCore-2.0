@@ -17,6 +17,7 @@ from typing import Any
 from uuid import uuid4
 
 from app.db import LOCAL_USER_ID, connect, initialize
+from app.services.launch_checklist import evaluate_build, html_hash
 from app.services.site_builder import (
     DEFAULT_VIBE,
     TITLE_LIMIT,
@@ -43,6 +44,22 @@ def _clean_title(value: str | None, fallback: str) -> str:
 
 def _summary(row: Any) -> dict[str, Any]:
     data = dict(row)
+    try:
+        checklist = json.loads(str(data.get("checklist_json") or "") or "null")
+    except ValueError:
+        checklist = None
+    data["checklist"] = checklist if isinstance(checklist, dict) else None
+    data["checklist_json"] = ""
+    data["checklist_html_hash"] = ""
+    data["launch_ready"] = bool(data.get("launch_ready"))
+    data["launch_ready_at"] = data.get("launch_ready_at")
+    data["checklist_checked_at"] = data.get("checklist_checked_at")
+    data["checklist_required_failed"] = (
+        len(checklist.get("required_failed", [])) if isinstance(checklist, dict) else 0
+    )
+    data["checklist_recommended_failed"] = (
+        len(checklist.get("recommended_failed", [])) if isinstance(checklist, dict) else 0
+    )
     data["published"] = bool(data.get("published"))
     data["reviewed"] = bool(data.get("reviewed"))
     data["review_changed"] = bool(data.get("review_changed"))
@@ -123,6 +140,56 @@ def _new_slug() -> str:
     return "site-" + secrets.token_hex(4)
 
 
+def _store_checklist(
+    connection: Any,
+    site_id: str,
+    user_id: str,
+    html: str,
+    kind: str,
+    timestamp: str,
+    *,
+    reset_launch_ready: bool,
+) -> dict[str, Any]:
+    """Evaluate one build and save the latest result plus a history row."""
+    result = evaluate_build(html, kind=kind)
+    result["checked_at"] = timestamp
+    encoded = json.dumps(result, ensure_ascii=False)
+    ready = 1 if result.get("launch_ready") else 0
+    connection.execute(
+        "UPDATE built_sites SET checklist_json = ?, checklist_html_hash = ?,"
+        " checklist_checked_at = ?, launch_ready = ?,"
+        " launch_ready_at = CASE WHEN ? = 1 THEN NULL ELSE launch_ready_at END"
+        " WHERE id = ? AND user_id = ?",
+        (
+            encoded,
+            html_hash(html),
+            timestamp,
+            ready,
+            1 if reset_launch_ready else 0,
+            site_id,
+            user_id,
+        ),
+    )
+    connection.execute(
+        "INSERT INTO built_site_checklists"
+        " (id, site_id, user_id, result_json, html_hash, launch_ready,"
+        " required_failed, recommended_failed, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            uuid4().hex,
+            site_id,
+            user_id,
+            encoded,
+            html_hash(html),
+            ready,
+            len(result.get("required_failed", [])),
+            len(result.get("recommended_failed", [])),
+            timestamp,
+        ),
+    )
+    return result
+
+
 class BuiltSiteStore:
     """SQLite or Turso storage for generated and published websites."""
 
@@ -141,7 +208,8 @@ class BuiltSiteStore:
                 " domain_dns_records_json, domain_error, domain_checked_at,"
                 " domain_connected_at, sale_watch_last_checked_at, sale_watch_error,"
                 " sale_watch_last_note, sale_watch_last_changed_at, draft, source_quote_id,"
-                " source_lead_id, source_thread_id,"
+                " source_lead_id, source_thread_id, checklist_json, checklist_checked_at,"
+                " launch_ready, launch_ready_at,"
                 " (SELECT COUNT(*) FROM built_site_watches w"
                 "  WHERE w.site_id = built_sites.id) AS watch_count,"
                 " created_at, updated_at"
@@ -245,6 +313,16 @@ class BuiltSiteStore:
                     timestamp,
                 ),
             )
+            if status == "ready":
+                _store_checklist(
+                    connection,
+                    site_id,
+                    user_id,
+                    cleaned_html,
+                    cleaned_kind,
+                    timestamp,
+                    reset_launch_ready=True,
+                )
             connection.commit()
         site = self.get(site_id, user_id)
         if site is None:  # pragma: no cover - the insert just succeeded
@@ -270,11 +348,21 @@ class BuiltSiteStore:
         cleaned_title = _clean_title(
             title, extract_title(cleaned_html, current["title"])
         )
+        timestamp = _now()
         with closing(connect(self.path)) as connection:
             connection.execute(
                 "UPDATE built_sites SET html = ?, title = ?, status = 'ready',"
                 " error = NULL, updated_at = ? WHERE id = ? AND user_id = ?",
-                (cleaned_html, cleaned_title, _now(), site_id, user_id),
+                (cleaned_html, cleaned_title, timestamp, site_id, user_id),
+            )
+            _store_checklist(
+                connection,
+                site_id,
+                user_id,
+                cleaned_html,
+                clean_kind(current.get("kind")),
+                timestamp,
+                reset_launch_ready=True,
             )
             connection.commit()
         return self.get(site_id, user_id)  # type: ignore[return-value]
@@ -295,6 +383,7 @@ class BuiltSiteStore:
         if cleaned_html is None:
             raise ValueError("The model did not return a complete HTML page.")
         title = extract_title(cleaned_html, current["title"])
+        timestamp = _now()
         with closing(connect(self.path)) as connection:
             connection.execute(
                 "UPDATE built_sites SET html = ?, title = ?, provider = ?, model = ?,"
@@ -305,10 +394,82 @@ class BuiltSiteStore:
                     title,
                     (provider or current["provider"])[:80],
                     (model or current["model"])[:120],
-                    _now(),
+                    timestamp,
                     site_id,
                     user_id,
                 ),
+            )
+            _store_checklist(
+                connection,
+                site_id,
+                user_id,
+                cleaned_html,
+                clean_kind(current.get("kind")),
+                timestamp,
+                reset_launch_ready=True,
+            )
+            connection.commit()
+        return self.get(site_id, user_id)  # type: ignore[return-value]
+
+    def refresh_checklist(self, site_id: str, user_id: str) -> dict[str, Any]:
+        """Re-run the launch checklist for the current HTML and save the result."""
+        current = self.get(site_id, user_id)
+        if current is None:
+            raise LookupError("That site is not in your account.")
+        if current["status"] != "ready":
+            return current
+        timestamp = _now()
+        with closing(connect(self.path)) as connection:
+            _store_checklist(
+                connection,
+                site_id,
+                user_id,
+                str(current.get("html") or ""),
+                clean_kind(current.get("kind")),
+                timestamp,
+                reset_launch_ready=False,
+            )
+            connection.commit()
+        return self.get(site_id, user_id)  # type: ignore[return-value]
+
+    def checklist_history(
+        self, site_id: str, user_id: str, *, limit: int = 20
+    ) -> list[dict[str, Any]]:
+        """Saved checklist runs for one build, newest first."""
+        with closing(connect(self.path)) as connection:
+            rows = connection.execute(
+                "SELECT id, site_id, result_json, html_hash, launch_ready,"
+                " required_failed, recommended_failed, created_at"
+                " FROM built_site_checklists"
+                " WHERE site_id = ? AND user_id = ?"
+                " ORDER BY created_at DESC, rowid DESC LIMIT ?",
+                (site_id, user_id, max(1, min(limit, 100))),
+            ).fetchall()
+        history: list[dict[str, Any]] = []
+        for row in rows:
+            item = dict(row)
+            try:
+                item["result"] = json.loads(item.pop("result_json"))
+            except ValueError:
+                item["result"] = None
+            item["launch_ready"] = bool(item.get("launch_ready"))
+            history.append(item)
+        return history
+
+    def mark_launch_ready(self, site_id: str, user_id: str) -> dict[str, Any]:
+        """Mark a build launch-ready after its required checklist points pass."""
+        current = self.get(site_id, user_id)
+        if current is None:
+            raise LookupError("That site is not in your account.")
+        checklist = current.get("checklist") or {}
+        if not checklist.get("launch_ready"):
+            raise ValueError("Required launch checklist points have not passed.")
+        timestamp = _now()
+        with closing(connect(self.path)) as connection:
+            connection.execute(
+                "UPDATE built_sites SET launch_ready = 1, launch_ready_at = ?,"
+                " updated_at = ? WHERE id = ? AND user_id = ?",
+                (timestamp, timestamp, site_id, user_id),
             )
             connection.commit()
         return self.get(site_id, user_id)  # type: ignore[return-value]
@@ -359,6 +520,10 @@ class BuiltSiteStore:
             )
             connection.execute(
                 "DELETE FROM built_site_watches WHERE site_id = ? AND user_id = ?",
+                (site_id, user_id),
+            )
+            connection.execute(
+                "DELETE FROM built_site_checklists WHERE site_id = ? AND user_id = ?",
                 (site_id, user_id),
             )
             cursor = connection.execute(

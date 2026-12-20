@@ -32,6 +32,11 @@ from app.services import cloudflare_service, image_generation
 from app.services.built_site_store import BuiltSiteStore
 from app.services.image_generation import ImageGenerationError
 from app.services.image_store import ImageStore
+from app.services.launch_checklist import (
+    enforce_launch_checklist,
+    evaluate_build,
+    fix_safe_gaps,
+)
 from app.services.business_foundation_store import BusinessFoundationStore
 from app.services.cloudflare_service import (
     CloudflareError,
@@ -213,8 +218,46 @@ class BuiltSiteSummaryOut(BaseModel):
     source_quote_id: str | None = None
     source_lead_id: str | None = None
     source_thread_id: str | None = None
+    launch_ready: bool = False
+    launch_ready_at: str | None = None
+    checklist_checked_at: str | None = None
+    checklist_required_failed: int = 0
+    checklist_recommended_failed: int = 0
     created_at: str
     updated_at: str
+
+
+class LaunchChecklistPointOut(BaseModel):
+    id: int
+    title: str
+    why: str
+    must_contain: str
+    severity: Literal["required", "recommended"]
+    passed: bool
+    reason: str
+    auto_fixable: bool = False
+
+
+class LaunchChecklistOut(BaseModel):
+    points: list[LaunchChecklistPointOut]
+    total: int
+    passed: bool
+    launch_ready: bool
+    required_failed: list[int] = Field(default_factory=list)
+    recommended_failed: list[int] = Field(default_factory=list)
+    required_total: int = 0
+    recommended_total: int = 0
+    auto_fixable_ids: list[int] = Field(default_factory=list)
+    checked_at: str | None = None
+
+
+class SiteChecklistFixOut(BaseModel):
+    site: "BuiltSiteOut"
+    checklist: LaunchChecklistOut
+    fixed_ids: list[int] = Field(default_factory=list)
+    remaining_required: list[int] = Field(default_factory=list)
+    remaining_recommended: list[int] = Field(default_factory=list)
+    risky_gaps: list[int] = Field(default_factory=list)
 
 
 class SiteWatchOut(BaseModel):
@@ -254,6 +297,7 @@ class SiteWatchChangeOut(BaseModel):
 
 class BuiltSiteOut(BuiltSiteSummaryOut):
     html: str
+    checklist: LaunchChecklistOut | None = None
     watches: list[SiteWatchOut] = Field(default_factory=list)
     watch_changes: list[SiteWatchChangeOut] = Field(default_factory=list)
 
@@ -1312,6 +1356,7 @@ async def build_site(
 
     if kind == "site":
         html = sanitize_site_html(html, prompt)
+    html = enforce_launch_checklist(html, kind=kind)
     site = store.create(
         prompt=prompt,
         title=extract_title(html, fallback_title(prompt, preset, kind)),
@@ -1345,13 +1390,22 @@ async def build_site(
     return BuiltSiteOut(**site)
 
 
+def _ensure_checked(
+    store: BuiltSiteStore, site: dict[str, Any], user_id: str
+) -> dict[str, Any]:
+    """Old builds without a saved checklist get one saved on first view."""
+    if site.get("status") == "ready" and not site.get("checklist"):
+        return store.refresh_checklist(str(site["id"]), user_id)
+    return site
+
+
 @router.get("/{site_id}", response_model=BuiltSiteOut)
 def get_built_site(
     site_id: str,
     store: BuiltSiteStore = Depends(get_built_site_store),
     user: AuthUser = Depends(get_current_user),
 ) -> BuiltSiteOut:
-    return BuiltSiteOut(**_owned(store, site_id, user.id))
+    return BuiltSiteOut(**_ensure_checked(store, _owned(store, site_id, user.id), user.id))
 
 
 @router.patch("/{site_id}", response_model=BuiltSiteOut)
@@ -1426,6 +1480,7 @@ def revise_built_site(
                 ImageStore(store.path),
                 _public_base(request),
             )
+    html = enforce_launch_checklist(html, kind=kind)
     try:
         updated = store.save_revision(
             site_id,
@@ -1615,6 +1670,7 @@ def review_built_site(
                 ImageStore(store.path),
                 _public_base(request),
             )
+    html = enforce_launch_checklist(html, kind=kind)
     final_static = html_quick_audit(html, kind=kind)
     remaining = award_bar_issues(html, kind=kind)
     if retried:
@@ -1816,16 +1872,128 @@ def delete_built_site(
         logger.exception("Could not clear Researcher links for deleted site %s", site_id)
 
 
+@router.get("/{site_id}/checklist", response_model=LaunchChecklistOut)
+def get_site_checklist(
+    site_id: str,
+    store: BuiltSiteStore = Depends(get_built_site_store),
+    user: AuthUser = Depends(get_current_user),
+) -> LaunchChecklistOut:
+    current = _ensure_checked(store, _owned(store, site_id, user.id), user.id)
+    if current["status"] != "ready" or not current.get("checklist"):
+        result = evaluate_build("", kind=str(current.get("kind") or "site"))
+        result["launch_ready"] = False
+        return LaunchChecklistOut(**result)
+    return LaunchChecklistOut(**current["checklist"])
+
+
+@router.post("/{site_id}/checklist/run", response_model=LaunchChecklistOut)
+def run_site_checklist(
+    site_id: str,
+    store: BuiltSiteStore = Depends(get_built_site_store),
+    user: AuthUser = Depends(get_current_user),
+) -> LaunchChecklistOut:
+    current = _owned(store, site_id, user.id)
+    if current["status"] != "ready":
+        raise HTTPException(
+            status_code=409, detail="This build failed. Build it again before checking it."
+        )
+    updated = store.refresh_checklist(site_id, user.id)
+    return LaunchChecklistOut(**updated["checklist"])
+
+
+@router.post("/{site_id}/checklist/fix", response_model=SiteChecklistFixOut)
+def fix_site_checklist(
+    site_id: str,
+    store: BuiltSiteStore = Depends(get_built_site_store),
+    user: AuthUser = Depends(get_current_user),
+) -> SiteChecklistFixOut:
+    current = _owned(store, site_id, user.id)
+    if current["status"] != "ready":
+        raise HTTPException(
+            status_code=409, detail="This build failed. Build it again before fixing it."
+        )
+    kind = str(current.get("kind") or "site")
+    html, fixed_ids = fix_safe_gaps(str(current.get("html") or ""), kind=kind)
+    if html.strip() != str(current.get("html") or "").strip():
+        try:
+            updated = store.save_html(site_id, user.id, html)
+        except (LookupError, ValueError) as exc:
+            _raise(exc)
+    else:
+        updated = _ensure_checked(store, current, user.id)
+    checklist = updated.get("checklist") or evaluate_build("", kind=kind)
+    points = checklist.get("points", [])
+    risky = [
+        int(point["id"])
+        for point in points
+        if not point.get("passed") and not point.get("auto_fixable")
+    ]
+    return SiteChecklistFixOut(
+        site=BuiltSiteOut(**updated),
+        checklist=LaunchChecklistOut(**checklist),
+        fixed_ids=fixed_ids,
+        remaining_required=list(checklist.get("required_failed", [])),
+        remaining_recommended=list(checklist.get("recommended_failed", [])),
+        risky_gaps=risky,
+    )
+
+
+@router.post("/{site_id}/launch-ready", response_model=BuiltSiteOut)
+def mark_site_launch_ready(
+    site_id: str,
+    store: BuiltSiteStore = Depends(get_built_site_store),
+    user: AuthUser = Depends(get_current_user),
+) -> BuiltSiteOut:
+    current = _ensure_checked(store, _owned(store, site_id, user.id), user.id)
+    if current["status"] != "ready":
+        raise HTTPException(
+            status_code=409, detail="This build failed, so it cannot be marked launch-ready."
+        )
+    checklist = current.get("checklist") or {}
+    if not checklist.get("launch_ready"):
+        failed_titles = [
+            point["title"]
+            for point in checklist.get("points", [])
+            if point.get("severity") == "required" and not point.get("passed")
+        ]
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "message": "This build is not launch-ready. Fix the required checklist points first.",
+                "required_failed": checklist.get("required_failed", []),
+                "failed_titles": failed_titles,
+            },
+        )
+    try:
+        updated = store.mark_launch_ready(site_id, user.id)
+    except (LookupError, ValueError) as exc:
+        _raise(exc)
+    return BuiltSiteOut(**updated)
+
+
 @router.post("/{site_id}/publish", response_model=BuiltSiteOut)
 def publish_built_site(
     site_id: str,
     store: BuiltSiteStore = Depends(get_built_site_store),
     user: AuthUser = Depends(get_current_user),
 ) -> BuiltSiteOut:
-    current = _owned(store, site_id, user.id)
+    current = _ensure_checked(store, _owned(store, site_id, user.id), user.id)
     if current["status"] != "ready":
         raise HTTPException(
             status_code=409, detail="Only a finished site can be published."
+        )
+    checklist = current.get("checklist") or {}
+    if not checklist.get("launch_ready"):
+        failed_titles = [
+            point["title"]
+            for point in checklist.get("points", [])
+            if point.get("severity") == "required" and not point.get("passed")
+        ]
+        raise HTTPException(
+            status_code=409,
+            detail="Fix the required launch checklist points before publishing: "
+            + ", ".join(failed_titles[:4])
+            + ("." if failed_titles else "."),
         )
     try:
         published = store.publish(site_id, user.id)

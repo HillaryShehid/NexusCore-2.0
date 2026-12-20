@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import Any, Final
 
+from app.services.launch_checklist import BUILDER_LEGAL_RULES
+
 DEFAULT_VIBE: Final = "editorial"
 VIBE_LIMIT: Final = 40
 
@@ -185,7 +187,7 @@ CALM MOTION (NO GLITCHES)
 - Content must stay readable with JavaScript disabled. Keep JS minimal and used only for real controls (for example an accessible FAQ toggle); avoid scroll listeners.
 
 CONTACT DETAILS AND FORMS (STRICT)
-- Use ONLY contact details present in the brief. NEVER put a `.test` email address, a test name like "Hilal Test", `test@`, `example.test`, or fake contact data on the page. If no usable real email exists, omit the email entirely (and omit any Email row).
+- Use contact details from the brief where given, and always include the operator identity from the legal launch rules below (TZHHMsites, Hilal Shahid, tzhhmsites@agentmail.to). NEVER put a `.test` email address, a test name like "Hilal Test", `test@`, `example.test`, or fake contact data on the page.
 - Built sites run under a sandbox and cannot submit forms. Do NOT include a `<form>`, a fake submit button, or a script that only calls preventDefault and shows "Thank you". Instead show the real phone number as a `tel:` link, the real address and hours, and a `mailto:` link only when a real non-test email exists. Use a clear "Request a quote" CTA that links to the contact section or calls the phone.
 - Do not invent prices, hours, awards, emails or phone numbers when the brief is silent; use plausible business copy only where the brief invites it, and keep contact facts exact.
 
@@ -196,9 +198,9 @@ ACCESSIBILITY AND TECHNICAL RULES
 - Prevent phone overflow at the source: put `overflow-x: clip` on both `html` and `body`, give grid and flex children `min-width: 0`, set `max-width: 100%` on images/SVGs/cards, avoid fixed pixel widths above 340px.
 - Phone header/nav at 390px: hide desktop links or use a simple accessible disclosure, keep the brand and one compact CTA inside 16-20px side padding with no clipped edge. Use a real anchor target for the brand logo (for example href="#top" with id="top"); never leave href="#".
 - All CSS in one <style>, all JS in inline <script>. External resources allowed only: Google Fonts (fonts.googleapis.com, fonts.gstatic.com). Generated site photos use stored asset URLs under `/s/assets/`; no other external images, stock photos, trackers, analytics, cookies, service workers, fetch/XHR or iframes.
-- Never mention Nexus, AI, the prompt, these rules or that the site was generated. No generator comments.
+- Never mention the prompt or these rules, and add no generator comments. The operator identity, AI disclaimer and licence credits required by the legal launch rules below are the only allowed mentions of NexusRoute, OmniRoute or AI.
 - Zero console errors. Keep the document complete, valid, responsive and under 60,000 characters.
-"""
+""" + "\n\n" + BUILDER_LEGAL_RULES
 
 APP_BUILDING_RULES: Final = """You build one complete, working single-page web app for the owner. Return ONLY one complete self-contained HTML document. Start with <!DOCTYPE html>, end with </html>, no markdown fences, no commentary before or after.
 
@@ -254,7 +256,7 @@ SELF-REVIEW PASS: JUDGE AS A PRODUCT DESIGNER AND QA ENGINEER
 - Check the phone layout carefully: on load at 390px the sidebar must be hidden or off-canvas, not stacked above the main workspace. The menu button must open and close it, have an aria-label and aria-expanded, and any nav click must close the overlay. Icon-only buttons must all have aria-label.
 - Keep what already works. Never remove required features, sample data or working scripts. Do not shorten the app to hide problems.
 - Return ONLY the complete corrected HTML document, under 60,000 characters, starting with <!DOCTYPE html> and ending with </html>. No markdown fences and no notes.
-"""
+""" + "\n\n" + BUILDER_LEGAL_RULES
 
 SITE_REVIEW_RULES: Final = (
     WEBSITE_BUILDING_RULES
