@@ -95,6 +95,14 @@ ARG NODE_DIST_URL=
 # only phase Next telemetry can fire.
 ENV NEXT_TELEMETRY_DISABLED=1
 
+# NexusCore deploy: Railway Free limits docker builds to 10 minutes. The full
+# dashboard bundle alone takes over 5 minutes to compile on the builder, so
+# build the API only (every /api/* and /v1/* route is kept; dashboard pages are
+# stubbed). Pass --build-arg OMNIROUTE_BUILD_BACKEND_ONLY=0 for a full UI build
+# (for example on a paid Railway plan with a longer build timeout).
+ARG OMNIROUTE_BUILD_BACKEND_ONLY=1
+ENV OMNIROUTE_BUILD_BACKEND_ONLY=$OMNIROUTE_BUILD_BACKEND_ONLY
+
 # Build tools for native module compilation
 # apt-get update needed here because base's rm -rf clears the shared cache
 RUN \
@@ -166,10 +174,7 @@ RUN \
 # never at build time. Turbopack compiles in native Rust memory that lives outside the
 # V8 heap, so OMNIROUTE_BUILD_MEMORY_MB cannot bound it and a memory-constrained
 # build host gets SIGKILLed by the cgroup OOM killer with no error message.
-# NexusCore deploy: default to Turbopack so the router build fits inside
-# Railway Free's 10-minute build limit. Set --build-arg OMNIROUTE_USE_TURBOPACK=0
-# to return to webpack.
-ARG OMNIROUTE_USE_TURBOPACK=1
+ARG OMNIROUTE_USE_TURBOPACK=0
 ENV OMNIROUTE_USE_TURBOPACK="${OMNIROUTE_USE_TURBOPACK}"
 
 # Next.js basePath is fixed at build time; pass OMNIROUTE_BASE_PATH here when the
