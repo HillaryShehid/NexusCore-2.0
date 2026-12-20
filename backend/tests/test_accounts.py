@@ -15,7 +15,13 @@ from app.api.status import get_status_gateway
 from app.core.config import settings
 from app.db import connect, initialize
 from app.main import create_app
-from app.services.auth_store import LOCAL_USER_ID, UserStore, verify_password
+from app.services.auth_store import (
+    LOCAL_USER_ID,
+    SESSION_COOKIE,
+    SESSION_COOKIE_MAX_AGE,
+    UserStore,
+    verify_password,
+)
 from app.services.chat_store import ChatStore
 from app.services.key_vault import MAGIC, EncryptedKeyCodec, KeyVaultError
 from app.services.memory_store import MemoryStore
@@ -752,3 +758,110 @@ def test_an_older_database_gains_the_tour_columns(tmp_path) -> None:
 
     assert {"tour_status", "tour_step"} <= columns
     assert (row["tour_status"], row["tour_step"]) == ("not_started", 0)
+
+
+@pytest.mark.anyio
+async def test_sign_in_cookie_lasts_400_days_with_existing_flags(tmp_path) -> None:
+    app, _, _, _ = build_hosted(tmp_path)
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="https://test"
+    ) as client:
+        created = await client.post(
+            "/api/auth/signup",
+            json={
+                "email": "sauda@example.com",
+                "password": "a-good-password",
+                "setup_token": "test-setup-code",
+            },
+        )
+        signed = await client.post(
+            "/api/auth/signin",
+            json={"email": "sauda@example.com", "password": "a-good-password"},
+        )
+
+    assert created.status_code == 201
+    assert signed.status_code == 200
+    header = signed.headers.get("set-cookie", "")
+    lowered = header.lower()
+    assert lowered.startswith(f"{SESSION_COOKIE}=")
+    assert SESSION_COOKIE_MAX_AGE == 34560000
+    assert "max-age=34560000" in lowered
+    assert "httponly" in lowered
+    assert "secure" in lowered
+    assert "samesite=none" in lowered
+    assert "path=/" in lowered
+
+
+@pytest.mark.anyio
+async def test_authenticated_request_and_session_check_renew_cookie_without_rotating(
+    tmp_path,
+) -> None:
+    app, _, _, database = build_hosted(tmp_path)
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="https://test"
+    ) as client:
+        created = await client.post(
+            "/api/auth/signup",
+            json={
+                "email": "sauda@example.com",
+                "password": "a-good-password",
+                "setup_token": "test-setup-code",
+            },
+        )
+        token = created.json()["token"]
+        # Simulate an older stored session that is close to its expiry.
+        soon = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat(
+            timespec="seconds"
+        )
+        with closing(sqlite3.connect(database)) as connection:
+            connection.execute("UPDATE sessions SET expires_at = ?", (soon,))
+            connection.commit()
+
+        me = await client.get("/api/auth/me")
+        session = await client.get("/api/auth/session")
+
+    assert me.status_code == 200
+    assert me.json()["email"] == "sauda@example.com"
+    for response in (me, session):
+        header = response.headers.get("set-cookie", "")
+        lowered = header.lower()
+        assert header.startswith(f"{SESSION_COOKIE}={token}")
+        assert "max-age=34560000" in lowered
+        assert "httponly" in lowered
+        assert "secure" in lowered
+        assert "samesite=none" in lowered
+        assert "path=/" in lowered
+    assert session.status_code == 200
+    assert session.json()["token"] == token
+    assert session.json()["user"]["email"] == "sauda@example.com"
+
+    # The session id was not rotated and its stored expiry moved forward.
+    with closing(sqlite3.connect(database)) as connection:
+        rows = connection.execute("SELECT expires_at FROM sessions").fetchall()
+    assert len(rows) == 1
+    assert rows[0][0] > (
+        datetime.now(timezone.utc) + timedelta(days=300)
+    ).isoformat(timespec="seconds")
+
+    # A bearer-only request also renews the cookie with the same token.
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="https://test"
+    ) as bearer:
+        renewed = await bearer.get(
+            "/api/auth/me",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+    assert renewed.status_code == 200
+    header = renewed.headers.get("set-cookie", "")
+    assert header.startswith(f"{SESSION_COOKIE}={token}")
+    assert "max-age=34560000" in header.lower()
+
+    # The same session still validates after renewal.
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="https://test"
+    ) as check:
+        again = await check.get(
+            "/api/auth/me", headers={"Authorization": f"Bearer {token}"}
+        )
+    assert again.status_code == 200
+    assert again.json()["email"] == "sauda@example.com"

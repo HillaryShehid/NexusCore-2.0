@@ -35,7 +35,12 @@ from app.db import (
 from app.personality import PERSONALITY_MAX
 
 SESSION_COOKIE = "nexus_session"
-SESSION_DAYS = 30
+# 400 days is the longest lifetime Chrome allows for a cookie.
+SESSION_DAYS = 400
+SESSION_COOKIE_MAX_AGE = SESSION_DAYS * 24 * 60 * 60
+# Extend the stored session only when it is near the end, so a busy account
+# does not write on every request. This also upgrades an older 30-day row.
+SESSION_RENEW_WHEN_DAYS_LEFT = 7
 PASSWORD_MIN = 8
 PASSWORD_MAX = 200
 
@@ -523,7 +528,7 @@ class UserStore:
 
         A repeated sign-in from the same browser sends its token. Reusing that
         row keeps one session per device instead of one row per tap. The expiry
-        is renewed to the same 30-day window a new cookie would get.
+        is renewed to the same long window a new cookie would get.
         """
         now = datetime.now(timezone.utc)
         now_text = now.isoformat(timespec="seconds")
@@ -582,6 +587,26 @@ class UserStore:
                 connection.commit()
                 return None
         return self._user(row)
+
+    def renew_session(self, token: str, days: int = SESSION_DAYS) -> bool:
+        """Slide a valid session expiry forward without changing its token."""
+        if not token:
+            return False
+        now = datetime.now(timezone.utc)
+        now_text = now.isoformat(timespec="seconds")
+        window = max(1, days)
+        expires = (now + timedelta(days=window)).isoformat(timespec="seconds")
+        threshold = (
+            now + timedelta(days=max(0, window - SESSION_RENEW_WHEN_DAYS_LEFT))
+        ).isoformat(timespec="seconds")
+        with closing(connect(self.path)) as connection:
+            cursor = connection.execute(
+                "UPDATE sessions SET expires_at = ?"
+                " WHERE token_hash = ? AND expires_at > ? AND expires_at <= ?",
+                (expires, _token_hash(token), now_text, threshold),
+            )
+            connection.commit()
+        return int(cursor.rowcount or 0) > 0
 
     def delete_session(self, token: str) -> None:
         if not token:

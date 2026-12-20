@@ -26,7 +26,7 @@ from app.services.clock import DEFAULT_TIMEZONE
 from app.personality import PERSONALITY_MAX
 from app.services.auth_store import (
     SESSION_COOKIE,
-    SESSION_DAYS,
+    SESSION_COOKIE_MAX_AGE,
     EmailTakenError,
     InvalidCredentialsError,
     UserStore,
@@ -158,40 +158,49 @@ def _token(request: Request) -> str:
     return _cookie_token(request)
 
 
-def _viewer(request: Request, store: UserStore) -> AuthUser | None:
-    """The signed-in person, the local owner, or None on a hosted install."""
+def _viewer(request: Request, store: UserStore) -> tuple[AuthUser | None, str]:
+    """The signed-in person and the valid token, or the local owner."""
     token = _token(request)
     if token:
         user = store.user_for_token(token)
         if user is not None:
-            return _as_user(user)
+            return _as_user(user), token
     if request.app.state.auth_required:
-        return None
-    return _local_user(store)
+        return None, ""
+    return _local_user(store), ""
 
 
 def get_current_user(
-    request: Request, store: UserStore = Depends(get_user_store)
+    request: Request,
+    response: Response,
+    store: UserStore = Depends(get_user_store),
 ) -> AuthUser:
     """The signed-in person, or the local owner on a local install.
 
     Hosted installs set auth_required. A request without a valid token is then
     refused before any conversation, reminder, memory or key code runs.
     """
-    user = _viewer(request, store)
+    user, token = _viewer(request, store)
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Sign in to use Nexus.",
         )
+    if token:
+        _renew_session_cookie(response, request, store, token)
     return user
 
 
 def current_user_or_none(
-    request: Request, store: UserStore = Depends(get_user_store)
+    request: Request,
+    response: Response,
+    store: UserStore = Depends(get_user_store),
 ) -> AuthUser | None:
     """For a route that refuses with 403 instead of asking for sign-in."""
-    return _viewer(request, store)
+    user, token = _viewer(request, store)
+    if user is not None and token:
+        _renew_session_cookie(response, request, store, token)
+    return user
 
 
 def _optional_user(request: Request, store: UserStore) -> AuthUser | None:
@@ -221,13 +230,24 @@ def _set_session_cookie(response: Response, request: Request, token: str) -> Non
     response.set_cookie(
         key=SESSION_COOKIE,
         value=token,
-        max_age=SESSION_DAYS * 24 * 60 * 60,
+        max_age=SESSION_COOKIE_MAX_AGE,
         httponly=True,
         secure=secure,
         samesite=same_site,
         path="/",
     )
     response.headers["Cache-Control"] = "no-store"
+
+
+def _renew_session_cookie(
+    response: Response, request: Request, store: UserStore, token: str
+) -> None:
+    """Slide the session cookie forward without rotating the session id."""
+    try:
+        store.renew_session(token)
+    except Exception:  # noqa: BLE001 - keep the request alive if the write fails
+        logger.exception("Could not extend the stored session expiry.")
+    _set_session_cookie(response, request, token)
 
 
 def _session_response(
@@ -270,6 +290,8 @@ def session_info(
     user = _optional_user(request, store)
     if user is None and not request.app.state.auth_required:
         user = _local_user(store)
+    elif user is not None and presented:
+        _renew_session_cookie(response, request, store, presented)
     # Do not let a shared cache serve one person's session to another.
     response.headers["Cache-Control"] = "no-store"
     return _session_response(
