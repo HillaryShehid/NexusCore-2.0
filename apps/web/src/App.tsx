@@ -79,7 +79,7 @@ function RealWorkspace() {
 
   return (
     <AuthGate
-      errorFallback={isHome ? landing : undefined}
+      immediate={isHome || isLogin}
       loadingFallback={isHome ? <LandingBoot /> : undefined}
       unauthenticated={
         isLogin

@@ -522,7 +522,7 @@ describe('NexusCore navigation', () => {
     fireEvent.change(screen.getByLabelText('Password'), {
       target: { value: 'a-long-password' },
     })
-    fireEvent.change(screen.getByLabelText('Setup code'), {
+    fireEvent.change(await screen.findByLabelText('Setup code'), {
       target: { value: 'server-setup-code' },
     })
     fireEvent.click(screen.getByRole('radio', { name: /Builder/i }))

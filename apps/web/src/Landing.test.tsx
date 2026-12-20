@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { appRoutes } from './App'
@@ -141,6 +141,12 @@ describe('public landing, login and protected routes', () => {
 
     expect(document.querySelector('.nx-landing')).not.toBeNull()
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    // The original HoloCore orb sits inside the hero beside the copy and CTA,
+    // and it can be dragged. The wireframe cage scene is gone.
+    const orb = screen.getByRole('group', { name: /Nexus core orb/i })
+    expect(orb).toHaveClass('nx-landing-orb')
+    expect(orb.querySelector('[data-testid="landing-orb-core"]')).not.toBeNull()
+    expect(document.querySelector('.nx-landing-hero-canvas')).toBeNull()
     const skip = screen.getByRole('link', { name: 'Skip to content' })
     expect(skip).toHaveAttribute('href', '#main')
     const main = screen.getByRole('main')
@@ -159,38 +165,55 @@ describe('public landing, login and protected routes', () => {
     )
   })
 
-  it('shows a neutral boot, not the sign-in screen, while / checks the session', async () => {
+  it('renders the landing page at once while the session check is still pending', async () => {
     let resolveSession: ((value: Response) => void) | undefined
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        () =>
-          new Promise<Response>((resolve) => {
-            resolveSession = resolve
-          }),
-      ),
+    const fetchMock = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveSession = resolve
+        }),
     )
+    vi.stubGlobal('fetch', fetchMock)
     renderAt('/')
 
-    expect(screen.getByRole('status')).toHaveTextContent('NexusCore')
-    expect(
-      screen.queryByRole('heading', { name: 'Sign in to NexusCore' }),
-    ).not.toBeInTheDocument()
-    expect(screen.queryByText('Your Nexus.')).not.toBeInTheDocument()
-
-    await act(async () => {
-      resolveSession?.(jsonResponse(loggedOutSession))
-    })
+    // The static bundle paints the real landing page without waiting for the
+    // backend. No boot screen and no sign-in screen block it.
     expect(
       await screen.findByRole('heading', {
         level: 1,
         name: /your work,\s*in one place/i,
       }),
     ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Try the demo' })).toHaveAttribute(
+      'href',
+      '/demo',
+    )
+    expect(screen.queryByText('Checking your session…')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'Sign in to NexusCore' }),
+    ).not.toBeInTheDocument()
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/auth/session',
+        expect.objectContaining({ credentials: 'include' }),
+      ),
+    )
+
+    await act(async () => {
+      resolveSession?.(jsonResponse(loggedOutSession))
+    })
+    expect(
+      screen.getByRole('heading', {
+        level: 1,
+        name: /your work,\s*in one place/i,
+      }),
+    ).toBeInTheDocument()
   })
 
-  it('keeps the landing page available when the session check fails', async () => {
-    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('offline'))))
+  it('keeps the landing page available and shows a waking note with Retry when the session check fails', async () => {
+    const fetchMock = vi.fn(() => Promise.reject(new Error('offline')))
+    vi.stubGlobal('fetch', fetchMock)
     renderAt('/')
 
     expect(
@@ -204,6 +227,69 @@ describe('public landing, login and protected routes', () => {
       'href',
       '/login',
     )
+
+    // One automatic retry happens before the inline waking note appears.
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    const note = await screen.findByRole('status')
+    expect(note).toHaveTextContent(/waking up/i)
+    const retry = screen.getByRole('button', { name: 'Retry' })
+
+    fireEvent.click(retry)
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4))
+    expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument()
+  })
+
+  it('renders the sign-in page at once while the session check is still pending', async () => {
+    let resolveSession: ((value: Response) => void) | undefined
+    const fetchMock = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveSession = resolve
+        }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    renderAt('/login')
+
+    expect(
+      screen.getByRole('heading', { name: 'Sign in to NexusCore' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Continue with Google/i })).toBeInTheDocument()
+    expect(screen.queryByText('Checking your session…')).not.toBeInTheDocument()
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    await act(async () => {
+      resolveSession?.(jsonResponse(loggedOutSession))
+    })
+    expect(
+      await screen.findByRole('heading', { name: 'Sign in to NexusCore' }),
+    ).toBeInTheDocument()
+  })
+
+  it('shows a light skeleton, not a full sign-in screen, on a protected deep link while checking', async () => {
+    let resolveSession: ((value: Response) => void) | undefined
+    const fetchMock = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveSession = resolve
+        }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const { router } = renderAt('/help')
+
+    const skeleton = screen.getByRole('status')
+    expect(skeleton).toHaveTextContent('Checking your session…')
+    expect(skeleton).toHaveClass('auth-boot')
+    expect(screen.queryByText('Your Nexus.')).not.toBeInTheDocument()
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    await act(async () => {
+      resolveSession?.(jsonResponse(loggedOutSession))
+    })
+    expect(
+      await screen.findByRole('heading', { name: 'Sign in to NexusCore' }),
+    ).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/login')
+    expect(router.state.location.state).toEqual({ from: '/help' })
   })
 
   it('renders the sign-in screen at /login for a logged-out visitor', async () => {

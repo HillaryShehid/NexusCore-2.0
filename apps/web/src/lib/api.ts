@@ -1115,6 +1115,12 @@ function storeAuthToken(token: string): void {
 type RequestOptions = {
   // A wrong password must not erase a token that is already signed in.
   keepTokenOn401?: boolean
+  // Abort one attempt after this many milliseconds.
+  timeoutMs?: number
+  // Total automatic retries for this call. When set, the cold-start policy
+  // is replaced by this count and retryDelayMs.
+  retries?: number
+  retryDelayMs?: number
 }
 
 /** The public /demo route swaps this transport in behind request(). */
@@ -1161,20 +1167,32 @@ async function request<T>(
     headers.set('Authorization', `Bearer ${token}`)
   }
 
-  const maxAttempts = COLD_START_RETRY_DELAYS_MS.length + 1
+  const customRetry = options.retries !== undefined
+  const maxAttempts = customRetry
+    ? Math.max(1, options.retries ?? 0) + 1
+    : COLD_START_RETRY_DELAYS_MS.length + 1
+  const wakingMessage = 'Nexus is waking up. Wait a few seconds and try again.'
   let response: Response | null = null
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    const timeoutMs = options.timeoutMs
+    const controller =
+      timeoutMs && typeof AbortController !== 'undefined'
+        ? new AbortController()
+        : null
+    let timer: ReturnType<typeof setTimeout> | undefined
+    if (controller) {
+      timer = setTimeout(() => controller.abort(), timeoutMs)
+    }
     try {
       const candidate = await fetch(apiUrl(path), {
         credentials: 'include',
         ...init,
         headers,
+        ...(controller ? { signal: controller.signal } : {}),
       })
       if (COLD_START_RETRY_STATUSES.has(candidate.status)) {
         if (attempt === maxAttempts - 1) {
-          throw new ApiError(
-            'Nexus is waking up. Wait a few seconds and try again.',
-          )
+          throw new ApiError(wakingMessage)
         }
       } else {
         response = candidate
@@ -1184,16 +1202,23 @@ async function request<T>(
       if (cause instanceof ApiError) {
         throw cause
       }
-      if (cause instanceof Error && cause.name === 'AbortError') {
+      // A caller's own abort (no timeout set) passes straight through.
+      if (cause instanceof Error && cause.name === 'AbortError' && !controller) {
         throw cause
       }
       if (attempt === maxAttempts - 1) {
         throw new ApiError(
-          'Cannot reach the Nexus backend. Check the backend address and that it is running. On a free host, the service may be waking up; try again in a few seconds.',
+          customRetry
+            ? wakingMessage
+            : 'Cannot reach the Nexus backend. Check the backend address and that it is running. On a free host, the service may be waking up; try again in a few seconds.',
         )
       }
+    } finally {
+      if (timer !== undefined) clearTimeout(timer)
     }
-    await coldStartWait(COLD_START_RETRY_DELAYS_MS[attempt])
+    await coldStartWait(
+      customRetry ? (options.retryDelayMs ?? 300) : COLD_START_RETRY_DELAYS_MS[attempt],
+    )
   }
   if (!response) {
     throw new ApiError(
@@ -1238,12 +1263,21 @@ export function browserTimezone(): string {
   }
 }
 
+// The session check never hangs the page: one short attempt, one automatic
+// retry, then an inline "waking up" note with a Retry button.
+const SESSION_TIMEOUT_MS = 7000
+const SESSION_RETRY_DELAY_MS = 300
+
 export async function getAuthSession(): Promise<AuthSession> {
   consumeOAuthHandoff()
   if (isDemoMode()) {
     return request<AuthSession>('/api/auth/session')
   }
-  const session = await request<AuthSession>('/api/auth/session')
+  const session = await request<AuthSession>('/api/auth/session', undefined, {
+    timeoutMs: SESSION_TIMEOUT_MS,
+    retries: 1,
+    retryDelayMs: SESSION_RETRY_DELAY_MS,
+  })
   if (session.token) {
     storeAuthToken(session.token)
   } else if (readAuthToken()) {

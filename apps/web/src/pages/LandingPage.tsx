@@ -1,19 +1,8 @@
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useRef,
-} from 'react'
+import { useRef } from 'react'
 import { Link } from 'react-router-dom'
 import BrandMark from '../components/BrandMark'
-import { loadGsap, useReducedMotion } from '../lib/motion'
-import type { NexusSceneHandle } from '../landing/nexusScene'
+import LandingOrb from '../landing/LandingOrb'
 import '../styles/19-landing.css'
-
-// The three.js scene is its own chunk. The landing markup and styles load
-// first; three.js and the scene graph only arrive when this boundary renders.
-const NexusHero = lazy(() => import('../landing/NexusHero'))
 
 type Chapter = {
   id: 'chat' | 'router' | 'business' | 'websites'
@@ -21,6 +10,7 @@ type Chapter = {
   label: string
   title: string
   body: string
+  points: string[]
 }
 
 const CHAPTERS: Chapter[] = [
@@ -30,6 +20,11 @@ const CHAPTERS: Chapter[] = [
     label: 'Chat',
     title: 'Talk to Nexus. Keep the thread.',
     body: 'Ask in plain words. Nexus remembers the conversation, keeps your reminders and saves only the facts you choose. No new tab and no lost context.',
+    points: [
+      'Keeps the thread and your reminders',
+      'Saves only the facts you choose',
+      'No new tab and no lost context',
+    ],
   },
   {
     id: 'router',
@@ -37,6 +32,11 @@ const CHAPTERS: Chapter[] = [
     label: 'NexusRoute',
     title: 'NexusRoute picks the model.',
     body: 'One request goes to the model that fits the task. NexusRoute handles key limits and failover, and shows which route answered.',
+    points: [
+      'Picks the model that fits the task',
+      'Handles key limits and failover',
+      'Shows which route answered',
+    ],
   },
   {
     id: 'business',
@@ -44,6 +44,11 @@ const CHAPTERS: Chapter[] = [
     label: 'Business',
     title: 'Calls, follow-ups and money, together.',
     body: 'Log a call, see who is due and check payments beside the records they came from. Every number is counted from your own records.',
+    points: [
+      'Calls and follow-ups in one list',
+      'Payments beside the records they came from',
+      'Every number counted from your own records',
+    ],
   },
   {
     id: 'websites',
@@ -51,178 +56,150 @@ const CHAPTERS: Chapter[] = [
     label: 'Websites',
     title: 'From a prompt to a live page.',
     body: 'Describe the site you need, keep the spec and track the sites you run. Everything sits next to the work that made it.',
+    points: [
+      'Describe the site you need',
+      'Keep the spec next to the build',
+      'Track every site you run',
+    ],
   },
 ]
 
-const ROUTE_PROVIDERS = ['OpenRouter', 'Groq', 'Gemini', 'Ollama']
+const ROUTE_ROWS = [
+  { name: 'OpenRouter', state: 'Key limit', tone: '' },
+  { name: 'Groq', state: 'Answered', tone: 'is-answered' },
+  { name: 'Gemini', state: 'Next', tone: '' },
+  { name: 'Ollama', state: 'Local', tone: '' },
+]
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value))
-}
+function ChapterVisual({ id }: { id: Chapter['id'] }) {
+  if (id === 'chat') {
+    return (
+      <div aria-hidden="true" className="nx-landing-visual nx-landing-visual-chat">
+        <div className="nx-landing-visual-head">
+          <span>Chat</span>
+          <span className="nx-landing-visual-tag">Remembered</span>
+        </div>
+        <div className="nx-landing-chat-thread">
+          <p className="nx-landing-bubble nx-landing-bubble-user">
+            Remind me to call Sara at 4.
+          </p>
+          <p className="nx-landing-bubble nx-landing-bubble-bot">
+            Saved. I will remind you at 16:00 and keep the thread here.
+          </p>
+        </div>
+        <div className="nx-landing-chips">
+          <span className="nx-landing-chip">Reminder · 16:00</span>
+          <span className="nx-landing-chip">Memory saved</span>
+          <span className="nx-landing-chip">One thread</span>
+        </div>
+      </div>
+    )
+  }
 
-/** CSS-only stand-in shown while the 3D chunk loads or when WebGL is missing. */
-function HeroFallback() {
+  if (id === 'router') {
+    return (
+      <div aria-hidden="true" className="nx-landing-visual nx-landing-visual-router">
+        <div className="nx-landing-visual-head">
+          <span>NexusRoute</span>
+          <span className="nx-landing-visual-tag">Answered</span>
+        </div>
+        <div className="nx-landing-route-steps">
+          <span>Request</span>
+          <b>→</b>
+          <span>NexusRoute</span>
+          <b>→</b>
+          <span>Best model</span>
+        </div>
+        <ul className="nx-landing-route-rows">
+          {ROUTE_ROWS.map((row) => (
+            <li key={row.name}>
+              <BrandMark name={row.name} size={17} />
+              <span className="nx-landing-route-name">{row.name}</span>
+              <span className={`nx-landing-route-state ${row.tone}`.trim()}>
+                {row.state}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    )
+  }
+
+  if (id === 'business') {
+    return (
+      <div aria-hidden="true" className="nx-landing-visual nx-landing-visual-business">
+        <div className="nx-landing-visual-head">
+          <span>Business</span>
+          <span className="nx-landing-visual-tag">From your records</span>
+        </div>
+        <div className="nx-landing-stats">
+          <div className="nx-landing-stat">
+            <strong>3</strong>
+            <span>Calls this week</span>
+          </div>
+          <div className="nx-landing-stat">
+            <strong>1</strong>
+            <span>Payment due</span>
+          </div>
+        </div>
+        <ul className="nx-landing-ledger">
+          <li>
+            <span className="nx-landing-ledger-title">Call with Sara</span>
+            <span className="nx-landing-ledger-meta">Follow-up Friday</span>
+          </li>
+          <li>
+            <span className="nx-landing-ledger-title">Invoice #1042</span>
+            <span className="nx-landing-ledger-meta is-paid">Paid</span>
+          </li>
+          <li>
+            <span className="nx-landing-ledger-title">Invoice #1043</span>
+            <span className="nx-landing-ledger-meta">Due in 5 days</span>
+          </li>
+        </ul>
+      </div>
+    )
+  }
+
   return (
-    <div
-      aria-hidden="true"
-      className="nx-landing-hero-fallback"
-      data-hero="pending"
-    >
-      <span className="nx-landing-fallback-core" />
-      <span className="nx-landing-fallback-ring nx-landing-fallback-ring-a" />
-      <span className="nx-landing-fallback-ring nx-landing-fallback-ring-b" />
-      <span className="nx-landing-fallback-bead" />
+    <div aria-hidden="true" className="nx-landing-visual nx-landing-visual-websites">
+      <div className="nx-landing-visual-head">
+        <span>Websites</span>
+        <span className="nx-landing-visual-tag">Live</span>
+      </div>
+      <div className="nx-landing-browser-bar">
+        <span className="nx-landing-browser-dots">
+          <span />
+          <span />
+          <span />
+        </span>
+        <span className="nx-landing-browser-url">your-site.example</span>
+      </div>
+      <div className="nx-landing-page-preview">
+        <strong>Bakery landing page</strong>
+        <p>Fresh bread, daily. Order before noon.</p>
+        <div className="nx-landing-wire">
+          <span />
+          <span />
+          <span />
+        </div>
+        <div className="nx-landing-page-blocks">
+          <span />
+          <span />
+          <span />
+        </div>
+      </div>
     </div>
   )
 }
 
 export default function LandingPage() {
-  const rootRef = useRef<HTMLDivElement>(null)
-  const heroRef = useRef<NexusSceneHandle | null>(null)
-  const activeScene = useRef({ chapter: 0, progress: 0 })
-  const reducedMotion = useReducedMotion()
-
-  const applyScene = useCallback((chapter: number, progress: number) => {
-    activeScene.current = { chapter, progress }
-    heroRef.current?.setChapter(chapter, progress)
-  }, [])
-
-  const connectHero = useCallback((scene: NexusSceneHandle | null) => {
-    heroRef.current = scene
-    if (scene) {
-      scene.setChapter(
-        activeScene.current.chapter,
-        activeScene.current.progress,
-      )
-    }
-  }, [])
-
-  // ScrollTrigger directs camera, lights and form. Sections stay pinned with
-  // CSS sticky so no pin-spacer layout shift is needed; reduced motion skips
-  // all GSAP work and shows a static hero with normally flowing sections.
-  useEffect(() => {
-    if (reducedMotion) return
-    const root = rootRef.current
-    if (!root) return
-    // jsdom and a page with no scrollable content do not need ScrollTrigger.
-    // This also keeps GSAP's global scroll listeners out of unrelated tests.
-    if (document.documentElement.scrollHeight <= window.innerHeight + 1) return
-
-    let cancelled = false
-    const cleanups: (() => void)[] = []
-    const chapters = Array.from(
-      root.querySelectorAll<HTMLElement>('.nx-landing-chapter'),
-    )
-    const cards = Array.from(
-      root.querySelectorAll<HTMLElement>('.nx-landing-reveal'),
-    )
-
-    const updateScene = () => {
-      if (chapters.length === 0) return
-      const center = window.innerHeight * 0.5
-      let chapter = 0
-      let progress = 0
-      let found = false
-
-      chapters.forEach((section, index) => {
-        const rect = section.getBoundingClientRect()
-        if (rect.top <= center && rect.bottom >= center) {
-          found = true
-          chapter = index + 1
-          const scrollable = Math.max(1, rect.height - window.innerHeight)
-          progress = clamp(-rect.top / scrollable, 0, 1)
-        }
-      })
-
-      if (!found) {
-        const first = chapters[0].getBoundingClientRect()
-        const last = chapters[chapters.length - 1].getBoundingClientRect()
-        if (center < first.top) {
-          chapter = 0
-          progress =
-            clamp(
-              window.scrollY / Math.max(1, window.innerHeight),
-              0,
-              1,
-            ) * 0.2
-        } else if (center > last.bottom) {
-          chapter = chapters.length
-          progress = 1
-        }
-      }
-
-      applyScene(chapter, progress)
-    }
-
-    void loadGsap()
-      .then(({ gsap, ScrollTrigger }) => {
-        if (cancelled) return
-
-        const master = ScrollTrigger.create({
-          trigger: root,
-          start: 'top top',
-          end: 'bottom bottom',
-          onUpdate: updateScene,
-          onRefresh: updateScene,
-        })
-        cleanups.push(() => master.kill())
-        updateScene()
-
-        for (const card of cards) {
-          const section = card.closest<HTMLElement>('.nx-landing-chapter')
-          const tween = gsap.fromTo(
-            card,
-            { autoAlpha: 0, y: 30 },
-            {
-              autoAlpha: 1,
-              y: 0,
-              duration: 0.8,
-              ease: 'power3.out',
-              scrollTrigger: {
-                trigger: section ?? card,
-                start: 'top 72%',
-                once: true,
-              },
-            },
-          )
-          cleanups.push(() => {
-            tween.scrollTrigger?.kill()
-            // A runtime reduced-motion change must not leave a card at the
-            // fromTo start state (opacity 0, shifted down).
-            tween.revert()
-            tween.kill()
-          })
-        }
-
-        ScrollTrigger.refresh()
-      })
-      .catch(() => undefined)
-
-    const onResize = () => updateScene()
-    window.addEventListener('resize', onResize, { passive: true })
-
-    return () => {
-      cancelled = true
-      window.removeEventListener('resize', onResize)
-      for (const cleanup of cleanups) cleanup()
-    }
-  }, [applyScene, reducedMotion])
+  const heroRef = useRef<HTMLElement>(null)
 
   return (
-    <div
-      className="nx-landing"
-      data-reduced-motion={reducedMotion ? 'true' : 'false'}
-      ref={rootRef}
-    >
+    <div className="nx-landing">
       <a className="nx-skip-link" href="#main">
         Skip to content
       </a>
-      <div aria-hidden="true" className="nx-landing-canvas">
-        <Suspense fallback={<HeroFallback />}>
-          <NexusHero onReady={connectHero} />
-        </Suspense>
-      </div>
-      <div aria-hidden="true" className="nx-landing-scrim" />
 
       <header className="nx-landing-header">
         <Link
@@ -250,7 +227,7 @@ export default function LandingPage() {
       </header>
 
       <main className="nx-landing-main" id="main" tabIndex={-1}>
-        <section className="nx-landing-hero" id="top">
+        <section className="nx-landing-hero" id="top" ref={heroRef}>
           <div className="nx-landing-hero-copy">
             <p className="nx-landing-eyebrow">
               <span aria-hidden="true" className="nx-landing-dot" />
@@ -302,6 +279,7 @@ export default function LandingPage() {
               <li>No install</li>
             </ul>
           </div>
+          <LandingOrb heroRef={heroRef} />
           <div aria-hidden="true" className="nx-landing-index">
             <span>01 / Chat</span>
             <span>02 / NexusRoute</span>
@@ -325,28 +303,20 @@ export default function LandingPage() {
               <span aria-hidden="true" className="nx-landing-chapter-ghost">
                 {chapter.index}
               </span>
-              <article className="nx-landing-card nx-landing-reveal">
+              <article className="nx-landing-card">
                 <p className="nx-landing-card-index">
                   <span>{chapter.index}</span>
                   {chapter.label}
                 </p>
                 <h2>{chapter.title}</h2>
                 <p className="nx-landing-card-body">{chapter.body}</p>
-
-                {chapter.id === 'router' && (
-                  <ul
-                    aria-label="Providers NexusRoute can use"
-                    className="nx-landing-route-marks"
-                  >
-                    {ROUTE_PROVIDERS.map((provider) => (
-                      <li key={provider}>
-                        <BrandMark name={provider} size={17} />
-                        <span>{provider}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                <ul className="nx-landing-points">
+                  {chapter.points.map((point) => (
+                    <li key={point}>{point}</li>
+                  ))}
+                </ul>
               </article>
+              <ChapterVisual id={chapter.id} />
             </div>
           </section>
         ))}

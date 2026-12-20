@@ -682,3 +682,126 @@
   }
 }
 
+/* Light skeleton for protected pages while the session check runs. Public
+   pages (landing and sign-in) render at once and never show this. */
+.auth-boot {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 16px;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: 24px;
+  background:
+    radial-gradient(60% 60% at 50% 40%, rgba(30, 134, 124, 0.14), transparent 70%),
+    #020809;
+  color: #8fb0ad;
+}
+
+.auth-boot-card {
+  display: grid;
+  gap: 12px;
+  width: min(360px, 84vw);
+  padding: 26px;
+  border: 1px solid rgba(238, 244, 242, 0.1);
+  border-radius: 24px;
+  background: rgba(8, 19, 21, 0.86);
+}
+
+.auth-boot-line {
+  display: block;
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    rgba(95, 240, 211, 0.08),
+    rgba(95, 240, 211, 0.2),
+    rgba(95, 240, 211, 0.08)
+  );
+  background-size: 200% 100%;
+  animation: auth-boot-shimmer 1.6s linear infinite;
+}
+
+.auth-boot-line-title {
+  width: 58%;
+  height: 16px;
+}
+
+.auth-boot-line-short {
+  width: 70%;
+}
+
+.auth-boot-text {
+  margin: 0;
+  font-family: var(--mono, monospace);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+@keyframes auth-boot-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* Small inline note shown when the backend is still waking up. */
+.nx-wake-note {
+  position: fixed;
+  z-index: 300;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  left: 50%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 14px;
+  max-width: calc(100vw - 24px);
+  padding: 10px 12px 10px 18px;
+  border: 1px solid rgba(95, 240, 211, 0.3);
+  border-radius: 999px;
+  background: rgba(4, 14, 15, 0.94);
+  color: #cfe8e4;
+  font-size: 12.5px;
+  line-height: 1.35;
+  box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.85);
+  transform: translateX(-50%);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+.nx-wake-retry {
+  flex: none;
+  min-height: 32px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--teal);
+  color: #031310;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.nx-wake-retry:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+@media (max-width: 520px) {
+  .nx-wake-note {
+    padding: 12px 14px;
+    border-radius: 20px;
+    text-align: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-boot-line {
+    animation: none;
+  }
+}
+

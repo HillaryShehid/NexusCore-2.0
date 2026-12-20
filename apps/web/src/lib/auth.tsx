@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type FormEvent,
   type ReactNode,
@@ -92,33 +93,42 @@ function AuthScreen({ children }: { children: ReactNode }) {
   )
 }
 
-function AuthLoading() {
+/** Light skeleton for protected pages while the session check runs. */
+function AuthBoot() {
   return (
-    <AuthScreen>
-      <section className="auth-panel auth-panel-loading" aria-live="polite">
-        <p className="auth-kicker">CHECKING ACCESS</p>
-        <h2>One moment.</h2>
-        <p className="auth-muted">Reading this browser’s session.</p>
-        <span aria-hidden="true" className="auth-loader" />
-      </section>
-    </AuthScreen>
+    <div aria-live="polite" className="auth-boot" role="status">
+      <div aria-hidden="true" className="auth-boot-card">
+        <span className="auth-boot-line auth-boot-line-title" />
+        <span className="auth-boot-line" />
+        <span className="auth-boot-line auth-boot-line-short" />
+      </div>
+      <p className="auth-boot-text">Checking your session…</p>
+    </div>
   )
 }
 
-function AuthProblem({ message, onRetry }: { message: string; onRetry: () => void }) {
+/** Small inline note shown when the backend is still waking up. */
+function WakeNotice({
+  busy,
+  onRetry,
+}: {
+  busy: boolean
+  onRetry: () => void
+}) {
   return (
-    <AuthScreen>
-      <section className="auth-panel">
-        <p className="auth-kicker">CONNECTION PROBLEM</p>
-        <h2>Nexus cannot check your session.</h2>
-        <p className="auth-error" role="alert">
-          {message}
-        </p>
-        <button className="auth-submit" onClick={onRetry} type="button">
-          Try again
-        </button>
-      </section>
-    </AuthScreen>
+    <div className="nx-wake-note" role="status">
+      <span>
+        Nexus is waking up. This can take a few seconds on a free host.
+      </span>
+      <button
+        className="nx-wake-retry"
+        disabled={busy}
+        onClick={onRetry}
+        type="button"
+      >
+        {busy ? 'Checking…' : 'Retry'}
+      </button>
+    </div>
   )
 }
 
@@ -433,23 +443,33 @@ type AuthGateProps = {
   }) => ReactNode
   /** A neutral boot for public routes while the session is read. */
   loadingFallback?: ReactNode
-  /** Keep a public page available when the session check cannot finish. */
-  errorFallback?: ReactNode
+  /**
+   * Public pages (landing and sign-in) render their signed-out view at once,
+   * before the background session check answers. Protected routes keep the
+   * light skeleton until the check settles so a signed-in deep link is not
+   * bounced to /login first.
+   */
+  immediate?: boolean
 }
 
 export function AuthGate({
   children,
   unauthenticated,
   loadingFallback,
-  errorFallback,
+  immediate = false,
 }: AuthGateProps) {
   const [session, setSession] = useState<AuthSession | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [status, setStatus] = useState<'checking' | 'ready' | 'unavailable'>(
+    'checking',
+  )
+  // Set when a check failed once, so a retry keeps the waking note visible.
+  const failedRef = useRef(false)
+  // A sign-in that lands while a background check is in flight wins.
+  const epochRef = useRef(0)
 
   const load = useCallback(async () => {
-    setLoading(true)
-    setError(null)
+    const epoch = epochRef.current
+    setStatus('checking')
     try {
       const hadToken = readAuthToken() !== null
       let next = await getAuthSession()
@@ -457,20 +477,38 @@ export function AuthGate({
         // That token was stale. The cleared token lets a valid cookie through.
         next = await getAuthSession()
       }
+      if (epochRef.current !== epoch) return
+      failedRef.current = false
       setSession(next)
-    } catch (cause) {
-      setError(
-        cause instanceof ApiError
-          ? cause.message
-          : 'Cannot reach the Nexus backend. Check that it is running.',
-      )
-    } finally {
-      setLoading(false)
+      setStatus('ready')
+    } catch {
+      if (epochRef.current !== epoch) return
+      failedRef.current = true
+      setStatus('unavailable')
     }
   }, [])
 
+  // The session check runs in the background after the first paint. The
+  // page renders from the static bundle at once and fills in when it answers.
   useEffect(() => {
-    void load()
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let frame = 0
+    const kick = () => {
+      if (!cancelled) void load()
+    }
+    if (typeof requestAnimationFrame === 'function') {
+      frame = requestAnimationFrame(() => {
+        timer = setTimeout(kick, 0)
+      })
+    } else {
+      timer = setTimeout(kick, 0)
+    }
+    return () => {
+      cancelled = true
+      if (frame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame)
+      if (timer !== undefined) clearTimeout(timer)
+    }
   }, [load])
 
   useEffect(() => {
@@ -485,8 +523,11 @@ export function AuthGate({
   }, [])
 
   const authenticated = useCallback((next: AuthSession) => {
+    epochRef.current += 1
+    failedRef.current = false
     resetModelStatus()
     setSession(next)
+    setStatus('ready')
   }, [])
 
   const signOut = useCallback(async () => {
@@ -537,15 +578,42 @@ export function AuthGate({
     )
   }, [])
 
-  if (loading) {
-    return <>{loadingFallback ?? <AuthLoading />}</>
+  const signedOut = !session || (session.auth_required && !session.user)
+  // Public pages (landing and sign-in) render at once, before any answer from
+  // the backend. A signed-in visitor is moved on as soon as the check answers.
+  const publicView =
+    immediate && unauthenticated && signedOut
+      ? unauthenticated({
+          setupRequired: session?.setup_required ?? false,
+          onAuthenticated: authenticated,
+        })
+      : null
+
+  if (status === 'checking') {
+    return (
+      <>
+        {publicView ?? <>{loadingFallback ?? <AuthBoot />}</>}
+        {failedRef.current && (
+          <WakeNotice busy onRetry={() => void load()} />
+        )}
+      </>
+    )
   }
-  if (error) {
-    if (errorFallback) return <>{errorFallback}</>
-    return <AuthProblem message={error} onRetry={() => void load()} />
+  if (status === 'unavailable') {
+    return (
+      <>
+        {publicView ?? <>{loadingFallback ?? <AuthBoot />}</>}
+        <WakeNotice busy={false} onRetry={() => void load()} />
+      </>
+    )
   }
   if (!session) {
-    return <AuthProblem message="The server did not return a session." onRetry={() => void load()} />
+    return (
+      <>
+        <AuthBoot />
+        <WakeNotice busy={false} onRetry={() => void load()} />
+      </>
+    )
   }
   if (session.auth_required && !session.user) {
     if (unauthenticated) {

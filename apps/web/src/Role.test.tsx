@@ -172,7 +172,7 @@ describe('Signup role question', () => {
     fireEvent.change(screen.getByLabelText('Password'), {
       target: { value: 'a-long-password' },
     })
-    fireEvent.change(screen.getByLabelText('Setup code'), {
+    fireEvent.change(await screen.findByLabelText('Setup code'), {
       target: { value: 'server-setup-code' },
     })
     const submit = screen.getAllByRole('button', { name: 'Create account' })
