@@ -1,3 +1,4 @@
+import { RAILWAY_BACKEND_URL } from './backendConfig'
 import { readStored, setStorageScope, writeStored } from './storage'
 
 export type ChatRole = 'user' | 'assistant'
@@ -1001,11 +1002,15 @@ export type FinderResult = {
   groups: FinderGroup[]
 }
 
-// Same-origin by default: the Vite dev server proxies /api to the FastAPI
-// backend. A split deployment sets VITE_API_BASE_URL at build time.
+// Dev and tests stay same-origin so the Vite proxy works. A production build
+// always carries VITE_API_BASE_URL (validated to the Railway backend in
+// vite.config.ts); if it is somehow missing, fall back to Railway, never Render.
 export function apiBaseUrl(): string {
   const value = import.meta.env.VITE_API_BASE_URL
-  return typeof value === 'string' ? value.trim().replace(/\/+$/, '') : ''
+  const trimmed =
+    typeof value === 'string' ? value.trim().replace(/\/+$/, '') : ''
+  if (trimmed) return trimmed
+  return import.meta.env.PROD ? RAILWAY_BACKEND_URL : ''
 }
 
 export function apiUrl(path: string): string {

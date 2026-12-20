@@ -4453,8 +4453,8 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
     if (id === 'omniroute' && sub === 'status' && method === 'GET') {
       return {
         configured: true,
-        url: 'https://nexus-route.onrender.com',
-        gateway_url: 'https://nexus-route.onrender.com/v1',
+        url: 'https://nexus-route-production.up.railway.app',
+        gateway_url: 'https://nexus-route-production.up.railway.app/v1',
         connected: true,
         auth_ok: true,
         providers: 3,
@@ -4466,7 +4466,7 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
     }
     if (id === 'omniroute' && sub === 'launch' && method === 'POST') {
       return {
-        url: 'https://nexus-route.onrender.com/api/auth/nexus-exchange?token=demo',
+        url: 'https://nexus-route-production.up.railway.app/api/auth/nexus-exchange?token=demo',
         expires_in: 300,
       }
     }

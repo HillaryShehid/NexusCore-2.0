@@ -142,10 +142,9 @@ in place.
 2. Railway router variables:
    - `OMNIROUTE_PUBLIC_URL=https://<railway-route-domain>`
 3. Frontend build and Cloudflare Worker `nexuscore-2-0` (outside this repo):
-   - The deployed bundle currently contains
-     `VITE_API_BASE_URL=https://nexus-backend-rhaj.onrender.com`. Rebuild
-     `apps/web` with `VITE_API_BASE_URL=https://<railway-backend-domain>` and
-     redeploy the Worker. No trailing slash and no `/api`.
+   - Run `node workers/nexus-web/deploy.mjs`. It builds `apps/web` with the
+     Railway backend and fails if any built bundle has a Render host or lacks
+     the Railway URL. No trailing slash and no `/api`.
 4. Cloudflare autonomy cron Worker (`workers/nexus-cron`):
    - `workers/nexus-cron/wrangler.toml`: change `NEXUS_BACKEND_URL` from
      `https://nexus-backend-rhaj.onrender.com` to

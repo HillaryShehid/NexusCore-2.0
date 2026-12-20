@@ -204,7 +204,7 @@ export default function RouterOmniRoutePanel() {
             </button>
           </div>
           <code className="router-endpoint-url">
-            {status?.gateway_url ?? 'https://nexus-route.onrender.com/v1'}
+            {status?.gateway_url ?? 'https://nexus-route-production.up.railway.app/v1'}
           </code>
           <p className="router-muted">
             Point OpenAI-compatible apps at this base URL. Create and manage gateway keys inside

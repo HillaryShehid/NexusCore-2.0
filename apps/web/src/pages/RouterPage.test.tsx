@@ -578,8 +578,8 @@ function installFetch(state: State) {
     if (url.endsWith('/api/router/omniroute/status') && method === 'GET') {
       return jsonResponse({
         configured: true,
-        url: 'https://nexus-route.onrender.com',
-        gateway_url: 'https://nexus-route.onrender.com/v1',
+        url: 'https://nexus-route-production.up.railway.app',
+        gateway_url: 'https://nexus-route-production.up.railway.app/v1',
         connected: true,
         auth_ok: true,
         providers: 3,
@@ -591,7 +591,7 @@ function installFetch(state: State) {
     }
     if (url.endsWith('/api/router/omniroute/launch') && method === 'POST') {
       return jsonResponse({
-        url: 'https://nexus-route.onrender.com/api/auth/nexus-exchange?token=test',
+        url: 'https://nexus-route-production.up.railway.app/api/auth/nexus-exchange?token=test',
         expires_in: 300,
       })
     }

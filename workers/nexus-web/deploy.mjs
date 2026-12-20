@@ -4,9 +4,14 @@
 // deploys, then checks the live HTML and bundle. Redeploys if the live files
 // are not the fresh build.
 import { execFileSync } from 'node:child_process'
-import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import {
+  RAILWAY_URL,
+  RENDER_HOST_PATTERN,
+  bundleProblems,
+} from './bundle-check.mjs'
 
 const WORKER_DIR = dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = join(WORKER_DIR, '..', '..')
@@ -14,9 +19,6 @@ const WEB_DIR = join(REPO_ROOT, 'apps', 'web')
 const WEB_DIST = join(WEB_DIR, 'dist')
 const WORKER_DIST = join(WORKER_DIR, 'dist')
 
-const RAILWAY_URL = 'https://nexus-backend-production-893e2b23.up.railway.app'
-const OLD_RENDER_URL = 'nexus-backend-rhaj.onrender.com'
-const REQUIRED_TEXT = ['auth/google/start']
 const LIVE_ORIGIN = 'https://nexuscore-2-0.hilalinventions.workers.dev'
 const ACCOUNT_ID = 'f4237d98e1afa793538c64605b9f0d72'
 const DEPLOY_ATTEMPTS = 3
@@ -27,14 +29,21 @@ function fail(message) {
 }
 
 function checkBundle(label, bundle) {
-  const missing = []
-  if (!bundle.includes(RAILWAY_URL)) missing.push('Railway backend URL')
-  if (bundle.includes(OLD_RENDER_URL)) missing.push('found old Render URL')
-  for (const text of REQUIRED_TEXT) {
-    if (!bundle.includes(text)) missing.push(text)
+  const problems = bundleProblems(bundle)
+  if (problems.length > 0) {
+    fail(`${label} is wrong (${problems.join(', ')})`)
   }
-  if (missing.length > 0) {
-    fail(`${label} is wrong (${missing.join(', ')})`)
+}
+
+function checkBuiltAssets() {
+  const assetsDir = join(WEB_DIST, 'assets')
+  if (!existsSync(assetsDir)) fail('apps/web/dist/assets was not built')
+  for (const name of readdirSync(assetsDir)) {
+    if (!name.endsWith('.js')) continue
+    const text = readFileSync(join(assetsDir, name), 'utf8')
+    if (RENDER_HOST_PATTERN.test(text)) {
+      fail(`Built asset ${name} contains onrender.com`)
+    }
   }
 }
 
@@ -65,6 +74,7 @@ function build() {
   const bundlePath = join(WEB_DIST, readIndexBundle(indexHtml))
   if (!existsSync(bundlePath)) fail(`bundle ${bundlePath} was not built`)
   checkBundle('Fresh build', readFileSync(bundlePath, 'utf8'))
+  checkBuiltAssets()
 
   cpSync(WEB_DIST, WORKER_DIST, { recursive: true })
   console.log(`Fresh bundle staged: ${readIndexBundle(indexHtml)}`)
@@ -120,11 +130,8 @@ async function checkLive() {
   if (match[1] !== localBundleName) {
     return `live HTML serves ${match[1]} but the fresh build is ${localBundleName}`
   }
-  if (!bundle.includes(RAILWAY_URL)) return 'live bundle has no Railway backend URL'
-  if (bundle.includes(OLD_RENDER_URL)) return 'live bundle has the old Render URL'
-  for (const text of REQUIRED_TEXT) {
-    if (!bundle.includes(text)) return `live bundle has no ${text}`
-  }
+  const problems = bundleProblems(bundle)
+  if (problems.length > 0) return `live bundle is wrong (${problems.join(', ')})`
   return null
 }
 
@@ -156,7 +163,9 @@ async function main() {
   fail(`live site still wrong after ${DEPLOY_ATTEMPTS} deploys`)
 }
 
-main().catch((error) => {
-  console.error(error)
-  process.exit(1)
-})
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(error)
+    process.exit(1)
+  })
+}

@@ -19,8 +19,8 @@ The script:
 
 1. Deletes `apps/web/dist` and `workers/nexus-web/dist` so no old build can leak.
 2. Builds `apps/web` with `VITE_API_BASE_URL` set to the Railway backend.
-3. Checks the fresh bundle has the Railway URL and `auth/google/start`, and has
-   no `nexus-backend-rhaj.onrender.com`.
+3. Checks the fresh bundle has the Railway URL and `auth/google/start`, and that
+   no built JS file contains `onrender.com`.
 4. Copies the fresh build to `workers/nexus-web/dist` and deploys it.
 5. Reads the live HTML and live bundle. If any check fails, it deploys again
    (up to 3 times) and exits non-zero if the live site is still wrong.

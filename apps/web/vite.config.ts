@@ -2,6 +2,7 @@ import { fileURLToPath, URL } from 'node:url'
 import { loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
+import { normalizeApiBaseUrl, resolveBuildApiBaseUrl } from './src/lib/backendConfig'
 
 const threeCore = fileURLToPath(
   new URL('./node_modules/three/build/three.core.js', import.meta.url),
@@ -20,8 +21,19 @@ const holoThreeIsolate: Plugin = {
   },
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
+  const rawApiBase = process.env.VITE_API_BASE_URL ?? env.VITE_API_BASE_URL
+  // Production builds always resolve to the live Railway backend. A missing
+  // env is fine and defaults to Railway; a dead or non-Railway host stops the
+  // build before a bad bundle can exist.
+  const buildApiBase =
+    command === 'build'
+      ? resolveBuildApiBaseUrl(rawApiBase)
+      : normalizeApiBaseUrl(rawApiBase)
+  if (command === 'build') {
+    console.log(`Nexus web API base: ${buildApiBase}`)
+  }
   // Hosted dev previews reach the server under their own hostname. Set
   // NEXUS_ALLOWED_HOSTS to a comma-separated list instead of editing this file.
   const allowedHosts = (process.env.NEXUS_ALLOWED_HOSTS ?? '')
@@ -31,6 +43,12 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react(), holoThreeIsolate],
+    define:
+      command === 'build'
+        ? {
+            'import.meta.env.VITE_API_BASE_URL': JSON.stringify(buildApiBase),
+          }
+        : {},
     resolve: {
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url)),
