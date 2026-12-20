@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
@@ -24,7 +25,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from app.core.config import settings
-from app.db import connect
+from app.db import connect, is_transient_database_error
 from app.services import agentmail_service
 from app.services.agentmail_service import AGENTMAIL_INBOX_ID
 from app.services.autonomy_store import AutonomyStore
@@ -50,6 +51,8 @@ RECENT_WINDOW = timedelta(minutes=20)
 NEW_ITEM_WINDOW = timedelta(hours=24)
 DRAFT_SITTING_AGE = timedelta(minutes=30)
 MAX_NEW_NOTICES_PER_PASS = 40
+# A read-only check retries a short Turso hiccup before it tells the owner.
+PASS_RETRY_DELAYS_SECONDS = (0.5, 1.5)
 
 _AUTOMATED_SKIP_PHRASES = (
     "automated",
@@ -164,6 +167,9 @@ def _deliver_push(
     moment: datetime,
 ) -> None:
     notice_id = int(notice["id"])
+    # A notice that already went out is never pushed a second time.
+    if notice.get("push_status") == "sent" or notice.get("pushed_at"):
+        return
     if notice.get("seen_at"):
         store.set_push_status(notice_id, user_id, "skipped")
         return
@@ -421,20 +427,49 @@ def _run_pass(
             action_label=action_label,
         )
 
-    def guard(area: str, label: str, fn: Callable[[], None]) -> None:
-        try:
-            fn()
-        except Exception as exc:  # noqa: BLE001 - one check must not stop the pass
-            logger.exception("Autonomous pass check failed: %s", area)
-            need(
-                f"pass:{area}:{_hash(str(exc))}",
-                kind="error",
-                priority="normal",
-                title=f"Nexus could not check {label}",
-                body=_short(str(exc), 180),
-                action_url="/",
-                action_label="Open Overview",
-            )
+    def guard(
+        area: str,
+        label: str,
+        fn: Callable[[], None],
+        *,
+        retry_safe: bool = True,
+    ) -> None:
+        attempts = len(PASS_RETRY_DELAYS_SECONDS) + 1 if retry_safe else 1
+        for attempt in range(attempts):
+            try:
+                fn()
+            except Exception as exc:  # noqa: BLE001 - one check must not stop the pass
+                if (
+                    attempt < attempts - 1
+                    and is_transient_database_error(exc)
+                ):
+                    logger.warning(
+                        "Autonomous pass check hit a short database error (%s); "
+                        "retrying attempt %s of %s.",
+                        area,
+                        attempt + 2,
+                        attempts,
+                    )
+                    time.sleep(PASS_RETRY_DELAYS_SECONDS[attempt])
+                    continue
+                logger.exception("Autonomous pass check failed: %s", area)
+                need(
+                    f"pass:{area}",
+                    kind="error",
+                    priority="normal",
+                    title=f"Nexus could not check {label}",
+                    body=_short(str(exc) or "The check failed.", 180),
+                    action_url="/",
+                    action_label="Open Overview",
+                )
+                return
+            # The area is healthy again: clear an older alert for it so a later
+            # real failure can notify once more.
+            try:
+                store.clear_notices(user_id, f"pass:{area}")
+            except Exception:  # noqa: BLE001 - cleanup must not fail the pass
+                logger.exception("Could not clear the old %s pass notice.", area)
+            return
 
     # --------------------------------------------------------------- quotes
     def check_quotes() -> None:
@@ -910,9 +945,11 @@ def _run_pass(
                 action_label="Open Email",
             )
 
-    guard("email", "email", check_email)
+    # Email and researcher can send real messages, so only individual database
+    # calls retry there; they are never re-run as a whole after a failure.
+    guard("email", "email", check_email, retry_safe=False)
     # Researcher runs after email sync so replies and new leads are seen in this pass.
-    guard("researcher", "leads and outreach", check_researcher)
+    guard("researcher", "leads and outreach", check_researcher, retry_safe=False)
 
     # ----------------------------------------------------------- follow-ups
     def check_follow_ups() -> None:

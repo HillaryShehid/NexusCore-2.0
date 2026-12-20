@@ -14,19 +14,28 @@ from __future__ import annotations
 import re
 import sqlite3
 import threading
+import time
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from app.core.config import settings
-from app.libsql_adapter import DatabaseUnavailable, connect_remote
+from app.libsql_adapter import (
+    DatabaseUnavailable,
+    connect_remote,
+    is_transient_error,
+)
 
 LOCAL_USER_ID = "local-owner"
 LOCAL_OWNER_NAME = "Hilal"
 USER_NAME_MAX = 60
 _INIT_LOCK = threading.RLock()
 _INITIALIZED: set[str] = set()
+
+# A health probe retries a short remote hiccup before it says the database is
+# down. The first request after a free-host sleep can fail once.
+HEALTH_RETRY_DELAYS_SECONDS = (0.2, 0.5)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -1313,6 +1322,18 @@ def _initialize(path: str | Path) -> None:
         connection.commit()
 
 
+def is_transient_database_error(exc: BaseException) -> bool:
+    """True for a Turso/libSQL error that a short retry may recover from."""
+    text = str(exc).lower()
+    remote = (
+        isinstance(exc, DatabaseUnavailable)
+        or "turso" in text
+        or "hrana" in text
+        or "libsql" in text
+    )
+    return remote and is_transient_error(text)
+
+
 def database_health() -> DatabaseStatus:
     """Report the selected backend without ever using the local file as a fallback."""
     url, token = _turso_settings()
@@ -1329,15 +1350,24 @@ def database_health() -> DatabaseStatus:
             ),
         )
 
-    try:
-        with closing(connect(settings.database_path)) as connection:
-            connection.execute("SELECT 1").fetchone()
-    except DatabaseUnavailable as exc:
-        return DatabaseStatus(backend="turso", connected=False, detail=str(exc))
-    except Exception as exc:  # noqa: BLE001 - health must return a useful answer
-        return DatabaseStatus(
-            backend="turso",
-            connected=False,
-            detail="Turso database is not reachable. " + _safe_detail(exc, token),
-        )
-    return DatabaseStatus(backend="turso", connected=True)
+    attempts = len(HEALTH_RETRY_DELAYS_SECONDS) + 1
+    for attempt in range(attempts):
+        try:
+            with closing(connect(settings.database_path)) as connection:
+                connection.execute("SELECT 1").fetchone()
+            return DatabaseStatus(backend="turso", connected=True)
+        except DatabaseUnavailable as exc:
+            if attempt < attempts - 1 and is_transient_database_error(exc):
+                time.sleep(HEALTH_RETRY_DELAYS_SECONDS[attempt])
+                continue
+            return DatabaseStatus(backend="turso", connected=False, detail=str(exc))
+        except Exception as exc:  # noqa: BLE001 - health must return a useful answer
+            if attempt < attempts - 1 and is_transient_database_error(exc):
+                time.sleep(HEALTH_RETRY_DELAYS_SECONDS[attempt])
+                continue
+            return DatabaseStatus(
+                backend="turso",
+                connected=False,
+                detail="Turso database is not reachable. " + _safe_detail(exc, token),
+            )
+    return DatabaseStatus(backend="turso", connected=True)  # pragma: no cover

@@ -17,15 +17,17 @@ self.addEventListener('push', (event) => {
 
   const title = data.title || 'Nexus reminder'
   const body = data.body || data.text || 'A reminder is due.'
+  // Use the payload flags. A routine notice must not force renotify or
+  // requireInteraction, so an old or low-priority notice cannot keep ringing.
   const options = {
     body,
     icon: data.icon || '/icons/icon-192.png',
     badge: data.badge || '/icons/icon-192.png',
     tag: data.tag || 'nexus-reminder',
-    renotify: true,
-    requireInteraction: true,
-    vibrate: data.vibrate || [500, 250, 500, 250, 500],
-    silent: false,
+    renotify: data.renotify === true,
+    requireInteraction: data.requireInteraction === true,
+    vibrate: data.vibrate || [200],
+    silent: data.silent === true,
     timestamp: data.timestamp || Date.now(),
     data: {
       url: data.url || '/',

@@ -95,7 +95,9 @@ def _notice_payload(notice: dict[str, Any]) -> dict[str, Any]:
         "requireInteraction": urgent,
         "vibrate": [400, 200, 400] if urgent else [200],
         "silent": False,
-        "renotify": True,
+        # Only an urgent failure may re-alert on the phone. A routine notice
+        # must not ring again or stay pinned on screen.
+        "renotify": urgent,
         "timestamp": int(datetime.now(timezone.utc).timestamp() * 1000),
     }
 

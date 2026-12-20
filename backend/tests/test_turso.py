@@ -7,7 +7,7 @@ import libsql
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from app import db
+from app import db, libsql_adapter
 from app.core.config import settings
 from app.db import DatabaseUnavailable, initialize
 from app.libsql_adapter import RemoteConnection
@@ -40,6 +40,12 @@ def clear_database_cache():
     db._INITIALIZED.clear()
     yield
     db._INITIALIZED.clear()
+
+
+@pytest.fixture(autouse=True)
+def fast_database_retries(monkeypatch):
+    monkeypatch.setattr(libsql_adapter, "RETRY_DELAYS_SECONDS", (0.0, 0.0))
+    monkeypatch.setattr(db, "HEALTH_RETRY_DELAYS_SECONDS", (0.0, 0.0))
 
 
 @pytest.fixture
@@ -773,3 +779,167 @@ def test_libsql_driver_rows_and_schema_match_the_existing_queries(tmp_path) -> N
         ] == 2
     finally:
         connection.close()
+
+
+IDLE_STREAM_ERROR = (
+    "Hrana: stream error: SQLite error: interactive transaction was rolled "
+    "back because the stream was idle for too long"
+)
+
+
+def test_adapter_retries_an_idle_stream_error_on_a_fresh_connection() -> None:
+    real = sqlite3.connect(":memory:")
+    real.execute("CREATE TABLE things (id INTEGER PRIMARY KEY, name TEXT)")
+    real.execute("INSERT INTO things (name) VALUES ('kept')")
+    real.commit()
+    state = {"fail_execute": True, "reconnects": 0}
+
+    class FlakyConnection:
+        def execute(self, sql, parameters=()):
+            if state["fail_execute"]:
+                state["fail_execute"] = False
+                raise RuntimeError(IDLE_STREAM_ERROR)
+            return real.execute(sql, parameters)
+
+        def commit(self):
+            return real.commit()
+
+        def rollback(self):
+            return real.rollback()
+
+        def close(self):
+            pass
+
+    def reconnect():
+        state["reconnects"] += 1
+        return FlakyConnection()
+
+    connection = RemoteConnection(FlakyConnection(), "test-token", reconnect=reconnect)
+    row = connection.execute("SELECT name FROM things").fetchone()
+
+    assert row is not None
+    assert row["name"] == "kept"
+    assert state["reconnects"] == 1
+
+
+def test_adapter_retries_an_idle_stream_error_while_fetching_a_row() -> None:
+    real = sqlite3.connect(":memory:")
+    real.execute("CREATE TABLE things (value TEXT)")
+    real.execute("INSERT INTO things (value) VALUES ('ok')")
+    real.commit()
+    state = {"fail_fetch": True, "reconnects": 0}
+
+    class FlakyCursor:
+        def __init__(self, inner):
+            self._inner = inner
+            self.description = inner.description
+
+        def fetchone(self):
+            if state["fail_fetch"]:
+                state["fail_fetch"] = False
+                raise RuntimeError(IDLE_STREAM_ERROR)
+            return self._inner.fetchone()
+
+        def fetchall(self):
+            return self._inner.fetchall()
+
+    class FlakyConnection:
+        def execute(self, sql, parameters=()):
+            return FlakyCursor(real.execute(sql, parameters))
+
+        def commit(self):
+            return real.commit()
+
+        def rollback(self):
+            return real.rollback()
+
+        def close(self):
+            pass
+
+    def reconnect():
+        state["reconnects"] += 1
+        return FlakyConnection()
+
+    connection = RemoteConnection(FlakyConnection(), "test-token", reconnect=reconnect)
+    row = connection.execute("SELECT value FROM things").fetchone()
+
+    assert row is not None
+    assert row["value"] == "ok"
+    assert state["reconnects"] == 1
+
+
+def test_adapter_does_not_retry_a_real_sql_error() -> None:
+    state = {"reconnects": 0}
+
+    class BrokenConnection:
+        def execute(self, sql, parameters=()):
+            raise RuntimeError("SQL logic error: no such table: missing")
+
+        def commit(self):
+            pass
+
+        def rollback(self):
+            pass
+
+        def close(self):
+            pass
+
+    def reconnect():
+        state["reconnects"] += 1
+        return BrokenConnection()
+
+    connection = RemoteConnection(
+        BrokenConnection(), "test-token", reconnect=reconnect
+    )
+    with pytest.raises(DatabaseUnavailable, match="SQL logic error"):
+        connection.execute("SELECT * FROM missing")
+    assert state["reconnects"] == 0
+
+
+def test_health_retries_a_transient_turso_failure_then_reports_ok(
+    tmp_path, monkeypatch
+) -> None:
+    local = tmp_path / "local.db"
+    monkeypatch.setattr(settings, "turso_database_url", REMOTE_URL)
+    monkeypatch.setattr(settings, "turso_auth_token", "test-remote-token")
+    monkeypatch.setattr(settings, "database_path", str(local))
+    attempts = {"n": 0}
+
+    def flaky_connect(url, token):
+        attempts["n"] += 1
+        if attempts["n"] < 3:
+            raise DatabaseUnavailable(
+                "Turso database is not reachable. " + IDLE_STREAM_ERROR
+            )
+        return RemoteConnection(sqlite3.connect(":memory:"), token)
+
+    monkeypatch.setattr(db, "connect_remote", flaky_connect)
+
+    status = db.database_health()
+
+    assert status.backend == "turso"
+    assert status.connected is True
+    assert attempts["n"] == 3
+
+
+def test_health_reports_down_only_after_retrying_a_transient_failure(
+    tmp_path, monkeypatch
+) -> None:
+    local = tmp_path / "local.db"
+    monkeypatch.setattr(settings, "turso_database_url", REMOTE_URL)
+    monkeypatch.setattr(settings, "turso_auth_token", "test-remote-token")
+    monkeypatch.setattr(settings, "database_path", str(local))
+    attempts = {"n": 0}
+
+    def always_flaky(url, token):
+        attempts["n"] += 1
+        raise DatabaseUnavailable("Turso database is not reachable. " + IDLE_STREAM_ERROR)
+
+    monkeypatch.setattr(db, "connect_remote", always_flaky)
+
+    status = db.database_health()
+
+    assert status.backend == "turso"
+    assert status.connected is False
+    assert attempts["n"] == 3
+    assert "not reachable" in (status.detail or "")

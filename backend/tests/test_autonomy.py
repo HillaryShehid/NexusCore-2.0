@@ -12,6 +12,7 @@ from httpx import ASGITransport, AsyncClient
 from app.api.auth import get_user_store
 from app.core.config import settings
 from app.db import LOCAL_USER_ID, connect
+from app.libsql_adapter import DatabaseUnavailable
 from app.main import create_app
 from app.services import autonomy
 from app.services.autonomy import run_autonomy_pass
@@ -132,8 +133,9 @@ def test_new_notice_pushes_and_dedupe_prevents_a_second_push(tmp_path, monkeypat
     calls = push_ready(monkeypatch)
     add_push_subscription(database, owner)
     BusinessFoundationStore(database).create_quote(owner, QUOTE_PAYLOAD)
+    day = datetime(2026, 12, 17, 15, 0, tzinfo=timezone.utc)
 
-    first = run_autonomy_pass(None, database_path=database)
+    first = run_autonomy_pass(None, database_path=database, now=day)
     assert first["status"] == "ran"
     assert len(calls) == 1
     payload = calls[0]["data"]
@@ -143,7 +145,7 @@ def test_new_notice_pushes_and_dedupe_prevents_a_second_push(tmp_path, monkeypat
     assert notices[0]["push_status"] == "sent"
     assert notices[0]["pushed_at"]
 
-    second = run_autonomy_pass(None, database_path=database)
+    second = run_autonomy_pass(None, database_path=database, now=day)
     assert second["pass"]["notified"] == 0
     assert len(calls) == 1
 
@@ -763,7 +765,120 @@ def test_push_notice_payload_uses_priority_and_action_url(tmp_path, monkeypatch)
     assert calls[0]["headers"] == {"Urgency": "high"}
     normal_payload = json.loads(calls[1]["data"])
     assert normal_payload["requireInteraction"] is False
+    assert normal_payload["renotify"] is False
+    assert urgent_payload["renotify"] is True
     assert calls[1]["headers"] == {"Urgency": "low"}
+
+
+IDLE_STREAM_ERROR = (
+    "Turso database is not reachable. Hrana: stream error: SQLite error: "
+    "interactive transaction was rolled back because the stream was idle for too long"
+)
+
+
+def test_transient_turso_error_in_a_check_is_retried_and_not_notified(
+    tmp_path, monkeypatch
+) -> None:
+    database = tmp_path / "pass-retry.db"
+    UserStore(database)
+    owner = resolve_owner_user_id(database)
+    now = datetime(2026, 12, 17, 15, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(autonomy, "PASS_RETRY_DELAYS_SECONDS", (0.0, 0.0))
+    original_list = BuiltSiteStore.list
+    attempts = {"n": 0}
+
+    def flaky_list(self, user_id):
+        attempts["n"] += 1
+        if attempts["n"] == 1:
+            raise DatabaseUnavailable(IDLE_STREAM_ERROR)
+        return original_list(self, user_id)
+
+    monkeypatch.setattr(BuiltSiteStore, "list", flaky_list)
+
+    result = run_autonomy_pass(None, database_path=database, now=now)
+
+    assert result["status"] == "ran"
+    assert attempts["n"] == 2
+    assert result["pass"]["needs"] == []
+    assert AutonomyStore(database).list_notices(owner, limit=10) == []
+
+
+def test_confirmed_turso_failure_notifies_once_rearms_after_recovery(
+    tmp_path, monkeypatch
+) -> None:
+    database = tmp_path / "pass-failed.db"
+    UserStore(database)
+    owner = resolve_owner_user_id(database)
+    now = datetime(2026, 12, 17, 15, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(autonomy, "PASS_RETRY_DELAYS_SECONDS", (0.0, 0.0))
+    original_list = BuiltSiteStore.list
+
+    def always_fail(self, user_id):
+        raise DatabaseUnavailable(IDLE_STREAM_ERROR)
+
+    def fail_with_other_text(self, user_id):
+        raise DatabaseUnavailable(
+            "Turso database is not reachable. Hrana: stream error: connection reset"
+        )
+
+    def guard_notices() -> list[dict]:
+        return [
+            notice
+            for notice in AutonomyStore(database).list_notices(owner, limit=20)
+            if notice["title"] == "Nexus could not check sites and jobs"
+        ]
+
+    monkeypatch.setattr(BuiltSiteStore, "list", always_fail)
+    first = run_autonomy_pass(None, database_path=database, now=now)
+    assert first["status"] == "ran"
+    notices = guard_notices()
+    assert len(notices) == 1
+    assert notices[0]["body"] == IDLE_STREAM_ERROR[:180]
+    first_id = notices[0]["id"]
+
+    # A different error text for the same area must not create a second notice.
+    monkeypatch.setattr(BuiltSiteStore, "list", fail_with_other_text)
+    second = run_autonomy_pass(None, database_path=database, now=now)
+    assert second["status"] == "ran"
+    assert [notice["id"] for notice in guard_notices()] == [first_id]
+
+    # Recovery clears the old alert, so a later real failure can alert again.
+    monkeypatch.setattr(BuiltSiteStore, "list", original_list)
+    run_autonomy_pass(None, database_path=database, now=now)
+    assert guard_notices() == []
+
+    monkeypatch.setattr(BuiltSiteStore, "list", always_fail)
+    run_autonomy_pass(None, database_path=database, now=now)
+    assert len(guard_notices()) == 1
+
+
+def test_notice_already_sent_is_never_pushed_again(tmp_path, monkeypatch) -> None:
+    database = tmp_path / "no-resend.db"
+    UserStore(database)
+    calls = push_ready(monkeypatch)
+    add_push_subscription(database, OWNER)
+    store = AutonomyStore(database)
+    notice, created = store.add_notice(
+        OWNER,
+        "already-sent",
+        kind="error",
+        priority="normal",
+        title="Old failure",
+        body="The real error.",
+        push_status="sent",
+    )
+    assert created is True and notice is not None
+    store.set_push_status(
+        notice["id"], OWNER, "sent", pushed_at="2026-12-20T02:15:25+00:00"
+    )
+    saved = store.list_notices(OWNER, limit=1)[0]
+
+    autonomy._deliver_push(
+        PushService(database), store, OWNER, saved, datetime.now(timezone.utc)
+    )
+
+    assert calls == []
+    assert store.list_notices(OWNER, limit=1)[0]["push_status"] == "sent"
 
 
 def _hosted_app(path: Path):
