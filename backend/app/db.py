@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS users (
     email TEXT UNIQUE,
     password_hash TEXT,
     name TEXT,
+    picture TEXT NOT NULL DEFAULT '',
     personality TEXT NOT NULL DEFAULT '',
     is_admin INTEGER NOT NULL DEFAULT 0,
     tour_status TEXT NOT NULL DEFAULT 'not_started',
@@ -1091,6 +1092,12 @@ def _initialize(path: str | Path) -> None:
         # column and give those rows a name without changing a later edit.
         if "name" not in _columns(connection, "users"):
             connection.execute("ALTER TABLE users ADD COLUMN name TEXT")
+        # Google sign-in stores the account picture URL from Google. Older
+        # accounts start blank and keep any picture they already have.
+        if "picture" not in _columns(connection, "users"):
+            connection.execute(
+                "ALTER TABLE users ADD COLUMN picture TEXT NOT NULL DEFAULT ''"
+            )
         _fill_user_names(connection)
 
         # The owner view needs one admin. Older databases get the flag here;

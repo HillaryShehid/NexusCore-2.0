@@ -19,6 +19,7 @@ from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 from app.services.clock import DEFAULT_TIMEZONE, valid_timezone
@@ -70,6 +71,7 @@ class User:
     email: str | None
     name: str | None
     created_at: str
+    picture: str = ""
     is_admin: int = 0
     personality: str = ""
     tour_status: str = "not_started"
@@ -209,6 +211,7 @@ class UserStore:
             email=row["email"],
             name=row["name"],
             created_at=row["created_at"],
+            picture=str(row["picture"] or ""),
             is_admin=int(row["is_admin"]),
             personality=str(row["personality"] or ""),
             tour_status=str(row["tour_status"] or "not_started"),
@@ -233,7 +236,7 @@ class UserStore:
     def get_user(self, user_id: str) -> User | None:
         with closing(connect(self.path)) as connection:
             row = connection.execute(
-                "SELECT id, email, name, personality, created_at, is_admin,"
+                "SELECT id, email, name, picture, personality, created_at, is_admin,"
                 " tour_status, tour_step, timezone, role, role_prompted"
                 " FROM users WHERE id = ?",
                 (user_id,),
@@ -398,12 +401,110 @@ class UserStore:
             raise RuntimeError("The account could not be read after saving.")
         return user
 
+    def google_user(
+        self,
+        email: str,
+        name: str = "",
+        picture: str = "",
+        *,
+        claim_local: bool = False,
+    ) -> User:
+        """Find the account for a Google email, or create it.
+
+        A new account takes its name and picture from Google. The first hosted
+        Google sign-in claims the existing local-owner data the same way the
+        first email sign-up does. An existing account keeps its own name.
+        """
+        normalized = validate_email(email)
+        cleaned_name = " ".join((name or "").split())[:USER_NAME_MAX]
+        cleaned_picture = (picture or "").strip()[:2048]
+        timestamp = _now()
+        with closing(connect(self.path)) as connection:
+            try:
+                connection.execute("BEGIN IMMEDIATE")
+                row = connection.execute(
+                    "SELECT id, name, picture FROM users WHERE email = ?",
+                    (normalized,),
+                ).fetchone()
+                if row is not None:
+                    updates: list[str] = []
+                    params: list[Any] = []
+                    if cleaned_name and not (row["name"] or "").strip():
+                        updates.append("name = ?")
+                        params.append(cleaned_name)
+                    if cleaned_picture and not (row["picture"] or "").strip():
+                        updates.append("picture = ?")
+                        params.append(cleaned_picture)
+                    if updates:
+                        params.append(row["id"])
+                        connection.execute(
+                            f"UPDATE users SET {', '.join(updates)} WHERE id = ?",
+                            tuple(params),
+                        )
+                    connection.commit()
+                    user_id = row["id"]
+                else:
+                    registered = connection.execute(
+                        "SELECT COUNT(*) AS total FROM users WHERE email IS NOT NULL"
+                    ).fetchone()["total"]
+                    local = connection.execute(
+                        "SELECT id, email, name FROM users WHERE id = ?",
+                        (LOCAL_USER_ID,),
+                    ).fetchone()
+                    fallback_name = (
+                        cleaned_name
+                        or name_from_email(normalized)
+                        or LOCAL_OWNER_NAME
+                    )
+                    if (
+                        claim_local
+                        and int(registered) == 0
+                        and local is not None
+                        and local["email"] is None
+                    ):
+                        connection.execute(
+                            "UPDATE users SET email = ?, name = ?, picture = ?,"
+                            " role = 'both', role_prompted = 1 WHERE id = ?",
+                            (
+                                normalized,
+                                cleaned_name
+                                or (local["name"] or "").strip()
+                                or fallback_name,
+                                cleaned_picture,
+                                LOCAL_USER_ID,
+                            ),
+                        )
+                        user_id = LOCAL_USER_ID
+                    else:
+                        user_id = uuid4().hex
+                        connection.execute(
+                            "INSERT INTO users (id, email, password_hash, name,"
+                            " picture, created_at, role, role_prompted)"
+                            " VALUES (?, ?, NULL, ?, ?, ?, '', 0)",
+                            (
+                                user_id,
+                                normalized,
+                                fallback_name,
+                                cleaned_picture,
+                                timestamp,
+                            ),
+                        )
+                    connection.commit()
+            except BaseException:
+                connection.rollback()
+                raise
+
+        user = self.get_user(user_id)
+        if user is None:  # pragma: no cover - the insert just succeeded
+            raise RuntimeError("The account could not be read after saving.")
+        return user
+
     def sign_in(self, email: str, password: str) -> User:
         normalized = normalize_email(email)
         with closing(connect(self.path)) as connection:
             row = connection.execute(
-                "SELECT id, email, password_hash, name, personality, created_at, is_admin,"
-                " tour_status, tour_step, timezone, role, role_prompted"
+                "SELECT id, email, password_hash, name, picture, personality, created_at,"
+                " is_admin, tour_status, tour_step, timezone, role, role_prompted"
                 " FROM users WHERE email = ?",
                 (normalized,),
             ).fetchone()
@@ -465,9 +566,9 @@ class UserStore:
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
         with closing(connect(self.path)) as connection:
             row = connection.execute(
-                "SELECT u.id, u.email, u.name, u.personality, u.is_admin, u.created_at,"
-                " u.tour_status, u.tour_step, u.timezone, u.role, u.role_prompted,"
-                " s.expires_at"
+                "SELECT u.id, u.email, u.name, u.picture, u.personality, u.is_admin,"
+                " u.created_at, u.tour_status, u.tour_step, u.timezone, u.role,"
+                " u.role_prompted, s.expires_at"
                 " FROM sessions s JOIN users u ON u.id = s.user_id"
                 " WHERE s.token_hash = ?",
                 (_token_hash(token),),

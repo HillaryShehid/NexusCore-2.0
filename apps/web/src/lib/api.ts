@@ -162,6 +162,7 @@ export type AuthUser = {
   id: string
   email: string | null
   display_name: string
+  picture?: string
   personality?: string
   local: boolean
   is_admin: boolean
@@ -1011,6 +1012,33 @@ export function apiUrl(path: string): string {
   return `${apiBaseUrl()}${path}`
 }
 
+const OAUTH_TOKEN_HASH_KEY = 'nexus_oauth_token'
+
+/** Read the session token handed back from Google sign-in and clean the URL. */
+export function consumeOAuthHandoff(): void {
+  if (typeof window === 'undefined') return
+  const raw = window.location.hash.replace(/^#/, '')
+  if (!raw || !raw.includes(OAUTH_TOKEN_HASH_KEY)) return
+  const params = new URLSearchParams(raw)
+  const token = params.get(OAUTH_TOKEN_HASH_KEY)
+  if (token) storeAuthToken(token)
+  params.delete(OAUTH_TOKEN_HASH_KEY)
+  const rest = params.toString()
+  window.history.replaceState(
+    window.history.state,
+    '',
+    `${window.location.pathname}${window.location.search}${rest ? `#${rest}` : ''}`,
+  )
+}
+
+/** The backend Google sign-in start URL, returning to this site afterward. */
+export function googleSignInUrl(returnTo?: string): string {
+  const origin =
+    returnTo ?? (typeof window !== 'undefined' ? window.location.origin : '')
+  const base = apiUrl('/api/auth/google/start')
+  return origin ? `${base}?return_to=${encodeURIComponent(origin)}` : base
+}
+
 export class ApiError extends Error {
   retryAfter?: number
   conversationId?: string
@@ -1211,6 +1239,7 @@ export function browserTimezone(): string {
 }
 
 export async function getAuthSession(): Promise<AuthSession> {
+  consumeOAuthHandoff()
   if (isDemoMode()) {
     return request<AuthSession>('/api/auth/session')
   }

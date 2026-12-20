@@ -87,6 +87,13 @@ class Settings(BaseSettings):
     # When blank, only a signed-in owner can trigger a pass.
     nexus_cron_secret: str = Field(default="", validation_alias="NEXUS_CRON_SECRET")
 
+    # Google sign-in. Both come from the Google Cloud OAuth client. When
+    # either is empty, the Google routes answer 503 and email sign-in stays.
+    google_client_id: str = Field(default="", validation_alias="GOOGLE_CLIENT_ID")
+    google_client_secret: str = Field(
+        default="", validation_alias="GOOGLE_CLIENT_SECRET"
+    )
+
     @field_validator("auth_required", "auth_cookie_secure", mode="before")
     @classmethod
     def _blank_flag_is_off(cls, value: object) -> object:

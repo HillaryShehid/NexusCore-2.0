@@ -11,10 +11,13 @@ from __future__ import annotations
 
 import hmac
 import logging
+import secrets
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
 from app.core.config import settings
@@ -30,6 +33,13 @@ from app.services.auth_store import (
     WeakPasswordError,
     validate_email,
     validate_password,
+)
+from app.services.google_oauth import (
+    build_auth_url,
+    build_state,
+    exchange_code,
+    read_state,
+    verify_id_token,
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -64,6 +74,7 @@ class AuthUser(BaseModel):
     id: str
     email: str | None = None
     display_name: str
+    picture: str = ""
     personality: str = ""
     local: bool = False
     is_admin: bool = False
@@ -97,6 +108,7 @@ def _as_user(user, *, local: bool = False) -> AuthUser:
         id=user.id,
         email=user.email,
         display_name=user.display_name,
+        picture=getattr(user, "picture", "") or "",
         personality=user.personality,
         local=local,
         is_admin=bool(user.is_admin),
@@ -115,6 +127,7 @@ def _local_user(store: UserStore) -> AuthUser:
         id=LOCAL_USER_ID,
         email=None,
         display_name=stored.display_name if stored else LOCAL_OWNER_NAME,
+        picture=(stored.picture if stored else "") or "",
         personality=stored.personality if stored else "",
         local=True,
         is_admin=bool(stored.is_admin) if stored else False,
@@ -341,6 +354,134 @@ def sign_in(
         setup_required=_needs_setup(request.app, store),
         token=token,
     )
+
+
+def _web_origin(request: Request) -> str:
+    """The frontend origin that sign-in returns to."""
+    configured = (settings.public_web_url or "").strip().rstrip("/")
+    if configured:
+        parsed = urlsplit(configured)
+        if parsed.scheme in {"http", "https"} and parsed.netloc:
+            return f"{parsed.scheme}://{parsed.netloc}"
+    return str(request.base_url).rstrip("/")
+
+
+def _allowed_return_origins(request: Request) -> set[str]:
+    origins = {
+        value.strip().rstrip("/")
+        for value in getattr(request.app.state, "allowed_origins", [])
+        if value and value.strip()
+    }
+    origins.add(_web_origin(request))
+    return origins
+
+
+def _return_origin(request: Request, candidate: str | None) -> str:
+    """Keep a valid allowed origin; otherwise fall back to the web origin."""
+    value = (candidate or "").strip()
+    if value:
+        parsed = urlsplit(value)
+        if (
+            parsed.scheme in {"http", "https"}
+            and parsed.netloc
+            and not parsed.username
+            and not parsed.password
+        ):
+            origin = f"{parsed.scheme}://{parsed.netloc}"
+            if origin in _allowed_return_origins(request):
+                return origin
+    return _web_origin(request)
+
+
+def _google_redirect_uri(request: Request) -> str:
+    configured = (settings.public_backend_url or "").strip().rstrip("/")
+    origin = configured or str(request.base_url).rstrip("/")
+    return f"{origin}/api/auth/google/callback"
+
+
+def _google_error_redirect(target: str) -> RedirectResponse:
+    response = RedirectResponse(f"{target}/login?error=google", status_code=302)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@router.get("/google/start")
+def google_start(request: Request, return_to: str | None = None) -> RedirectResponse:
+    """Send the browser to Google's consent screen with a signed state."""
+    client_id = (settings.google_client_id or "").strip()
+    client_secret = (settings.google_client_secret or "").strip()
+    if not client_id or not client_secret:
+        raise HTTPException(
+            status_code=503,
+            detail="Google sign-in is not set up on this server yet.",
+        )
+    target = _return_origin(request, return_to)
+    nonce = secrets.token_urlsafe(16)
+    state = build_state(request.app.state.secret_key, target, nonce)
+    url = build_auth_url(client_id, _google_redirect_uri(request), state, nonce)
+    response = RedirectResponse(url, status_code=302)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@router.get("/google/callback")
+def google_callback(
+    request: Request,
+    code: str = "",
+    state: str = "",
+    error: str = "",
+    store: UserStore = Depends(get_user_store),
+) -> RedirectResponse:
+    """Finish Google sign-in, set the session cookie and return to the site."""
+    client_id = (settings.google_client_id or "").strip()
+    client_secret = (settings.google_client_secret or "").strip()
+    if not client_id or not client_secret:
+        raise HTTPException(
+            status_code=503,
+            detail="Google sign-in is not set up on this server yet.",
+        )
+    try:
+        payload = read_state(request.app.state.secret_key, state)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail="The Google sign-in link has expired or is not valid. Try again.",
+        ) from exc
+    target = _return_origin(request, str(payload.get("return_to") or ""))
+    if error or not code.strip():
+        return _google_error_redirect(target)
+    try:
+        id_token = exchange_code(
+            client_id,
+            client_secret,
+            code.strip(),
+            _google_redirect_uri(request),
+        )
+        claims = verify_id_token(
+            id_token, client_id, nonce=payload.get("nonce")
+        )
+    except ValueError as exc:
+        logger.warning("Google sign-in failed: %s", exc)
+        return _google_error_redirect(target)
+    try:
+        user = store.google_user(
+            email=str(claims.get("email") or ""),
+            name=str(claims.get("name") or ""),
+            picture=str(claims.get("picture") or ""),
+            claim_local=store.count_registered() == 0,
+        )
+    except ValueError as exc:
+        logger.warning("Google account could not be created: %s", exc)
+        return _google_error_redirect(target)
+    token = store.create_session(user.id, existing_token=_token(request))
+    # The cross-site frontend reads the bearer token from the fragment, which
+    # never reaches a server or referrer, and also gets the session cookie.
+    response = RedirectResponse(
+        f"{target}/#nexus_oauth_token={token}", status_code=302
+    )
+    _set_session_cookie(response, request, token)
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @router.get("/me", response_model=AuthUser)
