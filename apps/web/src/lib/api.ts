@@ -939,10 +939,37 @@ export type Partner = {
   role: string
   contact: string
   status: PartnerStatus
+  stage?: string
+  email?: string
+  city?: string
+  lead_id?: string | null
+  last_contact_at?: string | null
+  sent_summary?: string
+  built_site_id?: string | null
+  built_site_url?: string
   interaction_count: number
   last_interaction_on: string | null
   created_at: string
   updated_at: string
+}
+
+export type PipelineSettings = {
+  paused: boolean
+  sending_paused: boolean
+  daily_send_cap: number
+}
+
+export type PipelineJob = {
+  id: string
+  job_type: string
+  title: string
+  status: string
+  summary: string
+  detail: Record<string, unknown>
+  lead_id: string | null
+  error: string
+  created_at: string
+  finished_at: string
 }
 
 export type PartnerInteraction = {
@@ -2442,6 +2469,30 @@ export function addPartnerInteraction(
 export function deletePartner(partnerId: string): Promise<void> {
   return request<void>(`/api/partners/${encodeURIComponent(partnerId)}`, {
     method: 'DELETE',
+  })
+}
+
+export function getPipelineOverview(): Promise<{
+  settings: PipelineSettings
+  jobs: PipelineJob[]
+}> {
+  return request<{ settings: PipelineSettings; jobs: PipelineJob[] }>(
+    '/api/pipeline/overview',
+  )
+}
+
+export function updatePipelineSettings(
+  input: Partial<PipelineSettings>,
+): Promise<{ settings: PipelineSettings }> {
+  return jsonPatch<{ settings: PipelineSettings }>(
+    '/api/pipeline/settings',
+    input,
+  )
+}
+
+export function runPipelineNow(): Promise<Record<string, unknown>> {
+  return jsonPost<Record<string, unknown>>('/api/pipeline/run', {
+    force_discovery: true,
   })
 }
 

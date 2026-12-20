@@ -28,6 +28,8 @@ from app.core.config import settings
 from app.db import connect, is_transient_database_error
 from app.services import agentmail_service
 from app.services.agentmail_service import AGENTMAIL_INBOX_ID
+from app.services import pipeline_store
+from app.services.auto_pipeline import build_site_for_lead, run_pipeline_pass
 from app.services.autonomy_store import AutonomyStore
 from app.services.built_site_store import BuiltSiteStore
 from app.services.business_foundation_store import BusinessFoundationStore
@@ -586,6 +588,52 @@ def _run_pass(
                         action_url="/research",
                         action_label="Open Researcher",
                     )
+            site_gateway = gateway()
+            site_configured = bool(getattr(site_gateway, "configured", False))
+            if (
+                lead.get("built_site_id")
+                and site_configured
+                and not pipeline_store.pipeline_paused(path)
+            ):
+                linked = built_store.get(str(lead.get("built_site_id")), user_id)
+                if linked is not None and linked.get("status") != "ready":
+                    try:
+                        built_outcome = build_site_for_lead(
+                            path,
+                            user_id,
+                            lead_id,
+                            gateway=site_gateway,
+                            now=moment,
+                            built_store=built_store,
+                        )
+                        if built_outcome.get("built"):
+                            lead = built_outcome.get("lead") or lead
+                            site = built_outcome.get("site") or {}
+                            did.append(f"Built a review website for {name}.")
+                            _add_notice(
+                                f"lead:{lead_id}:site_built:{site.get('id')}",
+                                kind="lead",
+                                priority="normal",
+                                title=f"Website built for review: {name}",
+                                body=(
+                                    "Checklist passed. Not published. Open the site and approve it before publishing."
+                                    if (site.get("checklist") or {}).get("launch_ready")
+                                    else "Required checklist points need fixes. Not published. Open the site to review and fix before publishing."
+                                ),
+                                action_url="/websites",
+                                action_label="Review site",
+                            )
+                    except Exception as exc:  # noqa: BLE001 - keep checking other leads
+                        logger.exception("Builder handoff failed for lead %s", lead_id)
+                        _add_notice(
+                            f"lead:{lead_id}:build_failed:{_hash(str(exc))}",
+                            kind="error",
+                            priority="urgent",
+                            title=f"Website build failed: {name}",
+                            body=_short(str(exc), 180),
+                            action_url="/websites",
+                            action_label="Open Websites",
+                        )
             has_draft = bool(lead.get("built_site_id"))
             need(
                 f"lead:{lead_id}:interested",
@@ -632,7 +680,12 @@ def _run_pass(
                     title=f"A reply needs your call: {name}",
                     body=(
                         f"{_short(lead.get('reply_body'), 130)} "
-                        "Open Researcher to decide what to say."
+                        + (
+                            f"Draft reply ready: {_short(lead.get('reply_draft'), 260)} "
+                            if lead.get("reply_draft")
+                            else ""
+                        )
+                        + "Open Researcher to approve or edit before sending."
                     ),
                     action_url="/research",
                     action_label="Open Researcher",
@@ -670,6 +723,10 @@ def _run_pass(
 
         waiting = [lead for lead in leads if lead.get("status") in {"approved", "queued"}]
         checked["leads_no_outreach"] = len(waiting)
+        if waiting and (
+            pipeline_store.pipeline_paused(path) or pipeline_store.sending_paused(path)
+        ):
+            waiting = []
         if waiting:
             try:
                 result = send_outreach(
@@ -726,6 +783,24 @@ def _run_pass(
                 )
                 auto_replied = int(sync_result.get("auto_replied") or 0)
                 checked["emails"] = int(sync_result.get("checked") or 0)
+                pipeline_store.log_job(
+                    path,
+                    user_id,
+                    "replies",
+                    "Inbox poll",
+                    "ok",
+                    (
+                        f"Checked inbox: {int(sync_result.get('new_messages') or 0)} new message(s); "
+                        "matched replies were classified and logged. Nothing auto-replied without approval."
+                    ),
+                    detail={
+                        "new_messages": int(sync_result.get("new_messages") or 0),
+                        "checked": int(sync_result.get("checked") or 0),
+                        "errors": sync_result.get("errors") or [],
+                    },
+                    created_at=_iso(moment),
+                    finished_at=_iso(moment),
+                )
                 if auto_replied:
                     did.append(
                         f"Answered {auto_replied} simple customer email"
@@ -948,6 +1023,36 @@ def _run_pass(
     # Email and researcher can send real messages, so only individual database
     # calls retry there; they are never re-run as a whole after a failure.
     guard("email", "email", check_email, retry_safe=False)
+
+    def check_pipeline() -> None:
+        result = run_pipeline_pass(
+            path,
+            user_id=user_id,
+            now=moment,
+            gateway=gateway(),
+            notify=notify,
+            poll_replies=False,
+            discover=False,
+            send=True,
+            build=False,
+            sync_partners=True,
+        )
+        checked["pipeline_status"] = result.get("status")
+        sends = (result.get("outreach") or {}).get("sent") or 0
+        if sends:
+            did.append(
+                f"Auto pipeline sent {sends} outreach email{'s' if sends != 1 else ''}."
+            )
+        discovery = result.get("discovery") or {}
+        if discovery.get("job"):
+            saved = len(discovery.get("created") or [])
+            if saved:
+                did.append(
+                    f"Auto pipeline saved {saved} new lead{'s' if saved != 1 else ''}."
+                )
+
+    # The auto pipeline runs after inbox sync and before the lead review check.
+    guard("pipeline", "auto pipeline", check_pipeline, retry_safe=False)
     # Researcher runs after email sync so replies and new leads are seen in this pass.
     guard("researcher", "leads and outreach", check_researcher, retry_safe=False)
 

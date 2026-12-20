@@ -16,14 +16,14 @@ function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function callPass(env, trigger) {
+async function callPass(env, trigger, endpoint = "/api/autonomy/pass") {
   const secret = (env.NEXUS_CRON_SECRET || "").trim();
   if (!secret) {
     console.error("NEXUS_CRON_SECRET is not set on the nexus-autonomy-cron Worker.");
     return { ok: false, error: "missing_secret" };
   }
   const backend = (env.NEXUS_BACKEND_URL || DEFAULT_BACKEND).replace(/\/+$/, "");
-  const url = `${backend}/api/autonomy/pass`;
+  const url = `${backend}${endpoint}`;
   const maxAttempts = RETRY_DELAYS_MS.length + 1;
   let lastResult = { ok: false, error: "not_attempted" };
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
@@ -78,6 +78,10 @@ async function callPass(env, trigger) {
 
 export default {
   async scheduled(event, env, ctx) {
+    const discovery = await callPass(env, "cron", "/api/pipeline/discover");
+    if (!discovery.ok) {
+      console.error("Nexus pipeline discovery cron did not complete.", JSON.stringify(discovery));
+    }
     const result = await callPass(env, "cron");
     if (!result.ok) {
       console.error("Nexus autonomy cron pass did not complete.", JSON.stringify(result));
@@ -101,7 +105,7 @@ export default {
     return Response.json({
       worker: "nexus-autonomy-cron",
       schedule: "*/15 * * * *",
-      endpoint: "/api/autonomy/pass",
+      endpoints: ["/api/pipeline/discover", "/api/autonomy/pass"],
     });
   },
 };

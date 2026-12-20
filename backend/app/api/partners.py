@@ -48,6 +48,14 @@ class PartnerOut(BaseModel):
     role: str
     contact: str
     status: str
+    stage: str = ""
+    email: str = ""
+    city: str = ""
+    lead_id: str | None = None
+    last_contact_at: str | None = None
+    sent_summary: str = ""
+    built_site_id: str | None = None
+    built_site_url: str = ""
     interaction_count: int
     last_interaction_on: str | None
     created_at: str

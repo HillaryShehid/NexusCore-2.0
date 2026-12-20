@@ -475,10 +475,30 @@ def list_payments(
         ]
 
 
+def _upgrade_partner_if_paid(store: BusinessFoundationStore, user_id: str, payment: dict) -> None:
+    if str(payment.get("status") or "") != "paid":
+        return
+    try:
+        from app.services.auto_pipeline import record_customer_purchase
+
+        company = None
+        try:
+            company = store.get_company(user_id, str(payment.get("company_id") or ""))
+        except Exception:  # noqa: BLE001 - payment fields are enough
+            company = None
+        record_customer_purchase(
+            user_id, payment, company, database_path=getattr(store, "path", None)
+        )
+    except Exception:  # noqa: BLE001 - a paid payment must still succeed
+        pass
+
+
 @router.post("/payments", response_model=PaymentOut, status_code=201)
 def create_payment(payload: PaymentCreate, user: AuthUser = Depends(get_current_user), store: BusinessFoundationStore = Depends(get_business_store)) -> PaymentOut:
     with _errors():
-        return PaymentOut(**store.create_payment(user.id, payload.model_dump()))
+        payment = store.create_payment(user.id, payload.model_dump())
+        _upgrade_partner_if_paid(store, user.id, payment)
+        return PaymentOut(**payment)
 
 
 @router.patch("/payments/{payment_id}", response_model=PaymentOut)
@@ -487,7 +507,9 @@ def update_payment(
     store: BusinessFoundationStore = Depends(get_business_store),
 ) -> PaymentOut:
     with _errors():
-        return PaymentOut(**store.update_payment(user.id, payment_id, payload.model_dump(exclude_unset=True)))
+        payment = store.update_payment(user.id, payment_id, payload.model_dump(exclude_unset=True))
+        _upgrade_partner_if_paid(store, user.id, payment)
+        return PaymentOut(**payment)
 
 
 @router.delete("/payments/{payment_id}", status_code=204)

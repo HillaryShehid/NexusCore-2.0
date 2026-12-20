@@ -768,11 +768,14 @@ def test_question_reply_can_be_answered_from_profile(tmp_path: Path):
     )
 
     assert result["classification"] == "question"
-    assert result["skip_auto_reply"] is False
+    assert result["category"] == "question"
+    assert result["skip_auto_reply"] is True
     assert "12 Main St, Toronto" in result["profile_context"]
+    assert "Hilal Shahid" in result["reply_draft"]
     updated = store.get_lead("local-owner", lead["id"])
     assert updated["status"] == "replied"
-    assert updated["reply_alert"] == ""
+    assert updated["reply_alert"] == "needs_decision"
+    assert updated["reply_draft"]
 
 
 def test_unsubscribe_reply_marks_lead_not_interested(tmp_path: Path):
@@ -991,9 +994,10 @@ def test_inbox_poll_answers_question_with_profile_facts(tmp_path: Path, monkeypa
     result = sync_agentmail_inbox(path, gateway=gateway, auto_reply=True)
 
     assert result["new_messages"] == 1
-    assert result["auto_replied"] == 1
-    assert len(sent) == 1
-    assert "12 Main St, Toronto" in gateway.prompts[0]
+    assert result["auto_replied"] == 0
+    assert sent == []
     updated = store.get_lead("local-owner", lead["id"])
     assert updated["status"] == "replied"
-    assert updated["reply_alert"] == ""
+    assert updated["reply_alert"] == "needs_decision"
+    assert "12 Main St, Toronto" not in updated["reply_draft"]
+    assert "Hilal Shahid" in updated["reply_draft"]

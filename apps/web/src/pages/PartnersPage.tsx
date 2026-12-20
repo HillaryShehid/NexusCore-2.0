@@ -24,6 +24,12 @@ function message(cause: unknown, fallback: string): string {
   return cause instanceof ApiError ? cause.message : fallback
 }
 
+function stageLabel(stage?: string): string {
+  if (stage === 'interested') return 'Interested'
+  if (stage === 'customer') return 'Customer'
+  return '—'
+}
+
 function localToday(): string {
   const now = new Date()
   const month = String(now.getMonth() + 1).padStart(2, '0')
@@ -353,6 +359,10 @@ function PartnersPage() {
                 <th scope="col">Role</th>
                 <th scope="col">Contact</th>
                 <th scope="col">Status</th>
+                <th scope="col">Stage</th>
+                <th scope="col">Last contact</th>
+                <th scope="col">What was sent</th>
+                <th scope="col">Built site</th>
                 <th scope="col">Log</th>
                 <th scope="col">Actions</th>
               </tr>
@@ -364,6 +374,22 @@ function PartnersPage() {
                   <td>{partner.role}</td>
                   <td>{partner.contact}</td>
                   <td>{STATUS_LABELS[partner.status]}</td>
+                  <td>{stageLabel(partner.stage)}</td>
+                  <td>{when(partner.last_contact_at ?? null)}</td>
+                  <td>{partner.sent_summary || '—'}</td>
+                  <td>
+                    {partner.built_site_url ? (
+                      <a
+                        className="row-action"
+                        href={partner.built_site_url}
+                        rel="noreferrer"
+                      >
+                        Open built site
+                      </a>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
                   <td>{partner.interaction_count}</td>
                   <td>
                     <div className="form-actions">
@@ -425,6 +451,23 @@ function PartnersPage() {
                 <p className="thread-members">
                   {detail.role} · {detail.contact} · {STATUS_LABELS[detail.status]}
                 </p>
+                <p className="thread-members">
+                  Stage: {stageLabel(detail.stage)}
+                  {detail.last_contact_at
+                    ? ` · Last contact ${when(detail.last_contact_at)}`
+                    : ''}
+                </p>
+                {detail.sent_summary && (
+                  <p className="thread-members">What was sent: {detail.sent_summary}</p>
+                )}
+                {detail.built_site_url && (
+                  <p className="thread-members">
+                    Built site:{' '}
+                    <a href={detail.built_site_url} rel="noreferrer">
+                      Open built site
+                    </a>
+                  </p>
+                )}
               </div>
               <span className="panel-tag">
                 {detail.interactions.length}{' '}

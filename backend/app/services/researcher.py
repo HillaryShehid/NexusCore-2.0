@@ -405,6 +405,10 @@ def build_profile(lead: Lead, city: str, niche: str) -> dict[str, Any]:
         "address": lead.address or "",
         "area": city,
         "phone": primary_phone or "",
+        "contact_person": lead.owner_name or "",
+        "fix_note": "; ".join(
+            [item for item in missing if str(item).strip()]
+        ),
         "phones": phones,
         "email": primary_email or "",
         "emails": emails[:10],

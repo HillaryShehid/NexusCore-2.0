@@ -337,6 +337,15 @@ CREATE TABLE IF NOT EXISTS partners (
     contact TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'active'
         CHECK (status IN ('active', 'paused', 'ended')),
+    stage TEXT NOT NULL DEFAULT '',
+    email TEXT NOT NULL DEFAULT '',
+    city TEXT NOT NULL DEFAULT '',
+    company_id TEXT,
+    lead_id TEXT,
+    last_contact_at TEXT,
+    sent_summary TEXT NOT NULL DEFAULT '',
+    built_site_id TEXT,
+    built_site_url TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -355,6 +364,32 @@ CREATE TABLE IF NOT EXISTS partner_interactions (
 
 CREATE INDEX IF NOT EXISTS idx_partner_interactions_partner
     ON partner_interactions (partner_id, occurred_on DESC);
+
+CREATE TABLE IF NOT EXISTS pipeline_jobs (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    job_type TEXT NOT NULL,
+    title TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'ok',
+    summary TEXT NOT NULL DEFAULT '',
+    detail_json TEXT NOT NULL DEFAULT '{}',
+    lead_id TEXT,
+    error TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    finished_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_pipeline_jobs_user_created
+    ON pipeline_jobs (user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS outreach_suppressions (
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    email TEXT NOT NULL,
+    reason TEXT NOT NULL DEFAULT '',
+    lead_id TEXT,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, email)
+);
 
 CREATE TABLE IF NOT EXISTS websites (
     id TEXT PRIMARY KEY,
@@ -781,6 +816,11 @@ CREATE TABLE IF NOT EXISTS researcher_leads (
     built_site_id TEXT,
     draft_status TEXT NOT NULL DEFAULT 'none',
     draft_error TEXT NOT NULL DEFAULT '',
+    do_not_contact INTEGER NOT NULL DEFAULT 0,
+    do_not_contact_at TEXT,
+    do_not_contact_reason TEXT NOT NULL DEFAULT '',
+    send_failure_count INTEGER NOT NULL DEFAULT 0,
+    reply_draft TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -1218,6 +1258,32 @@ def _initialize(path: str | Path) -> None:
             )
         # Cloudflare Worker hosting and custom domains add publish metadata to
         # existing built sites without changing their Render /s/<slug> link.
+        for name, definition in (
+            ("do_not_contact", "INTEGER NOT NULL DEFAULT 0"),
+            ("do_not_contact_at", "TEXT"),
+            ("do_not_contact_reason", "TEXT NOT NULL DEFAULT ''"),
+            ("send_failure_count", "INTEGER NOT NULL DEFAULT 0"),
+            ("reply_draft", "TEXT NOT NULL DEFAULT ''"),
+        ):
+            if name not in _columns(connection, "researcher_leads"):
+                connection.execute(
+                    f"ALTER TABLE researcher_leads ADD COLUMN {name} {definition}"
+                )
+        for name, definition in (
+            ("stage", "TEXT NOT NULL DEFAULT ''"),
+            ("email", "TEXT NOT NULL DEFAULT ''"),
+            ("city", "TEXT NOT NULL DEFAULT ''"),
+            ("company_id", "TEXT"),
+            ("lead_id", "TEXT"),
+            ("last_contact_at", "TEXT"),
+            ("sent_summary", "TEXT NOT NULL DEFAULT ''"),
+            ("built_site_id", "TEXT"),
+            ("built_site_url", "TEXT NOT NULL DEFAULT ''"),
+        ):
+            if name not in _columns(connection, "partners"):
+                connection.execute(
+                    f"ALTER TABLE partners ADD COLUMN {name} {definition}"
+                )
         built_site_columns = _columns(connection, "built_sites")
         for name, definition in (
             ("publish_provider", "TEXT NOT NULL DEFAULT ''"),

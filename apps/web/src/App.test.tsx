@@ -298,7 +298,7 @@ describe('NexusCore navigation', () => {
     const rail = document.querySelector('.nx-rail') as HTMLElement
     expect(rail).not.toBeNull()
     const icons = Array.from(rail.querySelectorAll('.nav-icon'))
-    expect(icons).toHaveLength(19)
+    expect(icons).toHaveLength(20)
     for (const icon of icons) {
       const svg = icon.querySelector('svg')
       expect(svg).not.toBeNull()

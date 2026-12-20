@@ -78,6 +78,13 @@ export const builderPage: PageDef = {
   description: 'Describe a website, preview the real build, ask for changes and publish.',
 }
 
+export const pipelinePage: PageDef = {
+  label: 'Pipeline',
+  path: '/pipeline',
+  icon: 'route',
+  description: 'Auto discovery, outreach, replies, Partners and build handoff with a job log.',
+}
+
 export const researchPage: PageDef = {
   label: 'Research',
   path: '/research',
@@ -150,7 +157,7 @@ export const railGroups: { label: string; items: PageDef[] }[] = [
     label: 'Operations',
     items: [callsPage, messagesPage, emailPage, teamChatPage, teamPage, leaderboardPage],
   },
-  { label: 'Build', items: [builderPage, researchPage, websitesPage, businessPage] },
+  { label: 'Build', items: [pipelinePage, builderPage, researchPage, websitesPage, businessPage] },
   { label: 'Money', items: [paymentsPage, partnersPage] },
   { label: 'Personal', items: [personalPage, finderPage] },
   { label: 'System', items: [settingsPage, helpPage] },
@@ -166,6 +173,7 @@ export const livePages: PageDef[] = [
   teamChatPage,
   teamPage,
   leaderboardPage,
+  pipelinePage,
   builderPage,
   researchPage,
   websitesPage,
@@ -191,7 +199,7 @@ export const mobilePages: PageDef[] = [
 export const moreGroups: { label: string; items: PageDef[] }[] = [
   { label: 'Workspace', items: [routerPage] },
   { label: 'Operations', items: [teamChatPage, teamPage, leaderboardPage] },
-  { label: 'Build', items: [builderPage, researchPage, websitesPage, businessPage] },
+  { label: 'Build', items: [pipelinePage, builderPage, researchPage, websitesPage, businessPage] },
   { label: 'Money', items: [paymentsPage, partnersPage] },
   { label: 'Personal', items: [personalPage, finderPage] },
   { label: 'System', items: [settingsPage, helpPage] },

@@ -32,6 +32,8 @@ LEAD_STATUSES = (
     "failed",
     "skipped",
     "removed",
+    "paused",
+    "bounced",
 )
 DRAFT_STATUSES = ("none", "started", "built", "failed")
 _JSON_FIELDS = {
@@ -69,6 +71,11 @@ _UPDATABLE = {
     "built_site_id",
     "draft_status",
     "draft_error",
+    "do_not_contact",
+    "do_not_contact_at",
+    "do_not_contact_reason",
+    "send_failure_count",
+    "reply_draft",
 }
 
 
@@ -112,6 +119,16 @@ def _row(row: Any) -> dict[str, Any]:
         data[name] = _json_load(data.pop(column, None), fallback)
     data["suggested_email"] = data.get("email") or ""
     profile = data.get("profile") if isinstance(data.get("profile"), dict) else {}
+    data["contact_person"] = (
+        data.get("contact_person")
+        or profile.get("contact_person")
+        or profile.get("owner_name")
+        or ""
+    )
+    if not data.get("fix_note"):
+        data["fix_note"] = profile.get("fix_note") or "; ".join(
+            str(item) for item in (data.get("missing_online") or []) if str(item).strip()
+        )
     emails = profile.get("emails") if isinstance(profile.get("emails"), list) else []
     if not emails and profile.get("email"):
         emails = [profile["email"]]
@@ -201,14 +218,40 @@ class ResearcherStore:
         return _row(row)
 
     def find_existing(
-        self, user_id: str, *, name: str, address: str = "", company_id: str | None = None
+        self,
+        user_id: str,
+        *,
+        name: str,
+        address: str = "",
+        company_id: str | None = None,
+        email: str = "",
+        city: str = "",
     ) -> dict[str, Any] | None:
+        cleaned_email = (email or "").strip().lower()
+        cleaned_city = (city or "").strip()
         with closing(connect(self.path)) as connection:
             if company_id:
                 row = connection.execute(
                     "SELECT * FROM researcher_leads WHERE user_id = ? AND company_id = ?"
                     " ORDER BY created_at DESC LIMIT 1",
                     (user_id, company_id),
+                ).fetchone()
+                if row is not None:
+                    return _row(row)
+            if cleaned_email:
+                row = connection.execute(
+                    "SELECT * FROM researcher_leads WHERE user_id = ?"
+                    " AND lower(email) = ? ORDER BY created_at DESC LIMIT 1",
+                    (user_id, cleaned_email),
+                ).fetchone()
+                if row is not None:
+                    return _row(row)
+            if cleaned_city:
+                row = connection.execute(
+                    "SELECT * FROM researcher_leads WHERE user_id = ?"
+                    " AND lower(name) = lower(?) AND lower(place) = lower(?)"
+                    " ORDER BY created_at DESC LIMIT 1",
+                    (user_id, name, cleaned_city),
                 ).fetchone()
                 if row is not None:
                     return _row(row)
@@ -219,6 +262,46 @@ class ResearcherStore:
                 (user_id, name, address or ""),
             ).fetchone()
         return _row(row) if row is not None else None
+
+    def find_recently_emailed(
+        self,
+        user_id: str,
+        *,
+        email: str = "",
+        name: str = "",
+        city: str = "",
+        days: int = 90,
+        now: datetime | None = None,
+    ) -> dict[str, Any] | None:
+        """Return a send from the last N days for this email or name+city."""
+        cleaned_email = (email or "").strip().lower()
+        cleaned_city = (city or "").strip()
+        current = now or datetime.now(timezone.utc)
+        if current.tzinfo is None:
+            current = current.replace(tzinfo=timezone.utc)
+        cutoff = (current.astimezone(timezone.utc) - timedelta(days=days)).isoformat(
+            timespec="seconds"
+        )
+        clauses: list[str] = []
+        params: list[Any] = [user_id, cutoff]
+        if cleaned_email:
+            clauses.append("lower(s.recipient) = ?")
+            params.append(cleaned_email)
+        if name and cleaned_city:
+            clauses.append("(lower(l.name) = lower(?) AND lower(l.place) = lower(?))")
+            params.extend([name, cleaned_city])
+        if not clauses:
+            return None
+        query = (
+            "SELECT s.* FROM researcher_outreach_sends s"
+            " LEFT JOIN researcher_leads l ON l.id = s.lead_id"
+            " WHERE s.user_id = ? AND s.sent_at >= ? AND ("
+            + " OR ".join(clauses)
+            + ") ORDER BY s.sent_at DESC LIMIT 1"
+        )
+        with closing(connect(self.path)) as connection:
+            row = connection.execute(query, tuple(params)).fetchone()
+        return dict(row) if row is not None else None
 
     def create_lead(
         self,
@@ -387,7 +470,7 @@ class ResearcherStore:
             connection.execute(
                 "UPDATE researcher_leads SET status = 'sent', email = ?, sent_at = ?,"
                 " email_thread_id = ?, sent_message_id = ?, outreach_error = '',"
-                " updated_at = ? WHERE id = ? AND user_id = ?",
+                " send_failure_count = 0, updated_at = ? WHERE id = ? AND user_id = ?",
                 (
                     _clean(recipient, 254).lower(),
                     stamp,
@@ -465,16 +548,75 @@ class ResearcherStore:
         alert: str,
         status: str,
         replied_at: str | None = None,
+        reply_draft: str | None = None,
     ) -> dict[str, Any]:
+        changes: dict[str, Any] = {
+            "status": status,
+            "reply_body": body,
+            "reply_classification": classification,
+            "reply_alert": alert,
+            "replied_at": replied_at or _now(),
+        }
+        if reply_draft is not None:
+            changes["reply_draft"] = reply_draft
+        return self.update_lead(user_id, lead_id, **changes)
+
+    def mark_do_not_contact(
+        self, user_id: str, lead_id: str, reason: str = "Contact asked to stop."
+    ) -> dict[str, Any]:
+        """Mark one lead and its address do-not-contact forever."""
+        from app.services import pipeline_store
+
+        lead = self.get_lead(user_id, lead_id)
+        email = str(lead.get("email") or "").strip().lower()
+        stamp = _now()
+        updated = self.update_lead(
+            user_id,
+            lead_id,
+            do_not_contact=1,
+            do_not_contact_at=stamp,
+            do_not_contact_reason=(reason or "Contact asked to stop.")[:500],
+            status="not_interested",
+            reply_alert="",
+        )
+        if email:
+            pipeline_store.add_suppression(
+                self.path,
+                user_id,
+                email,
+                reason=reason or "Contact asked to stop.",
+                lead_id=lead_id,
+            )
+        return updated
+
+    def is_suppressed(self, user_id: str, email: str) -> bool:
+        from app.services import pipeline_store
+
+        return pipeline_store.is_suppressed(self.path, user_id, email)
+
+    def record_send_failure(
+        self, user_id: str, lead_id: str, error: str
+    ) -> dict[str, Any]:
+        """Count a failed send and pause the lead after three failures."""
+        lead = self.get_lead(user_id, lead_id)
+        count = int(lead.get("send_failure_count") or 0) + 1
+        status = "paused" if count >= 3 else "failed"
         return self.update_lead(
             user_id,
             lead_id,
             status=status,
-            reply_body=body,
-            reply_classification=classification,
-            reply_alert=alert,
-            replied_at=replied_at or _now(),
+            send_failure_count=count,
+            outreach_error=(error or "Nexus could not send this email.")[:1000],
         )
+
+    def sent_since(self, user_id: str, start_iso: str) -> int:
+        with closing(connect(self.path)) as connection:
+            row = connection.execute(
+                "SELECT COUNT(*) AS total FROM researcher_outreach_sends"
+                " WHERE user_id = ? AND sent_at >= ?",
+                (user_id, start_iso),
+            ).fetchone()
+        return int(row["total"] or 0)
 
     def queued_user_ids(self) -> list[str]:
         with closing(connect(self.path)) as connection:

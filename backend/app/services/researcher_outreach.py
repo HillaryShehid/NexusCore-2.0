@@ -210,17 +210,26 @@ def run_research(
     weak = [lead for lead in leads if lead.problems]
     created: list[dict[str, Any]] = []
     existing: list[dict[str, Any]] = []
+    blocked = 0
     for lead in weak:
         profile = build_profile(lead, city, niche)
         company_id = _save_company(business_store, user_id, profile, city)
+        email = str(profile.get("email") or "").strip().lower()
         prior = store.find_existing(
             user_id,
             name=lead.name,
             address=lead.address or "",
             company_id=company_id,
+            email=email,
+            city=city,
         )
         if prior is not None:
             existing.append(_refresh_existing_lead(store, user_id, prior, profile))
+            continue
+        if (email and store.is_suppressed(user_id, email)) or store.find_recently_emailed(
+            user_id, email=email, name=lead.name, city=city, days=90
+        ):
+            blocked += 1
             continue
         saved = store.create_lead(
             user_id,
@@ -239,6 +248,8 @@ def run_research(
         "weak_found": len(weak),
         "created": len(created),
         "existing": len(existing),
+        "blocked": blocked,
+        "created_leads": created,
         "leads": [*created, *existing],
         "quota": store.quota(user_id),
     }
@@ -370,6 +381,7 @@ def send_outreach(
     business_store: BusinessFoundationStore | None = None,
     inbox_store: EmailInboxStore | None = None,
     email_store: EmailStore | None = None,
+    daily_cap: int | None = None,
 ) -> dict[str, Any]:
     """Send approved/queued leads once, respecting AgentMail ramp limits."""
     path = Path(database_path or settings.database_path)
@@ -402,7 +414,7 @@ def send_outreach(
             reversed(store.list_leads(user_id, statuses=("approved", "queued"), limit=200))
         )
 
-    sent = queued = failed = skipped = manual = 0
+    sent = queued = failed = skipped = manual = paused = 0
     note = ""
     if not candidates:
         return {
@@ -411,6 +423,7 @@ def send_outreach(
             "failed": 0,
             "skipped": 0,
             "manual": 0,
+            "paused": 0,
             "note": "No approved leads are waiting. Approve the leads you want first.",
             "quota": store.quota(user_id, now=current),
             "leads": store.list_leads(user_id),
@@ -447,11 +460,34 @@ def send_outreach(
                 )
                 failed += 1
             continue
-        quota = store.quota(user_id, now=current)
-        if quota["limit_reached"]:
-            queued += _queue_remaining(store, user_id, candidates[index:])
-            note = quota["note"]
-            break
+        if store.is_suppressed(user_id, recipient) or lead.get("do_not_contact"):
+            store.update_lead(
+                user_id,
+                lead["id"],
+                status="skipped",
+                outreach_error="Do not contact: this address asked to stop.",
+            )
+            skipped += 1
+            continue
+        if daily_cap is not None:
+            from app.services import pipeline_store
+
+            day_start = pipeline_store.local_day_start(current).isoformat(
+                timespec="seconds"
+            )
+            if store.sent_since(user_id, day_start) >= int(daily_cap):
+                queued += _queue_remaining(store, user_id, candidates[index:])
+                note = (
+                    f"Daily send cap reached ({int(daily_cap)} per day). "
+                    "The rest are queued for the next day."
+                )
+                break
+        else:
+            quota = store.quota(user_id, now=current)
+            if quota["limit_reached"]:
+                queued += _queue_remaining(store, user_id, candidates[index:])
+                note = quota["note"]
+                break
         if store.has_sent_to_recipient(user_id, recipient):
             store.update_lead(
                 user_id,
@@ -490,13 +526,14 @@ def send_outreach(
             queued += _queue_remaining(store, user_id, candidates[index + 1 :])
             break
         except Exception as exc:  # noqa: BLE001 - one failed lead must not stop the rest
-            store.update_lead(
+            updated = store.record_send_failure(
                 user_id,
                 lead["id"],
-                status="failed",
-                outreach_error=str(exc)[:1000] or "Nexus could not send this email.",
+                str(exc)[:1000] or "Nexus could not send this email.",
             )
             failed += 1
+            if updated.get("status") == "paused":
+                paused += 1
             continue
         message_id = str(result.get("message_id") or "").strip()
         thread_id = str(result.get("thread_id") or "").strip()
@@ -582,6 +619,7 @@ def send_outreach(
         "failed": failed,
         "skipped": skipped,
         "manual": manual,
+        "paused": paused,
         "note": note,
         "quota": store.quota(user_id, now=current),
         "leads": store.list_leads(user_id),
@@ -599,7 +637,7 @@ def process_outreach_queue(
     store = ResearcherStore(path)
     if mailer is None and not agentmail_service.agentmail_configured():
         return {"users": 0, "sent": 0, "queued": 0, "failed": 0, "skipped": 0, "manual": 0}
-    total = {"users": 0, "sent": 0, "queued": 0, "failed": 0, "skipped": 0, "manual": 0}
+    total = {"users": 0, "sent": 0, "queued": 0, "failed": 0, "skipped": 0, "manual": 0, "paused": 0}
     for user_id in store.queued_user_ids():
         try:
             result = send_outreach(
@@ -613,7 +651,7 @@ def process_outreach_queue(
             logger.exception("Researcher outreach queue failed for %s.", user_id)
             continue
         total["users"] += 1
-        for key in ("sent", "queued", "failed", "skipped", "manual"):
+        for key in ("sent", "queued", "failed", "skipped", "manual", "paused"):
             total[key] += int(result.get(key) or 0)
     return total
 
@@ -887,6 +925,52 @@ def _profile_context(lead: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _is_bounced_reply(message: dict[str, Any], body: str) -> bool:
+    haystack = " ".join(
+        str(message.get(key) or "") for key in ("subject", "from_email", "from", "body")
+    ).lower()
+    if not body and not str(message.get("subject") or "").strip():
+        haystack = haystack + " " + body.lower()
+    phrases = (
+        "undeliverable",
+        "undelivered mail",
+        "mail delivery failed",
+        "delivery status notification",
+        "delivery failure",
+        "mailbox not found",
+        "address not found",
+        "recipient not found",
+        "message bounced",
+        "returned mail",
+    )
+    return any(phrase in haystack for phrase in phrases)
+
+
+def draft_reply_for_lead(
+    lead: dict[str, Any], body: str, classification: str
+) -> str:
+    """Ready-to-send plain reply draft for the owner to approve or edit."""
+    name = str(lead.get("name") or "your business")
+    greeting = str(lead.get("contact_person") or "").strip() or "there"
+    if classification == "question":
+        opening = (
+            f"Thanks for your question about {name}. "
+            "I can share the details you need before we go further."
+        )
+    else:
+        opening = (
+            f"Thanks for getting back to me about {name}. "
+            "I can answer your question before we go further."
+        )
+    return (
+        f"Hi {greeting},\n\n"
+        f"{opening}\n\n"
+        "Would you like me to send a few simple website examples and next steps?\n\n"
+        "Hilal Shahid\n"
+        "TZHHMsites"
+    )
+
+
 def handle_outreach_reply(
     database_path: str | Path,
     message: dict[str, Any],
@@ -898,6 +982,9 @@ def handle_outreach_reply(
     gateway: Any = None,
 ) -> dict[str, Any]:
     """Update the lead from an inbound reply and decide whether Nexus replies."""
+    from app.services import pipeline_store
+    from app.services.partner_store import PartnerStore
+
     path = Path(database_path)
     store = store or ResearcherStore(path)
     business_store = business_store or BusinessFoundationStore(path)
@@ -912,30 +999,47 @@ def handle_outreach_reply(
         return {"matched": False}
     user_id = str(lead.get("user_id") or "local-owner")
     body = str(message.get("body") or "").strip()[:8000]
-    classification = classify_reply(body)
-    skip_auto_reply = False
+    if _is_bounced_reply(message, body):
+        classification = "bounced"
+    else:
+        classification = classify_reply(body)
+    category = {
+        "interested": "interested",
+        "not_interested": "not_interested",
+        "question": "question",
+        "needs_decision": "question",
+        "other": "question",
+        "unsubscribe": "opt_out",
+        "bounced": "bounced",
+    }.get(classification, "question")
+    skip_auto_reply = True
     reason = ""
     alert = ""
-    if classification in {"unsubscribe", "not_interested"}:
+    reply_draft: str | None = None
+    if classification == "unsubscribe":
         status = "not_interested"
-        skip_auto_reply = True
-        reason = (
-            "The sender asked not to be contacted."
-            if classification == "unsubscribe"
-            else "The sender is not interested."
-        )
+        reason = "The sender asked not to be contacted."
+    elif classification == "not_interested":
+        status = "not_interested"
+        reason = "The sender is not interested."
+    elif classification == "bounced":
+        status = "bounced"
+        alert = "bounced"
+        reason = "The email bounced. The address was suppressed."
     elif classification == "interested":
         status = "interested"
         alert = "interested"
-        skip_auto_reply = True
         reason = "Interested reply — the owner was alerted and a Builder draft was started."
-    elif classification == "needs_decision":
+    elif classification in {"needs_decision", "question", "other"}:
         status = "replied"
         alert = "needs_decision"
-        skip_auto_reply = True
-        reason = "This reply needs a decision from the owner."
+        reply_draft = draft_reply_for_lead(lead, body, classification)
+        reason = "A question needs the owner. A draft reply is ready for approval."
     else:
         status = "replied"
+        alert = "needs_decision"
+        reply_draft = draft_reply_for_lead(lead, body, classification)
+        reason = "This reply needs a decision from the owner."
     updated = store.record_reply(
         user_id,
         lead["id"],
@@ -943,10 +1047,25 @@ def handle_outreach_reply(
         classification=classification,
         alert=alert,
         status=status,
+        reply_draft=reply_draft,
     )
+    if classification == "unsubscribe":
+        updated = store.mark_do_not_contact(
+            user_id, lead["id"], "The sender asked not to be contacted."
+        )
+    elif classification == "bounced":
+        email = str(lead.get("email") or "").strip().lower()
+        if email:
+            pipeline_store.add_suppression(
+                path,
+                user_id,
+                email,
+                reason="Email bounced.",
+                lead_id=lead["id"],
+            )
     if lead.get("company_id"):
         try:
-            if classification in {"interested"}:
+            if classification == "interested":
                 business_store.update_company(
                     user_id, str(lead["company_id"]), {"status": "interested"}
                 )
@@ -976,11 +1095,50 @@ def handle_outreach_reply(
                 draft_status="failed",
                 draft_error=str(exc)[:1000],
             )
+        try:
+            PartnerStore(path).record_interested_lead(
+                user_id,
+                updated,
+                reply=body,
+                sent_summary="",
+                built_site_id=updated.get("built_site_id"),
+                built_site_url=(
+                    f"/websites?site={updated.get('built_site_id')}"
+                    if updated.get("built_site_id")
+                    else ""
+                ),
+            )
+        except Exception:  # noqa: BLE001 - the reply is already saved on the lead
+            logger.exception("Could not add interested lead %s to Partners.", lead["id"])
+    try:
+        pipeline_store.log_job(
+            path,
+            user_id,
+            "reply",
+            f"Reply from {lead.get('name') or 'lead'}: {category}",
+            "ok",
+            f"{lead.get('name') or 'Lead'} replied: {category}",
+            detail={
+                "lead_id": lead["id"],
+                "classification": classification,
+                "category": category,
+                "from_email": str(message.get("from_email") or ""),
+                "subject": str(message.get("subject") or ""),
+                "body": body[:1000],
+                "reply_draft": reply_draft or "",
+                "auto_reply": False,
+            },
+            lead_id=lead["id"],
+        )
+    except Exception:  # noqa: BLE001 - logging must not lose the reply
+        logger.exception("Could not log reply job for lead %s.", lead["id"])
     return {
         "matched": True,
         "lead": updated,
         "classification": classification,
+        "category": category,
         "skip_auto_reply": skip_auto_reply,
         "reason": reason,
+        "reply_draft": reply_draft or "",
         "profile_context": _profile_context(updated),
     }

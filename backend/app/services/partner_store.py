@@ -15,6 +15,7 @@ from uuid import uuid4
 from app.db import LOCAL_USER_ID, connect, initialize
 
 STATUSES = ("active", "paused", "ended")
+STAGES = ("", "interested", "customer")
 NAME_MAX = 120
 ROLE_MAX = 80
 CONTACT_MAX = 200
@@ -52,12 +53,23 @@ def _clean_date(value: str | None) -> str:
 
 
 def _partner(row: Any) -> dict[str, Any]:
+    keys = set(row.keys()) if hasattr(row, "keys") else set()
+    def opt(name: str, default: Any = None) -> Any:
+        return row[name] if name in keys else default
     return {
         "id": row["id"],
         "name": row["name"],
         "role": row["role"],
         "contact": row["contact"],
         "status": row["status"],
+        "stage": opt("stage", "") or "",
+        "email": opt("email", "") or "",
+        "city": opt("city", "") or "",
+        "lead_id": opt("lead_id"),
+        "last_contact_at": opt("last_contact_at"),
+        "sent_summary": opt("sent_summary", "") or "",
+        "built_site_id": opt("built_site_id"),
+        "built_site_url": opt("built_site_url", "") or "",
         "interaction_count": int(row["interaction_count"] or 0),
         "last_interaction_on": row["last_interaction_on"],
         "created_at": row["created_at"],
@@ -128,15 +140,29 @@ class PartnerStore:
         role: str,
         contact: str,
         status: str = "active",
+        stage: str = "",
+        email: str = "",
+        city: str = "",
+        company_id: str | None = None,
+        lead_id: str | None = None,
+        last_contact_at: str | None = None,
+        sent_summary: str = "",
+        built_site_id: str | None = None,
+        built_site_url: str = "",
         user_id: str = LOCAL_USER_ID,
     ) -> dict[str, Any]:
         partner_id = uuid4().hex
         timestamp = _now()
+        cleaned_stage = (stage or "").strip().lower()
+        if cleaned_stage not in STAGES:
+            raise ValueError("Partner stage must be interested or customer.")
         with closing(connect(self.path)) as connection:
             connection.execute(
                 "INSERT INTO partners"
-                " (id, user_id, name, role, contact, status, created_at, updated_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                " (id, user_id, name, role, contact, status, stage, email, city,"
+                "  company_id, lead_id, last_contact_at, sent_summary,"
+                "  built_site_id, built_site_url, created_at, updated_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     partner_id,
                     user_id,
@@ -144,6 +170,15 @@ class PartnerStore:
                     _clean(role, "role", ROLE_MAX),
                     _clean(contact, "contact", CONTACT_MAX),
                     _clean_status(status),
+                    cleaned_stage,
+                    (email or "").strip().lower()[:200],
+                    (city or "").strip()[:120],
+                    company_id,
+                    lead_id,
+                    last_contact_at,
+                    (sent_summary or "").strip()[:2000],
+                    built_site_id,
+                    (built_site_url or "").strip()[:500],
                     timestamp,
                     timestamp,
                 ),
@@ -194,6 +229,282 @@ class PartnerStore:
             )
             connection.commit()
         return cursor.rowcount > 0
+
+    def _find_pipeline_partner(
+        self,
+        connection: Any,
+        user_id: str,
+        *,
+        name: str,
+        email: str = "",
+        city: str = "",
+        company_id: str | None = None,
+        lead_id: str | None = None,
+        contact: str = "",
+    ) -> Any:
+        cleaned_email = (email or "").strip().lower()
+        cleaned_contact = (contact or "").strip().lower()
+        cleaned_city = (city or "").strip()
+        if lead_id:
+            row = connection.execute(
+                "SELECT * FROM partners WHERE user_id = ? AND lead_id = ?"
+                " ORDER BY rowid LIMIT 1",
+                (user_id, lead_id),
+            ).fetchone()
+            if row is not None:
+                return row
+        if company_id:
+            row = connection.execute(
+                "SELECT * FROM partners WHERE user_id = ? AND company_id = ?"
+                " ORDER BY rowid LIMIT 1",
+                (user_id, company_id),
+            ).fetchone()
+            if row is not None:
+                return row
+        for candidate in (cleaned_email, cleaned_contact):
+            if not candidate:
+                continue
+            row = connection.execute(
+                "SELECT * FROM partners WHERE user_id = ? AND ("
+                " lower(email) = ? OR lower(contact) = ?)"
+                " ORDER BY rowid LIMIT 1",
+                (user_id, candidate, candidate),
+            ).fetchone()
+            if row is not None:
+                return row
+        if name and cleaned_city:
+            row = connection.execute(
+                "SELECT * FROM partners WHERE user_id = ?"
+                " AND lower(name) = lower(?) AND lower(city) = lower(?)"
+                " ORDER BY rowid LIMIT 1",
+                (user_id, name, cleaned_city),
+            ).fetchone()
+            if row is not None:
+                return row
+        if name:
+            row = connection.execute(
+                "SELECT * FROM partners WHERE user_id = ? AND lower(name) = lower(?)"
+                " ORDER BY rowid LIMIT 1",
+                (user_id, name),
+            ).fetchone()
+            if row is not None:
+                return row
+        return None
+
+    def _ensure_interaction(
+        self,
+        connection: Any,
+        user_id: str,
+        partner_id: str,
+        occurred_on: str,
+        summary: str,
+    ) -> None:
+        cleaned = (summary or "").strip()[:SUMMARY_MAX]
+        if not cleaned:
+            return
+        existing = connection.execute(
+            "SELECT 1 FROM partner_interactions WHERE user_id = ? AND partner_id = ?"
+            " AND occurred_on = ? AND summary = ? LIMIT 1",
+            (user_id, partner_id, occurred_on, cleaned),
+        ).fetchone()
+        if existing is not None:
+            return
+        connection.execute(
+            "INSERT INTO partner_interactions"
+            " (id, user_id, partner_id, occurred_on, summary, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (uuid4().hex, user_id, partner_id, occurred_on, cleaned, _now()),
+        )
+
+    def record_interested_lead(
+        self,
+        user_id: str,
+        lead: dict[str, Any],
+        *,
+        reply: str = "",
+        occurred_on: str | None = None,
+        sent_summary: str = "",
+        built_site_id: str | None = None,
+        built_site_url: str = "",
+    ) -> dict[str, Any]:
+        """Add one Partners row for an interested lead, or update that row."""
+        name = str(lead.get("name") or "Lead")[:NAME_MAX]
+        email = str(lead.get("email") or "").strip().lower()
+        city = str(lead.get("place") or "").strip()[:120]
+        phone = str(lead.get("phone") or "").strip()
+        contact = (email or phone or "No contact yet")[:CONTACT_MAX]
+        stamp = _now()
+        today = occurred_on or datetime.now(timezone.utc).date().isoformat()
+        lead_id = str(lead.get("id") or "") or None
+        site_id = built_site_id or lead.get("built_site_id")
+        site_url = built_site_url or (f"/websites?site={site_id}" if site_id else "")
+        subject = str(lead.get("suggested_email_subject") or "").strip()
+        body = str(lead.get("suggested_email_body") or "").strip()
+        sent = (sent_summary or "").strip()
+        if not sent and subject:
+            sent = f"{subject} — {' '.join(body.split())[:300]}" if body else subject
+        summary = "Replied interested"
+        if reply:
+            summary += f": {' '.join(reply.split())[:800]}"
+        with closing(connect(self.path)) as connection:
+            existing = self._find_pipeline_partner(
+                connection,
+                user_id,
+                name=name,
+                email=email,
+                city=city,
+                lead_id=lead_id,
+                contact=contact,
+            )
+            if existing is None:
+                partner_id = uuid4().hex
+                connection.execute(
+                    "INSERT INTO partners"
+                    " (id, user_id, name, role, contact, status, stage, email, city,"
+                    "  company_id, lead_id, last_contact_at, sent_summary,"
+                    "  built_site_id, built_site_url, created_at, updated_at)"
+                    " VALUES (?, ?, ?, ?, ?, 'active', 'interested', ?, ?, NULL, ?,"
+                    "         ?, ?, ?, ?, ?, ?)",
+                    (
+                        partner_id,
+                        user_id,
+                        name,
+                        "Website lead",
+                        contact,
+                        email[:200],
+                        city,
+                        lead_id,
+                        stamp,
+                        sent[:2000],
+                        site_id,
+                        site_url[:500],
+                        stamp,
+                        stamp,
+                    ),
+                )
+                self._ensure_interaction(connection, user_id, partner_id, today, summary)
+            else:
+                partner_id = str(existing["id"])
+                existing_stage = str(existing["stage"] or "")
+                stage = "customer" if existing_stage == "customer" else "interested"
+                connection.execute(
+                    "UPDATE partners SET stage = ?, email = COALESCE(NULLIF(email, ''), ?),"
+                    " city = COALESCE(NULLIF(city, ''), ?),"
+                    " contact = COALESCE(NULLIF(contact, ''), ?),"
+                    " lead_id = COALESCE(lead_id, ?), last_contact_at = ?,"
+                    " sent_summary = CASE WHEN ? != '' THEN ? ELSE sent_summary END,"
+                    " built_site_id = COALESCE(?, built_site_id),"
+                    " built_site_url = CASE WHEN ? != '' THEN ? ELSE built_site_url END,"
+                    " updated_at = ? WHERE id = ? AND user_id = ?",
+                    (
+                        stage,
+                        email[:200],
+                        city,
+                        contact,
+                        lead_id,
+                        stamp,
+                        sent[:2000],
+                        sent[:2000],
+                        site_id,
+                        site_url[:500],
+                        site_url[:500],
+                        stamp,
+                        partner_id,
+                        user_id,
+                    ),
+                )
+                if stage != existing_stage or not sent_summary:
+                    self._ensure_interaction(
+                        connection, user_id, partner_id, today, summary
+                    )
+            connection.commit()
+        partner = self.get_partner(partner_id, user_id)
+        return partner  # type: ignore[return-value]
+
+    def record_customer_purchase(
+        self,
+        user_id: str,
+        *,
+        company_name: str,
+        email: str = "",
+        city: str = "",
+        company_id: str | None = None,
+        amount_cents: int | None = None,
+        currency: str = "CAD",
+        occurred_on: str | None = None,
+        note: str = "",
+    ) -> dict[str, Any]:
+        """Move the same Partner row to customer, or add one customer row."""
+        name = (company_name or "Customer").strip()[:NAME_MAX]
+        cleaned_email = (email or "").strip().lower()
+        cleaned_city = (city or "").strip()[:120]
+        contact = (cleaned_email or name or "No contact yet")[:CONTACT_MAX]
+        stamp = _now()
+        today = occurred_on or datetime.now(timezone.utc).date().isoformat()
+        details = "Purchase / invoice marked paid"
+        if amount_cents is not None:
+            try:
+                details += f": {currency} {int(amount_cents) / 100:.2f}"
+            except (TypeError, ValueError):
+                pass
+        if note:
+            details += f" — {' '.join(note.split())[:400]}"
+        with closing(connect(self.path)) as connection:
+            existing = self._find_pipeline_partner(
+                connection,
+                user_id,
+                name=name,
+                email=cleaned_email,
+                city=cleaned_city,
+                company_id=company_id,
+                contact=cleaned_email,
+            )
+            if existing is None:
+                partner_id = uuid4().hex
+                connection.execute(
+                    "INSERT INTO partners"
+                    " (id, user_id, name, role, contact, status, stage, email, city,"
+                    "  company_id, lead_id, last_contact_at, sent_summary,"
+                    "  built_site_id, built_site_url, created_at, updated_at)"
+                    " VALUES (?, ?, ?, 'Customer', ?, 'active', 'customer', ?, ?, ?,"
+                    "         NULL, ?, '', NULL, '', ?, ?)",
+                    (
+                        partner_id,
+                        user_id,
+                        name,
+                        contact,
+                        cleaned_email[:200],
+                        cleaned_city,
+                        company_id,
+                        stamp,
+                        stamp,
+                        stamp,
+                    ),
+                )
+            else:
+                partner_id = str(existing["id"])
+                connection.execute(
+                    "UPDATE partners SET stage = 'customer',"
+                    " email = COALESCE(NULLIF(email, ''), ?),"
+                    " city = COALESCE(NULLIF(city, ''), ?),"
+                    " company_id = COALESCE(company_id, ?),"
+                    " contact = COALESCE(NULLIF(contact, ''), ?),"
+                    " last_contact_at = ?, updated_at = ?"
+                    " WHERE id = ? AND user_id = ?",
+                    (
+                        cleaned_email[:200],
+                        cleaned_city,
+                        company_id,
+                        contact,
+                        stamp,
+                        stamp,
+                        partner_id,
+                        user_id,
+                    ),
+                )
+            self._ensure_interaction(connection, user_id, partner_id, today, details)
+            connection.commit()
+        return self.get_partner(partner_id, user_id)  # type: ignore[return-value]
 
     def add_interaction(
         self,
