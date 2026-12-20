@@ -7,4 +7,4 @@ compatibility_date = "2026-12-17"
 crons = ["*/15 * * * *"]
 
 [vars]
-NEXUS_BACKEND_URL = "https://nexus-backend-rhaj.onrender.com"
+NEXUS_BACKEND_URL = "https://nexus-backend-production-893e2b23.up.railway.app"

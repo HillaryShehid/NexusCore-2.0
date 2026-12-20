@@ -8,7 +8,7 @@
  * Required Worker secret: NEXUS_CRON_SECRET (same value as the backend env var).
  */
 
-const DEFAULT_BACKEND = "https://nexus-backend-rhaj.onrender.com";
+const DEFAULT_BACKEND = "https://nexus-backend-production-893e2b23.up.railway.app";
 const RETRY_DELAYS_MS = [4000, 10000, 20000];
 const RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
 
