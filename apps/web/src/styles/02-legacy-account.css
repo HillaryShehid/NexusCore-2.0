@@ -748,11 +748,11 @@
   }
 }
 
-/* Small inline note shown when the backend is still waking up. */
+/* Small note shown when the backend is still waking up. */
 .nx-wake-note {
   position: fixed;
   z-index: 300;
-  bottom: max(18px, env(safe-area-inset-bottom));
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
   left: 50%;
   display: flex;
   flex-wrap: wrap;
@@ -791,11 +791,42 @@
   cursor: default;
 }
 
+/* On the landing page the note sits in the hero copy column under the
+ * buttons, so it never covers the orb canvas. */
+.nx-wake-slot:empty {
+  display: none;
+}
+.nx-wake-slot {
+  display: flex;
+  width: 100%;
+  margin-top: 14px;
+}
+.nx-wake-note.nx-wake-note-inline {
+  position: static;
+  z-index: auto;
+  left: auto;
+  bottom: auto;
+  transform: none;
+  justify-content: flex-start;
+  width: 100%;
+  /* Keep the strip inside the copy column, clear of the orb on desktop. */
+  max-width: min(100%, 560px);
+  padding: 10px 12px 10px 16px;
+  border-radius: 16px;
+  box-shadow: none;
+  text-align: left;
+}
+
 @media (max-width: 520px) {
   .nx-wake-note {
     padding: 12px 14px;
     border-radius: 20px;
     text-align: center;
+  }
+  .nx-wake-note.nx-wake-note-inline {
+    padding: 10px 12px 10px 14px;
+    border-radius: 16px;
+    text-align: left;
   }
 }
 

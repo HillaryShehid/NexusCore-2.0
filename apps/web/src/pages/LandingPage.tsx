@@ -273,6 +273,7 @@ export default function LandingPage() {
                 Sign in
               </Link>
             </div>
+            <div className="nx-wake-slot" id="nx-wake-slot" />
             <ul aria-label="How NexusCore runs" className="nx-landing-facts">
               <li>Everything runs in the browser</li>
               <li>NexusRoute picks the model</li>

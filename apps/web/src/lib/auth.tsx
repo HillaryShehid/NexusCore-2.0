@@ -8,6 +8,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react'
+import { createPortal } from 'react-dom'
 import {
   ApiError,
   browserTimezone,
@@ -107,7 +108,9 @@ function AuthBoot() {
   )
 }
 
-/** Small inline note shown when the backend is still waking up. */
+/** Small note shown when the backend is still waking up. It goes into the
+ * landing hero's slot under the buttons when that slot exists, so it never
+ * covers the orb. Other pages get a bottom strip above the safe area. */
 function WakeNotice({
   busy,
   onRetry,
@@ -115,8 +118,15 @@ function WakeNotice({
   busy: boolean
   onRetry: () => void
 }) {
-  return (
-    <div className="nx-wake-note" role="status">
+  const slot =
+    typeof document === 'undefined'
+      ? null
+      : document.getElementById('nx-wake-slot')
+  const note = (
+    <div
+      className={slot ? 'nx-wake-note nx-wake-note-inline' : 'nx-wake-note'}
+      role="status"
+    >
       <span>
         Nexus is waking up. This can take a few seconds on a free host.
       </span>
@@ -130,6 +140,7 @@ function WakeNotice({
       </button>
     </div>
   )
+  return slot ? createPortal(note, slot) : note
 }
 
 export function AuthPage({

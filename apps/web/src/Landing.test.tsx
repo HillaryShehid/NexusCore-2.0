@@ -232,6 +232,9 @@ describe('public landing, login and protected routes', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
     const note = await screen.findByRole('status')
     expect(note).toHaveTextContent(/waking up/i)
+    // The note sits in the hero slot under the buttons, not over the orb.
+    expect(note).toHaveClass('nx-wake-note-inline')
+    expect(note.parentElement).toHaveAttribute('id', 'nx-wake-slot')
     const retry = screen.getByRole('button', { name: 'Retry' })
 
     fireEvent.click(retry)

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc -b && vite build",
+    "deploy:worker": "node ../../workers/nexus-web/deploy.mjs",
     "test": "vitest run"
   },
   "dependencies": {
