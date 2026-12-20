@@ -166,7 +166,10 @@ RUN \
 # never at build time. Turbopack compiles in native Rust memory that lives outside the
 # V8 heap, so OMNIROUTE_BUILD_MEMORY_MB cannot bound it and a memory-constrained
 # build host gets SIGKILLed by the cgroup OOM killer with no error message.
-ARG OMNIROUTE_USE_TURBOPACK=0
+# NexusCore deploy: default to Turbopack so the router build fits inside
+# Railway Free's 10-minute build limit. Set --build-arg OMNIROUTE_USE_TURBOPACK=0
+# to return to webpack.
+ARG OMNIROUTE_USE_TURBOPACK=1
 ENV OMNIROUTE_USE_TURBOPACK="${OMNIROUTE_USE_TURBOPACK}"
 
 # Next.js basePath is fixed at build time; pass OMNIROUTE_BASE_PATH here when the
@@ -557,23 +560,11 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/home/node/.cache/ms-playwright
 
 USER root
 
+# NexusCore deploy: hosted builds run with OMNIROUTE_BROWSER_POOL=off and the
+# background services disabled, so skip the Chromium runtime to stay inside the
+# Railway Free build limit and the 0.5 GB RAM limit.
 RUN if [ "$OMNIROUTE_HOSTED" = "true" ]; then \
-      apk add --no-cache fontconfig font-liberation font-opensans gtk-3 mesa mesa-glx \
-        so:libnss3.so so:libnssutil3.so so:libsmime3.so so:libnspr4.so \
-        so:libX11.so.6 so:libXcomposite.so.1 so:libXdamage.so.1 so:libXext.so.6 so:libXfixes.so.3 \
-        so:libXrandr.so.2 so:libasound.so.2 so:libatk-1.0.so.0 so:libatk-bridge-2.0.so.0 so:libatspi.so.0 \
-        so:libcairo.so.2 so:libcups.so.2 so:libdbus-1.so.3 so:libexpat.so.1 so:libgbm.so.1 \
-        so:libglib-2.0.so.0 so:libpango-1.0.so.0 so:libxcb.so.1 so:libxkbcommon.so.0 so:libudev.so.1 \
-        xvfb xkbcomp xkeyboard-config \
-      && install -d -o node -g node -m 0755 /tmp/.X11-unix \
-      && node node_modules/playwright/cli.js install chromium \
-      && for bin in "$PLAYWRIGHT_BROWSERS_PATH"/*/*/chrome "$PLAYWRIGHT_BROWSERS_PATH"/*/*/chrome-headless-shell; do \
-           missing="$(/lib/ld-linux-*.so.* --list "$bin" 2>&1 | grep 'not found' || true)"; \
-           if [ -n "$missing" ]; then echo "$bin is missing libraries:"; echo "$missing"; exit 1; fi; \
-         done \
-      && ln -sf "$(node -e 'process.stdout.write(require("playwright-core").chromium.executablePath())')" /usr/bin/chromium \
-      && /usr/bin/chromium --version \
-      && chown -R node:node /home/node/.cache; \
+      echo "Hosted NexusRoute build: skipping Chromium browser runtime"; \
     else \
       apk add --no-cache docker-cli docker-compose; \
     fi
