@@ -1618,6 +1618,10 @@ class NexusRouter:
         if not live_supported:
             return []
         saved = self._saved_live_models(provider)
+        if saved and self._catalog_provider_record(provider).get("source") == "verified":
+            # A test-verified list is authoritative; a live fetch would bring
+            # back untested or retired ids. A model error still prunes one.
+            return saved
         now = time.time()
         if saved and not force and not self._live_models_stale(provider):
             return saved
@@ -2101,9 +2105,18 @@ class NexusRouter:
                     if value and value not in custom_models:
                         custom_models.append(value)
         allow_custom = bool(provider.get("allow_custom_models")) or provider_id == "freellmapi"
+        catalog_record = self._catalog_provider_record(provider_id)
+        verified_entry = str(catalog_record.get("source") or "") == "verified"
         if provider_id == "freellmapi":
             models = list(custom_models)
             for name in (live_models or curated_models):
+                if name not in models:
+                    models.append(name)
+        elif verified_entry:
+            # A verified provider shows exactly the tested models, even when
+            # the tested list is empty (a broken provider stays visibly empty).
+            models = list(live_models)
+            for name in custom_models:
                 if name not in models:
                     models.append(name)
         else:
@@ -2136,6 +2149,11 @@ class NexusRouter:
             "base_url_editable": bool(provider.get("base_url_editable")) or provider_id == "freellmapi",
             "base_url_note": str(provider.get("base_url_note") or ""),
             "allow_custom_models": allow_custom,
+            "task_tags": (
+                dict(catalog_record.get("task_tags") or {})
+                if verified_entry
+                else {}
+            ),
             "free_note": str(provider.get("free_note") or ""),
             "state": status,
             "working": status == "connected",
@@ -4304,6 +4322,10 @@ class NexusRouter:
             return [model] if model else []
         provider_def = self._catalog_provider(provider) or {}
         live = self._saved_live_models(provider)
+        verified = (
+            str(self._catalog_provider_record(provider).get("source") or "")
+            == "verified"
+        )
         defaults = free_catalog.DEFAULT_FREE_MODELS.get(provider, [])
         catalog_models = [
             str(name) for name in provider_def.get("models") or [] if str(name).strip()
@@ -4314,7 +4336,7 @@ class NexusRouter:
             if str(name).strip()
         ]
         override = str((entry or {}).get("model") or "").strip()
-        if live:
+        if live or verified:
             # A discovered live list is authoritative, but keep the curated
             # preference order and any custom ids the person added.
             ordered = list(dict.fromkeys(custom_models))
@@ -4357,7 +4379,11 @@ class NexusRouter:
         if provider == "pollinations" or config is None:
             return []
         provider_def = self._catalog_provider(provider) or {}
-        if self._saved_live_models(provider):
+        verified = (
+            str(self._catalog_provider_record(provider).get("source") or "")
+            == "verified"
+        )
+        if self._saved_live_models(provider) or verified:
             return self._saved_live_vision_models(provider)
         live = self.vision_models().get(provider) or []
         defaults = free_catalog.DEFAULT_VISION_MODELS.get(provider, [])

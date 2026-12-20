@@ -1,0 +1,858 @@
+{
+  "generated_at": "2026-12-20T07:47:47+00:00",
+  "source": "docs/nexusroute-free-models.json",
+  "providers": {
+    "gemini": {
+      "models": [
+        "gemini-3-flash-preview",
+        "gemini-3.1-flash-lite",
+        "gemini-3.1-flash-lite-preview",
+        "gemini-3.5-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-3.6-flash",
+        "gemini-3.7-flash",
+        "gemini-3.8-flash",
+        "gemini-4-helium",
+        "gemini-flash-latest",
+        "gemini-flash-lite-latest",
+        "gemini-helium",
+        "gemma-4-26b-a4b-it",
+        "gemma-4-31b-it"
+      ],
+      "vision_models": [
+        "gemini-3-flash-preview",
+        "gemini-3.1-flash-lite",
+        "gemini-3.1-flash-lite-preview",
+        "gemini-3.5-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-3.6-flash",
+        "gemini-3.7-flash",
+        "gemini-3.8-flash",
+        "gemini-4-helium",
+        "gemini-flash-latest",
+        "gemini-flash-lite-latest",
+        "gemini-helium",
+        "gemma-4-26b-a4b-it",
+        "gemma-4-31b-it"
+      ],
+      "failed_models": [
+        {
+          "id": "antigravity-preview-05-2026",
+          "http_status": 400,
+          "error": "This model only supports Interactions API."
+        },
+        {
+          "id": "gemini-2.5-flash",
+          "http_status": 404,
+          "error": "This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.5-flash-lite for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started)."
+        },
+        {
+          "id": "gemini-2.5-flash-lite",
+          "http_status": 404,
+          "error": "This model models/gemini-2.5-flash-lite is no longer available to new users. Please update your code to use models/gemini-3.5-flash-lite for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started)."
+        },
+        {
+          "id": "gemini-2.5-pro",
+          "http_status": 404,
+          "error": "This model models/gemini-2.5-pro is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started)."
+        },
+        {
+          "id": "gemini-3.1-pro-preview",
+          "http_status": 429,
+          "error": "You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://aistudio.google.com/rate-limit. \n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_input_token_count, limit: 0, model: gemini-3.1-pro, description: Generate content input tokens per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-3.1-pro, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-3.1-pro, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_input_token_count, limit: 0, model: gemini-3.1-pro, description: Generate content input tokens per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\nPlease retry in 38m20.072268094s."
+        },
+        {
+          "id": "gemini-3.1-pro-preview-customtools",
+          "http_status": 429,
+          "error": "You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://aistudio.google.com/rate-limit. \n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_input_token_count, limit: 0, model: gemini-3.1-pro, description: Generate content input tokens per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-3.1-pro, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-3.1-pro, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_input_token_count, limit: 0, model: gemini-3.1-pro, description: Generate content input tokens per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\nPlease retry in 37m59.4769041s."
+        },
+        {
+          "id": "gemini-4-argon",
+          "http_status": 404,
+          "error": "This model models/gemini-4-argon is no longer available to new users. Please update your code to use models/gemini-4-carbon for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started)."
+        },
+        {
+          "id": "gemini-4-carbon",
+          "http_status": 429,
+          "error": "You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://aistudio.google.com/rate-limit. \n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_input_token_count, limit: 0, model: gemini-4-carbon, description: Generate content input tokens per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-4-carbon, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-4-carbon, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_input_token_count, limit: 0, model: gemini-4-carbon, description: Generate content input tokens per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\nPlease retry in 32m30.851840764s."
+        },
+        {
+          "id": "gemini-4-hydrogen",
+          "http_status": 0,
+          "error": "The provider did not answer in time."
+        },
+        {
+          "id": "gemini-4-neon",
+          "http_status": 429,
+          "error": "You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://aistudio.google.com/rate-limit. \n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_input_token_count, limit: 0, model: gemini-4-neon, description: Generate content input tokens per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-4-neon, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-4-neon, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_input_token_count, limit: 0, model: gemini-4-neon, description: Generate content input tokens per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\nPlease retry in 31m35.51822376s."
+        },
+        {
+          "id": "gemini-omni-1.1-flash",
+          "http_status": 429,
+          "error": "You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://aistudio.google.com/rate-limit. \n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_input_token_count, limit: 0, model: gemini-omni-1.2-flash, description: Generate content input tokens per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-omni-1.2-flash, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-omni-1.2-flash, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\nPlease retry in 34m46.825178495s."
+        },
+        {
+          "id": "gemini-omni-1.2-flash",
+          "http_status": 429,
+          "error": "You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://aistudio.google.com/rate-limit. \n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-omni-1.2-flash, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-omni-1.2-flash, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_input_token_count, limit: 0, model: gemini-omni-1.2-flash, description: Generate content input tokens per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\nPlease retry in 34m31.310776168s."
+        },
+        {
+          "id": "gemini-omni-flash-preview",
+          "http_status": 429,
+          "error": "You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://aistudio.google.com/rate-limit. \n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_input_token_count, limit: 0, model: gemini-omni-1.2-flash, description: Generate content input tokens per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-omni-1.2-flash, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-omni-1.2-flash, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\nPlease retry in 37m32.141990522s."
+        },
+        {
+          "id": "gemini-pro-latest",
+          "http_status": 429,
+          "error": "You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://aistudio.google.com/rate-limit. \n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_input_token_count, limit: 0, model: gemini-3.1-pro, description: Generate content input tokens per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-3.1-pro, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-3.1-pro, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_input_token_count, limit: 0, model: gemini-3.1-pro, description: Generate content input tokens per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\nPlease retry in 38m55.106840487s."
+        }
+      ],
+      "untested_models": [],
+      "task_tags": {
+        "gemini-3-flash-preview": [
+          "quick_chat",
+          "coding",
+          "research",
+          "writing",
+          "vision"
+        ],
+        "gemini-3.1-flash-lite": [
+          "quick_chat",
+          "coding",
+          "writing",
+          "vision"
+        ],
+        "gemini-3.1-flash-lite-preview": [
+          "quick_chat",
+          "coding",
+          "writing",
+          "vision"
+        ],
+        "gemini-3.5-flash": [
+          "quick_chat",
+          "coding",
+          "research",
+          "writing",
+          "vision"
+        ],
+        "gemini-3.5-flash-lite": [
+          "quick_chat",
+          "coding",
+          "writing",
+          "vision"
+        ],
+        "gemini-3.6-flash": [
+          "quick_chat",
+          "coding",
+          "research",
+          "writing",
+          "vision"
+        ],
+        "gemini-3.7-flash": [
+          "quick_chat",
+          "coding",
+          "research",
+          "writing",
+          "vision"
+        ],
+        "gemini-3.8-flash": [
+          "quick_chat",
+          "coding",
+          "research",
+          "writing",
+          "vision"
+        ],
+        "gemini-4-helium": [
+          "quick_chat",
+          "coding",
+          "research",
+          "writing",
+          "vision"
+        ],
+        "gemini-flash-latest": [
+          "quick_chat",
+          "coding",
+          "research",
+          "writing",
+          "vision"
+        ],
+        "gemini-flash-lite-latest": [
+          "quick_chat",
+          "coding",
+          "writing",
+          "vision"
+        ],
+        "gemini-helium": [
+          "quick_chat",
+          "coding",
+          "research",
+          "writing",
+          "vision"
+        ],
+        "gemma-4-26b-a4b-it": [
+          "coding",
+          "research",
+          "writing",
+          "vision"
+        ],
+        "gemma-4-31b-it": [
+          "coding",
+          "research",
+          "writing",
+          "vision"
+        ]
+      },
+      "tested_at": "2026-12-20T07:47:47+00:00"
+    },
+    "groq": {
+      "models": [
+        "allam-2-7b",
+        "openai/gpt-oss-120b",
+        "openai/gpt-oss-20b",
+        "qwen/qwen3.8-27b"
+      ],
+      "vision_models": [],
+      "failed_models": [],
+      "untested_models": [],
+      "task_tags": {
+        "allam-2-7b": [
+          "quick_chat",
+          "coding",
+          "writing"
+        ],
+        "openai/gpt-oss-120b": [
+          "coding",
+          "research",
+          "writing"
+        ],
+        "openai/gpt-oss-20b": [
+          "coding",
+          "writing"
+        ],
+        "qwen/qwen3.8-27b": [
+          "coding",
+          "research",
+          "writing"
+        ]
+      },
+      "tested_at": "2026-12-20T07:47:47+00:00"
+    },
+    "openrouter": {
+      "models": [
+        "liquid/lfm-3-1.7b:free",
+        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+        "nvidia/nemotron-3.5-lightning:free",
+        "nvidia/nemotron-3.5-super-vl:free",
+        "prime-intellect/intellect-4:free",
+        "recursive/flint-v1.1:free",
+        "~recursive/flint-latest:free"
+      ],
+      "vision_models": [
+        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+        "nvidia/nemotron-3.5-super-vl:free"
+      ],
+      "failed_models": [
+        {
+          "id": "google/gemma-4-26b-a4b-it:free",
+          "http_status": 429,
+          "error": "Provider returned error"
+        },
+        {
+          "id": "google/gemma-4-31b-it:free",
+          "http_status": 429,
+          "error": "Provider returned error"
+        },
+        {
+          "id": "nvidia/nemotron-3-ultra-550b-a55b:free",
+          "http_status": 400,
+          "error": "Provider returned error"
+        },
+        {
+          "id": "scaledown/toolcall-fast:free",
+          "http_status": 400,
+          "error": "The toolcall model requires a non-empty 'tools' array; it can only respond with a tool choice"
+        },
+        {
+          "id": "scaledown/toolcall:free",
+          "http_status": 400,
+          "error": "The toolcall model requires a non-empty 'tools' array; it can only respond with a tool choice"
+        },
+        {
+          "id": "z-ai/glm-5.3:free",
+          "http_status": 429,
+          "error": "Provider returned error"
+        },
+        {
+          "id": "~z-ai/glm-latest:free",
+          "http_status": 429,
+          "error": "Provider returned error"
+        }
+      ],
+      "untested_models": [],
+      "task_tags": {
+        "liquid/lfm-3-1.7b:free": [
+          "quick_chat",
+          "writing"
+        ],
+        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": [
+          "coding",
+          "research",
+          "writing",
+          "vision"
+        ],
+        "nvidia/nemotron-3.5-lightning:free": [
+          "quick_chat",
+          "coding",
+          "research",
+          "writing"
+        ],
+        "nvidia/nemotron-3.5-super-vl:free": [
+          "coding",
+          "writing",
+          "vision"
+        ],
+        "prime-intellect/intellect-4:free": [
+          "coding",
+          "research",
+          "writing"
+        ],
+        "recursive/flint-v1.1:free": [
+          "quick_chat",
+          "coding",
+          "research",
+          "writing"
+        ],
+        "~recursive/flint-latest:free": [
+          "quick_chat",
+          "coding",
+          "research",
+          "writing"
+        ]
+      },
+      "tested_at": "2026-12-20T07:47:47+00:00"
+    },
+    "ovh": {
+      "models": [
+        "DeepSeek-V4.1-Flash-1017",
+        "Meta-Llama-3_3-70B-Instruct",
+        "Mistral-Small-3.2-24B-Instruct-2506",
+        "Olala-v1.0-mini-7A1B",
+        "Olala-v1.0-summarise",
+        "Qwen2.5-VL-72B-Instruct",
+        "Qwen3.5-397B-A17B",
+        "Qwen3.5-9B",
+        "Qwen3.6-27B",
+        "Qwen3.8-27B",
+        "gemma-4-26b-a4b",
+        "gpt-oss-120b",
+        "gpt-oss-20b",
+        "laguna-xs-2.1",
+        "nemotron3-nano-30b",
+        "nemotron3-omni-30b",
+        "qwen3-vl-30b-a3b",
+        "qwen3.6-35b-a3b"
+      ],
+      "vision_models": [
+        "Qwen2.5-VL-72B-Instruct",
+        "nemotron3-omni-30b",
+        "qwen3-vl-30b-a3b"
+      ],
+      "failed_models": [
+        {
+          "id": "Olala-v1.0-translate",
+          "http_status": 429,
+          "error": "The provider returned 429."
+        },
+        {
+          "id": "clef-flash",
+          "http_status": 404,
+          "error": "The model `clef-flash` does not exist."
+        },
+        {
+          "id": "solaria-3",
+          "http_status": 404,
+          "error": "The model `solaria-3` does not exist."
+        }
+      ],
+      "untested_models": [],
+      "task_tags": {
+        "DeepSeek-V4.1-Flash-1017": [
+          "quick_chat",
+          "coding",
+          "research",
+          "writing"
+        ],
+        "Meta-Llama-3_3-70B-Instruct": [
+          "coding",
+          "research",
+          "writing"
+        ],
+        "Mistral-Small-3.2-24B-Instruct-2506": [
+          "coding",
+          "research",
+          "writing"
+        ],
+        "Olala-v1.0-mini-7A1B": [
+          "quick_chat",
+          "writing"
+        ],
+        "Olala-v1.0-summarise": [
+          "quick_chat",
+          "writing"
+        ],
+        "Qwen2.5-VL-72B-Instruct": [
+          "coding",
+          "research",
+          "writing",
+          "vision"
+        ],
+        "Qwen3.5-397B-A17B": [
+          "coding",
+          "research",
+          "writing"
+        ],
+        "Qwen3.5-9B": [
+          "quick_chat",
+          "coding",
+          "research",
+          "writing"
+        ],
+        "Qwen3.6-27B": [
+          "coding",
+          "research",
+          "writing"
+        ],
+        "Qwen3.8-27B": [
+          "coding",
+          "research",
+          "writing"
+        ],
+        "gemma-4-26b-a4b": [
+          "coding",
+          "research",
+          "writing"
+        ],
+        "gpt-oss-120b": [
+          "coding",
+          "research",
+          "writing"
+        ],
+        "gpt-oss-20b": [
+          "coding",
+          "writing"
+        ],
+        "laguna-xs-2.1": [
+          "coding",
+          "writing"
+        ],
+        "nemotron3-nano-30b": [
+          "coding",
+          "research",
+          "writing"
+        ],
+        "nemotron3-omni-30b": [
+          "coding",
+          "research",
+          "writing",
+          "vision"
+        ],
+        "qwen3-vl-30b-a3b": [
+          "coding",
+          "research",
+          "writing",
+          "vision"
+        ],
+        "qwen3.6-35b-a3b": [
+          "coding",
+          "research",
+          "writing"
+        ]
+      },
+      "tested_at": "2026-12-20T07:47:47+00:00"
+    },
+    "kilo": {
+      "models": [
+        "kilo-auto/free",
+        "liquid/lfm-3-1.7b:free",
+        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+        "nvidia/nemotron-3.5-lightning:free",
+        "nvidia/nemotron-3.5-super-vl:free",
+        "recursive/flint-v1.1:free",
+        "upstage/solar-mini-4-5-free",
+        "~recursive/flint-latest:free"
+      ],
+      "vision_models": [
+        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+        "nvidia/nemotron-3.5-super-vl:free"
+      ],
+      "failed_models": [
+        {
+          "id": "nvidia/nemotron-3-ultra-550b-a55b:free",
+          "http_status": 400,
+          "error": "Provider returned error"
+        },
+        {
+          "id": "prime-intellect/intellect-4:free",
+          "http_status": 429,
+          "error": "Provider returned error"
+        },
+        {
+          "id": "recursive/flint-v1.1",
+          "http_status": 401,
+          "error": "You need to sign in to use this model."
+        },
+        {
+          "id": "scaledown/toolcall-fast:free",
+          "http_status": 400,
+          "error": "The toolcall model requires a non-empty 'tools' array; it can only respond with a tool choice"
+        },
+        {
+          "id": "scaledown/toolcall:free",
+          "http_status": 400,
+          "error": "The toolcall model requires a non-empty 'tools' array; it can only respond with a tool choice"
+        },
+        {
+          "id": "subquadratic/subq-savant-1.4",
+          "http_status": 401,
+          "error": "You need to sign in to use this model."
+        }
+      ],
+      "untested_models": [],
+      "task_tags": {
+        "kilo-auto/free": [
+          "quick_chat",
+          "coding",
+          "research",
+          "writing"
+        ],
+        "liquid/lfm-3-1.7b:free": [
+          "quick_chat",
+          "writing"
+        ],
+        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": [
+          "coding",
+          "research",
+          "writing",
+          "vision"
+        ],
+        "nvidia/nemotron-3.5-lightning:free": [
+          "quick_chat",
+          "coding",
+          "research",
+          "writing"
+        ],
+        "nvidia/nemotron-3.5-super-vl:free": [
+          "coding",
+          "writing",
+          "vision"
+        ],
+        "recursive/flint-v1.1:free": [
+          "quick_chat",
+          "coding",
+          "research",
+          "writing"
+        ],
+        "upstage/solar-mini-4-5-free": [
+          "quick_chat",
+          "coding",
+          "research",
+          "writing"
+        ],
+        "~recursive/flint-latest:free": [
+          "quick_chat",
+          "coding",
+          "research",
+          "writing"
+        ]
+      },
+      "tested_at": "2026-12-20T07:47:47+00:00"
+    },
+    "aihorde": {
+      "models": [
+        "koboldcpp/Apertus-v1.5-8B",
+        "koboldcpp/Gemma-4-E4B-it-Ultra-Uncensored-Heretic",
+        "koboldcpp/L3-8B-Lunaris-v1.i1-Q4_K_M",
+        "koboldcpp/L3-8B-Stheno-v3.2",
+        "koboldcpp/L3-Super-Nova-RP-8B",
+        "koboldcpp/LFM3-1.7B-Q8_0.gguf",
+        "koboldcpp/Llama-3-Lumimaid-8B-v0.1",
+        "koboldcpp/Llama-3.2-1B-Instruct",
+        "koboldcpp/Llama-3.2-3B-Instruct",
+        "koboldcpp/Mistral-Small-24B-Instruct-2501-IQ4_XS",
+        "koboldcpp/Qwen2.5-0.5B-Instruct",
+        "koboldcpp/Qwen2.5-1.5B-Instruct",
+        "koboldcpp/Qwen3-1.7B",
+        "koboldcpp/Qwen3-Coder-Next",
+        "koboldcpp/RPBizkit-Gemma4-v2-26B-A4B",
+        "koboldcpp/debug-Gemma-4-E2B-it-ARA-Abliterated.i1",
+        "koboldcpp/debug-Vesper-26B-A4B-Nocturne.i1-Q4_K_M_hb16",
+        "koboldcpp/gemma-4-12B-it",
+        "koboldcpp/gemma-4-E4B-it",
+        "koboldcpp/hamzah0asadullah/Schauspieler-1B",
+        "koboldcpp/koboldcpp",
+        "koboldcpp/mini-magnum-12b-v1.1"
+      ],
+      "vision_models": [],
+      "failed_models": [
+        {
+          "id": "Nanbeige/Nanbeige4.3-3B",
+          "http_status": 404,
+          "error": "The model 'Nanbeige/Nanbeige4.3-3B' is not known to this horde: the text model reference does not list it and no online worker serves chat jobs with it."
+        },
+        {
+          "id": "Qwen/Qwen3.8-Flash-Next",
+          "http_status": 0,
+          "error": "ReadTimeout: timeout/unreachable"
+        },
+        {
+          "id": "Qwen/Qwen4-35B-A3B",
+          "http_status": 0,
+          "error": "ReadTimeout: timeout/unreachable"
+        },
+        {
+          "id": "koboldcpp/Inkling-2-Mini",
+          "http_status": 400,
+          "error": "No worker eligible for this request currently declares a context length that high; the largest any online worker for the model declares now is 1536 tokens. The request was cancelled."
+        },
+        {
+          "id": "koboldcpp/L3-8B-Stheno-v3.4-Q4_K_M",
+          "http_status": 0,
+          "error": "ReadTimeout: timeout/unreachable"
+        },
+        {
+          "id": "koboldcpp/Qwen 3.5-4B",
+          "http_status": 0,
+          "error": "ReadTimeout: timeout/unreachable"
+        },
+        {
+          "id": "koboldcpp/Qwen3-0.6B",
+          "http_status": 0,
+          "error": "ReadTimeout: timeout/unreachable"
+        },
+        {
+          "id": "koboldcpp/Qwen_Qwen3-0.6B-IQ4_XS",
+          "http_status": 0,
+          "error": "ReadTimeout: timeout/unreachable"
+        }
+      ],
+      "untested_models": [],
+      "task_tags": {
+        "koboldcpp/Apertus-v1.5-8B": [
+          "quick_chat",
+          "writing"
+        ],
+        "koboldcpp/Gemma-4-E4B-it-Ultra-Uncensored-Heretic": [
+          "quick_chat",
+          "writing"
+        ],
+        "koboldcpp/L3-8B-Lunaris-v1.i1-Q4_K_M": [
+          "quick_chat",
+          "coding",
+          "writing"
+        ],
+        "koboldcpp/L3-8B-Stheno-v3.2": [
+          "quick_chat",
+          "writing"
+        ],
+        "koboldcpp/L3-Super-Nova-RP-8B": [
+          "quick_chat",
+          "writing"
+        ],
+        "koboldcpp/LFM3-1.7B-Q8_0.gguf": [
+          "quick_chat",
+          "writing"
+        ],
+        "koboldcpp/Llama-3-Lumimaid-8B-v0.1": [
+          "quick_chat",
+          "writing"
+        ],
+        "koboldcpp/Llama-3.2-1B-Instruct": [
+          "quick_chat",
+          "writing"
+        ],
+        "koboldcpp/Llama-3.2-3B-Instruct": [
+          "quick_chat",
+          "coding",
+          "writing"
+        ],
+        "koboldcpp/Mistral-Small-24B-Instruct-2501-IQ4_XS": [
+          "coding",
+          "research",
+          "writing"
+        ],
+        "koboldcpp/Qwen2.5-0.5B-Instruct": [
+          "quick_chat",
+          "writing"
+        ],
+        "koboldcpp/Qwen2.5-1.5B-Instruct": [
+          "quick_chat",
+          "writing"
+        ],
+        "koboldcpp/Qwen3-1.7B": [
+          "quick_chat",
+          "writing"
+        ],
+        "koboldcpp/Qwen3-Coder-Next": [
+          "coding",
+          "research",
+          "writing"
+        ],
+        "koboldcpp/RPBizkit-Gemma4-v2-26B-A4B": [
+          "coding",
+          "research",
+          "writing"
+        ],
+        "koboldcpp/debug-Gemma-4-E2B-it-ARA-Abliterated.i1": [
+          "quick_chat",
+          "coding",
+          "writing"
+        ],
+        "koboldcpp/debug-Vesper-26B-A4B-Nocturne.i1-Q4_K_M_hb16": [
+          "quick_chat",
+          "writing"
+        ],
+        "koboldcpp/gemma-4-12B-it": [
+          "quick_chat",
+          "coding",
+          "writing"
+        ],
+        "koboldcpp/gemma-4-E4B-it": [
+          "quick_chat",
+          "coding",
+          "writing"
+        ],
+        "koboldcpp/hamzah0asadullah/Schauspieler-1B": [
+          "quick_chat",
+          "writing"
+        ],
+        "koboldcpp/koboldcpp": [
+          "writing"
+        ],
+        "koboldcpp/mini-magnum-12b-v1.1": [
+          "quick_chat",
+          "writing"
+        ]
+      },
+      "tested_at": "2026-12-20T07:47:47+00:00"
+    },
+    "pollinations": {
+      "models": [],
+      "vision_models": [],
+      "failed_models": [
+        {
+          "id": "openai",
+          "http_status": 400,
+          "error": "Invalid model or alias: \"openai/gpt-6-luna:classic\". Must be a valid model name or alias."
+        },
+        {
+          "id": "openai-fast",
+          "http_status": 400,
+          "error": "Invalid model or alias: \"openai/gpt-6-luna:classic\". Must be a valid model name or alias."
+        }
+      ],
+      "untested_models": [],
+      "task_tags": {},
+      "tested_at": "2026-12-20T07:47:47+00:00"
+    }
+  },
+  "openrouter_free": [
+    {
+      "id": "liquid/lfm-3-1.7b:free",
+      "name": "LiquidAI: LFM3-1.7B (free)",
+      "context_length": 262144,
+      "vision": false
+    },
+    {
+      "id": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+      "name": "NVIDIA: Nemotron 3 Nano Omni (free)",
+      "context_length": 256000,
+      "vision": true
+    },
+    {
+      "id": "nvidia/nemotron-3.5-lightning:free",
+      "name": "NVIDIA: Nemotron 3.5 Lightning (free)",
+      "context_length": 1000000,
+      "vision": false
+    },
+    {
+      "id": "nvidia/nemotron-3.5-super-vl:free",
+      "name": "NVIDIA: Nemotron 3.5 Super VL (free)",
+      "context_length": 1000000,
+      "vision": true
+    },
+    {
+      "id": "prime-intellect/intellect-4:free",
+      "name": "Prime Intellect: INTELLECT-4 (free)",
+      "context_length": 1048576,
+      "vision": false
+    },
+    {
+      "id": "recursive/flint-v1.1:free",
+      "name": "Recursive: Flint 1.1 (free)",
+      "context_length": 262144,
+      "vision": false
+    },
+    {
+      "id": "~recursive/flint-latest:free",
+      "name": "Recursive: Flint Latest (free)",
+      "context_length": 262144,
+      "vision": false
+    }
+  ],
+  "needs_owner": [
+    {
+      "provider": "cerebras",
+      "name": "Cerebras",
+      "why": "Free-tier provider in the NexusRoute catalog but no key is saved for the owner (One-time $5 starting credit; sign in and open API Keys in the console.).",
+      "signup_url": "https://cloud.cerebras.ai/"
+    },
+    {
+      "provider": "cohere",
+      "name": "Cohere",
+      "why": "Free-tier provider in the NexusRoute catalog but no key is saved for the owner (Free trial key: 1,000 API calls per month for testing; 20 requests per minute on Chat.).",
+      "signup_url": "https://dashboard.cohere.com/api-keys"
+    },
+    {
+      "provider": "nvidia",
+      "name": "NVIDIA NIM",
+      "why": "Free-tier provider in the NexusRoute catalog but no key is saved for the owner (Free developer access with about 40 requests per minute.).",
+      "signup_url": "https://build.nvidia.com/settings/api-keys"
+    },
+    {
+      "provider": "sambanova",
+      "name": "SambaNova",
+      "why": "Free-tier provider in the NexusRoute catalog but no key is saved for the owner ($5 free credits on signup for 30 days; no card required.).",
+      "signup_url": "https://cloud.sambanova.ai/apis"
+    },
+    {
+      "provider": "siliconflow",
+      "name": "SiliconFlow",
+      "why": "Free-tier provider in the NexusRoute catalog but no key is saved for the owner ($1 free credits plus some currently $0 models after verification; strong models use credits.).",
+      "signup_url": "https://cloud.siliconflow.com/account/ak"
+    },
+    {
+      "provider": "deepinfra",
+      "name": "DeepInfra",
+      "why": "Free-tier provider in the NexusRoute catalog but no key is saved for the owner (Free signup credits for API testing and model exploration.).",
+      "signup_url": "https://deepinfra.com/dash/keys"
+    },
+    {
+      "provider": "zai",
+      "name": "Z.ai (GLM)",
+      "why": "Free-tier provider in the NexusRoute catalog but no key is saved for the owner (GLM Flash models are free; no card required. Rate limits are not published.).",
+      "signup_url": "https://z.ai/manage-apikey/apikey-list"
+    },
+    {
+      "provider": "cloudflare",
+      "name": "Cloudflare Workers AI",
+      "why": "Free-tier provider in the NexusRoute catalog but no key is saved for the owner (10,000 Neurons per day free. Replace {account_id} in the base URL with your Cloudflare account ID.).",
+      "signup_url": "https://dash.cloudflare.com/profile/api-tokens"
+    },
+    {
+      "provider": "freellmapi",
+      "name": "FreeLLMAPI",
+      "why": "Free-tier provider in the NexusRoute catalog but no key is saved for the owner (Self-hosted router: one key exposes all models from your instance. freellmapi.co is the project site; edit the base URL to your instance (for example a public tunnel to the desktop app on port 31415).).",
+      "signup_url": "https://freellmapi.co/"
+    }
+  ]
+}

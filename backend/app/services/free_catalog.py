@@ -510,6 +510,19 @@ def prune_free_model(path: str | Path, provider: str, model: str) -> bool:
                     str(name) for name in raw_vision if str(name) != target
                 ]
                 changed = True
+            for field in ("verified_models", "untested_models"):
+                raw_list = entry.get(field)
+                if isinstance(raw_list, list) and any(
+                    str(name) == target for name in raw_list
+                ):
+                    entry[field] = [
+                        str(name) for name in raw_list if str(name) != target
+                    ]
+                    changed = True
+            tags = entry.get("task_tags")
+            if isinstance(tags, dict) and target in tags:
+                tags.pop(target, None)
+                changed = True
         if provider == "openrouter":
             free = catalog.get("openrouter_free")
             if isinstance(free, list):
@@ -529,6 +542,238 @@ def prune_free_model(path: str | Path, provider: str, model: str) -> bool:
             return False
         _write_atomic(Path(path), catalog)
         return True
+
+
+VERIFIED_CATALOG_SETTING = "nexusroute_free_models"
+BUNDLED_VERIFIED_CATALOG = Path(__file__).with_name("verified_catalog.json")
+
+
+def read_bundled_verified_catalog() -> dict[str, Any] | None:
+    """Compact catalog seed built from a real test run, bundled with the app."""
+    try:
+        data = json.loads(BUNDLED_VERIFIED_CATALOG.read_text("utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def catalog_seed_from_report(report: dict[str, Any]) -> dict[str, Any]:
+    """Build the compact routing seed from full test-run results."""
+    providers: dict[str, dict[str, Any]] = {}
+    for item in report.get("models") or []:
+        if not isinstance(item, dict):
+            continue
+        provider = str(item.get("provider") or "").strip().lower()
+        model = str(item.get("model") or "").strip()
+        if not provider or not model:
+            continue
+        bucket = providers.setdefault(
+            provider,
+            {
+                "models": [],
+                "vision_models": [],
+                "failed_models": [],
+                "untested_models": [],
+                "task_tags": {},
+            },
+        )
+        status = str(item.get("status") or "").strip().lower()
+        if status == "working":
+            if model not in bucket["models"]:
+                bucket["models"].append(model)
+            tags = [str(tag) for tag in item.get("tags") or [] if str(tag).strip()]
+            if tags:
+                bucket["task_tags"][model] = tags
+            if "vision" in tags and model not in bucket["vision_models"]:
+                bucket["vision_models"].append(model)
+        elif status == "failed":
+            bucket["failed_models"].append(
+                {"id": model, "error": str(item.get("error") or "")}
+            )
+        elif status == "untested" or item.get("untested"):
+            if model not in bucket["untested_models"]:
+                bucket["untested_models"].append(model)
+    openrouter_free: list[dict[str, Any]] = []
+    for item in report.get("models") or []:
+        if not isinstance(item, dict):
+            continue
+        if (
+            str(item.get("provider") or "").strip().lower() == "openrouter"
+            and str(item.get("status") or "").strip().lower() == "working"
+        ):
+            openrouter_free.append(
+                {
+                    "id": str(item.get("model") or ""),
+                    "name": str(item.get("name") or item.get("model") or ""),
+                    "context_length": item.get("context_length"),
+                    "vision": "vision" in (item.get("tags") or []),
+                }
+            )
+    providers_out: dict[str, Any] = {}
+    for provider, entry in providers.items():
+        providers_out[provider] = {
+            "models": entry["models"],
+            "vision_models": entry["vision_models"],
+            "failed_models": entry["failed_models"],
+            "untested_models": entry["untested_models"],
+            "task_tags": entry["task_tags"],
+            "tested_at": report.get("tested_at") or report.get("generated_at"),
+        }
+    return {
+        "generated_at": report.get("tested_at") or report.get("generated_at"),
+        "source": "docs/nexusroute-free-models.json",
+        "providers": providers_out,
+        "openrouter_free": openrouter_free,
+        "needs_owner": report.get("needs_owner") or [],
+    }
+
+
+def _read_persisted_verified(database_path: str | Path | None) -> dict[str, Any] | None:
+    if not database_path:
+        return None
+    try:
+        from app.db import connect
+    except Exception:  # noqa: BLE001 - optional import for file-only tests
+        return None
+    connection = None
+    try:
+        connection = connect(database_path)
+        row = connection.execute(
+            "SELECT value FROM app_settings WHERE name = ?",
+            (VERIFIED_CATALOG_SETTING,),
+        ).fetchone()
+    except Exception:  # noqa: BLE001 - fall back to the bundled seed
+        return None
+    finally:
+        if connection is not None:
+            try:
+                connection.close()
+            except Exception:  # noqa: BLE001
+                pass
+    if row is None:
+        return None
+    raw = row["value"] if hasattr(row, "keys") else row[0]
+    try:
+        data = json.loads(str(raw))
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    if isinstance(data.get("models"), list):
+        return catalog_seed_from_report(data)
+    if isinstance(data.get("providers"), dict):
+        return data
+    return None
+
+
+def catalog_from_verified_seed(seed: dict[str, Any]) -> dict[str, Any]:
+    """Turn a verified test-run seed into the routing catalog shape."""
+    now = str(seed.get("generated_at") or "")
+    if not now.strip():
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    providers: dict[str, Any] = {}
+    for provider, info in (seed.get("providers") or {}).items():
+        if not isinstance(info, dict):
+            continue
+        provider_id = str(provider or "").strip().lower()
+        if not provider_id:
+            continue
+        working: list[str] = []
+        for name in info.get("models") or []:
+            value = str(name or "").strip()
+            if value and value not in working:
+                working.append(value)
+        untested: list[str] = []
+        for name in info.get("untested_models") or []:
+            value = str(name or "").strip()
+            if value and value not in untested and value not in working:
+                untested.append(value)
+        vision = [
+            str(name).strip()
+            for name in info.get("vision_models") or []
+            if str(name).strip() in working
+        ]
+        task_tags = {
+            str(name): [str(tag) for tag in tags or [] if str(tag).strip()]
+            for name, tags in (info.get("task_tags") or {}).items()
+            if str(name) in working and isinstance(tags, list)
+        }
+        providers[provider_id] = {
+            "models": working + untested,
+            "verified_models": working,
+            "untested_models": untested,
+            "vision_models": list(dict.fromkeys(vision)),
+            "failed_models": list(info.get("failed_models") or []),
+            "task_tags": task_tags,
+            "source": "verified",
+            "verified": True,
+            "error": None,
+            "synced_at": str(info.get("tested_at") or now),
+        }
+    openrouter_free = [
+        dict(item)
+        for item in seed.get("openrouter_free") or []
+        if isinstance(item, dict) and item.get("id")
+    ]
+    return {
+        "synced_at": now,
+        "verified": True,
+        "openrouter_free": openrouter_free,
+        "openrouter_free_count": len(openrouter_free),
+        "keyless": KEYLESS_ENDPOINTS,
+        "providers": providers,
+        "errors": [],
+    }
+
+
+def hydrate_verified_catalog(
+    path: str | Path, database_path: str | Path | None = None
+) -> dict[str, Any] | None:
+    """Write the verified catalog seed into the runtime catalog file.
+
+    The persisted row in Turso wins so a fresh container shows the same tested
+    models as the last run. The bundled seed is the fallback when no row exists.
+    Returns None when no verified seed is available (caller may do a live sync).
+    """
+    seed = _read_persisted_verified(database_path) or read_bundled_verified_catalog()
+    if not isinstance(seed, dict) or not isinstance(seed.get("providers"), dict):
+        return None
+    catalog = catalog_from_verified_seed(seed)
+    with _CATALOG_LOCK:
+        _write_atomic(Path(path), catalog)
+    return catalog
+
+
+def catalog_integrity_errors(catalog: dict[str, Any]) -> list[str]:
+    """A verified catalog may only contain working or explicitly untested models."""
+    errors: list[str] = []
+    providers = catalog.get("providers") if isinstance(catalog, dict) else None
+    if not isinstance(providers, dict):
+        return ["Catalog has no providers map."]
+    for provider, entry in providers.items():
+        if not isinstance(entry, dict):
+            continue
+        verified = bool(entry.get("verified")) or entry.get("source") == "verified"
+        if not verified:
+            continue
+        models = [str(name) for name in entry.get("models") or []]
+        working = {str(name) for name in entry.get("verified_models") or []}
+        untested = {str(name) for name in entry.get("untested_models") or []}
+        for name in models:
+            if name not in working and name not in untested:
+                errors.append(
+                    f"{provider}: {name} is neither test-verified nor marked untested."
+                )
+        for name in working:
+            if name not in models:
+                errors.append(f"{provider}: verified model {name} is not enabled.")
+        for name in entry.get("vision_models") or []:
+            if str(name) not in models:
+                errors.append(f"{provider}: vision model {name} is not in the model list.")
+        for name in (entry.get("task_tags") or {}):
+            if str(name) not in models:
+                errors.append(f"{provider}: tagged model {name} is not in the model list.")
+    return errors
 
 
 def sync_catalog(

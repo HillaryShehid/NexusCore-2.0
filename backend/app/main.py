@@ -92,6 +92,18 @@ def _sync_free_catalog() -> None:
         from app.services import free_catalog
         from app.services.nexus_router import ENV_KEY_NAMES
 
+        verified = free_catalog.hydrate_verified_catalog(
+            settings.catalog_path, settings.database_path
+        )
+        if verified is not None:
+            total = sum(
+                len(entry.get("verified_models") or [])
+                for entry in (verified.get("providers") or {}).values()
+                if isinstance(entry, dict)
+            )
+            logger.info("Verified free-model catalog loaded: %s working models.", total)
+            return
+
         keys = {
             provider: os.environ.get(variable, "")
             for provider, variable in ENV_KEY_NAMES.items()
@@ -212,7 +224,24 @@ async def lifespan(app: FastAPI):
         except Exception as exc:  # noqa: BLE001 - old files stay for a retry
             logger.error("Legacy provider key import failed: %s", exc)
 
-    if os.environ.get("NEXUS_SYNC_FREE_CATALOG", "1") != "0":
+    # Load the test-verified catalog (Turso row, else bundled seed) before the
+    # first request so routing never depends on an ephemeral file or an
+    # unverified live model list. Network sync is only the fallback.
+    verified_catalog = None
+    try:
+        from app.services import free_catalog
+
+        verified_catalog = free_catalog.hydrate_verified_catalog(
+            settings.catalog_path, settings.database_path
+        )
+    except Exception as exc:  # noqa: BLE001 - fallback sync below
+        logger.warning("Verified catalog load failed: %s", exc)
+    if verified_catalog is not None:
+        logger.info(
+            "Verified free-model catalog ready: %s providers.",
+            len(verified_catalog.get("providers") or {}),
+        )
+    elif os.environ.get("NEXUS_SYNC_FREE_CATALOG", "1") != "0":
         threading.Thread(target=_sync_free_catalog, daemon=True).start()
 
     stop_reminders = threading.Event()
