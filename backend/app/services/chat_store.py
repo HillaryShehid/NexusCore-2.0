@@ -113,33 +113,44 @@ class ChatStore:
     def get_conversation(
         self, conversation_id: str, user_id: str = LOCAL_USER_ID
     ) -> dict[str, Any] | None:
+        """Read the conversation header and all its messages in one query."""
         with closing(connect(self.path)) as connection:
-            conversation = connection.execute(
-                "SELECT id, title, created_at, updated_at FROM conversations"
-                " WHERE id = ? AND user_id = ?",
-                (conversation_id, user_id),
-            ).fetchone()
-            if conversation is None:
-                return None
-
-            messages = connection.execute(
-                "SELECT m.id, m.role, m.content, m.source, m.unread, m.created_at,"
+            rows = connection.execute(
+                "SELECT c.id AS conversation_id, c.title,"
+                " c.created_at AS conversation_created_at,"
+                " c.updated_at AS conversation_updated_at,"
+                " m.id AS message_id, m.role, m.content, m.source, m.unread,"
+                " m.created_at AS message_created_at,"
                 " r.due_at AS reminder_due_at"
-                " FROM messages m"
+                " FROM conversations c"
+                " LEFT JOIN messages m ON m.conversation_id = c.id"
                 " LEFT JOIN reminders r ON r.message_id = m.id"
-                " WHERE m.conversation_id = ? ORDER BY m.id",
-                (conversation_id,),
+                " WHERE c.id = ? AND c.user_id = ?"
+                " ORDER BY m.id",
+                (conversation_id, user_id),
             ).fetchall()
-
+        if not rows:
+            return None
+        first = rows[0]
+        messages = [
+            {
+                "id": row["message_id"],
+                "role": row["role"],
+                "content": row["content"],
+                "source": row["source"],
+                "unread": bool(row["unread"]),
+                "created_at": row["message_created_at"],
+                "reminder_due_at": row["reminder_due_at"],
+            }
+            for row in rows
+            if row["message_id"] is not None
+        ]
         return {
-            "id": conversation["id"],
-            "title": conversation["title"],
-            "created_at": conversation["created_at"],
-            "updated_at": conversation["updated_at"],
-            "messages": [
-                {**dict(message), "unread": bool(message["unread"])}
-                for message in messages
-            ],
+            "id": first["conversation_id"],
+            "title": first["title"],
+            "created_at": first["conversation_created_at"],
+            "updated_at": first["conversation_updated_at"],
+            "messages": messages,
         }
 
     def mark_read(self, conversation_id: str, user_id: str = LOCAL_USER_ID) -> int:

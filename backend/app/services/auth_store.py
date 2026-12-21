@@ -565,10 +565,19 @@ class UserStore:
             connection.commit()
         return token
 
-    def user_for_token(self, token: str) -> User | None:
+    def user_for_token_with_renewal(self, token: str) -> tuple[User | None, bool]:
+        """Return the user and whether the stored expiry is due to slide.
+
+        The expiry is already in the lookup row, so a normal request does not
+        need a second UPDATE round trip just to discover nothing changed.
+        """
         if not token:
-            return None
-        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            return None, False
+        now_dt = datetime.now(timezone.utc)
+        now = now_dt.isoformat(timespec="seconds")
+        threshold = (
+            now_dt + timedelta(days=max(0, SESSION_DAYS - SESSION_RENEW_WHEN_DAYS_LEFT))
+        ).isoformat(timespec="seconds")
         with closing(connect(self.path)) as connection:
             row = connection.execute(
                 "SELECT u.id, u.email, u.name, u.picture, u.personality, u.is_admin,"
@@ -579,14 +588,18 @@ class UserStore:
                 (_token_hash(token),),
             ).fetchone()
             if row is None:
-                return None
+                return None, False
             if row["expires_at"] <= now:
                 connection.execute(
                     "DELETE FROM sessions WHERE token_hash = ?", (_token_hash(token),)
                 )
                 connection.commit()
-                return None
-        return self._user(row)
+                return None, False
+        return self._user(row), row["expires_at"] <= threshold
+
+    def user_for_token(self, token: str) -> User | None:
+        user, _ = self.user_for_token_with_renewal(token)
+        return user
 
     def renew_session(self, token: str, days: int = SESSION_DAYS) -> bool:
         """Slide a valid session expiry forward without changing its token."""

@@ -21,7 +21,7 @@ router = APIRouter()
 @router.get("/health", tags=["health"], response_model=None)
 def health_check() -> dict[str, Any]:
     try:
-        status = db.database_health()
+        status, accounts = db.database_health_snapshot(settings.database_path)
     except Exception:  # noqa: BLE001 - health must always answer
         logger.exception("The database health check failed.")
         status = db.DatabaseStatus(
@@ -29,14 +29,7 @@ def health_check() -> dict[str, Any]:
             connected=False,
             detail="The database health check failed.",
         )
-
-    accounts: int | None = None
-    if status.connected:
-        try:
-            db.initialize(settings.database_path)
-            accounts = db.registered_account_count()
-        except Exception:  # noqa: BLE001 - report it instead of failing the probe
-            logger.exception("Could not count the accounts.")
+        accounts = None
 
     healthy = status.connected and accounts is not None
     payload: dict[str, Any] = {

@@ -29,6 +29,7 @@ import json
 import os
 import re
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
@@ -37,6 +38,9 @@ from urllib.parse import urlsplit
 import httpx
 
 OMNIROUTE_REPO = "cheaper-inference/OmniRoute"
+SYNC_STATE_CACHE_TTL_SECONDS = 5.0
+_SYNC_STATE_CACHE: dict[str, tuple[float, tuple[int, int], dict[str, Any]]] = {}
+_SYNC_STATE_LOCK = threading.Lock()
 OMNIROUTE_REPO_URL = f"https://github.com/{OMNIROUTE_REPO}"
 OMNIROUTE_BASELINE_COMMIT = "094a1aa1c0b2c54a4c4e3065948b3d4e9c1d0165"
 OMNIROUTE_LICENSE = "MIT"
@@ -639,8 +643,29 @@ def _empty_sync_state() -> dict[str, Any]:
     }
 
 
+def _invalidate_sync_state_read(path: str | Path) -> None:
+    with _SYNC_STATE_LOCK:
+        _SYNC_STATE_CACHE.pop(str(Path(path)), None)
+
+
 def read_sync_state(catalog_file: str | Path) -> dict[str, Any]:
     path = sync_state_path(catalog_file)
+    key = str(path)
+    try:
+        stat = path.stat()
+    except OSError:
+        _invalidate_sync_state_read(path)
+        return _empty_sync_state()
+    signature = (stat.st_mtime_ns, stat.st_size)
+    now = time.monotonic()
+    with _SYNC_STATE_LOCK:
+        cached = _SYNC_STATE_CACHE.get(key)
+        if (
+            cached is not None
+            and cached[1] == signature
+            and now - cached[0] < SYNC_STATE_CACHE_TTL_SECONDS
+        ):
+            return copy.deepcopy(cached[2])
     try:
         raw = json.loads(path.read_text("utf-8"))
     except (OSError, ValueError):
@@ -648,9 +673,9 @@ def read_sync_state(catalog_file: str | Path) -> dict[str, Any]:
     if not isinstance(raw, dict):
         return _empty_sync_state()
     state = _empty_sync_state()
-    for key in state:
-        if key in raw:
-            state[key] = raw[key]
+    for item_key in state:
+        if item_key in raw:
+            state[item_key] = raw[item_key]
     if not isinstance(state["pending"], list):
         state["pending"] = []
     if not isinstance(state["applied"], list):
@@ -663,6 +688,8 @@ def read_sync_state(catalog_file: str | Path) -> dict[str, Any]:
         state["files"] = []
     if not isinstance(state["docs"], dict):
         state["docs"] = {}
+    with _SYNC_STATE_LOCK:
+        _SYNC_STATE_CACHE[key] = (now, signature, copy.deepcopy(state))
     return state
 
 
@@ -674,6 +701,7 @@ def _write_sync_state(catalog_file: str | Path, state: dict[str, Any]) -> None:
         temp.write_text(json.dumps(state, indent=2, sort_keys=True), "utf-8")
         os.chmod(temp, 0o600)
         os.replace(temp, path)
+        _invalidate_sync_state_read(path)
     except BaseException:
         temp.unlink(missing_ok=True)
         raise

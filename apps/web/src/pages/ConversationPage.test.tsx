@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import ConversationPage from './ConversationPage'
-import type { Conversation } from '../lib/api'
+import { resetConversationCache, type Conversation } from '../lib/api'
 
 function jsonResponse(body: unknown, status = 200): Response {
   return {
@@ -48,19 +48,18 @@ function renderPage() {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  resetConversationCache()
 })
 
 describe('Conversation detail page', () => {
-  it('renders the saved conversation it points to', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: RequestInfo | URL) => {
-        if (String(input) === '/api/conversations/conv-1') {
-          return jsonResponse(conversation)
-        }
-        return jsonResponse({ detail: 'Not found' }, 404)
-      }),
-    )
+  it('fetches the whole conversation, including messages, in one request', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === '/api/conversations/conv-1') {
+        return jsonResponse(conversation)
+      }
+      return jsonResponse({ detail: 'Not found' }, 404)
+    })
+    vi.stubGlobal('fetch', fetchMock)
 
     renderPage()
 
@@ -71,6 +70,21 @@ describe('Conversation detail page', () => {
       'href',
       '/finder',
     )
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(String(fetchMock.mock.calls[0][0])).toBe('/api/conversations/conv-1')
+  })
+
+  it('opens a just-viewed conversation from cache without another request', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(conversation))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const first = renderPage()
+    expect(await screen.findByText('The client approved the quote.')).toBeInTheDocument()
+    first.unmount()
+
+    renderPage()
+    expect(await screen.findByText('The client approved the quote.')).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('shows an honest missing state when the conversation is not available', async () => {

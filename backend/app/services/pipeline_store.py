@@ -8,6 +8,8 @@ suppressions. All dates are ISO 8601 UTC strings.
 from __future__ import annotations
 
 import json
+import threading
+import time as time_module
 from contextlib import closing
 from datetime import datetime, time, timezone
 from pathlib import Path
@@ -22,11 +24,27 @@ PIPELINE_SENDING_PAUSED = "pipeline_sending_paused"
 PIPELINE_DAILY_SEND_CAP = "pipeline_daily_send_cap"
 DEFAULT_DAILY_SEND_CAP = 10
 MAX_DAILY_SEND_CAP = 100
+SETTINGS_CACHE_TTL_SECONDS = 2.0
+_SETTINGS_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+_SETTINGS_LOCK = threading.Lock()
 TORONTO = ZoneInfo("America/Toronto")
 
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _decode_setting(value: Any, default: str = "") -> str:
+    if value is None:
+        return default
+    if isinstance(value, str) and len(value) >= 2 and value[0] == value[-1] == '"':
+        try:
+            decoded = json.loads(value)
+            if isinstance(decoded, str):
+                return decoded
+        except ValueError:
+            pass
+    return str(value)
 
 
 def _raw_setting(path: str | Path, name: str, default: str = "") -> str:
@@ -37,15 +55,12 @@ def _raw_setting(path: str | Path, name: str, default: str = "") -> str:
         ).fetchone()
     if row is None:
         return default
-    value = row["value"]
-    if isinstance(value, str) and len(value) >= 2 and value[0] == value[-1] == '"':
-        try:
-            decoded = json.loads(value)
-            if isinstance(decoded, str):
-                return decoded
-        except ValueError:
-            pass
-    return str(value if value is not None else default)
+    return _decode_setting(row["value"], default)
+
+
+def _invalidate_settings_cache(path: str | Path) -> None:
+    with _SETTINGS_LOCK:
+        _SETTINGS_CACHE.pop(str(Path(path)), None)
 
 
 def _write_setting(path: str | Path, name: str, value: str) -> None:
@@ -65,28 +80,54 @@ def _as_bool(value: Any) -> bool:
     return str(value or "").strip().lower() in {"1", "true", "yes", "on"}
 
 
-def get_pipeline_settings(path: str | Path) -> dict[str, Any]:
-    cap_raw = _raw_setting(path, PIPELINE_DAILY_SEND_CAP, str(DEFAULT_DAILY_SEND_CAP))
+def _normalized_settings(raw: dict[str, str]) -> dict[str, Any]:
     try:
-        cap = int(str(cap_raw).strip())
+        cap = int(str(raw.get(PIPELINE_DAILY_SEND_CAP, DEFAULT_DAILY_SEND_CAP)).strip())
     except (TypeError, ValueError):
         cap = DEFAULT_DAILY_SEND_CAP
     cap = max(1, min(MAX_DAILY_SEND_CAP, cap))
     return {
-        "paused": _as_bool(_raw_setting(path, PIPELINE_PAUSED, "0")),
-        "sending_paused": _as_bool(_raw_setting(path, PIPELINE_SENDING_PAUSED, "0")),
+        "paused": _as_bool(raw.get(PIPELINE_PAUSED, "0")),
+        "sending_paused": _as_bool(raw.get(PIPELINE_SENDING_PAUSED, "0")),
         "daily_send_cap": cap,
     }
 
 
+def get_pipeline_settings(path: str | Path) -> dict[str, Any]:
+    """Read pipeline switches once per short TTL, not on every check."""
+    target = Path(path)
+    key = str(target)
+    now = time_module.monotonic()
+    with _SETTINGS_LOCK:
+        cached = _SETTINGS_CACHE.get(key)
+        if cached is not None and now - cached[0] < SETTINGS_CACHE_TTL_SECONDS:
+            return dict(cached[1])
+    initialize(target)
+    names = (PIPELINE_PAUSED, PIPELINE_SENDING_PAUSED, PIPELINE_DAILY_SEND_CAP)
+    with closing(connect(target)) as connection:
+        rows = connection.execute(
+            "SELECT name, value FROM app_settings WHERE name IN (?, ?, ?)", names
+        ).fetchall()
+    raw = {
+        str(row["name"]): _decode_setting(row["value"])
+        for row in rows
+    }
+    settings = _normalized_settings(raw)
+    with _SETTINGS_LOCK:
+        _SETTINGS_CACHE[key] = (time_module.monotonic(), dict(settings))
+    return dict(settings)
+
+
 def set_pipeline_settings(path: str | Path, changes: dict[str, Any]) -> dict[str, Any]:
+    updates: list[tuple[str, str]] = []
     if "paused" in changes and changes["paused"] is not None:
-        _write_setting(path, PIPELINE_PAUSED, "1" if _as_bool(changes["paused"]) else "0")
+        updates.append((PIPELINE_PAUSED, "1" if _as_bool(changes["paused"]) else "0"))
     if "sending_paused" in changes and changes["sending_paused"] is not None:
-        _write_setting(
-            path,
-            PIPELINE_SENDING_PAUSED,
-            "1" if _as_bool(changes["sending_paused"]) else "0",
+        updates.append(
+            (
+                PIPELINE_SENDING_PAUSED,
+                "1" if _as_bool(changes["sending_paused"]) else "0",
+            )
         )
     if "daily_send_cap" in changes and changes["daily_send_cap"] is not None:
         try:
@@ -97,7 +138,21 @@ def set_pipeline_settings(path: str | Path, changes: dict[str, Any]) -> dict[str
             raise ValueError(
                 f"Daily send cap must be between 1 and {MAX_DAILY_SEND_CAP}."
             )
-        _write_setting(path, PIPELINE_DAILY_SEND_CAP, str(cap))
+        updates.append((PIPELINE_DAILY_SEND_CAP, str(cap)))
+    if updates:
+        target = Path(path)
+        initialize(target)
+        stamp = _now()
+        with closing(connect(target)) as connection:
+            for name, value in updates:
+                connection.execute(
+                    "INSERT INTO app_settings (name, value, updated_at) VALUES (?, ?, ?)"
+                    " ON CONFLICT(name) DO UPDATE SET value = excluded.value,"
+                    " updated_at = excluded.updated_at",
+                    (name, value, stamp),
+                )
+            connection.commit()
+        _invalidate_settings_cache(target)
     return get_pipeline_settings(path)
 
 

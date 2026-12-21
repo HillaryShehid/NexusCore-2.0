@@ -16,9 +16,11 @@ the previous lists stay.
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -27,6 +29,9 @@ import httpx
 
 OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
 CATALOG_FILENAME = "free_catalog.json"
+CATALOG_READ_CACHE_TTL_SECONDS = 5.0
+_CATALOG_READ_CACHE: dict[str, tuple[float, tuple[int, int], dict[str, Any]]] = {}
+_CATALOG_READ_LOCK = threading.Lock()
 
 KEYLESS_ENDPOINTS: list[dict[str, str]] = [
     {
@@ -375,6 +380,11 @@ def fetch_provider_models(
     return names, None
 
 
+def _invalidate_catalog_read(path: str | Path) -> None:
+    with _CATALOG_READ_LOCK:
+        _CATALOG_READ_CACHE.pop(str(Path(path)), None)
+
+
 def _write_atomic(path: Path, data: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temp_path = path.with_name(f".catalog-{os.getpid()}.tmp")
@@ -382,17 +392,40 @@ def _write_atomic(path: Path, data: dict[str, Any]) -> None:
         temp_path.write_text(json.dumps(data, indent=2), "utf-8")
         os.chmod(temp_path, 0o600)
         os.replace(temp_path, path)
+        _invalidate_catalog_read(path)
     except BaseException:
         temp_path.unlink(missing_ok=True)
         raise
 
 
 def read_catalog(path: str | Path) -> dict[str, Any] | None:
+    """Read the catalog file through a short in-memory cache."""
+    target = Path(path)
+    key = str(target)
     try:
-        data = json.loads(Path(path).read_text("utf-8"))
+        stat = target.stat()
+    except OSError:
+        _invalidate_catalog_read(target)
+        return None
+    signature = (stat.st_mtime_ns, stat.st_size)
+    now = time.monotonic()
+    with _CATALOG_READ_LOCK:
+        cached = _CATALOG_READ_CACHE.get(key)
+        if (
+            cached is not None
+            and cached[1] == signature
+            and now - cached[0] < CATALOG_READ_CACHE_TTL_SECONDS
+        ):
+            return copy.deepcopy(cached[2])
+    try:
+        data = json.loads(target.read_text("utf-8"))
     except (OSError, ValueError):
         return None
-    return data if isinstance(data, dict) else None
+    if not isinstance(data, dict):
+        return None
+    with _CATALOG_READ_LOCK:
+        _CATALOG_READ_CACHE[key] = (now, signature, copy.deepcopy(data))
+    return data
 
 
 def save_live_models(

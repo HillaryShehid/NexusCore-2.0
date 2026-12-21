@@ -367,7 +367,7 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
         return
       }
 
-      getConversation(conversation)
+      getConversation(conversation, { fresh: true })
         .then((current) => {
           const newMessages = current.messages.filter(
             (message) => !knownMessageIds.current.has(message.id),
@@ -419,7 +419,7 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
       return
     }
     const conversation = conversationId.current
-    if (!conversation) {
+    if (!conversation || !messages.some((message) => message.unread)) {
       return
     }
 
@@ -442,7 +442,7 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
     return () => {
       cancelled = true
     }
-  }, [visible, view, messages.length])
+  }, [visible, view, messages])
 
   // A keyless rate limit is a wait, not a crash: count the real seconds down
   // and clear the message when the window ends. The conversation stays put.

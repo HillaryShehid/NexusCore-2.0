@@ -23,6 +23,7 @@ The public methods are ``chat``, ``vision``, ``video_or_audio``,
 from __future__ import annotations
 
 import base64
+import copy
 import ipaddress
 import json
 import logging
@@ -78,6 +79,11 @@ LEGACY_MODES = ("fast", "smart")
 MODES = ROUTING_STRATEGIES + LEGACY_MODES
 MAX_INLINE_MEDIA_BYTES = 14 * 1024 * 1024  # ~18.6 MB after base64
 BREAKER_FAILURE_THRESHOLD = 3
+# Provider pool state and weekly token savings change slowly; a short TTL
+# avoids repeating the same database reads on every status refresh. Writes
+# invalidate the cache at once.
+POOL_STATE_CACHE_TTL_SECONDS = 5.0
+COMPRESSION_CACHE_TTL_SECONDS = 10.0
 BREAKER_COOLDOWN_SECONDS = 30.0
 MAX_BREAKER_COOLDOWN_SECONDS = 300.0
 LIVE_MODEL_REFRESH_SECONDS = 900.0
@@ -521,6 +527,8 @@ class NexusRouter:
         self._quota_usage: dict[str, dict[str, int]] = {}
         self._quota_day: str | None = None
         self._quota_minute: str | None = None
+        self._state_cache: tuple[dict[str, Any], float] | None = None
+        self._compression_cache: tuple[dict[str, Any], float] | None = None
         if self._usage_store is not None:
             self.refresh_quota_cache()
 
@@ -675,25 +683,33 @@ class NexusRouter:
         return bool(self.provider_usage_payload(provider)["near_limit"])
 
     def _compression_summary(self) -> dict[str, Any]:
+        now = time.monotonic()
+        cached = self._compression_cache
+        if cached is not None and now - cached[1] < COMPRESSION_CACHE_TTL_SECONDS:
+            return copy.deepcopy(cached[0])
+        summary: dict[str, Any] | None = None
         if self._usage_store is not None:
             try:
-                return self._usage_store.compression_week(
+                summary = self._usage_store.compression_week(
                     self.user_id, today=self._quota_day
                 )
             except Exception as exc:  # noqa: BLE001 - status must still render
                 logger.warning("Could not read token savings: %s", exc)
-        today = self._quota_day or day_key(self.timezone_name)
-        return {
-            "week_start": today,
-            "week_end": today,
-            "requests": 0,
-            "tokens_before": 0,
-            "tokens_after": 0,
-            "saved_tokens": 0,
-            "saved_percent": 0,
-            "sentence": "No token savings recorded yet",
-            "modes": {},
-        }
+        if summary is None:
+            today = self._quota_day or day_key(self.timezone_name)
+            summary = {
+                "week_start": today,
+                "week_end": today,
+                "requests": 0,
+                "tokens_before": 0,
+                "tokens_after": 0,
+                "saved_tokens": 0,
+                "saved_percent": 0,
+                "sentence": "No token savings recorded yet",
+                "modes": {},
+            }
+        self._compression_cache = (copy.deepcopy(summary), now)
+        return summary
 
     def reset_provider_usage(self, provider_id: str) -> dict[str, Any]:
         provider = (provider_id or "").strip().lower()
@@ -759,6 +775,10 @@ class NexusRouter:
                     before_tokens=int(compression.get("before_tokens", 0) or 0),
                     after_tokens=int(compression.get("after_tokens", 0) or 0),
                 )
+            if compression is not None and (
+                int(compression.get("before_tokens", 0) or 0) > 0
+            ):
+                self._compression_cache = None
             self.refresh_quota_cache()
         except Exception as exc:  # noqa: BLE001 - never fail the chat response
             logger.warning("Could not save usage totals: %s", exc)
@@ -766,15 +786,26 @@ class NexusRouter:
     # ------------------------------------------------------------------ state
 
     def _read(self) -> dict[str, Any]:
+        now = time.monotonic()
+        with self._lock:
+            cached = self._state_cache
+            if cached is not None and now - cached[1] < POOL_STATE_CACHE_TTL_SECONDS:
+                return copy.deepcopy(cached[0])
         try:
-            return self._store.read()
+            state = self._store.read()
         except KeyVaultError as exc:
             raise RouterError(str(exc)) from exc
         except (ValueError, OSError) as exc:
             raise RouterError(f"The key pool could not be read. {exc}") from exc
+        snapshot = copy.deepcopy(state)
+        with self._lock:
+            self._state_cache = (snapshot, time.monotonic())
+        return copy.deepcopy(snapshot)
 
     def _write(self, state: dict[str, Any]) -> None:
-        self._store.write(state)
+        with self._lock:
+            self._store.write(state)
+            self._state_cache = None
 
     def _update(self, key_id: str, **changes: Any) -> None:
         with self._lock:

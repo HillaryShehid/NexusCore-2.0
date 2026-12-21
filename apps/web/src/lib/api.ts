@@ -1260,6 +1260,7 @@ async function request<T>(
 
   if (response.status === 401 && typeof window !== 'undefined') {
     // The token expired or was refused. AuthGate reopens the sign-in screen.
+    resetConversationCache()
     if (!options.keepTokenOn401) {
       clearAuthToken()
     }
@@ -1319,8 +1320,65 @@ export async function getAuthSession(): Promise<AuthSession> {
   return session
 }
 
+// Chat reads are cached for a few seconds so returning to a chat just opened
+// is instant. Sending a message invalidates the list and that chat at once.
+const CONVERSATION_CACHE_TTL_MS = 10_000
+const conversationCache = new Map<string, { savedAt: number; value: Conversation }>()
+const conversationInflight = new Map<string, Promise<Conversation>>()
+const conversationGeneration = new Map<string, number>()
+let conversationListCache: { savedAt: number; value: ConversationSummary[] } | null = null
+let conversationListInflight: Promise<ConversationSummary[]> | null = null
+let conversationListGeneration = 0
+
+function invalidateConversationCache(conversationId?: string | null) {
+  if (conversationId) {
+    const key = encodeURIComponent(conversationId)
+    conversationCache.delete(key)
+    conversationInflight.delete(key)
+    conversationGeneration.set(key, (conversationGeneration.get(key) ?? 0) + 1)
+  }
+  conversationListCache = null
+  conversationListInflight = null
+  conversationListGeneration += 1
+}
+
+export function resetConversationCache(): void {
+  conversationCache.clear()
+  conversationInflight.clear()
+  conversationGeneration.clear()
+  conversationListCache = null
+  conversationListInflight = null
+  conversationListGeneration += 1
+}
+
 export function listConversations(): Promise<ConversationSummary[]> {
-  return request<ConversationSummary[]>('/api/conversations')
+  if (isDemoMode()) {
+    return request<ConversationSummary[]>('/api/conversations')
+  }
+  if (
+    conversationListCache &&
+    Date.now() - conversationListCache.savedAt < CONVERSATION_CACHE_TTL_MS
+  ) {
+    return Promise.resolve(conversationListCache.value)
+  }
+  if (conversationListInflight) {
+    return conversationListInflight
+  }
+  const generation = conversationListGeneration
+  const pending = request<ConversationSummary[]>('/api/conversations')
+    .then((value) => {
+      if (generation === conversationListGeneration) {
+        conversationListCache = { savedAt: Date.now(), value }
+      }
+      return value
+    })
+    .finally(() => {
+      if (conversationListInflight === pending) {
+        conversationListInflight = null
+      }
+    })
+  conversationListInflight = pending
+  return pending
 }
 
 export function getHealth(): Promise<HealthStatus> {
@@ -1574,13 +1632,13 @@ export function saveTourProgress(
   })
 }
 
-export function sendChat(
+export async function sendChat(
   message: string,
   conversationId?: string | null,
   image?: string | null,
   timezone: string = browserTimezone(),
 ): Promise<ChatReply> {
-  return request<ChatReply>('/api/chat', {
+  const reply = await request<ChatReply>('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -1590,6 +1648,9 @@ export function sendChat(
       timezone,
     }),
   })
+  // The new message is already on screen; the next list/detail read must see it.
+  invalidateConversationCache(reply.conversation_id)
+  return reply
 }
 
 export function listReminders(): Promise<Reminder[]> {
@@ -1606,8 +1667,39 @@ export function markConversationRead(conversationId: string): Promise<void> {
   })
 }
 
-export function getConversation(conversationId: string): Promise<Conversation> {
-  return request<Conversation>(`/api/conversations/${encodeURIComponent(conversationId)}`)
+export function getConversation(
+  conversationId: string,
+  options: { fresh?: boolean } = {},
+): Promise<Conversation> {
+  if (isDemoMode()) {
+    return request<Conversation>(
+      `/api/conversations/${encodeURIComponent(conversationId)}`,
+    )
+  }
+  const key = encodeURIComponent(conversationId)
+  if (!options.fresh) {
+    const cached = conversationCache.get(key)
+    if (cached && Date.now() - cached.savedAt < CONVERSATION_CACHE_TTL_MS) {
+      return Promise.resolve(cached.value)
+    }
+    const inflight = conversationInflight.get(key)
+    if (inflight) return inflight
+  }
+  const generation = conversationGeneration.get(key) ?? 0
+  const pending = request<Conversation>(`/api/conversations/${key}`)
+    .then((value) => {
+      if ((conversationGeneration.get(key) ?? 0) === generation) {
+        conversationCache.set(key, { savedAt: Date.now(), value })
+      }
+      return value
+    })
+    .finally(() => {
+      if (conversationInflight.get(key) === pending) {
+        conversationInflight.delete(key)
+      }
+    })
+  conversationInflight.set(key, pending)
+  return pending
 }
 
 export function listMemories(): Promise<Memory[]> {

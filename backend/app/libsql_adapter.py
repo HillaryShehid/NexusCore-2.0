@@ -14,12 +14,16 @@ few times with a short backoff on a fresh connection before it is reported.
 
 from __future__ import annotations
 
+import threading
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Any
 
 TURSO_SCHEMES = ("libsql://", "https://", "http://")
 RETRY_DELAYS_SECONDS = (0.4, 1.0)
+# A small reusable pool avoids a new TLS/HTTP handshake on every query.
+POOL_MAX_CONNECTIONS = 8
+POOL_WAIT_SECONDS = 10.0
 
 # Errors that a fresh connection can recover from. The idle-stream rollback is
 # the one that hit the 15-minute pass: Turso rolls back an interactive
@@ -357,6 +361,11 @@ class RemoteConnection:
             raise _failure(exc, self._token) from exc
         self._pending.clear()
 
+    def _reset_for_pool(self) -> None:
+        """Return clean session state before another caller reuses this socket."""
+        if self._pending:
+            self.rollback()
+
     def close(self) -> None:
         self._pending.clear()
         self._connection.close()
@@ -371,8 +380,8 @@ class RemoteConnection:
             self.rollback()
 
 
-def connect_remote(url: str, auth_token: str) -> RemoteConnection:
-    """Open a Turso libSQL connection. Never opens a local file."""
+def _open_remote_connection(url: str, auth_token: str) -> RemoteConnection:
+    """Open one raw Turso connection and wrap it for the existing stores."""
     if not url.startswith(TURSO_SCHEMES):
         raise DatabaseUnavailable(
             "TURSO_DATABASE_URL must be a libSQL URL such as "
@@ -397,3 +406,162 @@ def connect_remote(url: str, auth_token: str) -> RemoteConnection:
     except Exception as exc:  # noqa: BLE001
         raise _failure(exc, auth_token) from exc
     return RemoteConnection(connection, auth_token, reconnect=open_connection)
+
+
+class _RemotePool:
+    """A small bounded pool of reusable Turso connections."""
+
+    def __init__(self, url: str, auth_token: str) -> None:
+        self._url = url
+        self._token = auth_token
+        self._idle: list[RemoteConnection] = []
+        self._total = 0
+        self._closed = False
+        self._condition = threading.Condition()
+
+    def acquire(self) -> "PooledRemoteConnection":
+        deadline = time.monotonic() + POOL_WAIT_SECONDS
+        pooled = True
+        with self._condition:
+            while True:
+                if self._closed:
+                    pooled = False
+                    break
+                if self._idle:
+                    return PooledRemoteConnection(self, self._idle.pop())
+                if self._total < POOL_MAX_CONNECTIONS:
+                    self._total += 1
+                    break
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    # Never fail a request because every pooled socket is busy.
+                    pooled = False
+                    break
+                self._condition.wait(remaining)
+        try:
+            connection = _open_remote_connection(self._url, self._token)
+        except BaseException:
+            if pooled:
+                with self._condition:
+                    self._total = max(0, self._total - 1)
+                    self._condition.notify()
+            raise
+        return PooledRemoteConnection(self, connection, pooled=pooled)
+
+    def release(self, connection: RemoteConnection) -> None:
+        healthy = True
+        try:
+            connection._reset_for_pool()
+        except Exception:  # noqa: BLE001 - a damaged socket is replaced
+            healthy = False
+        with self._condition:
+            if healthy and not self._closed:
+                self._idle.append(connection)
+            else:
+                self._total = max(0, self._total - 1)
+                try:
+                    connection.close()
+                except Exception:  # noqa: BLE001
+                    pass
+            self._condition.notify()
+
+    def close(self) -> None:
+        with self._condition:
+            self._closed = True
+            idle = list(self._idle)
+            self._idle.clear()
+            self._total = max(0, self._total - len(idle))
+            self._condition.notify_all()
+        for connection in idle:
+            try:
+                connection.close()
+            except Exception:  # noqa: BLE001
+                pass
+
+
+class PooledRemoteConnection:
+    """A checkout from the pool that returns its socket on close/exit."""
+
+    def __init__(
+        self,
+        pool: _RemotePool,
+        connection: RemoteConnection,
+        *,
+        pooled: bool = True,
+    ) -> None:
+        self._pool = pool if pooled else None
+        self._connection = connection
+        self._released = False
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._connection, name)
+
+    def execute(self, sql: str, parameters: Sequence[Any] = ()) -> RemoteCursor:
+        return self._connection.execute(sql, parameters)
+
+    def executemany(
+        self, sql: str, parameters: Sequence[Sequence[Any]]
+    ) -> RemoteCursor:
+        return self._connection.executemany(sql, parameters)
+
+    def executescript(self, script: str) -> None:
+        self._connection.executescript(script)
+
+    def commit(self) -> None:
+        self._connection.commit()
+
+    def rollback(self) -> None:
+        self._connection.rollback()
+
+    def close(self) -> None:
+        if self._released:
+            return
+        self._released = True
+        if self._pool is None:
+            try:
+                self._connection.close()
+            except Exception:  # noqa: BLE001
+                pass
+        else:
+            self._pool.release(self._connection)
+
+    def __enter__(self) -> "PooledRemoteConnection":
+        return self
+
+    def __exit__(self, exc_type, exc, traceback) -> None:
+        try:
+            if exc_type is None:
+                self._connection.commit()
+            else:
+                self._connection.rollback()
+        finally:
+            self.close()
+
+
+_POOLS: dict[tuple[str, str], _RemotePool] = {}
+_POOLS_LOCK = threading.Lock()
+
+
+def reset_connection_pools() -> None:
+    """Close idle pooled sockets. Used by tests between database paths."""
+    with _POOLS_LOCK:
+        pools = list(_POOLS.values())
+        _POOLS.clear()
+    for pool in pools:
+        pool.close()
+
+
+def connect_remote(url: str, auth_token: str) -> PooledRemoteConnection:
+    """Check out a reusable Turso connection. Never opens a local file."""
+    if not url.startswith(TURSO_SCHEMES):
+        raise DatabaseUnavailable(
+            "TURSO_DATABASE_URL must be a libSQL URL such as "
+            "libsql://name-org.turso.io."
+        )
+    key = (url, auth_token)
+    with _POOLS_LOCK:
+        pool = _POOLS.get(key)
+        if pool is None:
+            pool = _RemotePool(url, auth_token)
+            _POOLS[key] = pool
+    return pool.acquire()

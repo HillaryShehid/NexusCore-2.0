@@ -1463,3 +1463,74 @@ def database_health() -> DatabaseStatus:
                 detail="Turso database is not reachable. " + _safe_detail(exc, token),
             )
     return DatabaseStatus(backend="turso", connected=True)  # pragma: no cover
+
+
+def database_health_snapshot(
+    path: str | Path,
+) -> tuple[DatabaseStatus, int | None]:
+    """Check connectivity and count accounts in one database round trip."""
+    url, token = _turso_settings()
+    if not url and not token:
+        try:
+            initialize(path)
+            with closing(connect(path)) as connection:
+                row = connection.execute(
+                    "SELECT COUNT(*) AS accounts FROM users WHERE email IS NOT NULL"
+                ).fetchone()
+            return DatabaseStatus(backend="local", connected=True), int(
+                (row["accounts"] if row is not None else 0) or 0
+            )
+        except Exception as exc:  # noqa: BLE001 - health must always answer
+            return (
+                DatabaseStatus(
+                    backend="local",
+                    connected=False,
+                    detail="The database health check failed. " + _safe_detail(exc, ""),
+                ),
+                None,
+            )
+
+    if not url or not token:
+        return (
+            DatabaseStatus(
+                backend="turso",
+                connected=False,
+                detail=(
+                    "Turso is only partly configured. Set both TURSO_DATABASE_URL and "
+                    "TURSO_AUTH_TOKEN."
+                ),
+            ),
+            None,
+        )
+
+    attempts = len(HEALTH_RETRY_DELAYS_SECONDS) + 1
+    for attempt in range(attempts):
+        try:
+            initialize(path)
+            with closing(connect(path)) as connection:
+                row = connection.execute(
+                    "SELECT (SELECT COUNT(*) FROM users"
+                    " WHERE email IS NOT NULL) AS accounts"
+                ).fetchone()
+            return DatabaseStatus(backend="turso", connected=True), int(
+                (row["accounts"] if row is not None else 0) or 0
+            )
+        except DatabaseUnavailable as exc:
+            if attempt < attempts - 1 and is_transient_database_error(exc):
+                time.sleep(HEALTH_RETRY_DELAYS_SECONDS[attempt])
+                continue
+            return DatabaseStatus(backend="turso", connected=False, detail=str(exc)), None
+        except Exception as exc:  # noqa: BLE001 - health must return a useful answer
+            if attempt < attempts - 1 and is_transient_database_error(exc):
+                time.sleep(HEALTH_RETRY_DELAYS_SECONDS[attempt])
+                continue
+            return (
+                DatabaseStatus(
+                    backend="turso",
+                    connected=False,
+                    detail="Turso database is not reachable. "
+                    + _safe_detail(exc, token),
+                ),
+                None,
+            )
+    return DatabaseStatus(backend="turso", connected=False), None  # pragma: no cover

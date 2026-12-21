@@ -158,58 +158,86 @@ def _token(request: Request) -> str:
     return _cookie_token(request)
 
 
-def _viewer(request: Request, store: UserStore) -> tuple[AuthUser | None, str]:
-    """The signed-in person and the valid token, or the local owner."""
+def _lookup_token(store: UserStore, token: str) -> tuple[AuthUser | None, bool]:
+    lookup = getattr(store, "user_for_token_with_renewal", None)
+    if callable(lookup):
+        user, renew = lookup(token)
+        return (_as_user(user) if user is not None else None), bool(renew)
+    user = store.user_for_token(token)
+    if user is None:
+        return None, False
+    # Older test doubles do not expose expiry, so keep their old renewal path.
+    return _as_user(user), True
+
+
+def _viewer(
+    request: Request, store: UserStore
+) -> tuple[AuthUser | None, str, bool]:
+    """The signed-in person, token and whether its expiry needs renewal."""
     token = _token(request)
     if token:
-        user = store.user_for_token(token)
+        user, renew = _lookup_token(store, token)
         if user is not None:
-            return _as_user(user), token
+            return user, token, renew
     if request.app.state.auth_required:
-        return None, ""
-    return _local_user(store), ""
+        return None, "", False
+    return _local_user(store), "", False
 
 
-def get_current_user(
-    request: Request,
-    response: Response,
-    store: UserStore = Depends(get_user_store),
-) -> AuthUser:
+def _resolve_user_store(request: Request) -> UserStore:
+    """Build the store lazily, still honouring FastAPI dependency overrides."""
+    override = request.app.dependency_overrides.get(get_user_store)
+    if override is not None:
+        return override()
+    return get_user_store()
+
+
+def get_current_user(request: Request, response: Response) -> AuthUser:
     """The signed-in person, or the local owner on a local install.
 
-    Hosted installs set auth_required. A request without a valid token is then
-    refused before any conversation, reminder, memory or key code runs.
+    Hosted requests without a token are refused before any store is created or
+    any database query runs.
     """
-    user, token = _viewer(request, store)
+    token = _token(request)
+    if not token and request.app.state.auth_required:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Sign in to use Nexus.",
+        )
+    store = _resolve_user_store(request)
+    user, valid_token, renew = _viewer(request, store)
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Sign in to use Nexus.",
         )
-    if token:
-        _renew_session_cookie(response, request, store, token)
+    if valid_token:
+        _renew_session_cookie(response, request, store, valid_token, renew=renew)
     return user
 
 
 def current_user_or_none(
-    request: Request,
-    response: Response,
-    store: UserStore = Depends(get_user_store),
+    request: Request, response: Response
 ) -> AuthUser | None:
     """For a route that refuses with 403 instead of asking for sign-in."""
-    user, token = _viewer(request, store)
-    if user is not None and token:
-        _renew_session_cookie(response, request, store, token)
+    if not _token(request) and request.app.state.auth_required:
+        return None
+    store = _resolve_user_store(request)
+    user, valid_token, renew = _viewer(request, store)
+    if user is not None and valid_token:
+        _renew_session_cookie(response, request, store, valid_token, renew=renew)
     return user
 
 
-def _optional_user(request: Request, store: UserStore) -> AuthUser | None:
+def _optional_user(
+    request: Request, store: UserStore
+) -> tuple[AuthUser | None, bool]:
     token = _token(request)
     if token:
-        user = store.user_for_token(token)
+        user, renew = _lookup_token(store, token)
         if user is not None:
-            return _as_user(user)
-    return None
+            return user, renew
+    return None, False
 
 
 def _is_secure(request: Request) -> bool:
@@ -240,13 +268,19 @@ def _set_session_cookie(response: Response, request: Request, token: str) -> Non
 
 
 def _renew_session_cookie(
-    response: Response, request: Request, store: UserStore, token: str
+    response: Response,
+    request: Request,
+    store: UserStore,
+    token: str,
+    *,
+    renew: bool = True,
 ) -> None:
     """Slide the session cookie forward without rotating the session id."""
-    try:
-        store.renew_session(token)
-    except Exception:  # noqa: BLE001 - keep the request alive if the write fails
-        logger.exception("Could not extend the stored session expiry.")
+    if renew:
+        try:
+            store.renew_session(token)
+        except Exception:  # noqa: BLE001 - keep the request alive if the write fails
+            logger.exception("Could not extend the stored session expiry.")
     _set_session_cookie(response, request, token)
 
 
@@ -287,11 +321,11 @@ def session_info(
     stores. A phone with a Bearer token gets the same token back.
     """
     presented = _token(request)
-    user = _optional_user(request, store)
+    user, renew = _optional_user(request, store)
     if user is None and not request.app.state.auth_required:
         user = _local_user(store)
     elif user is not None and presented:
-        _renew_session_cookie(response, request, store, presented)
+        _renew_session_cookie(response, request, store, presented, renew=renew)
     # Do not let a shared cache serve one person's session to another.
     response.headers["Cache-Control"] = "no-store"
     return _session_response(
