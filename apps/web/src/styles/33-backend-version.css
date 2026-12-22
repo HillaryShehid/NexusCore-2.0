@@ -194,3 +194,242 @@
     font-size: 12px;
   }
 }
+
+/* Owner redeploy hook controls: calm teal main action, violet only as a tiny badge. */
+.owner-backend-deploy {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-soft, rgba(255, 255, 255, 0.08));
+}
+
+.owner-backend-deploy-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 0;
+  min-width: 0;
+  color: #b6c9c5;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.owner-backend-deploy-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid rgba(190, 168, 255, 0.24);
+  border-radius: 999px;
+  background: rgba(190, 168, 255, 0.05);
+  color: #d7e5e1;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.owner-backend-deploy-hint {
+  min-width: 0;
+  color: #8fa5a2;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 10.5px;
+  overflow-wrap: anywhere;
+}
+
+.owner-backend-deploy-actions,
+.owner-backend-deploy-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.owner-backend-redeploy {
+  min-height: 38px;
+  padding: 0 17px;
+  border: 1px solid rgba(95, 240, 211, 0.32);
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(95, 240, 211, 0.13), rgba(95, 240, 211, 0.05));
+  color: #d9fff7;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  box-shadow: 0 12px 26px -20px rgba(95, 240, 211, 0.65);
+  transition:
+    border-color 150ms ease,
+    background 150ms ease;
+}
+
+.owner-backend-redeploy:hover:not(:disabled) {
+  border-color: rgba(95, 240, 211, 0.58);
+  background: linear-gradient(135deg, rgba(95, 240, 211, 0.2), rgba(95, 240, 211, 0.08));
+}
+
+.owner-backend-clear {
+  min-height: 38px;
+  padding: 0 13px;
+  border: 1px solid var(--line-soft, rgba(255, 255, 255, 0.08));
+  border-radius: 999px;
+  background: transparent;
+  color: #8fa5a2;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+.owner-backend-clear:hover:not(:disabled) {
+  border-color: rgba(95, 240, 211, 0.3);
+  color: #c8ece5;
+}
+
+.owner-backend-redeploy:disabled,
+.owner-backend-clear:disabled,
+.owner-backend-deploy-save:disabled {
+  cursor: default;
+  opacity: 0.62;
+}
+
+.owner-backend-deploy-form {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.owner-backend-deploy-field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  color: #9fb2b6;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.owner-backend-deploy-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 11px;
+  border: 1px solid var(--line-soft, rgba(255, 255, 255, 0.08));
+  border-radius: 12px;
+  background: rgba(3, 12, 14, 0.55);
+  color: #eef4f2;
+  font: inherit;
+  font-size: 12px;
+  box-sizing: border-box;
+}
+
+.owner-backend-deploy-input:focus-visible,
+.owner-backend-redeploy:focus-visible,
+.owner-backend-clear:focus-visible,
+.owner-backend-deploy-save:focus-visible {
+  outline: 2px solid #5ff0d3;
+  outline-offset: 2px;
+}
+
+.owner-backend-deploy-save {
+  min-height: 38px;
+  padding: 0 18px;
+  border: 1px solid rgba(95, 240, 211, 0.3);
+  border-radius: 999px;
+  background: rgba(95, 240, 211, 0.08);
+  color: #d9fff7;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    background 150ms ease;
+}
+
+.owner-backend-deploy-save:hover:not(:disabled) {
+  border-color: rgba(95, 240, 211, 0.55);
+  background: rgba(95, 240, 211, 0.14);
+}
+
+.owner-backend-deploy-progress,
+.owner-backend-deploy-result {
+  margin: 0;
+  min-width: 0;
+  color: #aebdc1;
+  font-size: 11.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.owner-backend-deploy-result {
+  color: #c6d5d3;
+}
+
+.owner-backend-deploy-result.is-error {
+  color: #ffd4cb;
+}
+
+.owner-backend-deploy-help {
+  margin: 0;
+  min-width: 0;
+  color: #7f9794;
+  font-size: 10.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .owner-backend-deploy {
+    gap: 10px;
+  }
+
+  .owner-backend-deploy-state {
+    font-size: 12px;
+  }
+
+  .owner-backend-deploy-actions {
+    align-items: stretch;
+  }
+
+  .owner-backend-redeploy {
+    flex: 1 1 auto;
+    min-height: 44px;
+    padding: 0 16px;
+    font-size: 12.5px;
+  }
+
+  .owner-backend-clear {
+    min-height: 44px;
+    padding: 0 14px;
+    font-size: 12px;
+  }
+
+  .owner-backend-deploy-field {
+    font-size: 11.5px;
+  }
+
+  .owner-backend-deploy-input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .owner-backend-deploy-save {
+    min-height: 44px;
+    padding: 0 18px;
+    font-size: 12.5px;
+  }
+
+  .owner-backend-deploy-help {
+    font-size: 11px;
+  }
+
+  .owner-backend-deploy-progress,
+  .owner-backend-deploy-result {
+    font-size: 12px;
+  }
+}

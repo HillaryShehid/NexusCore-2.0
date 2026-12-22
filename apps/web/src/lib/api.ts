@@ -229,6 +229,19 @@ export type AdminAccount = {
   memories: number
 }
 
+export type BackendDeployState = {
+  saved: boolean
+  hint: string | null
+  saved_at: string | null
+  last_asked_at: string | null
+  cooldown_remaining_seconds: number
+}
+
+export type BackendRedeployResult = {
+  ok: boolean
+  message: string
+}
+
 export type AdminConversation = {
   id: string
   title: string
@@ -1576,6 +1589,43 @@ export function listAdminMessages(
 ): Promise<AdminMessage[]> {
   return request<AdminMessage[]>(
     `/api/admin/conversations/${encodeURIComponent(conversationId)}/messages`,
+  )
+}
+
+export function getBackendDeployState(): Promise<BackendDeployState> {
+  return request<BackendDeployState>('/api/admin/backend-deploy', undefined, {
+    retries: 1,
+  })
+}
+
+/** The hook travels only in the JSON body; it is never a URL or stored in the browser. */
+export function saveBackendDeployHook(
+  hookUrl: string,
+): Promise<BackendDeployState> {
+  return request<BackendDeployState>(
+    '/api/admin/backend-deploy/hook',
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hook_url: hookUrl }),
+    },
+    { retries: 0 },
+  )
+}
+
+export function clearBackendDeployHook(): Promise<BackendDeployState> {
+  return request<BackendDeployState>(
+    '/api/admin/backend-deploy/hook',
+    { method: 'DELETE' },
+    { retries: 0 },
+  )
+}
+
+export function triggerBackendRedeploy(): Promise<BackendRedeployResult> {
+  return request<BackendRedeployResult>(
+    '/api/admin/backend-deploy/trigger',
+    { method: 'POST' },
+    { retries: 0, timeoutMs: 15000 },
   )
 }
 
