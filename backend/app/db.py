@@ -999,6 +999,11 @@ CREATE TABLE IF NOT EXISTS long_jobs (
     stop_requested INTEGER NOT NULL DEFAULT 0,
     total_steps INTEGER NOT NULL DEFAULT 0,
     error TEXT NOT NULL DEFAULT '',
+    worker_id TEXT NOT NULL DEFAULT '',
+    lease_token TEXT NOT NULL DEFAULT '',
+    lease_expires_at TEXT,
+    last_step_at TEXT,
+    next_attempt_at TEXT,
     meta_json TEXT NOT NULL DEFAULT '{}',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
@@ -1600,6 +1605,20 @@ def _initialize(path: str | Path) -> None:
             "CREATE INDEX IF NOT EXISTS idx_business_quotes_source_ref"
             " ON business_quotes (user_id, source_ref)"
         )
+        # Worker lease fields. Older long_jobs tables get them without losing
+        # saved steps or job rows.
+        long_job_columns = _columns(connection, "long_jobs")
+        for name, definition in (
+            ("worker_id", "TEXT NOT NULL DEFAULT ''"),
+            ("lease_token", "TEXT NOT NULL DEFAULT ''"),
+            ("lease_expires_at", "TEXT"),
+            ("last_step_at", "TEXT"),
+            ("next_attempt_at", "TEXT"),
+        ):
+            if name not in long_job_columns:
+                connection.execute(
+                    f"ALTER TABLE long_jobs ADD COLUMN {name} {definition}"
+                )
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_built_sites_worker_name"
             " ON built_sites (worker_name)"

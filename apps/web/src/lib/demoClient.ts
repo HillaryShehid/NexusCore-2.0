@@ -48,6 +48,7 @@ import type {
   LedgerEntry,
   LongJob,
   LongJobList,
+  LongJobSettings,
   Partner,
   PartnerDetail,
   PartnerInteraction,
@@ -109,6 +110,7 @@ let demoLinkAllSkipped = new Set<string>()
 const demoLinkAllErrors = new Map<string, string>()
 let demoMemoryEnabled = true
 let demoPersonalMemoryEnabled = true
+let demoBackgroundJobsEnabled = true
 let demoMoneyMonthlyLimitCents = 500
 let demoMoneyJobLimitCents = 100
 let demoWatches: WatchItem[] = []
@@ -131,6 +133,7 @@ export function resetDemoState(): void {
   demoLinkAllErrors.clear()
   demoMemoryEnabled = true
   demoPersonalMemoryEnabled = true
+  demoBackgroundJobsEnabled = true
   demoMoneyMonthlyLimitCents = 500
   demoMoneyJobLimitCents = 100
   demoWatches = []
@@ -2815,6 +2818,12 @@ function seedDemoJobs(): LongJob[] {
       created_at: stamp,
       updated_at: stamp,
       finished_at: null,
+      last_step_at: stamp,
+      next_attempt_at: null,
+      lease_expires_at: null,
+      worker_id: '',
+      run_in_background: demoBackgroundJobsEnabled,
+      tab_closed_label: '',
     },
     {
       id: 'job-demo-outreach',
@@ -2841,6 +2850,46 @@ function seedDemoJobs(): LongJob[] {
       created_at: stamp,
       updated_at: stamp,
       finished_at: stamp,
+      last_step_at: stamp,
+      next_attempt_at: null,
+      lease_expires_at: null,
+      worker_id: '',
+      run_in_background: demoBackgroundJobsEnabled,
+      tab_closed_label: '',
+    },
+    {
+      id: 'job-demo-running',
+      user_id: 'user-maya',
+      kind: 'site_build',
+      kind_label: 'Site build',
+      scope: 'builder',
+      name: 'Willow & Stone homepage refresh',
+      prompt: 'Refresh the homepage with the new seasonal menu and hours.',
+      customer: 'Willow & Stone Coffee',
+      status: 'running',
+      state_label: 'Running',
+      progress_label: 'Running step 3 of 5',
+      steps_done: 2,
+      total_steps: 5,
+      failed_step: null,
+      error: '',
+      stop_requested: false,
+      steps: [
+        demoJobStep(0, 'read', 'Read the brief', 'done', 'Brief ready.', stamp),
+        demoJobStep(1, 'draft', 'Draft the first page', 'done', 'Page draft ready (18 KB).', stamp),
+        demoJobStep(2, 'pages', 'Add contact and legal pages', 'pending', '', stamp),
+        demoJobStep(3, 'guide', 'Run the guide check', 'pending', '', stamp),
+        demoJobStep(4, 'save', 'Save the finished site', 'pending', '', stamp),
+      ],
+      created_at: stamp,
+      updated_at: stamp,
+      finished_at: null,
+      last_step_at: stamp,
+      next_attempt_at: null,
+      lease_expires_at: new Date(Date.now() + 90_000).toISOString(),
+      worker_id: 'demo-worker',
+      run_in_background: demoBackgroundJobsEnabled,
+      tab_closed_label: 'Running without the tab open',
     },
   ]
 }
@@ -2864,6 +2913,18 @@ function refreshDemoJobLabels(job: LongJob): void {
     job.progress_label = `Running step ${Math.min(job.steps_done + 1, job.total_steps)} of ${job.total_steps}`
   }
   job.updated_at = nowIso()
+  job.last_step_at = job.updated_at
+  job.next_attempt_at = job.next_attempt_at ?? null
+  job.run_in_background = demoBackgroundJobsEnabled
+  if (!demoBackgroundJobsEnabled) {
+    job.tab_closed_label = ''
+  } else if (job.status === 'running') {
+    job.tab_closed_label = 'Running without the tab open'
+  } else if (job.status === 'paused' && job.next_attempt_at) {
+    job.tab_closed_label = 'Trying again without the tab open'
+  } else {
+    job.tab_closed_label = ''
+  }
 }
 
 function handleDemoJobs(
@@ -2872,7 +2933,19 @@ function handleDemoJobs(
   sub: string | undefined,
   subId: string | undefined,
   query: URLSearchParams,
+  payload: Payload,
 ): unknown {
+  if (id === 'settings' && !sub) {
+    const setting = (): LongJobSettings => ({
+      run_in_background: demoBackgroundJobsEnabled,
+    })
+    if (method === 'GET') return setting()
+    if (method === 'PUT') {
+      demoBackgroundJobsEnabled = payload.run_in_background !== false
+      for (const job of demoJobs) refreshDemoJobLabels(job)
+      return setting()
+    }
+  }
   if (!id && method === 'GET') {
     const scope = query.get('scope')
     const items = demoJobs
@@ -4131,7 +4204,7 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
   }
 
   if (resource === 'jobs') {
-    return handleDemoJobs(method, id, sub, subId, query)
+    return handleDemoJobs(method, id, sub, subId, query, payload)
   }
 
   if (resource === 'business') {

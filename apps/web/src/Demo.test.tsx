@@ -140,6 +140,12 @@ describe('public /demo route', () => {
     expect((await screen.findAllByText('Willow & Stone Coffee')).length).toBeGreaterThan(0)
     expect(screen.getByText(/4 up · 1 down · 1 unchecked/)).toBeInTheDocument()
     expect(screen.getByText('Every page is live')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByTestId('overview-jobs-status')).toHaveTextContent(
+        /1 running without the tab open/,
+      ),
+    )
+    expect(screen.getByTestId('overview-jobs-status')).toHaveTextContent(/3 total/)
     expect(fetchMock).not.toHaveBeenCalled()
   })
 

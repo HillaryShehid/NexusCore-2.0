@@ -205,8 +205,10 @@ async def lifespan(app: FastAPI):
     _log_startup_choices(app)
     # Remote schema creation must happen before the first request. A failure is
     # logged and surfaced by /api/health; it never falls back to local SQLite.
+    database_ready = False
     try:
         initialize(settings.database_path)
+        database_ready = True
         logger.info("Database ready: %s.", database_backend())
     except Exception as exc:  # noqa: BLE001 - health must stay reachable
         logger.error(
@@ -286,6 +288,30 @@ async def lifespan(app: FastAPI):
             name="nexus-sale-watch",
         ).start()
 
+    # Long jobs resume without a browser. A job that was running when the
+    # service stopped comes back as Paused with its saved steps first.
+    stop_long_jobs = threading.Event()
+    if database_ready and os.environ.get("NEXUS_LONG_JOB_WORKER", "1") != "0":
+        try:
+            from app.services.long_job_worker import run_long_job_worker
+            from app.services.long_jobs import LongJobStore
+
+            recovered = LongJobStore(settings.database_path).recover_on_startup()
+            if recovered:
+                logger.info(
+                    "Recovered %s long job(s) as paused after startup.", recovered
+                )
+            threading.Thread(
+                target=run_long_job_worker,
+                args=(stop_long_jobs, settings.database_path),
+                kwargs={"app": app},
+                daemon=True,
+                name="nexus-long-jobs",
+            ).start()
+            logger.info("Background job worker: on.")
+        except Exception as exc:  # noqa: BLE001 - a worker fault must not stop startup
+            logger.error("Background job worker could not start: %s", exc)
+
     try:
         yield
     finally:
@@ -293,6 +319,7 @@ async def lifespan(app: FastAPI):
         stop_owner_jobs.set()
         stop_email.set()
         stop_sale_watch.set()
+        stop_long_jobs.set()
 
 
 def create_app(

@@ -21,6 +21,17 @@ function message(cause: unknown, fallback: string): string {
   return cause instanceof ApiError ? cause.message : fallback
 }
 
+function stepTime(value: string): string {
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime())) return value
+  return parsed.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
 function RefreshIcon() {
   return (
     <svg aria-hidden="true" fill="none" height="15" viewBox="0 0 24 24" width="15">
@@ -239,7 +250,12 @@ export default function JobsPanel({ scope, onChanged }: Props) {
         <ul className="jobs-list">
           {items.map((job) => {
             const isBusy = busy !== null && busy.endsWith(`:${job.id}`)
+            const failedStep = job.steps.find((step) => step.status === 'failed')
+            const hasFailedStep = job.failed_step !== null || failedStep !== undefined
             const failed = job.status === 'failed'
+            const retryable = failed || (job.status === 'paused' && hasFailedStep)
+            const reason = job.error || failedStep?.error || ''
+            const hasLastStep = Object.prototype.hasOwnProperty.call(job, 'last_step_at')
             return (
               <li className={`jobs-row jobs-row-${job.status}`} key={job.id}>
                 <div className="jobs-row-line">
@@ -255,13 +271,33 @@ export default function JobsPanel({ scope, onChanged }: Props) {
                 <p className={`jobs-progress jobs-progress-${job.status}`}>
                   {job.progress_label}
                 </p>
-                {failed && (job.error || job.steps.some((step) => step.error)) && (
+                {job.tab_closed_label && (
+                  <p
+                    className={`jobs-background${
+                      job.status === 'running' ? ' jobs-background-live' : ''
+                    }`}
+                  >
+                    <span aria-hidden="true" className="jobs-background-dot" />
+                    {job.tab_closed_label}
+                  </p>
+                )}
+                {hasLastStep && (
+                  <p className="jobs-last-step">
+                    Last step:{' '}
+                    {job.last_step_at ? (
+                      <time dateTime={job.last_step_at}>{stepTime(job.last_step_at)}</time>
+                    ) : (
+                      'not yet'
+                    )}
+                  </p>
+                )}
+                {reason && (job.status === 'failed' || job.status === 'paused') && (
                   <p className="jobs-error" role="alert">
-                    {job.error || job.steps.find((step) => step.error)?.error}
+                    {reason}
                   </p>
                 )}
                 <div className="jobs-row-actions">
-                  {job.status === 'paused' && (
+                  {job.status === 'paused' && !hasFailedStep && (
                     <button
                       className="jobs-action jobs-action-primary"
                       disabled={isBusy}
@@ -272,7 +308,7 @@ export default function JobsPanel({ scope, onChanged }: Props) {
                       <span>Resume</span>
                     </button>
                   )}
-                  {failed && (
+                  {retryable && (
                     <button
                       className="jobs-action jobs-action-primary"
                       disabled={isBusy}

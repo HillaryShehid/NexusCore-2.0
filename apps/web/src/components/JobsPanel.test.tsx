@@ -186,4 +186,54 @@ describe('JobsPanel', () => {
     )
     expect(await screen.findByText('Running step 2 of 5')).toBeInTheDocument()
   })
+
+  it('shows the background mode and the last step time for a running job', async () => {
+    const running = buildJob({
+      status: 'running',
+      state_label: 'Running',
+      progress_label: 'Running step 4 of 5',
+      steps_done: 3,
+      total_steps: 5,
+      stop_requested: false,
+      last_step_at: '2026-12-22T12:04:00+00:00',
+      next_attempt_at: null,
+      run_in_background: true,
+      tab_closed_label: 'Running without the tab open',
+      steps: [
+        {
+          index: 3,
+          key: 'guide',
+          title: 'Run the guide check',
+          status: 'pending',
+          result: null,
+          summary: '',
+          error: '',
+          attempts: 0,
+          started_at: null,
+          finished_at: null,
+        },
+      ],
+    })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        const method = (init?.method ?? 'GET').toUpperCase()
+        if (url === '/api/jobs?scope=builder' && method === 'GET') {
+          return jsonResponse(listOf([running]))
+        }
+        throw new Error(`Unexpected request ${method} ${url}`)
+      }),
+    )
+
+    render(<JobsPanel scope="builder" />)
+    const row = await screen.findByRole('listitem')
+    expect(within(row).getByText('Running without the tab open')).toBeInTheDocument()
+    expect(within(row).getByText(/Last step:/)).toBeInTheDocument()
+    expect(row.querySelector('time')).toHaveAttribute(
+      'dateTime',
+      '2026-12-22T12:04:00+00:00',
+    )
+    expect(within(row).getByRole('button', { name: 'Stop' })).toBeEnabled()
+  })
 })

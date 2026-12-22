@@ -41,6 +41,14 @@ class CreateJobIn(BaseModel):
     count: int = Field(default=0, ge=0, le=12)
 
 
+class BackgroundSettingIn(BaseModel):
+    run_in_background: bool = True
+
+
+class BackgroundSettingOut(BaseModel):
+    run_in_background: bool
+
+
 def _serialize_list(
     store: LongJobStore, user: AuthUser, scope: str | None
 ) -> dict[str, Any]:
@@ -126,6 +134,26 @@ def create_job(
         app=request.app,
     )
     return store.get_job(job["id"], user.id) or job
+
+
+@router.get("/settings", response_model=BackgroundSettingOut)
+def get_background_setting(
+    store: LongJobStore = Depends(get_long_job_store),
+    user: AuthUser = Depends(get_current_user),
+) -> BackgroundSettingOut:
+    return BackgroundSettingOut(
+        run_in_background=store.background_enabled(user.id)
+    )
+
+
+@router.put("/settings", response_model=BackgroundSettingOut)
+def save_background_setting(
+    payload: BackgroundSettingIn,
+    store: LongJobStore = Depends(get_long_job_store),
+    user: AuthUser = Depends(get_current_user),
+) -> BackgroundSettingOut:
+    enabled = store.set_background_enabled(user.id, bool(payload.run_in_background))
+    return BackgroundSettingOut(run_in_background=enabled)
 
 
 @router.get("/{job_id}")

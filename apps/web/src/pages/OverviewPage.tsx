@@ -34,6 +34,7 @@ import OverviewOrb from '../components/OverviewOrb'
 import OrbModeSwitch from '../components/OrbModeSwitch'
 import NexusActivityPanel from '../components/NexusActivityPanel'
 import MorningBrief from '../components/MorningBrief'
+import OverviewJobsStatus from '../components/OverviewJobsStatus'
 
 const OUTCOME_LABELS: Record<string, string> = {
   connected: 'Connected',
@@ -278,6 +279,8 @@ function OverviewPage() {
       </header>
 
       <MorningBrief />
+
+      <OverviewJobsStatus />
 
       <OverviewOrb pageRef={pageRef} resetTick={orbReset} slotRef={coreSlotRef} />
 

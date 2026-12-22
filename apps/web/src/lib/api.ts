@@ -4391,6 +4391,17 @@ export type LongJob = {
   created_at: string | null
   updated_at: string | null
   finished_at: string | null
+  /** Fields sent by the backend worker. Older backends leave them out. */
+  last_step_at?: string | null
+  next_attempt_at?: string | null
+  lease_expires_at?: string | null
+  worker_id?: string
+  run_in_background?: boolean
+  tab_closed_label?: string
+}
+
+export type LongJobSettings = {
+  run_in_background: boolean
 }
 
 export type LongJobList = {
@@ -4435,6 +4446,20 @@ export function retryLongJobStep(
 export function deleteLongJob(jobId: string): Promise<void> {
   return request<void>(`/api/jobs/${encodeURIComponent(jobId)}`, {
     method: 'DELETE',
+  })
+}
+
+export function getLongJobSettings(): Promise<LongJobSettings> {
+  return request<LongJobSettings>('/api/jobs/settings')
+}
+
+export function saveLongJobSettings(
+  runInBackground: boolean,
+): Promise<LongJobSettings> {
+  return request<LongJobSettings>('/api/jobs/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ run_in_background: runInBackground }),
   })
 }
 

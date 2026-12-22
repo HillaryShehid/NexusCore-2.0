@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal, NoReturn
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -32,7 +33,7 @@ from app.services import cloudflare_service, image_generation
 from app.services.built_site_store import BuiltSiteStore
 from app.services.image_generation import ImageGenerationError
 from app.services.image_store import ImageStore
-from app.services.long_jobs import LongJobStore
+from app.services.long_jobs import INLINE_LEASE_SECONDS, LongJobStore
 from app.services.money_guard import (
     CUSTOM_DOMAIN_CENTS,
     SITE_DEPLOY_CENTS,
@@ -1489,6 +1490,17 @@ async def build_site(
         },
     )
     job_id = job["id"]
+    if job_store.claim_job(
+        job_id,
+        worker_id=f"inline-{uuid4().hex[:8]}",
+        lease_seconds=INLINE_LEASE_SECONDS,
+        require_background=False,
+    ) is None:
+        job_store.delete_job(job_id, user.id)
+        raise HTTPException(
+            status_code=409,
+            detail="Another job is already running for this account. Wait for it to finish.",
+        )
     job_store.mark_step_done(
         job_id,
         user.id,
@@ -1507,8 +1519,8 @@ async def build_site(
         context=build_context,
         requested_model=requested_model,
     )
-    if await request.is_disconnected():
-        return Response(status_code=499)
+    # A closed tab does not stop the build. The request keeps going and saves
+    # each finished step, so the worker can finish or resume it later.
     if answer.error is not None or answer.text is None:
         job_store.mark_step_failed(
             job_id,

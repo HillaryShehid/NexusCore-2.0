@@ -115,6 +115,38 @@
   margin: 0;
 }
 
+.jobs-background {
+  align-items: flex-start;
+  color: #0b5f58;
+  display: flex;
+  font-size: 0.82rem;
+  font-weight: 600;
+  gap: 6px;
+  line-height: 1.35;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.jobs-background-dot {
+  background: currentColor;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  height: 7px;
+  margin-top: 0.36em;
+  width: 7px;
+}
+
+.jobs-last-step {
+  color: #5a7472;
+  font-size: 0.78rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.jobs-last-step time {
+  font-variant-numeric: tabular-nums;
+}
+
 .jobs-progress-paused {
   color: #8a4a0b;
   font-weight: 600;
@@ -238,6 +270,45 @@
   }
 }
 
+/* Small owner-only jobs status line on Overview. */
+.nx-app .nx-jobs-status {
+  align-items: center;
+  background: rgba(8, 17, 19, 0.55);
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  color: #9ab7b5;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+  gap: 4px 12px;
+  line-height: 1.35;
+  margin: 0 clamp(14px, 2.2vw, 30px) 18px;
+  padding: 9px 14px;
+  position: relative;
+  z-index: 1;
+}
+
+.nx-app .nx-jobs-status strong {
+  color: #e9fbf6;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+.nx-app .nx-jobs-status-label {
+  color: #8ff2df;
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.nx-app .nx-jobs-status a {
+  color: #8ff2df;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 /* Lite mode stays plain: no tinted rows or heavy pills. */
 .lite-mode .jobs-row,
 .lite-mode .jobs-row-paused,
@@ -250,4 +321,15 @@
 .lite-mode .jobs-state {
   background: transparent;
   border: 1px solid #c7d5d3;
+}
+
+.lite-mode .nx-jobs-status,
+.lite-mode .nx-jobs-status a {
+  background: transparent;
+  border-color: #c7d5d3;
+  color: inherit;
+}
+
+.lite-mode .jobs-background-dot {
+  box-shadow: none;
 }

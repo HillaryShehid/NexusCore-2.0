@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from functools import lru_cache
 from typing import Any
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
@@ -27,7 +28,7 @@ from app.services.money_guard import (
     public_cost,
 )
 from app.services.long_job_runners import build_handlers
-from app.services.long_jobs import LongJobStore, run_job
+from app.services.long_jobs import INLINE_LEASE_SECONDS, LongJobStore, run_job
 from app.services.overpass import OverpassError
 from app.services.researcher_outreach import (
     OutreachError,
@@ -105,6 +106,17 @@ def start_research_run(
         meta={"query": payload.query.strip(), "limit": payload.limit},
     )
     job_id = job["id"]
+    if job_store.claim_job(
+        job_id,
+        worker_id=f"inline-{uuid4().hex[:8]}",
+        lease_seconds=INLINE_LEASE_SECONDS,
+        require_background=False,
+    ) is None:
+        job_store.delete_job(job_id, user.id)
+        raise HTTPException(
+            status_code=409,
+            detail="Another job is already running for this account. Wait for it to finish.",
+        )
     try:
         result = run_research(
             user.id,
@@ -240,6 +252,17 @@ def refresh_lead_contact_details(
         meta={"lead_id": lead_id},
     )
     job_id = job["id"]
+    if job_store.claim_job(
+        job_id,
+        worker_id=f"inline-{uuid4().hex[:8]}",
+        lease_seconds=INLINE_LEASE_SECONDS,
+        require_background=False,
+    ) is None:
+        job_store.delete_job(job_id, user.id)
+        raise HTTPException(
+            status_code=409,
+            detail="Another job is already running for this account. Wait for it to finish.",
+        )
     try:
         result = refresh_lead_contacts(
             user.id,
@@ -428,10 +451,32 @@ def start_outreach(
         meta={"lead_ids": [str(lead["id"]) for lead in candidates]},
     )
     job_id = job["id"]
+    inline_worker = f"inline-{uuid4().hex[:8]}"
+    claimed = job_store.claim_job(
+        job_id,
+        worker_id=inline_worker,
+        lease_seconds=INLINE_LEASE_SECONDS,
+        require_background=False,
+    )
+    if claimed is None:
+        job_store.delete_job(job_id, user.id)
+        raise HTTPException(
+            status_code=409,
+            detail="Another job is already running for this account. Wait for it to finish.",
+        )
+    inline_token = str(claimed.get("_lease_token") or "")
 
     def run_outreach_steps() -> dict[str, Any]:
         handlers = build_handlers(job_id, user.id, store.path)
-        run_job(job_id, user.id, handlers, database_path=store.path)
+        run_job(
+            job_id,
+            user.id,
+            handlers,
+            database_path=store.path,
+            worker_id=inline_worker,
+            lease_token=inline_token,
+            require_background=False,
+        )
         state = job_store.get_job(job_id, user.id)
         if (
             state is not None

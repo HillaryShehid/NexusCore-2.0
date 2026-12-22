@@ -81,7 +81,7 @@ def test_run_job_resumes_at_next_unfinished_step_without_repeating(tmp_path: Pat
     assert finished["progress_label"] == "Finished 4 of 4"
 
 
-def test_failed_step_shows_plain_reason_and_retries_alone(tmp_path: Path):
+def test_real_failure_pauses_with_plain_reason_and_retries_alone(tmp_path: Path):
     path = tmp_path / "jobs.db"
     store = LongJobStore(path)
     job = store.create_job("alice", "contact_sweep", "Contacts", steps=_steps(3))
@@ -91,20 +91,23 @@ def test_failed_step_shows_plain_reason_and_retries_alone(tmp_path: Path):
     def handler(job_row, step):
         calls.append(step["key"])
         if step["key"] == "s1" and fail["enabled"]:
-            raise ValueError("Public source timed out. Try again.")
+            raise ValueError("The source page is missing. Add the lead again.")
         return {"result": {"key": step["key"]}, "summary": f"{step['key']} done"}
 
-    failed = run_job(
+    paused = run_job(
         job["id"],
         "alice",
         {f"s{index}": handler for index in range(3)},
         database_path=path,
     )
     assert calls == ["s0", "s1"]
-    assert failed is not None
-    assert failed["status"] == "failed"
-    assert failed["progress_label"] == "Failed at step 2 of 3"
-    assert failed["steps"][1]["error"] == "Public source timed out. Try again."
+    assert paused is not None
+    assert paused["status"] == "paused"
+    assert paused["progress_label"] == "Paused after step 1 of 3"
+    assert paused["failed_step"] == 1
+    assert paused["error"] == "The source page is missing. Add the lead again."
+    assert paused["next_attempt_at"] is None
+    assert paused["steps"][1]["error"] == "The source page is missing. Add the lead again."
 
     fail["enabled"] = False
     retried = store.retry_step(job["id"], "alice", 1)

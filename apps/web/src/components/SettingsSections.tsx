@@ -1,6 +1,7 @@
 import { useAuth } from '../lib/auth'
 import AccountPanel from './AccountPanel'
 import AdminPanel from './AdminPanel'
+import BackgroundJobsPanel from './BackgroundJobsPanel'
 import FixProposalsPanel from './FixProposalsPanel'
 import LinkAllSettingsPanel from './LinkAllSettingsPanel'
 import LiteModePanel from './LiteModePanel'
@@ -12,6 +13,7 @@ function SettingsSections() {
     <>
       <AccountPanel />
       <LiteModePanel />
+      <BackgroundJobsPanel />
       <LinkAllSettingsPanel />
       {session.user?.is_admin && <FixProposalsPanel />}
       {session.user?.is_admin && <AdminPanel />}
