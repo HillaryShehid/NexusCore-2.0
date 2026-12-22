@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ModelScoreboardModel } from './api'
-import { formatCheckedAt, sortModelRows } from './modelScoreboard'
+import { SHIPPED_MODEL_SCOREBOARD, formatCheckedAt, sortModelRows } from './modelScoreboard'
 
 function model(overrides: Partial<ModelScoreboardModel>): ModelScoreboardModel {
   return {
@@ -66,6 +66,24 @@ describe('model scoreboard helpers', () => {
       'fast',
       'failed',
     ])
+  })
+
+  it('ships the real measured snapshot without inventing answers', () => {
+    expect(SHIPPED_MODEL_SCOREBOARD.summary).toEqual({
+      models_total: 74,
+      models_answered: 23,
+      models_failed: 26,
+      models_not_tested: 25,
+    })
+    expect(SHIPPED_MODEL_SCOREBOARD.models).toHaveLength(74)
+    expect(
+      SHIPPED_MODEL_SCOREBOARD.models.filter((item) => item.status === 'answered'),
+    ).toHaveLength(23)
+    expect(
+      SHIPPED_MODEL_SCOREBOARD.models.every((item) =>
+        item.status === 'answered' ? item.answered_count === 1 : item.answered_count === 0,
+      ),
+    ).toBe(true)
   })
 
   it('formats a checked time in UTC', () => {

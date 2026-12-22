@@ -428,9 +428,47 @@ def render_markdown(report: Mapping[str, Any]) -> str:
 
 def render_frontend_ts(report: Mapping[str, Any]) -> str:
     summary = report["summary"]
+    generated_at = report["generated_at"]
+    models = []
+    providers: dict[str, str] = {}
+    for row in report["rows"]:
+        for result in row.get("results") or []:
+            provider = str(result.get("provider") or row["provider"])
+            provider_name = str(result.get("provider_name") or row["provider_name"])
+            status = str(result.get("status") or "not_tested")
+            providers.setdefault(provider, provider_name)
+            models.append(
+                {
+                    "provider": provider,
+                    "provider_name": provider_name,
+                    "model": str(result.get("model") or ""),
+                    "status": status,
+                    "reason": result.get("reason"),
+                    "latency_ms": int(result.get("latency_ms") or 0),
+                    "checked_at": generated_at,
+                    "answered_count": 1 if status == "answered" else 0,
+                    "checks_count": 1,
+                    "recent": [status],
+                    "trend": "steady",
+                }
+            )
+    models.sort(
+        key=lambda item: (
+            item["provider_name"].lower(),
+            item["provider"].lower(),
+            item["model"].lower(),
+        )
+    )
     payload = {
-        "generated_at": report["generated_at"],
+        "generated_at": generated_at,
         "summary": summary,
+        "providers": [
+            {"id": provider_id, "name": providers[provider_id]}
+            for provider_id in sorted(
+                providers, key=lambda item: (providers[item].lower(), item)
+            )
+        ],
+        "models": models,
         "rows": [
             {
                 key: row[key]

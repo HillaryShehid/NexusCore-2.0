@@ -45,6 +45,7 @@ import RouterSyncPanel from '../components/RouterSyncPanel'
 import RouterTaskCombos from '../components/RouterTaskCombos'
 import { prefersReducedMotion } from '../lib/motion'
 import { MODEL_CHECK_REPORT } from '../lib/modelCheckReport'
+import { SHIPPED_MODEL_SCOREBOARD } from '../lib/modelScoreboard'
 import { litePollMs, useLiteMode } from '../lib/liteMode'
 import {
   FREE_PROVIDERS,
@@ -585,6 +586,8 @@ export default function RouterPage() {
   }
 
   async function runModelCheckNow(providerId: string | null) {
+    if (!stats?.model_check) return
+    if (checkingModels || stats.model_check.job?.running) return
     setModelCheckError(null)
     setCheckingModels(true)
     try {
@@ -593,8 +596,9 @@ export default function RouterPage() {
       if (!next.job?.running) {
         await refresh()
       }
-    } catch (cause) {
-      setModelCheckError(message(cause, 'Could not start the model check.'))
+    } catch {
+      // Keep this fixed and plain; a missing route or raw status never shows.
+      setModelCheckError('The model check could not start. Try again.')
     } finally {
       setCheckingModels(false)
     }
@@ -619,7 +623,9 @@ export default function RouterPage() {
   const keylessRows = stats?.keyless ?? []
   const totalModels = stats?.total_models ?? 0
   const unknownModelKeys = stats?.unknown_model_keys ?? 0
-  const liveCheck = stats?.model_check?.summary
+  const liveScoreboard = stats?.model_check ?? null
+  const usingFallback = liveScoreboard === null
+  const liveCheck = liveScoreboard?.summary
   const modelCheck = liveCheck
     ? {
         ...MODEL_CHECK_REPORT.summary,
@@ -893,9 +899,10 @@ export default function RouterPage() {
             </div>
             <ModelScoreboard
               checking={checkingModels}
-              error={modelCheckError}
+              error={usingFallback ? null : modelCheckError}
+              fallback={usingFallback}
               onCheck={runModelCheckNow}
-              scoreboard={stats?.model_check ?? null}
+              scoreboard={liveScoreboard ?? SHIPPED_MODEL_SCOREBOARD}
             />
             </div>
 

@@ -11,6 +11,1148 @@ export const MODEL_CHECK_REPORT = {
     "models_failed": 26,
     "models_not_tested": 25
   },
+  "providers": [
+    {
+      "id": "aihorde",
+      "name": "AI Horde"
+    },
+    {
+      "id": "gemini",
+      "name": "Google Gemini"
+    },
+    {
+      "id": "groq",
+      "name": "Groq"
+    },
+    {
+      "id": "kilo",
+      "name": "Kilo Gateway"
+    },
+    {
+      "id": "openrouter",
+      "name": "OpenRouter"
+    },
+    {
+      "id": "ovh",
+      "name": "OVHcloud AI Endpoints"
+    },
+    {
+      "id": "pollinations",
+      "name": "Pollinations"
+    }
+  ],
+  "models": [
+    {
+      "provider": "aihorde",
+      "provider_name": "AI Horde",
+      "model": "koboldcpp/Apertus-v1.5-8B",
+      "status": "failed",
+      "reason": "The provider did not answer in time.",
+      "latency_ms": 4608,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "failed"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "aihorde",
+      "provider_name": "AI Horde",
+      "model": "koboldcpp/debug-Gemma-4-E2B-it-ARA-Abliterated.i1",
+      "status": "failed",
+      "reason": "The provider did not answer in time.",
+      "latency_ms": 4397,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "failed"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "aihorde",
+      "provider_name": "AI Horde",
+      "model": "koboldcpp/debug-Vesper-26B-A4B-Nocturne.i1-Q4_K_M_hb16",
+      "status": "failed",
+      "reason": "The provider did not answer in time.",
+      "latency_ms": 4395,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "failed"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "aihorde",
+      "provider_name": "AI Horde",
+      "model": "koboldcpp/gemma-4-12B-it",
+      "status": "failed",
+      "reason": "The provider had a server error (HTTP 503).",
+      "latency_ms": 1659,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "failed"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "aihorde",
+      "provider_name": "AI Horde",
+      "model": "koboldcpp/gemma-4-E4B-it",
+      "status": "answered",
+      "reason": null,
+      "latency_ms": 2911,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 1,
+      "checks_count": 1,
+      "recent": [
+        "answered"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "aihorde",
+      "provider_name": "AI Horde",
+      "model": "koboldcpp/Gemma-4-E4B-it-Ultra-Uncensored-Heretic",
+      "status": "failed",
+      "reason": "The provider did not answer in time.",
+      "latency_ms": 4815,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "failed"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "aihorde",
+      "provider_name": "AI Horde",
+      "model": "koboldcpp/hamzah0asadullah/Schauspieler-1B",
+      "status": "failed",
+      "reason": "The model was not found at this provider (HTTP 404).",
+      "latency_ms": 1225,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "failed"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "aihorde",
+      "provider_name": "AI Horde",
+      "model": "koboldcpp/koboldcpp",
+      "status": "failed",
+      "reason": "The model was not found at this provider (HTTP 404).",
+      "latency_ms": 1072,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "failed"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "aihorde",
+      "provider_name": "AI Horde",
+      "model": "koboldcpp/L3-8B-Lunaris-v1.i1-Q4_K_M",
+      "status": "failed",
+      "reason": "The provider did not answer in time.",
+      "latency_ms": 4563,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "failed"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "aihorde",
+      "provider_name": "AI Horde",
+      "model": "koboldcpp/L3-8B-Stheno-v3.2",
+      "status": "failed",
+      "reason": "The provider did not answer in time.",
+      "latency_ms": 4505,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "failed"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "aihorde",
+      "provider_name": "AI Horde",
+      "model": "koboldcpp/L3-Super-Nova-RP-8B",
+      "status": "failed",
+      "reason": "The provider had a server error (HTTP 503).",
+      "latency_ms": 1015,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "failed"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "aihorde",
+      "provider_name": "AI Horde",
+      "model": "koboldcpp/LFM3-1.7B-Q8_0.gguf",
+      "status": "failed",
+      "reason": "The model was not found at this provider (HTTP 404).",
+      "latency_ms": 3669,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "failed"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "aihorde",
+      "provider_name": "AI Horde",
+      "model": "koboldcpp/Llama-3-Lumimaid-8B-v0.1",
+      "status": "failed",
+      "reason": "The provider did not answer in time.",
+      "latency_ms": 4688,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "failed"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "aihorde",
+      "provider_name": "AI Horde",
+      "model": "koboldcpp/Llama-3.2-1B-Instruct",
+      "status": "failed",
+      "reason": "The provider had a server error (HTTP 503).",
+      "latency_ms": 1285,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "failed"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "aihorde",
+      "provider_name": "AI Horde",
+      "model": "koboldcpp/Llama-3.2-3B-Instruct",
+      "status": "failed",
+      "reason": "The provider did not answer in time.",
+      "latency_ms": 4632,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "failed"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "aihorde",
+      "provider_name": "AI Horde",
+      "model": "koboldcpp/mini-magnum-12b-v1.1",
+      "status": "failed",
+      "reason": "The provider did not answer in time.",
+      "latency_ms": 4529,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "failed"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "aihorde",
+      "provider_name": "AI Horde",
+      "model": "koboldcpp/Mistral-Small-24B-Instruct-2501-IQ4_XS",
+      "status": "failed",
+      "reason": "The provider had a server error (HTTP 503).",
+      "latency_ms": 1130,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "failed"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "aihorde",
+      "provider_name": "AI Horde",
+      "model": "koboldcpp/Qwen2.5-0.5B-Instruct",
+      "status": "failed",
+      "reason": "The provider did not answer in time.",
+      "latency_ms": 4422,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "failed"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "aihorde",
+      "provider_name": "AI Horde",
+      "model": "koboldcpp/Qwen2.5-1.5B-Instruct",
+      "status": "failed",
+      "reason": "The provider did not answer in time.",
+      "latency_ms": 4882,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "failed"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "aihorde",
+      "provider_name": "AI Horde",
+      "model": "koboldcpp/Qwen3-1.7B",
+      "status": "failed",
+      "reason": "The provider had a server error (HTTP 503).",
+      "latency_ms": 979,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "failed"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "aihorde",
+      "provider_name": "AI Horde",
+      "model": "koboldcpp/Qwen3-Coder-Next",
+      "status": "failed",
+      "reason": "The provider had a server error (HTTP 503).",
+      "latency_ms": 713,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "failed"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "aihorde",
+      "provider_name": "AI Horde",
+      "model": "koboldcpp/RPBizkit-Gemma4-v2-26B-A4B",
+      "status": "failed",
+      "reason": "The provider did not answer in time.",
+      "latency_ms": 4380,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "failed"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "gemini",
+      "provider_name": "Google Gemini",
+      "model": "gemini-3-flash-preview",
+      "status": "not_tested",
+      "reason": "No key saved in this pool.",
+      "latency_ms": 0,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "not_tested"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "gemini",
+      "provider_name": "Google Gemini",
+      "model": "gemini-3.1-flash-lite",
+      "status": "not_tested",
+      "reason": "No key saved in this pool.",
+      "latency_ms": 0,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "not_tested"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "gemini",
+      "provider_name": "Google Gemini",
+      "model": "gemini-3.1-flash-lite-preview",
+      "status": "not_tested",
+      "reason": "No key saved in this pool.",
+      "latency_ms": 0,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "not_tested"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "gemini",
+      "provider_name": "Google Gemini",
+      "model": "gemini-3.5-flash",
+      "status": "not_tested",
+      "reason": "No key saved in this pool.",
+      "latency_ms": 0,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "not_tested"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "gemini",
+      "provider_name": "Google Gemini",
+      "model": "gemini-3.5-flash-lite",
+      "status": "not_tested",
+      "reason": "No key saved in this pool.",
+      "latency_ms": 0,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "not_tested"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "gemini",
+      "provider_name": "Google Gemini",
+      "model": "gemini-3.6-flash",
+      "status": "not_tested",
+      "reason": "No key saved in this pool.",
+      "latency_ms": 0,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "not_tested"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "gemini",
+      "provider_name": "Google Gemini",
+      "model": "gemini-3.7-flash",
+      "status": "not_tested",
+      "reason": "No key saved in this pool.",
+      "latency_ms": 0,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "not_tested"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "gemini",
+      "provider_name": "Google Gemini",
+      "model": "gemini-3.8-flash",
+      "status": "not_tested",
+      "reason": "No key saved in this pool.",
+      "latency_ms": 0,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "not_tested"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "gemini",
+      "provider_name": "Google Gemini",
+      "model": "gemini-4-helium",
+      "status": "not_tested",
+      "reason": "No key saved in this pool.",
+      "latency_ms": 0,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "not_tested"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "gemini",
+      "provider_name": "Google Gemini",
+      "model": "gemini-flash-latest",
+      "status": "not_tested",
+      "reason": "No key saved in this pool.",
+      "latency_ms": 0,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "not_tested"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "gemini",
+      "provider_name": "Google Gemini",
+      "model": "gemini-flash-lite-latest",
+      "status": "not_tested",
+      "reason": "No key saved in this pool.",
+      "latency_ms": 0,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "not_tested"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "gemini",
+      "provider_name": "Google Gemini",
+      "model": "gemini-helium",
+      "status": "not_tested",
+      "reason": "No key saved in this pool.",
+      "latency_ms": 0,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "not_tested"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "gemini",
+      "provider_name": "Google Gemini",
+      "model": "gemma-4-26b-a4b-it",
+      "status": "not_tested",
+      "reason": "No key saved in this pool.",
+      "latency_ms": 0,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "not_tested"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "gemini",
+      "provider_name": "Google Gemini",
+      "model": "gemma-4-31b-it",
+      "status": "not_tested",
+      "reason": "No key saved in this pool.",
+      "latency_ms": 0,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "not_tested"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "groq",
+      "provider_name": "Groq",
+      "model": "allam-2-7b",
+      "status": "not_tested",
+      "reason": "No key saved in this pool.",
+      "latency_ms": 0,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "not_tested"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "groq",
+      "provider_name": "Groq",
+      "model": "openai/gpt-oss-120b",
+      "status": "not_tested",
+      "reason": "No key saved in this pool.",
+      "latency_ms": 0,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "not_tested"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "groq",
+      "provider_name": "Groq",
+      "model": "openai/gpt-oss-20b",
+      "status": "not_tested",
+      "reason": "No key saved in this pool.",
+      "latency_ms": 0,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "not_tested"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "groq",
+      "provider_name": "Groq",
+      "model": "qwen/qwen3.8-27b",
+      "status": "not_tested",
+      "reason": "No key saved in this pool.",
+      "latency_ms": 0,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "not_tested"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "kilo",
+      "provider_name": "Kilo Gateway",
+      "model": "kilo-auto/free",
+      "status": "answered",
+      "reason": null,
+      "latency_ms": 583,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 1,
+      "checks_count": 1,
+      "recent": [
+        "answered"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "kilo",
+      "provider_name": "Kilo Gateway",
+      "model": "liquid/lfm-3-1.7b:free",
+      "status": "answered",
+      "reason": null,
+      "latency_ms": 1004,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 1,
+      "checks_count": 1,
+      "recent": [
+        "answered"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "kilo",
+      "provider_name": "Kilo Gateway",
+      "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+      "status": "answered",
+      "reason": null,
+      "latency_ms": 1392,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 1,
+      "checks_count": 1,
+      "recent": [
+        "answered"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "kilo",
+      "provider_name": "Kilo Gateway",
+      "model": "nvidia/nemotron-3.5-lightning:free",
+      "status": "failed",
+      "reason": "The provider did not answer in time.",
+      "latency_ms": 4124,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "failed"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "kilo",
+      "provider_name": "Kilo Gateway",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "status": "answered",
+      "reason": null,
+      "latency_ms": 1356,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 1,
+      "checks_count": 1,
+      "recent": [
+        "answered"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "kilo",
+      "provider_name": "Kilo Gateway",
+      "model": "recursive/flint-v1.1:free",
+      "status": "failed",
+      "reason": "The provider did not answer in time.",
+      "latency_ms": 4056,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "failed"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "kilo",
+      "provider_name": "Kilo Gateway",
+      "model": "upstage/solar-mini-4-5-free",
+      "status": "answered",
+      "reason": null,
+      "latency_ms": 601,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 1,
+      "checks_count": 1,
+      "recent": [
+        "answered"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "kilo",
+      "provider_name": "Kilo Gateway",
+      "model": "~recursive/flint-latest:free",
+      "status": "failed",
+      "reason": "The provider did not answer in time.",
+      "latency_ms": 4050,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "failed"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "openrouter",
+      "provider_name": "OpenRouter",
+      "model": "liquid/lfm-3-1.7b:free",
+      "status": "not_tested",
+      "reason": "No key saved in this pool.",
+      "latency_ms": 0,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "not_tested"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "openrouter",
+      "provider_name": "OpenRouter",
+      "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+      "status": "not_tested",
+      "reason": "No key saved in this pool.",
+      "latency_ms": 0,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "not_tested"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "openrouter",
+      "provider_name": "OpenRouter",
+      "model": "nvidia/nemotron-3.5-lightning:free",
+      "status": "not_tested",
+      "reason": "No key saved in this pool.",
+      "latency_ms": 0,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "not_tested"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "openrouter",
+      "provider_name": "OpenRouter",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "status": "not_tested",
+      "reason": "No key saved in this pool.",
+      "latency_ms": 0,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "not_tested"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "openrouter",
+      "provider_name": "OpenRouter",
+      "model": "prime-intellect/intellect-4:free",
+      "status": "not_tested",
+      "reason": "No key saved in this pool.",
+      "latency_ms": 0,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "not_tested"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "openrouter",
+      "provider_name": "OpenRouter",
+      "model": "recursive/flint-v1.1:free",
+      "status": "not_tested",
+      "reason": "No key saved in this pool.",
+      "latency_ms": 0,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "not_tested"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "openrouter",
+      "provider_name": "OpenRouter",
+      "model": "~recursive/flint-latest:free",
+      "status": "not_tested",
+      "reason": "No key saved in this pool.",
+      "latency_ms": 0,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "not_tested"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "ovh",
+      "provider_name": "OVHcloud AI Endpoints",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "status": "answered",
+      "reason": null,
+      "latency_ms": 1984,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 1,
+      "checks_count": 1,
+      "recent": [
+        "answered"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "ovh",
+      "provider_name": "OVHcloud AI Endpoints",
+      "model": "gemma-4-26b-a4b",
+      "status": "failed",
+      "reason": "Rate limited or quota reached (HTTP 429).",
+      "latency_ms": 516,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "failed"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "ovh",
+      "provider_name": "OVHcloud AI Endpoints",
+      "model": "gpt-oss-120b",
+      "status": "answered",
+      "reason": null,
+      "latency_ms": 1772,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 1,
+      "checks_count": 1,
+      "recent": [
+        "answered"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "ovh",
+      "provider_name": "OVHcloud AI Endpoints",
+      "model": "gpt-oss-20b",
+      "status": "answered",
+      "reason": null,
+      "latency_ms": 744,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 1,
+      "checks_count": 1,
+      "recent": [
+        "answered"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "ovh",
+      "provider_name": "OVHcloud AI Endpoints",
+      "model": "laguna-xs-2.1",
+      "status": "answered",
+      "reason": null,
+      "latency_ms": 2189,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 1,
+      "checks_count": 1,
+      "recent": [
+        "answered"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "ovh",
+      "provider_name": "OVHcloud AI Endpoints",
+      "model": "Meta-Llama-3_3-70B-Instruct",
+      "status": "answered",
+      "reason": null,
+      "latency_ms": 773,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 1,
+      "checks_count": 1,
+      "recent": [
+        "answered"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "ovh",
+      "provider_name": "OVHcloud AI Endpoints",
+      "model": "Mistral-Small-3.2-24B-Instruct-2506",
+      "status": "answered",
+      "reason": null,
+      "latency_ms": 602,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 1,
+      "checks_count": 1,
+      "recent": [
+        "answered"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "ovh",
+      "provider_name": "OVHcloud AI Endpoints",
+      "model": "nemotron3-nano-30b",
+      "status": "answered",
+      "reason": null,
+      "latency_ms": 2188,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 1,
+      "checks_count": 1,
+      "recent": [
+        "answered"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "ovh",
+      "provider_name": "OVHcloud AI Endpoints",
+      "model": "nemotron3-omni-30b",
+      "status": "answered",
+      "reason": null,
+      "latency_ms": 751,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 1,
+      "checks_count": 1,
+      "recent": [
+        "answered"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "ovh",
+      "provider_name": "OVHcloud AI Endpoints",
+      "model": "Olala-v1.0-mini-7A1B",
+      "status": "answered",
+      "reason": null,
+      "latency_ms": 1045,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 1,
+      "checks_count": 1,
+      "recent": [
+        "answered"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "ovh",
+      "provider_name": "OVHcloud AI Endpoints",
+      "model": "Olala-v1.0-summarise",
+      "status": "answered",
+      "reason": null,
+      "latency_ms": 1156,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 1,
+      "checks_count": 1,
+      "recent": [
+        "answered"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "ovh",
+      "provider_name": "OVHcloud AI Endpoints",
+      "model": "Qwen2.5-VL-72B-Instruct",
+      "status": "answered",
+      "reason": null,
+      "latency_ms": 602,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 1,
+      "checks_count": 1,
+      "recent": [
+        "answered"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "ovh",
+      "provider_name": "OVHcloud AI Endpoints",
+      "model": "qwen3-vl-30b-a3b",
+      "status": "answered",
+      "reason": null,
+      "latency_ms": 694,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 1,
+      "checks_count": 1,
+      "recent": [
+        "answered"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "ovh",
+      "provider_name": "OVHcloud AI Endpoints",
+      "model": "Qwen3.5-397B-A17B",
+      "status": "answered",
+      "reason": null,
+      "latency_ms": 3155,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 1,
+      "checks_count": 1,
+      "recent": [
+        "answered"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "ovh",
+      "provider_name": "OVHcloud AI Endpoints",
+      "model": "Qwen3.5-9B",
+      "status": "answered",
+      "reason": null,
+      "latency_ms": 1533,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 1,
+      "checks_count": 1,
+      "recent": [
+        "answered"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "ovh",
+      "provider_name": "OVHcloud AI Endpoints",
+      "model": "Qwen3.6-27B",
+      "status": "answered",
+      "reason": null,
+      "latency_ms": 1686,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 1,
+      "checks_count": 1,
+      "recent": [
+        "answered"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "ovh",
+      "provider_name": "OVHcloud AI Endpoints",
+      "model": "qwen3.6-35b-a3b",
+      "status": "answered",
+      "reason": null,
+      "latency_ms": 1446,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 1,
+      "checks_count": 1,
+      "recent": [
+        "answered"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "ovh",
+      "provider_name": "OVHcloud AI Endpoints",
+      "model": "Qwen3.8-27B",
+      "status": "answered",
+      "reason": null,
+      "latency_ms": 1001,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 1,
+      "checks_count": 1,
+      "recent": [
+        "answered"
+      ],
+      "trend": "steady"
+    },
+    {
+      "provider": "pollinations",
+      "provider_name": "Pollinations",
+      "model": "openai",
+      "status": "failed",
+      "reason": "The provider rejected the request (HTTP 400).",
+      "latency_ms": 337,
+      "checked_at": "2026-12-22T09:57:31+00:00",
+      "answered_count": 0,
+      "checks_count": 1,
+      "recent": [
+        "failed"
+      ],
+      "trend": "steady"
+    }
+  ],
   "rows": [
     {
       "provider": "pollinations",

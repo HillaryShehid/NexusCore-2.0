@@ -5,6 +5,7 @@ import Icon from './Icon'
 
 type Props = {
   scoreboard: ModelScoreboardData | null
+  fallback?: boolean
   checking?: boolean
   error?: string | null
   onCheck: (provider: string | null) => void | Promise<void>
@@ -22,7 +23,13 @@ function trendIcon(trend: ModelScoreboardModel['trend']) {
   return 'trend-steady' as const
 }
 
-export default function ModelScoreboard({ scoreboard, checking = false, error, onCheck }: Props) {
+export default function ModelScoreboard({
+  scoreboard,
+  fallback = false,
+  checking = false,
+  error,
+  onCheck,
+}: Props) {
   const [sortMode, setSortMode] = useState<ModelSortMode>('provider')
   const [providerChoice, setProviderChoice] = useState('')
   const models = useMemo(
@@ -56,14 +63,23 @@ export default function ModelScoreboard({ scoreboard, checking = false, error, o
             One tiny request per model. A model counts as answered only after a real reply.
           </p>
         </div>
-        <button
-          className="router-primary-button"
-          disabled={running}
-          onClick={() => void onCheck(providerChoice || null)}
-          type="button"
-        >
-          {running ? 'Checking…' : 'Check models now'}
-        </button>
+        <div className="router-score-check">
+          <button
+            aria-describedby={fallback ? 'router-score-backend-hint' : undefined}
+            className="router-primary-button"
+            disabled={fallback}
+            onClick={() => void onCheck(providerChoice || null)}
+            title={fallback ? 'Backend update needed' : undefined}
+            type="button"
+          >
+            {running ? 'Checking…' : 'Check models now'}
+          </button>
+          {fallback && (
+            <span className="router-score-backend-hint" id="router-score-backend-hint">
+              Backend update needed
+            </span>
+          )}
+        </div>
       </div>
 
       <div className="router-score-controls">
@@ -122,6 +138,11 @@ export default function ModelScoreboard({ scoreboard, checking = false, error, o
         </span>
       </div>
 
+      {fallback && (
+        <p className="router-score-fallback" data-testid="model-scoreboard-fallback">
+          Showing the last saved check. Live re-checks need the backend update.
+        </p>
+      )}
       {running && (
         <p className="router-score-progress" role="status">
           Checking {providerName}… {job?.done ?? 0} of {job?.total ?? summary.models_total} models

@@ -1058,9 +1058,35 @@
   line-height: 1.45;
 }
 
+.router-score-check {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
 .router-score-head .router-primary-button {
   flex: none;
   white-space: nowrap;
+}
+
+.router-score-check .router-primary-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  box-shadow: none;
+}
+
+.router-score-backend-hint,
+.router-score-fallback {
+  color: var(--text-3);
+  font-size: 9px;
+  line-height: 1.35;
+}
+
+.router-score-fallback {
+  margin: 8px 0 0;
+  font-size: 9.5px;
 }
 
 .router-score-controls {
@@ -1335,6 +1361,10 @@
 @media (max-width: 640px) {
   .router-score-head {
     flex-direction: column;
+  }
+
+  .router-score-check {
+    align-items: flex-start;
   }
 
   .router-score-row {

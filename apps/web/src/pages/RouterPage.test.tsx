@@ -1046,6 +1046,60 @@ describe('Router page', () => {
     expect(await within(board).findByRole('status')).toHaveTextContent(/Checking all tested providers/)
   })
 
+  it('shows the shipped snapshot totals and disables checks when live data is missing', async () => {
+    const requests = installFetch(state)
+    render(<RouterPage />)
+
+    const board = await screen.findByTestId('model-scoreboard')
+    expect(within(board).getByTestId('model-scoreboard-totals')).toHaveTextContent(
+      '23 answered',
+    )
+    expect(within(board).getByTestId('model-scoreboard-totals')).toHaveTextContent('26 failed')
+    expect(within(board).getByTestId('model-scoreboard-totals')).toHaveTextContent(
+      '25 not tested',
+    )
+    expect(within(board).getByTestId('model-scoreboard-fallback')).toHaveTextContent(
+      'Showing the last saved check. Live re-checks need the backend update.',
+    )
+    const list = within(board).getByTestId('model-scoreboard-list')
+    expect(within(list).getAllByRole('listitem')).toHaveLength(74)
+
+    const button = within(board).getByRole('button', { name: 'Check models now' })
+    expect(button).toBeDisabled()
+    expect(button).toHaveAttribute('title', 'Backend update needed')
+    expect(within(board).getByText('Backend update needed')).toBeInTheDocument()
+
+    fireEvent.click(button)
+    expect(
+      requests.some((request) => request.url.includes('/model-check/run')),
+    ).toBe(false)
+    expect(board.querySelector('.router-inline-error')).not.toBeInTheDocument()
+    expect(within(board).queryByRole('alert')).not.toBeInTheDocument()
+    expect(board.textContent).not.toMatch(/Could not start|Failed to fetch|stack trace|backend update failed/i)
+  })
+
+  it('replaces the shipped snapshot with live scoreboard data when the route answers', async () => {
+    state.model_check = scoreboardFixture()
+    installFetch(state)
+    render(<RouterPage />)
+
+    const board = await screen.findByTestId('model-scoreboard')
+    expect(await within(board).findByText('slow-model')).toBeInTheDocument()
+    expect(within(board).getByTestId('model-scoreboard-totals')).toHaveTextContent(
+      '1 answered',
+    )
+    expect(within(board).getByTestId('model-scoreboard-totals')).toHaveTextContent('1 failed')
+    expect(within(board).getByTestId('model-scoreboard-totals')).toHaveTextContent(
+      '1 not tested',
+    )
+    expect(within(board).queryByTestId('model-scoreboard-fallback')).not.toBeInTheDocument()
+    expect(within(board).getByRole('button', { name: 'Check models now' })).toBeEnabled()
+    expect(within(board).queryByText('Qwen3.5-397B-A17B')).not.toBeInTheDocument()
+    expect(within(board).getByTestId('model-scoreboard-totals')).not.toHaveTextContent(
+      '23 answered',
+    )
+  })
+
   it('shows the Link all button and opens the provider walk', async () => {
     installFetch(state)
     render(<RouterPage />)

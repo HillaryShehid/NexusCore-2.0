@@ -1,6 +1,37 @@
-import type { ModelScoreboardModel } from './api'
+import type { ModelScoreboard, ModelScoreboardModel } from './api'
+import { MODEL_CHECK_REPORT } from './modelCheckReport'
 
 export type ModelSortMode = 'provider' | 'fastest' | 'reliable'
+
+// The scoreboard still works before the backend has the live model-check route.
+// These are real measured results shipped with the page, never invented rows.
+export const SHIPPED_MODEL_SCOREBOARD: ModelScoreboard = {
+  generated_at: MODEL_CHECK_REPORT.generated_at,
+  summary: {
+    models_total: MODEL_CHECK_REPORT.summary.models_total,
+    models_answered: MODEL_CHECK_REPORT.summary.models_answered,
+    models_failed: MODEL_CHECK_REPORT.summary.models_failed,
+    models_not_tested: MODEL_CHECK_REPORT.summary.models_not_tested,
+  },
+  providers: MODEL_CHECK_REPORT.providers.map((provider) => ({
+    id: provider.id,
+    name: provider.name,
+  })),
+  models: MODEL_CHECK_REPORT.models.map((item) => ({
+    provider: item.provider,
+    provider_name: item.provider_name,
+    model: item.model,
+    status: item.status,
+    reason: item.reason,
+    latency_ms: item.latency_ms,
+    checked_at: item.checked_at,
+    answered_count: item.answered_count,
+    checks_count: item.checks_count,
+    recent: item.recent.map((status) => status),
+    trend: item.trend,
+  })),
+  job: null,
+}
 
 export function sortModelRows(
   models: readonly ModelScoreboardModel[],
