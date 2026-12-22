@@ -30,9 +30,13 @@ function loadCombos(): Promise<NairCombosLike> {
   return pendingCombos
 }
 
-export function resetNairCombosCacheForTests(): void {
+export function invalidateNairCombosCache(): void {
   cachedCombos = null
   pendingCombos = null
+}
+
+export function resetNairCombosCacheForTests(): void {
+  invalidateNairCombosCache()
 }
 
 /**

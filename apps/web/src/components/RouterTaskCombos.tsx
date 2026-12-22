@@ -7,6 +7,7 @@ import {
   type RouterComboStep,
   type RouterCombos,
 } from '../lib/api'
+import { invalidateNairCombosCache } from './NairReplyLine'
 
 type Props = {
   /** Changes when the key pool changes, so connected flags stay fresh. */
@@ -93,6 +94,7 @@ export default function RouterTaskCombos({ refreshSignal = '' }: Props) {
     setSaving(true)
     try {
       setData(await saveRouterCombo(task.id, chain))
+      invalidateNairCombosCache()
       setChoice('')
       setNotice(successMessage)
     } catch (cause) {
@@ -152,6 +154,7 @@ export default function RouterTaskCombos({ refreshSignal = '' }: Props) {
     setSaving(true)
     try {
       setData(await resetRouterCombo(task.id))
+      invalidateNairCombosCache()
       setChoice('')
       setNotice('Restored the default order for this task.')
     } catch (cause) {
