@@ -232,9 +232,11 @@
 
   .stat-value {
     font-size: clamp(1.45rem, 7vw, 1.85rem);
-    font-size: clamp(1.4rem, 21.5cqw, 2.1rem);
-    letter-spacing: -0.055em;
-    white-space: nowrap;
+    font-size: clamp(1.4rem, 20.5cqw, 2.1rem);
+    letter-spacing: -0.045em;
+    line-height: 1.08;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
 

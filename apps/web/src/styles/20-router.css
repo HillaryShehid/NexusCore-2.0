@@ -191,25 +191,24 @@
 .router-overview-grid strong {
   display: block;
   margin-top: 7px;
-  overflow: hidden;
   color: var(--text);
   font-family: var(--font-display);
   font-size: clamp(1.2rem, 1.8vw, 1.55rem);
   font-weight: 600;
-  line-height: 1.05;
-  letter-spacing: -0.04em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .router-overview-grid small {
   display: block;
   margin-top: 4px;
-  overflow: hidden;
   color: var(--text-3);
   font-size: 10px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 /* ------------------------------------------------------------ providers */
@@ -375,11 +374,13 @@
 
 .router-provider-state {
   margin-left: auto;
-  overflow: hidden;
+  overflow: visible;
   color: var(--text-3);
   font-size: 9.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.3;
+  text-align: right;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .router-provider-card h4 {
@@ -390,12 +391,12 @@
   align-items: flex-start;
   gap: 5px;
   margin: 9px 0 0;
-  overflow: hidden;
+  overflow: visible;
   color: var(--text);
   font-size: 12.5px;
   font-weight: 600;
   line-height: 1.3;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
   white-space: normal;
   pointer-events: none;
 }
@@ -427,28 +428,28 @@
 .router-provider-card p {
   position: relative;
   z-index: 2;
-  display: -webkit-box;
-  overflow: hidden;
+  display: block;
+  overflow: visible;
   margin: 4px 0 0;
   color: var(--text-2);
   font-size: 10.5px;
   line-height: 1.45;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
   pointer-events: none;
 }
 
-.router-provider-foot {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: auto;
-  padding-top: 10px;
-  pointer-events: none;
-}
+  .router-provider-foot {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    margin-top: auto;
+    padding-top: 10px;
+    pointer-events: none;
+  }
 
 .router-card-feedback {
   position: relative;
@@ -466,14 +467,15 @@
 }
 
 .router-provider-tier {
-  overflow: hidden;
+  overflow: visible;
   color: var(--text-3);
   font-size: 8.5px;
   font-weight: 600;
   letter-spacing: 0.08em;
-  text-overflow: ellipsis;
+  line-height: 1.3;
   text-transform: uppercase;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .router-test-button {
@@ -561,13 +563,12 @@
 
 .router-detail-title h3 {
   margin: 2px 0 0;
-  overflow: hidden;
   color: var(--text);
   font-size: 14px;
   font-weight: 600;
-  line-height: 1.25;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .router-detail-status {
@@ -1387,7 +1388,7 @@
 .router-pool-breakdown-head,
 .router-pool-breakdown li {
   display: grid;
-  grid-template-columns: minmax(150px, 1.4fr) minmax(100px, 1fr) minmax(90px, 0.7fr) auto;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 0.7fr) auto;
   gap: 10px;
   align-items: center;
   padding: 8px 12px;
@@ -1425,6 +1426,7 @@
   min-width: 0;
   color: var(--text);
   font-weight: 500;
+  overflow-wrap: anywhere;
 }
 
 .router-pool-breakdown-key {
@@ -1446,7 +1448,8 @@
   color: var(--teal);
   font-weight: 600;
   text-align: right;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 640px) {
@@ -1499,7 +1502,7 @@
 }
 
 .router-table th {
-  padding: 9px 10px;
+  padding: 9px 8px;
   border-bottom: 1px solid var(--line-soft);
   color: var(--text-3);
   font-size: 8.5px;
@@ -1510,7 +1513,7 @@
 }
 
 .router-table td {
-  padding: 9px 10px;
+  padding: 9px 8px;
   border-bottom: 1px solid var(--line-soft);
   color: var(--text-2);
   white-space: nowrap;
@@ -1818,25 +1821,24 @@
 .router-stat-card strong {
   display: block;
   margin-top: 7px;
-  overflow: hidden;
   color: var(--text);
   font-family: var(--font-display);
   font-size: clamp(1.35rem, 2vw, 1.85rem);
   font-weight: 600;
-  line-height: 1;
-  letter-spacing: -0.045em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .router-stat-card span {
   display: block;
   margin-top: 4px;
-  overflow: hidden;
   color: var(--text-3);
   font-size: 9.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .router-quota-list {
@@ -2274,15 +2276,16 @@
   }
 
   .router-provider-state {
-    max-width: 54px;
+    max-width: none;
   }
 
   .router-provider-foot {
-    gap: 4px;
+    flex-wrap: wrap;
+    gap: 4px 8px;
   }
 
   .router-provider-tier {
-    max-width: 70px;
+    max-width: none;
   }
 
   .router-overview-grid,
@@ -3452,8 +3455,9 @@
 
   .router-score-list {
     max-width: 100%;
-    min-width: 0;
-    overflow-x: hidden;
+    min-height: 0;
+    max-height: none;
+    overflow: visible;
   }
 
   .router-score-row {

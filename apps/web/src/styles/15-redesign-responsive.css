@@ -1,5 +1,9 @@
 /* ------------------------------------------------------------ responsive */
 
+.nx-app .demo-pill-short {
+  display: none;
+}
+
 @media (max-width: 1180px) {
   .nx-bento {
     grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -390,6 +394,14 @@
 
   .nx-command-trigger .nx-kbd {
     display: none;
+  }
+
+  .nx-app .demo-pill-long {
+    display: none;
+  }
+
+  .nx-app .demo-pill-short {
+    display: inline;
   }
 
   .nx-chat-hero .eyebrow {

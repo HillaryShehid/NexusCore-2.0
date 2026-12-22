@@ -248,7 +248,7 @@
    -------------------------------------------------------------------------- */
 
 .nx-app .nx-bento-head {
-  overflow: hidden;
+  overflow: visible;
   border: 1px solid var(--nx-border-soft);
   border-radius: var(--nx-r-xl);
   background:
@@ -750,7 +750,9 @@
   border: 1px solid var(--nx-border-soft);
   border-radius: 20px;
   background: var(--nx-panel-bg);
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
 }
 
 .nx-app .router-endpoint-grid,

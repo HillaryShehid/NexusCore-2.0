@@ -44,7 +44,12 @@ describe('public /demo route', () => {
 
     renderAt('/demo')
 
-    expect(await screen.findByText('Demo — sample data')).toBeInTheDocument()
+    const demoLabel = await screen.findByText('Demo — sample data')
+    expect(demoLabel).toHaveClass('demo-pill-long')
+    expect(demoLabel.closest('.demo-pill')).toHaveAttribute('title', 'Demo — sample data')
+    expect(demoLabel.closest('.demo-pill')?.querySelector('.demo-pill-short')).toHaveTextContent(
+      'Demo',
+    )
     expect(screen.queryByRole('heading', { name: 'Sign in to NexusCore' })).not.toBeInTheDocument()
     expect(
       await screen.findByRole('heading', { name: /,\s*Maya Chen\.$/ }),

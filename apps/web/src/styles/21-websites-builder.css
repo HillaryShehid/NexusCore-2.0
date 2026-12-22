@@ -817,13 +817,11 @@
 }
 
 .nx-app .wb-page .wb-block-text {
-  display: -webkit-box;
-  overflow: hidden;
+  display: block;
+  overflow: visible;
   font-size: 12.5px;
   line-height: 1.45;
   overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
 }
 
 .nx-app .wb-page .wb-block-editor label {
@@ -1103,15 +1101,13 @@
 }
 
 .nx-app .wb-page .wb-site-prompt {
-  display: -webkit-box;
+  display: block;
   margin: 0;
-  overflow: hidden;
+  overflow: visible;
   color: var(--text-2);
   font-size: 12px;
   line-height: 1.5;
   overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
 }
 
 .nx-app .wb-page .wb-site-meta {

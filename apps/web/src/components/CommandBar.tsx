@@ -124,7 +124,14 @@ export default function CommandBar({
           items[current === -1 && step === -1 ? items.length - 1 : next]?.focus()
         }}
       >
-        {demo && <span className="demo-pill">Demo — sample data</span>}
+        {demo && (
+          <span className="demo-pill" title="Demo — sample data">
+            <span className="demo-pill-long">Demo — sample data</span>
+            <span aria-hidden="true" className="demo-pill-short">
+              Demo
+            </span>
+          </span>
+        )}
         <span
           className="nx-status-pill"
           title={model.detail}

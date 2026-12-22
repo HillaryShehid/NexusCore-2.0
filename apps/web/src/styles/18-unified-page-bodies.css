@@ -22,8 +22,9 @@
   max-width: 720px;
   font-size: clamp(2.35rem, 4vw, 3.5rem);
   font-weight: 600;
-  line-height: 1;
-  letter-spacing: -0.052em;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  overflow-wrap: break-word;
 }
 
 .nx-app .section-page .section-title-row {
@@ -163,8 +164,10 @@
   font-family: var(--font-display);
   font-size: clamp(2.25rem, 3.2vw, 3.1rem);
   font-weight: 600;
-  line-height: 0.94;
-  letter-spacing: -0.055em;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .nx-app .section-page .stat-foot {
@@ -505,8 +508,9 @@
   font-family: var(--font-display);
   font-size: clamp(2.15rem, 3.2vw, 2.95rem);
   font-weight: 600;
-  line-height: 1.02;
-  letter-spacing: -0.052em;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  overflow-wrap: break-word;
 }
 
 .nx-app .section-page .section-lede {
@@ -630,8 +634,10 @@
   font-family: var(--font-display);
   font-size: clamp(1.95rem, 2.8vw, 2.6rem);
   font-weight: 600;
-  line-height: 0.95;
-  letter-spacing: -0.055em;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .nx-app .section-page .stat-foot {
@@ -710,8 +716,9 @@
   max-width: 18ch;
   margin-top: 10px;
   font-size: var(--type-display);
-  line-height: 0.94;
-  letter-spacing: -0.058em;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  overflow-wrap: break-word;
 }
 
 .nx-app .section-page .section-lede {

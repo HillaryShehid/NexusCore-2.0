@@ -19,7 +19,9 @@
   height: calc(100vh - var(--nx-cmd-h));
   height: calc(100dvh - var(--nx-cmd-h));
   padding: 0;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 .nx-footer {
@@ -42,7 +44,8 @@
 .nx-app .not-found h1 {
   font-family: var(--font-display);
   font-weight: 600;
-  letter-spacing: -0.045em;
+  line-height: 1.1;
+  letter-spacing: -0.015em;
 }
 
 .nx-app .section-page .section-hero {

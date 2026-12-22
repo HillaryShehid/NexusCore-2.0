@@ -142,14 +142,13 @@
 }
 
 .nx-sheet-link-desc {
-  display: -webkit-box;
+  display: block;
   margin-top: 3px;
-  overflow: hidden;
+  overflow: visible;
   color: var(--faint);
   font-size: 11px;
   line-height: 1.4;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
 }
 
 /* ------------------------------------------------------------ view transitions */
