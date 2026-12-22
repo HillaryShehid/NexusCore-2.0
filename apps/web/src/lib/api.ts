@@ -2187,6 +2187,13 @@ export type BusinessCompany = {
   accepted_price_note?: string
   accepted_price_currency?: string
   accepted_price_at?: string | null
+  call_sheet_outcome?: string
+  call_sheet_note?: string
+  call_sheet_day?: string
+  next_call_date?: string | null
+  do_not_call?: boolean
+  do_not_call_at?: string | null
+  do_not_call_reason?: string
   created_at: string
   last_touched_at: string
   call_count: number
@@ -2390,6 +2397,86 @@ export type BusinessQuote = {
 
 function businessTodayQuery(today?: string): string {
   return today ? `?today=${encodeURIComponent(today)}` : ''
+}
+
+export type BusinessCallSheetOutcome = 'interested' | 'not_now' | 'do_not_call'
+
+export type BusinessCallSheetListItem = {
+  company_id: string
+  company_name: string
+  last_contact_day: string
+  next_step: string
+  source: string
+  status: BusinessCompanyStatus
+  priority: number
+  next_call_date: string
+}
+
+export type BusinessHiddenCallSheet = {
+  company_id: string
+  company_name: string
+  reason: string
+  marked_at: string
+}
+
+export type BusinessCallSheetList = {
+  items: BusinessCallSheetListItem[]
+  hidden: BusinessHiddenCallSheet[]
+}
+
+export type BusinessCallSheet = {
+  company_id: string
+  company_name: string
+  contact_name: string
+  phone: string
+  source: string
+  status: BusinessCompanyStatus
+  site_built: boolean
+  site_status: string
+  site_title: string
+  site_url: string
+  price_quoted: string
+  price_quoted_cents: number | null
+  last_message: string
+  last_message_day: string
+  last_contact_day: string
+  next_step: string
+  next_call_date: string
+  call_sheet_outcome: string
+  call_sheet_note: string
+  talking_points: string[]
+}
+
+export type BusinessCallSheetOutcomeInput = {
+  outcome: BusinessCallSheetOutcome
+  note: string
+  next_date?: string | null
+}
+
+export type BusinessCallSheetOutcomeResult = {
+  do_not_call: boolean
+  hidden_reason: string
+  sheet: BusinessCallSheet | null
+}
+
+export function listBusinessCallSheets(): Promise<BusinessCallSheetList> {
+  return request<BusinessCallSheetList>('/api/business/call-sheets')
+}
+
+export function getBusinessCallSheet(companyId: string): Promise<BusinessCallSheet> {
+  return request<BusinessCallSheet>(
+    `/api/business/call-sheets/${encodeURIComponent(companyId)}`,
+  )
+}
+
+export function saveBusinessCallSheetOutcome(
+  companyId: string,
+  input: BusinessCallSheetOutcomeInput,
+): Promise<BusinessCallSheetOutcomeResult> {
+  return jsonPost<BusinessCallSheetOutcomeResult>(
+    `/api/business/call-sheets/${encodeURIComponent(companyId)}/outcome`,
+    input,
+  )
 }
 
 export function listBusinessTeam(today?: string): Promise<BusinessTeamMember[]> {

@@ -465,6 +465,9 @@ function installServer(options: ServerOptions = {}) {
         },
       })
     }
+    if (path === '/api/business/call-sheets' && method === 'GET') {
+      return jsonResponse({ items: [], hidden: [] })
+    }
     return jsonResponse({ detail: `Unhandled ${method} ${path}` }, 404)
   })
   vi.stubGlobal('fetch', fetchMock)

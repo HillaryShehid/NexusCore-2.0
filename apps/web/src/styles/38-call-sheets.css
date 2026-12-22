@@ -1,0 +1,344 @@
+/* Call sheets: one short page per company in the Business area. Calm teal,
+   compact one-row list, readable sheet at 390px and 360px. */
+
+.business-page #business-call-sheets {
+  scroll-margin-top: calc(var(--nx-cmd-h, 64px) + 18px);
+}
+
+.cs-panel {
+  border-color: rgba(95, 240, 211, 0.14);
+}
+
+.cs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cs-list-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) auto minmax(0, 1.35fr);
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.018);
+  color: var(--text-2);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.cs-list-row:hover {
+  border-color: rgba(95, 240, 211, 0.28);
+  background: rgba(95, 240, 211, 0.06);
+}
+
+.cs-list-row:focus-visible,
+.cs-back:focus-visible,
+.cs-call-button:focus-visible,
+.cs-copy-button:focus-visible {
+  outline: 2px solid rgba(95, 240, 211, 0.45);
+  outline-offset: 2px;
+}
+
+.cs-list-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cs-list-day {
+  color: var(--faint);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cs-list-step {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--teal);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cs-hidden-line {
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--faint);
+  font-size: 11.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.cs-sheet {
+  min-width: 0;
+}
+
+.cs-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cs-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.025);
+  color: var(--text-2);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.cs-back:hover {
+  border-color: rgba(95, 240, 211, 0.28);
+  color: var(--text);
+}
+
+.cs-source {
+  padding: 4px 10px;
+  border: 1px solid rgba(95, 240, 211, 0.22);
+  border-radius: 999px;
+  background: rgba(95, 240, 211, 0.07);
+  color: var(--teal);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.cs-company {
+  margin: 12px 0 0;
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: clamp(19px, 2.4vw, 24px);
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.cs-call-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.cs-call-button,
+.cs-copy-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease, color 160ms ease;
+}
+
+.cs-call-button {
+  border: 1px solid rgba(95, 240, 211, 0.42);
+  background: rgba(95, 240, 211, 0.16);
+  color: var(--teal);
+}
+
+.cs-call-button:hover {
+  background: rgba(95, 240, 211, 0.24);
+}
+
+.cs-copy-button {
+  border: 1px solid var(--line-soft);
+  background: rgba(255, 255, 255, 0.025);
+  color: var(--text-2);
+}
+
+.cs-copy-button:hover {
+  border-color: rgba(95, 240, 211, 0.28);
+  color: var(--text);
+}
+
+.cs-missing-phone {
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid rgba(232, 190, 120, 0.3);
+  border-radius: 12px;
+  background: rgba(232, 190, 120, 0.07);
+  color: #e8d2aa;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.cs-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px 16px;
+  margin: 14px 0 0;
+  padding: 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.015);
+}
+
+.cs-facts > div {
+  min-width: 0;
+}
+
+.cs-facts dt {
+  margin: 0;
+  color: var(--faint);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.cs-facts dd {
+  margin: 3px 0 0;
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.cs-fact-wide {
+  grid-column: 1 / -1;
+}
+
+.cs-next-step {
+  color: var(--teal) !important;
+}
+
+.cs-block {
+  margin-top: 16px;
+}
+
+.cs-points {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: cs-point;
+}
+
+.cs-points li {
+  position: relative;
+  padding: 8px 10px 8px 34px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.018);
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.cs-points li::before {
+  counter-increment: cs-point;
+  content: counter(cs-point);
+  position: absolute;
+  top: 7px;
+  left: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: rgba(95, 240, 211, 0.12);
+  color: var(--teal);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.cs-after {
+  padding-top: 14px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.cs-outcome-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.cs-outcome-form .field {
+  min-width: 0;
+}
+
+.cs-dnc-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #e8d2aa;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.cs-form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-start;
+}
+
+.cs-form-actions .button {
+  min-height: 44px;
+  padding-inline: 16px;
+}
+
+@media (max-width: 480px) {
+  .cs-list-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 3px 8px;
+    padding: 9px 11px;
+  }
+
+  .cs-list-step {
+    grid-column: 1 / -1;
+    white-space: normal;
+  }
+
+  .cs-call-button,
+  .cs-copy-button {
+    min-width: 44px;
+    flex: 1 1 auto;
+  }
+
+  .cs-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cs-outcome-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

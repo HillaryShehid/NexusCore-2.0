@@ -20,6 +20,12 @@ from app.services.business_foundation_store import (
     BusinessFoundationStore,
     BusinessNotFound,
 )
+from app.services.call_sheets import (
+    DoNotCallError,
+    build_call_sheet,
+    list_call_sheets,
+    save_call_sheet_outcome,
+)
 from app.services.quote_intake import start_quote_processing
 
 def _no_store(response: Response) -> None:
@@ -339,6 +345,67 @@ class QuotePriceAccept(BaseModel):
     note: str = Field(default="", max_length=2000)
 
 
+CallSheetOutcome = Literal["interested", "not_now", "do_not_call"]
+
+
+class CallSheetOut(BaseModel):
+    company_id: str
+    company_name: str
+    contact_name: str = ""
+    phone: str = ""
+    source: str = ""
+    status: str = "new"
+    site_built: bool = False
+    site_status: str = ""
+    site_title: str = ""
+    site_url: str = ""
+    price_quoted: str = ""
+    price_quoted_cents: int | None = None
+    last_message: str = ""
+    last_message_day: str = ""
+    last_contact_day: str = ""
+    next_step: str = ""
+    next_call_date: str = ""
+    call_sheet_outcome: str = ""
+    call_sheet_note: str = ""
+    talking_points: list[str] = Field(default_factory=list)
+
+
+class CallSheetListItemOut(BaseModel):
+    company_id: str
+    company_name: str
+    last_contact_day: str = ""
+    next_step: str = ""
+    source: str = ""
+    status: str = "new"
+    priority: int = 2
+    next_call_date: str = ""
+
+
+class HiddenCallSheetOut(BaseModel):
+    company_id: str
+    company_name: str
+    reason: str = ""
+    marked_at: str = ""
+
+
+class CallSheetListOut(BaseModel):
+    items: list[CallSheetListItemOut] = Field(default_factory=list)
+    hidden: list[HiddenCallSheetOut] = Field(default_factory=list)
+
+
+class CallSheetOutcomeIn(BaseModel):
+    outcome: CallSheetOutcome
+    note: str = Field(default="", max_length=500)
+    next_date: str | None = Field(default=None, max_length=10)
+
+
+class CallSheetOutcomeOut(BaseModel):
+    do_not_call: bool = False
+    hidden_reason: str = ""
+    sheet: CallSheetOut | None = None
+
+
 # ----------------------------------------------------------------- endpoints
 @router.get("/team", response_model=list[TeamOut])
 def list_team(
@@ -616,3 +683,50 @@ def accept_quote_price(
             note=payload.note,
         )
         return QuoteOut(**updated)
+
+@router.get("/call-sheets", response_model=CallSheetListOut)
+def get_call_sheets(
+    user: AuthUser = Depends(get_current_user),
+    store: BusinessFoundationStore = Depends(get_business_store),
+) -> CallSheetListOut:
+    return CallSheetListOut(**list_call_sheets(store.path, user.id))
+
+
+@router.get("/call-sheets/{company_id}", response_model=CallSheetOut)
+def get_call_sheet(
+    company_id: str,
+    user: AuthUser = Depends(get_current_user),
+    store: BusinessFoundationStore = Depends(get_business_store),
+) -> CallSheetOut:
+    try:
+        return CallSheetOut(**build_call_sheet(store.path, user.id, company_id))
+    except DoNotCallError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post("/call-sheets/{company_id}/outcome", response_model=CallSheetOutcomeOut)
+def save_call_sheet(
+    company_id: str,
+    payload: CallSheetOutcomeIn,
+    user: AuthUser = Depends(get_current_user),
+    store: BusinessFoundationStore = Depends(get_business_store),
+) -> CallSheetOutcomeOut:
+    try:
+        result = save_call_sheet_outcome(
+            store.path,
+            user.id,
+            company_id,
+            outcome=payload.outcome,
+            note=payload.note,
+            next_date=payload.next_date,
+            caller_name=user.display_name or "Owner",
+        )
+        return CallSheetOutcomeOut(**result)
+    except DoNotCallError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc

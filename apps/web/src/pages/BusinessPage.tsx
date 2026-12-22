@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { Link, useLocation } from 'react-router-dom'
 import Icon from '../components/Icon'
 import PageHeaderIcon from '../components/PageHeaderIcon'
+import CallSheetsPanel from '../components/CallSheetsPanel'
 import ResearcherPanel from '../components/ResearcherPanel'
 import { useDisplayName } from '../lib/auth'
 import {
@@ -964,6 +965,10 @@ function BusinessPage() {
             <Icon name="mail" size={16} />
             <span>Quote requests</span>
           </a>
+          <a className="biz-action" href="#business-call-sheets">
+            <Icon name="phone" size={16} />
+            <span>Call sheets</span>
+          </a>
           <a className="biz-action" href="#business-company-form">
             <Icon name="briefcase" size={16} />
             <span>Add a company</span>
@@ -1172,6 +1177,8 @@ function BusinessPage() {
               </div>
             )}
           </section>
+
+          <CallSheetsPanel onChanged={() => void refresh()} />
 
           <ResearcherPanel
             basePath={basePath}

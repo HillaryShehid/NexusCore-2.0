@@ -16,6 +16,10 @@ import type {
   Business,
   BusinessCall,
   BusinessCallOutcome,
+  BusinessCallSheet,
+  BusinessCallSheetList,
+  BusinessCallSheetListItem,
+  BusinessCallSheetOutcome,
   BusinessChecklist,
   BusinessCompany,
   BusinessCompanyStatus,
@@ -2587,6 +2591,175 @@ function demoBizChecklist(value: unknown): BusinessChecklist {
   }
 }
 
+function demoCallSheetFor(company: BusinessCompany): BusinessCallSheet {
+  const calls = demoFoundation.calls
+    .filter((call) => call.company_id === company.id)
+    .sort((a, b) => b.called_at.localeCompare(a.called_at))
+  const quotes = demoFoundation.quotes
+    .filter((quote) => quote.company_id === company.id)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+  const quote = quotes[0]
+  const payments = demoFoundation.payments.filter((item) => item.company_id === company.id)
+  const phone = company.phone || quote?.phone || ''
+  const contact = quote?.name || ''
+  const source =
+    company.status === 'sold' || payments.some((item) => item.status === 'paid')
+      ? 'Past customer'
+      : company.status === 'interested' || company.call_sheet_outcome === 'interested'
+        ? 'Replied interested'
+        : company.source.toLowerCase().includes('research')
+          ? 'Found by research'
+          : company.source || (quote ? quote.source || 'Quote form' : 'Source not recorded')
+  const siteBuilt = quotes.some((item) => Boolean(item.built_site_id))
+  const siteStatus = siteBuilt
+    ? `Built, waiting to publish: ${company.company_name}`
+    : 'Not built yet'
+  const cents =
+    company.accepted_price_cents ?? quote?.accepted_price_cents ?? null
+  const currency = company.accepted_price_currency || quote?.price_currency || 'CAD'
+  const money = (value: number) => `$${Math.floor(value / 100).toLocaleString('en-CA')} ${currency}`
+  const priceQuoted =
+    cents != null
+      ? `Quoted ${money(cents)}`
+      : quote?.price_recommended_cents != null
+        ? `Not quoted yet; suggested ${money(quote.price_recommended_cents)}`
+        : 'Not quoted yet'
+
+  const candidates: Array<{ at: string; message: string }> = []
+  for (const call of calls.slice(0, 5)) {
+    const note = call.notes.trim()
+    const label = call.outcome.replace(/_/g, ' ')
+    candidates.push({
+      at: call.called_at,
+      message: note ? `Call note: ${note}` : `Call logged: ${label}.`,
+    })
+  }
+  for (const item of quotes.slice(0, 5)) {
+    for (const entry of item.activity) {
+      candidates.push({
+        at: entry.at,
+        message: entry.detail ? `${entry.action}: ${entry.detail}` : entry.action,
+      })
+    }
+    if (item.reply_body && item.reply_status === 'sent') {
+      candidates.push({ at: item.updated_at, message: `Reply sent: ${item.reply_body}` })
+    }
+    if (item.need) {
+      candidates.push({ at: item.created_at, message: `Quote request: ${item.need}` })
+    }
+  }
+  const note = (company.call_sheet_note || '').trim()
+  if (note) {
+    candidates.push({ at: company.last_touched_at, message: `Last call: ${note}` })
+  }
+  candidates.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+  const latest = candidates[0]
+  const lastMessage = latest ? latest.message.slice(0, 180) : 'No message yet'
+  const lastDay = latest ? latest.at.slice(0, 10) : ''
+
+  const nextDate =
+    company.next_call_date ||
+    (company.status === 'sold' || company.status === 'lost'
+      ? ''
+      : calls.find((call) => call.next_follow_up)?.next_follow_up || '')
+
+  let nextStep = 'Call and ask what they need next.'
+  if (nextDate) nextStep = `Call back on ${nextDate}.`
+  else if (company.status === 'sold') nextStep = 'Past customer. Check in or ask for a referral.'
+  else if (company.call_sheet_outcome === 'not_now') nextStep = 'They said not now. Try again later.'
+  else if (siteBuilt) nextStep = 'Site is built. Ask for their text or feedback.'
+  else if (quote && cents != null) nextStep = 'Confirm the deposit and start the build.'
+  else if (source === 'Replied interested') nextStep = 'They are interested. Call and confirm the next step.'
+  else if (quote) nextStep = 'Call about the quote and confirm what they need.'
+  else if (!calls.length) nextStep = 'First call. Ask what they need.'
+
+  const points: string[] = []
+  if (source === 'Past customer') points.push('Past customer. Thank them and ask how the last site is working.')
+  else if (source === 'Replied interested') points.push('They replied interested. Mention their reply and ask what matters most.')
+  else if (source === 'Found by research') points.push('Found by research. Mention their website and ask if now is a good time.')
+  else if (source !== 'Source not recorded') points.push(`Source: ${source}. Ask how they heard about TZHHMsites.`)
+  else points.push('No source on record. Ask how they found TZHHMsites.')
+  if (!phone) points.push('No phone on record. Ask for the number before you call.')
+  if (!contact) points.push('No contact name on record. Ask who handles the website.')
+  else if (phone) points.push(`Ask for ${contact} and confirm they handle the website.`)
+  if (quote?.need) points.push(`They asked for: ${quote.need.slice(0, 110)}.`)
+  else if (quote) points.push('Quote on record. Confirm what they need.')
+  else points.push('No quote on record. Ask what they need and if they have a website.')
+  if (cents != null) points.push(`You quoted ${money(cents)}. Confirm the deposit.`)
+  else if (quote) points.push('No price quoted yet. Confirm the scope before you quote.')
+  if (siteBuilt) points.push('The site is built and waiting for their text.')
+  else if (quote) points.push('No site built yet. Confirm the pages they need.')
+  if (nextDate) points.push(`Next call is set for ${nextDate}. Confirm it still works.`)
+  else if (latest && lastDay) points.push(`Last message was ${lastDay}. Ask if anything changed.`)
+  else points.push('No message yet. Ask if now is a good time to talk.')
+  for (const extra of [
+    'Confirm the best phone number and email for follow-up.',
+    'Ask who decides on the website and the budget.',
+  ]) {
+    if (points.length >= 3) break
+    points.push(extra)
+  }
+
+  return {
+    company_id: company.id,
+    company_name: company.company_name,
+    contact_name: contact,
+    phone,
+    source,
+    status: company.status,
+    site_built: siteBuilt,
+    site_status: siteStatus,
+    site_title: siteBuilt ? company.company_name : '',
+    site_url: '',
+    price_quoted: priceQuoted,
+    price_quoted_cents: cents,
+    last_message: lastMessage,
+    last_message_day: lastDay,
+    last_contact_day: lastDay,
+    next_step: nextStep,
+    next_call_date: nextDate,
+    call_sheet_outcome: company.call_sheet_outcome || '',
+    call_sheet_note: company.call_sheet_note || '',
+    talking_points: Array.from(new Set(points)).slice(0, 5),
+  }
+}
+
+function demoCallSheets(): BusinessCallSheetList {
+  const hidden: BusinessCallSheetList['hidden'] = []
+  const sheets: BusinessCallSheet[] = []
+  for (const company of demoFoundation.companies) {
+    if (company.do_not_call) {
+      hidden.push({
+        company_id: company.id,
+        company_name: company.company_name,
+        reason: company.do_not_call_reason || 'Owner marked this company Do not call again.',
+        marked_at: company.do_not_call_at || '',
+      })
+      continue
+    }
+    sheets.push(demoCallSheetFor(company))
+  }
+  sheets.sort(
+    (a, b) =>
+      (a.source === 'Replied interested' ? 0 : a.next_step.startsWith('First call') || a.status === 'new' ? 1 : 2) -
+        (b.source === 'Replied interested' ? 0 : b.next_step.startsWith('First call') || b.status === 'new' ? 1 : 2) ||
+      (a.next_call_date || '9999').localeCompare(b.next_call_date || '9999') ||
+      b.last_contact_day.localeCompare(a.last_contact_day) ||
+      a.company_name.localeCompare(b.company_name),
+  )
+  const items: BusinessCallSheetListItem[] = sheets.map((sheet) => ({
+    company_id: sheet.company_id,
+    company_name: sheet.company_name,
+    last_contact_day: sheet.last_contact_day,
+    next_step: sheet.next_step,
+    source: sheet.source,
+    status: sheet.status,
+    priority: sheet.source === 'Replied interested' ? 0 : sheet.status === 'new' ? 1 : 2,
+    next_call_date: sheet.next_call_date,
+  }))
+  return { items, hidden }
+}
+
 function handleDemoBusiness(
   method: string,
   id: string | undefined,
@@ -2619,6 +2792,82 @@ function handleDemoBusiness(
       })
     }
     return { handled: false }
+  }
+
+  if (id === 'call-sheets') {
+    if (!sub && method === 'GET') {
+      return done(demoCallSheets())
+    }
+    if (sub && !subId && method === 'GET') {
+      const company = demoFoundation.companies.find((item) => item.id === sub)
+      if (!company) notFound('company')
+      if (company.do_not_call) {
+        fail(`Do not call again. ${company.do_not_call_reason || 'Owner marked this company Do not call again.'}`)
+      }
+      return done(demoCallSheetFor(company))
+    }
+    if (sub && subId === 'outcome' && method === 'POST') {
+      const company = demoFoundation.companies.find((item) => item.id === sub)
+      if (!company) notFound('company')
+      if (company.do_not_call) {
+        fail(`Do not call again. ${company.do_not_call_reason || 'Owner marked this company Do not call again.'}`)
+      }
+      const outcome = text(payload.outcome) as BusinessCallSheetOutcome
+      if (!['interested', 'not_now', 'do_not_call'].includes(outcome)) {
+        fail('Choose Interested, Not now, or Do not call again.')
+      }
+      const cleanNote =
+        text(payload.note).trim().slice(0, 500) ||
+        (outcome === 'interested'
+          ? 'Interested on the call.'
+          : outcome === 'not_now'
+            ? 'Not now.'
+            : 'Owner marked this company Do not call again.')
+      const nextDate =
+        outcome === 'do_not_call' ? null : text(payload.next_date).trim().slice(0, 10) || null
+      if (nextDate && !/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
+        fail('Next date must use YYYY-MM-DD.')
+      }
+      const stamp = nowIso()
+      const callOutcome: BusinessCallOutcome = outcome === 'interested' ? 'interested' : 'not_interested'
+      const callerName = state.user.display_name || 'Owner'
+      const companyStatus = company.status === 'sold' ? 'sold' : outcome === 'interested' ? 'interested' : 'lost'
+      const call: BusinessCall = {
+        id: nextStringId('biz-call'),
+        company_id: company.id,
+        company_name: company.company_name,
+        company_status: companyStatus,
+        caller_id: null,
+        caller_name: callerName,
+        called_at: stamp.slice(0, 16),
+        outcome: callOutcome,
+        notes: cleanNote,
+        next_follow_up: nextDate,
+        checklist: {
+          contacted: true,
+          decision_maker_reached: outcome === 'interested',
+          interested: outcome === 'interested',
+          price_discussed: false,
+          follow_up_required: Boolean(nextDate) && outcome === 'not_now',
+          sold: false,
+        },
+        created_at: stamp,
+      }
+      demoFoundation.calls.push(call)
+      company.status = companyStatus
+      company.last_touched_at = stamp
+      company.call_sheet_outcome = outcome
+      company.call_sheet_note = cleanNote
+      company.call_sheet_day = stamp.slice(0, 10)
+      company.next_call_date = nextDate
+      if (outcome === 'do_not_call') {
+        company.do_not_call = true
+        company.do_not_call_at = stamp
+        company.do_not_call_reason = cleanNote
+        return done({ do_not_call: true, hidden_reason: cleanNote, sheet: null })
+      }
+      return done({ do_not_call: false, hidden_reason: '', sheet: demoCallSheetFor(company) })
+    }
   }
 
   if (id === 'quotes') {

@@ -725,6 +725,13 @@ CREATE TABLE IF NOT EXISTS business_companies (
     accepted_price_note TEXT NOT NULL DEFAULT '',
     accepted_price_currency TEXT NOT NULL DEFAULT 'CAD',
     accepted_price_at TEXT,
+    call_sheet_outcome TEXT NOT NULL DEFAULT '',
+    call_sheet_note TEXT NOT NULL DEFAULT '',
+    call_sheet_day TEXT NOT NULL DEFAULT '',
+    next_call_date TEXT,
+    do_not_call INTEGER NOT NULL DEFAULT 0,
+    do_not_call_at TEXT,
+    do_not_call_reason TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
     last_touched_at TEXT NOT NULL
 );
@@ -1492,6 +1499,13 @@ def _initialize(path: str | Path) -> None:
             ("accepted_price_note", "TEXT NOT NULL DEFAULT ''"),
             ("accepted_price_currency", "TEXT NOT NULL DEFAULT 'CAD'"),
             ("accepted_price_at", "TEXT"),
+            ("call_sheet_outcome", "TEXT NOT NULL DEFAULT ''"),
+            ("call_sheet_note", "TEXT NOT NULL DEFAULT ''"),
+            ("call_sheet_day", "TEXT NOT NULL DEFAULT ''"),
+            ("next_call_date", "TEXT"),
+            ("do_not_call", "INTEGER NOT NULL DEFAULT 0"),
+            ("do_not_call_at", "TEXT"),
+            ("do_not_call_reason", "TEXT NOT NULL DEFAULT ''"),
         ):
             if name not in company_columns:
                 connection.execute(
