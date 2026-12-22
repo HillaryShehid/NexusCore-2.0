@@ -47,6 +47,17 @@ export type Reminder = {
   created_at: string
 }
 
+export type ChatCompression = {
+  level?: string | null
+  mode?: string | null
+  before_tokens?: number
+  after_tokens?: number
+  saved_tokens?: number
+  saved_percent?: number
+  applied?: boolean
+  fallback?: boolean
+}
+
 export type ChatReply = {
   conversation_id: string
   reply: string
@@ -56,6 +67,7 @@ export type ChatReply = {
   assistant_message_id?: number | null
   reminder?: Reminder | null
   routing?: NairRouting | null
+  compression?: ChatCompression | null
 }
 
 export type Memory = {

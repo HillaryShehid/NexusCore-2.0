@@ -3748,8 +3748,15 @@ class NexusRouter:
         log_meta["task_label"] = str(decision.get("label") or "")
         compression: dict[str, Any] | None = None
         if compress:
+            level = token_compressor.pick_compression_level(
+                prepared,
+                task=str(decision.get("task") or ""),
+                has_tools=bool(tools),
+            )
             prepared, compression = token_compressor.compress_conversation(
-                prepared, task=str(decision.get("task") or "")
+                prepared,
+                task=str(decision.get("task") or ""),
+                level=level,
             )
         elif compression_hint is not None:
             compression = dict(compression_hint)

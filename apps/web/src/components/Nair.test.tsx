@@ -70,6 +70,19 @@ describe('NAIR answer line', () => {
     expect(next).not.toHaveTextContent('llama-3.1-8b-instant')
   })
 
+  it('shows the compression level in plain words in the NAIR line', () => {
+    mockCombos.mockResolvedValue(combos)
+    render(
+      <NairReplyLine
+        routing={{ ...routing, compression_level: 'very_high' }}
+      />,
+    )
+
+    expect(screen.getByTestId('nair-compression')).toHaveTextContent(
+      'NAIR compacted this a lot to save room.',
+    )
+  })
+
   it('shows only the chosen model and reason in lite mode, with no fetch', () => {
     mockCombos.mockClear()
     setLitePreference('on', null)

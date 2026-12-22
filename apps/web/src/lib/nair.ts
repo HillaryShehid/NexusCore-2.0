@@ -20,6 +20,7 @@ export type NairRouting = {
   capability?: string | null
   attempts?: number | null
   fallback_used?: boolean | null
+  compression_level?: string | null
 }
 
 export type NairComboStep = {
@@ -77,11 +78,52 @@ export type NairRecord = {
   latency_ms: number
   fallback_used: boolean
   assistant_message_id: number | null
+  compression_level?: string | null
 }
+
+export type NairCompressionLevel =
+  | 'none'
+  | 'light'
+  | 'normal'
+  | 'high'
+  | 'very_high'
 
 export const NAIR_RECENT_LIMIT = 20
 export const NAIR_MAX_BACKUPS = 3
 export const NAIR_STORAGE_KEY = 'nexuscore.nair_recent_v1'
+
+/** Read the plain compression level returned by the backend compressor. */
+export function nairCompressionLevel(value: unknown): NairCompressionLevel | null {
+  const key = String(value ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_')
+  if (key === 'none') return 'none'
+  if (key === 'light') return 'light'
+  if (key === 'normal') return 'normal'
+  if (key === 'high') return 'high'
+  if (key === 'very_high' || key === 'veryhigh' || key === 'max' || key === 'maximum') {
+    return 'very_high'
+  }
+  return null
+}
+
+/** One short, quiet NAIR sentence that shows how much was compacted. */
+export function nairCompressionNote(value: unknown): string | null {
+  switch (nairCompressionLevel(value)) {
+    case 'none':
+      return 'NAIR kept this request whole.'
+    case 'light':
+      return 'NAIR compacted this a little to save room.'
+    case 'normal':
+      return 'NAIR compacted this to save room.'
+    case 'high':
+    case 'very_high':
+      return 'NAIR compacted this a lot to save room.'
+    default:
+      return null
+  }
+}
 
 /** The model NAIR picked, in plain words. */
 export function nairModelLabel(routing: NairRouting | null | undefined): string {
@@ -245,6 +287,7 @@ export function buildNairRecord(
     fallback_used: Boolean(routing?.fallback_used),
     assistant_message_id:
       typeof options.assistantMessageId === 'number' ? options.assistantMessageId : null,
+    compression_level: nairCompressionLevel(routing?.compression_level),
   }
 }
 
@@ -258,6 +301,7 @@ export function routingFromNairRecord(record: NairRecord): NairRouting {
     model: record.model || null,
     attempts: record.fallback_used ? 2 : 1,
     fallback_used: record.fallback_used,
+    compression_level: nairCompressionLevel(record.compression_level),
   }
 }
 
@@ -283,6 +327,7 @@ function cleanRecord(value: unknown): NairRecord | null {
       typeof row.assistant_message_id === 'number' && Number.isFinite(row.assistant_message_id)
         ? row.assistant_message_id
         : null,
+    compression_level: nairCompressionLevel(row.compression_level),
   }
 }
 

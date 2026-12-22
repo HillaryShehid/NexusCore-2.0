@@ -397,8 +397,13 @@ class ModelGateway:
         # A mock reply never calls a provider, so it must not report or store
         # token savings that no model request produced.
         if self.compress and compress_enabled and (has_pool or self.configured):
-            working, compression = token_compressor.compress_conversation(
+            level = token_compressor.pick_compression_level(
                 conversation, task=str(decision.get("task") or "")
+            )
+            working, compression = token_compressor.compress_conversation(
+                conversation,
+                task=str(decision.get("task") or ""),
+                level=level,
             )
         changed = working != conversation
         messages = self._compose(
@@ -686,8 +691,15 @@ class ModelGateway:
         initial_conversation: list[dict[str, Any]] = list(conversation)
         compression: dict[str, Any] | None = None
         if self.compress:
+            level = token_compressor.pick_compression_level(
+                conversation,
+                task=str(decision.get("task") or ""),
+                has_tools=True,
+            )
             initial_conversation, compression = token_compressor.compress_conversation(
-                conversation, task=str(decision.get("task") or "")
+                conversation,
+                task=str(decision.get("task") or ""),
+                level=level,
             )
         messages = self._compose(
             initial_conversation,
@@ -742,10 +754,15 @@ class ModelGateway:
                 # Shorten tool turns as well: repeated tool output is replaced
                 # by one short placeholder, with system and last user text
                 # untouched.
+                level = token_compressor.pick_compression_level(
+                    messages,
+                    task=str(decision.get("task") or ""),
+                    has_tools=True,
+                )
                 messages, _ = token_compressor.compress_conversation(
                     messages,
                     task=str(decision.get("task") or ""),
-                    mode=token_compressor.MODE_STRONG,
+                    level=level,
                 )
             remaining = toolbox.remaining_calls()
             tools = toolbox.schemas() if remaining > 0 else None

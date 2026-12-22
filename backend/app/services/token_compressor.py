@@ -17,13 +17,39 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+MODE_NONE = "none"
 MODE_LIGHT = "light"
 MODE_STRONG = "strong"
 MODES = (MODE_LIGHT, MODE_STRONG)
 
+# Plain names for how hard compression should work on one request. Each level
+# maps to the settings the router already uses: no compression, light mode or
+# strong mode. No new compressor is added.
+LEVEL_NONE = "none"
+LEVEL_LIGHT = "light"
+LEVEL_NORMAL = "normal"
+LEVEL_HIGH = "high"
+LEVEL_VERY_HIGH = "very_high"
+COMPRESSION_LEVELS = (
+    LEVEL_NONE,
+    LEVEL_LIGHT,
+    LEVEL_NORMAL,
+    LEVEL_HIGH,
+    LEVEL_VERY_HIGH,
+)
+LEVEL_TO_MODE: dict[str, str | None] = {
+    LEVEL_NONE: None,
+    LEVEL_LIGHT: MODE_LIGHT,
+    LEVEL_NORMAL: MODE_STRONG,
+    LEVEL_HIGH: MODE_STRONG,
+    LEVEL_VERY_HIGH: MODE_STRONG,
+}
+
 # The most text each mode may remove, as a share of the input token estimate.
 MAX_REMOVAL = {MODE_LIGHT: 0.25, MODE_STRONG: 0.60}
 LONG_CONTEXT_TOKENS = 1200
+LONG_RUN_MESSAGES = 8
+NORMAL_MESSAGE_TOKENS = 28
 MIN_COMPRESS_TOKENS = 24
 
 STRONG_TASKS = {"coding", "website", "research", "reasoning"}
@@ -147,6 +173,163 @@ def choose_mode(task: str | None, messages: Any) -> str:
     if key in LIGHT_TASKS:
         return MODE_LIGHT
     return MODE_LIGHT
+
+
+_GREETING_RE = re.compile(
+    r"^\s*(?:(?:hi|hello|hey|yo|sup|hiya|thanks|thank you|thx|ok|okay|yes|no|"
+    r"good morning|good afternoon|good evening|how are you|how's it going|"
+    r"what's up|whats up)(?:\s+there)?)[\s!,.?]*$",
+    re.IGNORECASE,
+)
+_BUILD_RE = re.compile(
+    r"\b(?:build|building|rebuild|generate|create|make|design|deploy)\b[^.!?\n]{0,80}"
+    r"\b(?:site|website|web page|web app|app|page|dashboard|interface|landing page|3d)\b"
+    r"|\b(?:pipeline|batch|workflow|orchestrat\w*|multi[- ]?step|long run)\b",
+    re.IGNORECASE,
+)
+_WORKER_RE = re.compile(
+    r"\b(?:workers?|agents?|subagents?|clones?|cloned|cloning|parallel|swarm|"
+    r"multiple models|several models|team of)\b",
+    re.IGNORECASE,
+)
+_RUN_RE = re.compile(
+    r"\b(?:pipeline|batch|workflow|job|run|queue|orchestrat\w*|long run|step \d+|part \d+)\b",
+    re.IGNORECASE,
+)
+_CODE_RE = re.compile(
+    r"```|`[^`\n]+`|\b(?:code|function|class|script|refactor|debug|api|sql|regex|"
+    r"typescript|javascript|python|html|css|react|component|bug|compile|syntax)\b",
+    re.IGNORECASE,
+)
+_QUOTE_RE = re.compile(
+    r"[\"“”]|(?<!\w)'[^'\n]{3,}'(?!\w)|"
+    r"\b(?:word for word|verbatim|exactly|exact total|exact value|quote|quoted)\b",
+    re.IGNORECASE,
+)
+_EXACT_NUMBER_RE = re.compile(
+    r"(?<![A-Za-z0-9])(?:\d{2,}(?:[.,:/-]\d+)*|\d+[.,:/-]\d+|"
+    r"\d+(?=%|ms|s|kb|mb|gb)\b)|[$£€]\d+(?:[.,]\d+)?",
+    re.IGNORECASE,
+)
+_EXACT_WORD_RE = re.compile(
+    r"\b(?:total|amount|price|invoice|balance|phone|zip|postal|account|number|address)"
+    r"\b[^.!?\n]{0,20}\d+",
+    re.IGNORECASE,
+)
+_ADDRESS_RE = re.compile(
+    r"\b(?:address|street|st\.|road|rd\.|avenue|ave\.|boulevard|blvd\.|lane|"
+    r"drive|zip code|postal code|email|phone number)\b|https?://|\S+@\S+\.\S+",
+    re.IGNORECASE,
+)
+
+
+def normalize_compression_level(value: Any) -> str | None:
+    """Return a plain level name, or None when the value is unknown."""
+    key = re.sub(r"[\s-]+", "_", str(value or "").strip().lower())
+    if key in LEVEL_TO_MODE:
+        return key
+    if key in {"veryhigh", "max", "maximum"}:
+        return LEVEL_VERY_HIGH
+    return None
+
+
+def level_to_mode(level: str | None) -> str | None:
+    """Map a plain level name to the compressor setting the router uses."""
+    normalized = normalize_compression_level(level)
+    if normalized is None:
+        return None
+    return LEVEL_TO_MODE[normalized]
+
+
+def _last_user_text(messages: Any) -> str:
+    if isinstance(messages, str):
+        return messages.strip()
+    if not isinstance(messages, Sequence) or isinstance(messages, (bytes, bytearray)):
+        return ""
+    for message in reversed(messages):
+        if isinstance(message, Mapping) and message.get("role") == "user":
+            text = _content_text(message.get("content")).strip()
+            if text:
+                return text
+    for message in reversed(messages):
+        if isinstance(message, Mapping):
+            text = _content_text(message.get("content")).strip()
+            if text:
+                return text
+    return ""
+
+
+def pick_compression_level(
+    messages: Any,
+    *,
+    task: str | None = None,
+    has_tools: bool = False,
+    workers: int | None = None,
+) -> str:
+    """Pick a compression level from cheap text and size signals only.
+
+    Greetings and tiny messages get none. Normal chat gets light or normal.
+    Heavy build, pipeline and multi-worker jobs with a large context get high
+    or very high. Code, exact numbers, quotes and addresses cap at normal so
+    details the owner needs to see stay whole.
+    """
+    text = _last_user_text(messages).strip()
+    if not text:
+        return LEVEL_NONE
+    if _GREETING_RE.match(text):
+        return LEVEL_NONE
+    words = re.findall(r"[A-Za-z0-9']+", text)
+    if (
+        len(words) <= 2
+        and len(text) <= 24
+        and not _CODE_RE.search(text)
+        and not _BUILD_RE.search(text)
+    ):
+        return LEVEL_NONE
+
+    context_tokens = estimate_messages_tokens(messages)
+    last_tokens = estimate_text_tokens(text)
+    task_key = (task or "").strip().lower()
+    build_job = bool(_BUILD_RE.search(text)) or (
+        task_key == "website"
+        and bool(re.search(r"\b(?:page|site|website|app|dashboard)\b", text, re.I))
+    )
+    multi_worker = (isinstance(workers, int) and workers >= 2) or bool(
+        _WORKER_RE.search(text)
+    )
+    message_count = (
+        len(messages)
+        if isinstance(messages, Sequence) and not isinstance(messages, (str, bytes, bytearray))
+        else 0
+    )
+    long_run = (
+        bool(has_tools)
+        or bool(_RUN_RE.search(text))
+        or (message_count >= LONG_RUN_MESSAGES and context_tokens >= LONG_CONTEXT_TOKENS)
+    )
+
+    if build_job or multi_worker or long_run:
+        level = LEVEL_VERY_HIGH if context_tokens >= LONG_CONTEXT_TOKENS else LEVEL_HIGH
+    elif context_tokens >= LONG_CONTEXT_TOKENS:
+        level = LEVEL_HIGH
+    elif task_key in {"coding", "website", "research", "reasoning"}:
+        level = LEVEL_NORMAL
+    elif last_tokens >= NORMAL_MESSAGE_TOKENS:
+        level = LEVEL_NORMAL
+    else:
+        level = LEVEL_LIGHT
+
+    sensitive = (
+        (task_key == "coding" and not build_job and not multi_worker)
+        or bool(_CODE_RE.search(text))
+        or bool(_QUOTE_RE.search(text))
+        or bool(_EXACT_NUMBER_RE.search(text))
+        or bool(_EXACT_WORD_RE.search(text))
+        or bool(_ADDRESS_RE.search(text))
+    )
+    if sensitive and level in {LEVEL_HIGH, LEVEL_VERY_HIGH}:
+        level = LEVEL_NORMAL
+    return level
 
 
 def _stash(text: str) -> tuple[str, list[str]]:
@@ -308,10 +491,20 @@ def _compress_text(
     return working
 
 
-def _empty_stats(mode: str, before_tokens: int = 0) -> dict[str, Any]:
+def _empty_stats(
+    mode: str, before_tokens: int = 0, level: str | None = None
+) -> dict[str, Any]:
     before_chars = 0
+    default_level = (
+        LEVEL_LIGHT
+        if mode == MODE_LIGHT
+        else LEVEL_HIGH
+        if mode == MODE_STRONG
+        else LEVEL_NONE
+    )
     return {
         "mode": mode,
+        "level": normalize_compression_level(level) or default_level,
         "before_tokens": before_tokens,
         "after_tokens": before_tokens,
         "saved_tokens": 0,
@@ -361,13 +554,14 @@ def _build_stats(
     cap_hit: bool,
     fallback: bool = False,
     reason: str | None = None,
+    level: str | None = None,
 ) -> dict[str, Any]:
     before_tokens = estimate_messages_tokens(original)
     after_tokens = estimate_messages_tokens(output)
     saved_tokens = max(0, before_tokens - after_tokens)
     before_chars = _chars(original)
     after_chars = _chars(output)
-    stats = _empty_stats(mode, before_tokens)
+    stats = _empty_stats(mode, before_tokens, level=level)
     stats.update(
         {
             "after_tokens": after_tokens,
@@ -495,13 +689,20 @@ def compress_conversation(
     *,
     task: str | None = None,
     mode: str | None = None,
+    level: str | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Shorten a conversation and return stats. Never throws; fails open."""
-    chosen = mode if mode in MODES else choose_mode(task, messages)
+    picked_level = normalize_compression_level(level) if level is not None else None
+    stats_level = picked_level
+    if picked_level is not None:
+        mapped = LEVEL_TO_MODE[picked_level]
+        chosen = mapped if mapped is not None else MODE_NONE
+    else:
+        chosen = mode if mode in MODES else choose_mode(task, messages)
     try:
         if not isinstance(messages, Sequence) or isinstance(messages, (str, bytes)):
             original: list[dict[str, Any]] = []
-            return [], _empty_stats(chosen)
+            return [], _empty_stats(chosen, level=stats_level)
         original = [
             dict(message) if isinstance(message, Mapping) else message
             for message in messages
@@ -515,10 +716,25 @@ def compress_conversation(
                 cap_hit=False,
                 fallback=True,
                 reason="invalid message shape",
+                level=stats_level,
             )
         before_tokens = estimate_messages_tokens(safe_original)
+        if chosen == MODE_NONE:
+            return safe_original, _build_stats(
+                safe_original,
+                safe_original,
+                mode=MODE_NONE,
+                cap_hit=False,
+                level=stats_level,
+            )
         if before_tokens < MIN_COMPRESS_TOKENS:
-            stats = _build_stats(safe_original, safe_original, mode=chosen, cap_hit=False)
+            stats = _build_stats(
+                safe_original,
+                safe_original,
+                mode=chosen,
+                cap_hit=False,
+                level=stats_level,
+            )
             return safe_original, stats
 
         last_user_index: int | None = None
@@ -545,6 +761,7 @@ def compress_conversation(
                     cap_hit=False,
                     fallback=True,
                     reason="invalid message shape",
+                    level=stats_level,
                 )
             role = str(message.get("role") or "")
             content = message.get("content")
@@ -675,9 +892,16 @@ def compress_conversation(
                 cap_hit=False,
                 fallback=True,
                 reason=reason,
+                level=stats_level,
             )
             return safe_original, stats
-        stats = _build_stats(safe_original, output, mode=chosen, cap_hit=cap_hit)
+        stats = _build_stats(
+            safe_original,
+            output,
+            mode=chosen,
+            cap_hit=cap_hit,
+            level=stats_level,
+        )
         return output, stats
     except Exception as exc:  # noqa: BLE001 - compression must never break chat
         fallback_messages = [
@@ -692,6 +916,7 @@ def compress_conversation(
             cap_hit=False,
             fallback=True,
             reason=exc.__class__.__name__,
+            level=stats_level,
         )
         return safe_fallback, stats
 
@@ -701,6 +926,7 @@ def compress_messages(
     *,
     task: str | None = None,
     mode: str | None = None,
+    level: str | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Backward-compatible wrapper around compress_conversation."""
-    return compress_conversation(messages, task=task, mode=mode)
+    return compress_conversation(messages, task=task, mode=mode, level=level)

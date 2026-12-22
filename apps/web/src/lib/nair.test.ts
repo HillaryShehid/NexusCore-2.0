@@ -6,6 +6,8 @@ import {
   formatNairLatency,
   getNairRecords,
   nairBackups,
+  nairCompressionLevel,
+  nairCompressionNote,
   nairPickReason,
   recordNairRequest,
   resetNairForTests,
@@ -122,6 +124,32 @@ describe('NAIR pick reason mapping', () => {
     const local = nairPickReason({ provider: 'mock', provider_name: 'Mock mode', model: null })
     expect(local.kind).toBe('local-reply')
     expect(local.sentence).toContain('did not call a model')
+  })
+})
+
+describe('NAIR compression level wording', () => {
+  it('maps every level to short plain words', () => {
+    expect(nairCompressionLevel('very_high')).toBe('very_high')
+    expect(nairCompressionLevel('very high')).toBe('very_high')
+    expect(nairCompressionNote('none')).toBe('NAIR kept this request whole.')
+    expect(nairCompressionNote('light')).toBe('NAIR compacted this a little to save room.')
+    expect(nairCompressionNote('normal')).toBe('NAIR compacted this to save room.')
+    expect(nairCompressionNote('high')).toBe('NAIR compacted this a lot to save room.')
+    expect(nairCompressionNote('very_high')).toBe(
+      'NAIR compacted this a lot to save room.',
+    )
+    expect(nairCompressionNote('unknown')).toBeNull()
+  })
+
+  it('keeps the compression level on stored NAIR records', () => {
+    resetNairForTests()
+    const built = buildNairRecord(routing({ compression_level: 'very_high' }), {
+      latencyMs: 50,
+      ok: true,
+      assistantMessageId: 7,
+    })
+    expect(built.compression_level).toBe('very_high')
+    expect(routingFromNairRecord(built).compression_level).toBe('very_high')
   })
 })
 

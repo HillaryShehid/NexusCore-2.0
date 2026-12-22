@@ -33,6 +33,7 @@ import { litePollMs, useLiteMode } from '../lib/liteMode'
 import {
   attachNairToMessages,
   buildNairRecord,
+  nairCompressionLevel,
   recordNairRequest,
 } from '../lib/nair'
 import {
@@ -825,7 +826,10 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
       )
       const assistantId = reply.assistant_message_id ?? Date.now() + 1
       knownMessageIds.current.add(assistantId)
-      const routing = reply.routing ?? null
+      const compressionLevel = nairCompressionLevel(reply.compression?.level)
+      const routing = reply.routing
+        ? { ...reply.routing, compression_level: compressionLevel }
+        : null
       setMessages((current) => [
         ...current,
         {

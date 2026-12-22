@@ -4,6 +4,7 @@ import { useLiteMode } from '../lib/liteMode'
 import {
   NAIR_MAX_BACKUPS,
   nairBackups,
+  nairCompressionNote,
   nairPickReason,
   type NairCombosLike,
   type NairRouting,
@@ -48,6 +49,7 @@ export function resetNairCombosCacheForTests(): void {
 export default function NairReplyLine({ routing }: { routing: NairRouting }) {
   const lite = useLiteMode()
   const pick = nairPickReason(routing)
+  const compactNote = nairCompressionNote(routing.compression_level)
   const [combos, setCombos] = useState<NairCombosLike | null>(() => cachedCombos)
   const canShowNext = !lite.effective && Boolean(routing.model)
 
@@ -95,6 +97,11 @@ export default function NairReplyLine({ routing }: { routing: NairRouting }) {
         </span>
         <p className="nair-pick">{pick.sentence}</p>
       </div>
+      {compactNote && (
+        <p className="nair-compact" data-testid="nair-compression">
+          {compactNote}
+        </p>
+      )}
       {backups.length > 0 && (
         <div className="nair-next" data-testid="nair-next">
           <span className="nair-next-label">Next in line</span>

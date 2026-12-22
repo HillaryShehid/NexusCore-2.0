@@ -189,6 +189,14 @@
   overflow-wrap: anywhere;
 }
 
+.nair-compact {
+  margin: 0;
+  color: var(--text-3, var(--text-2));
+  font-size: 9.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
 .nair-next {
   display: flex;
   flex-wrap: wrap;
