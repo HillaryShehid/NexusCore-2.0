@@ -31,6 +31,7 @@ import { chatPage, livePages } from './destinations'
 import DeferredChart from '../components/charts/DeferredChart'
 import AnimatedNumber from '../components/AnimatedNumber'
 import OverviewOrb from '../components/OverviewOrb'
+import OrbModeSwitch from '../components/OrbModeSwitch'
 import NexusActivityPanel from '../components/NexusActivityPanel'
 import MorningBrief from '../components/MorningBrief'
 
@@ -254,7 +255,10 @@ function OverviewPage() {
                 <span className={`dot ${orb.state !== 'idle' || model.live ? 'dot-live' : 'dot-idle'}`} />
                 Nexus core · {orb.label}
               </span>
-              <span className="nx-core-stage-meta">Drag · tilt · poke</span>
+              <div className="nx-core-stage-head-actions">
+                <span className="nx-core-stage-meta">Drag · tilt · poke</span>
+                <OrbModeSwitch />
+              </div>
             </div>
             <div aria-hidden="true" className="nx-core-stage-slot" ref={coreSlotRef}>
               <span className="nx-core-stage-slot-label">Core bay</span>

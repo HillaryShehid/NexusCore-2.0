@@ -48,6 +48,7 @@ import {
   useOrbState,
 } from '../lib/orbState'
 import ChatCore from './ChatCore'
+import OrbModeSwitch from './OrbModeSwitch'
 import ChatComposer from './nexus/ChatComposer'
 import ChatHeader from './nexus/ChatHeader'
 import MemoryView from './nexus/MemoryView'
@@ -1134,7 +1135,10 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
               {todayLine}
             </p>
           </div>
-          <ChatCore />
+          <div className="nx-chat-orb">
+            <ChatCore />
+            <OrbModeSwitch />
+          </div>
           <div aria-hidden="true" className="nx-chat-hero-chip">
             <kbd>⌘K</kbd>
             <span>jump anywhere</span>

@@ -69,6 +69,11 @@ function LiteModePanel() {
       <p className="account-help" role="status">
         {status}
       </p>
+      {preference !== 'auto' && (
+        <p className="lite-mode-manual">
+          Manual pick. Choose Auto to let Nexus detect slow devices again.
+        </p>
+      )}
     </section>
   )
 }
