@@ -7,6 +7,7 @@ import {
   type FormEvent,
 } from 'react'
 import CostGuardPrompt from './CostGuardPrompt'
+import JobsPanel from './JobsPanel'
 import SiteLessonsList from './SiteLessonsList'
 import SiteReviewPanel from './SiteReviewPanel'
 import PageHeaderIcon from './PageHeaderIcon'
@@ -1817,6 +1818,8 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
           </p>
         )}
       </section>
+
+      {isBuilder && <JobsPanel scope="builder" />}
 
       {isBuilder && isOwner && <SiteLessonsList refreshKey={lessonsVersion} />}
 

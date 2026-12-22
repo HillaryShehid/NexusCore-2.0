@@ -984,6 +984,67 @@ CREATE INDEX IF NOT EXISTS idx_owner_jobs_user_created
 CREATE INDEX IF NOT EXISTS idx_owner_jobs_status
     ON owner_jobs (status, created_at ASC);
 
+-- Long-running work that survives a closed tab, a sleeping phone or a restart.
+-- Steps keep only a small plain result and summary, never page HTML twice.
+CREATE TABLE IF NOT EXISTS long_jobs (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    scope TEXT NOT NULL DEFAULT 'researcher',
+    name TEXT NOT NULL,
+    prompt TEXT NOT NULL DEFAULT '',
+    customer TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'running'
+        CHECK (status IN ('running', 'paused', 'finished', 'failed')),
+    stop_requested INTEGER NOT NULL DEFAULT 0,
+    total_steps INTEGER NOT NULL DEFAULT 0,
+    error TEXT NOT NULL DEFAULT '',
+    meta_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    finished_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_long_jobs_user_updated
+    ON long_jobs (user_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_long_jobs_scope_updated
+    ON long_jobs (scope, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS long_job_steps (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id TEXT NOT NULL REFERENCES long_jobs(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL,
+    step_index INTEGER NOT NULL,
+    step_key TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL DEFAULT '',
+    dedupe_key TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'done', 'failed')),
+    result TEXT NOT NULL DEFAULT '',
+    summary TEXT NOT NULL DEFAULT '',
+    error TEXT NOT NULL DEFAULT '',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    started_at TEXT,
+    finished_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (job_id, step_index)
+);
+
+CREATE INDEX IF NOT EXISTS idx_long_job_steps_job
+    ON long_job_steps (job_id, step_index ASC);
+CREATE INDEX IF NOT EXISTS idx_long_job_steps_dedupe
+    ON long_job_steps (job_id, dedupe_key);
+
+CREATE TABLE IF NOT EXISTS long_job_artifacts (
+    job_id TEXT NOT NULL REFERENCES long_jobs(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL,
+    artifact_key TEXT NOT NULL,
+    value TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (job_id, artifact_key)
+);
+
 -- Autonomous 15-minute pass log. Each row is a short digest the owner can read
 -- in Nexus: what was checked, what Nexus did, and what still needs the owner.
 CREATE TABLE IF NOT EXISTS nexus_passes (

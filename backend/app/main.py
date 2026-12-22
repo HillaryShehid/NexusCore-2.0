@@ -28,6 +28,7 @@ from app.api.calls import router as calls_router
 from app.api.email import router as email_router
 from app.api.fix_proposals import router as fix_proposals_router
 from app.api.finder import router as finder_router
+from app.api.jobs import router as jobs_router
 from app.api.ledger import router as ledger_router
 from app.api.partners import router as partners_router
 from app.api.pastes import router as pastes_router
@@ -429,6 +430,7 @@ def create_app(
     app.include_router(partners_router, prefix="/api")
     app.include_router(pastes_router, prefix="/api")
     app.include_router(pipeline_router, prefix="/api")
+    app.include_router(jobs_router, prefix="/api")
     app.include_router(websites_router, prefix="/api")
     app.include_router(finder_router, prefix="/api")
     app.include_router(built_sites_public_router)

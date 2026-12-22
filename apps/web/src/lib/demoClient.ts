@@ -46,6 +46,8 @@ import type {
   LeaderboardPeriod,
   LeaderboardRow,
   LedgerEntry,
+  LongJob,
+  LongJobList,
   Partner,
   PartnerDetail,
   PartnerInteraction,
@@ -113,6 +115,7 @@ let demoWatches: WatchItem[] = []
 let demoWatchSeq = 1
 let demoLessons: SiteLesson[] = []
 let demoLessonSeq = 1
+let demoJobs: LongJob[] = seedDemoJobs()
 
 export function resetDemoState(): void {
   state = createDemoState()
@@ -134,6 +137,7 @@ export function resetDemoState(): void {
   demoWatchSeq = 1
   demoLessons = []
   demoLessonSeq = 1
+  demoJobs = seedDemoJobs()
 }
 
 function seedDemoApiKeys(): RouterApiKey[] {
@@ -2760,6 +2764,167 @@ function demoCallSheets(): BusinessCallSheetList {
   return { items, hidden }
 }
 
+function demoJobStep(
+  index: number,
+  key: string,
+  title: string,
+  status: 'pending' | 'done' | 'failed',
+  summary: string,
+  stamp: string,
+  error = '',
+): LongJob['steps'][number] {
+  return {
+    index,
+    key,
+    title,
+    status,
+    result: status === 'done' ? { ok: true } : null,
+    summary,
+    error,
+    attempts: status === 'pending' ? 0 : 1,
+    started_at: status === 'pending' ? null : stamp,
+    finished_at: status === 'pending' ? null : stamp,
+  }
+}
+
+function seedDemoJobs(): LongJob[] {
+  const stamp = nowIso()
+  return [
+    {
+      id: 'job-demo-site',
+      user_id: 'user-maya',
+      kind: 'site_build',
+      kind_label: 'Site build',
+      scope: 'builder',
+      name: 'Cedar House Bakery site',
+      prompt: 'Build a warm bakery site with a menu and visit details.',
+      customer: 'Cedar House Bakery',
+      status: 'paused',
+      state_label: 'Paused',
+      progress_label: 'Paused after step 1 of 3',
+      steps_done: 1,
+      total_steps: 3,
+      failed_step: null,
+      error: '',
+      stop_requested: false,
+      steps: [
+        demoJobStep(0, 'read', 'Read the brief', 'done', 'Brief ready.', stamp),
+        demoJobStep(1, 'draft', 'Draft the first page', 'pending', '', stamp),
+        demoJobStep(2, 'save', 'Save the finished site', 'pending', '', stamp),
+      ],
+      created_at: stamp,
+      updated_at: stamp,
+      finished_at: null,
+    },
+    {
+      id: 'job-demo-outreach',
+      user_id: 'user-maya',
+      kind: 'outreach_batch',
+      kind_label: 'Outreach batch',
+      scope: 'researcher',
+      name: 'Outreach batch (3 businesses)',
+      prompt: '',
+      customer: '3 businesses',
+      status: 'finished',
+      state_label: 'Finished',
+      progress_label: 'Finished 3 of 3',
+      steps_done: 3,
+      total_steps: 3,
+      failed_step: null,
+      error: '',
+      stop_requested: false,
+      steps: [
+        demoJobStep(0, 'outreach:1', 'Email Northwind Bakery', 'done', 'Sent outreach email.', stamp),
+        demoJobStep(1, 'outreach:2', 'Email Willow & Stone', 'done', 'Sent outreach email.', stamp),
+        demoJobStep(2, 'outreach:3', 'Email Cedar Dental', 'done', 'Sent outreach email.', stamp),
+      ],
+      created_at: stamp,
+      updated_at: stamp,
+      finished_at: stamp,
+    },
+  ]
+}
+
+function refreshDemoJobLabels(job: LongJob): void {
+  if (job.status === 'finished') {
+    job.state_label = 'Finished'
+    job.progress_label = `Finished ${job.steps_done} of ${job.total_steps}`
+    job.finished_at = job.finished_at || nowIso()
+  } else if (job.status === 'failed') {
+    job.state_label = 'Failed'
+    const failedStep = job.steps.find((step) => step.status === 'failed')
+    const number = failedStep ? failedStep.index + 1 : Math.min(job.steps_done + 1, job.total_steps)
+    job.progress_label = `Failed at step ${number} of ${job.total_steps}`
+    job.failed_step = failedStep ? failedStep.index : job.failed_step
+  } else if (job.status === 'paused') {
+    job.state_label = 'Paused'
+    job.progress_label = `Paused after step ${job.steps_done} of ${job.total_steps}`
+  } else {
+    job.state_label = 'Running'
+    job.progress_label = `Running step ${Math.min(job.steps_done + 1, job.total_steps)} of ${job.total_steps}`
+  }
+  job.updated_at = nowIso()
+}
+
+function handleDemoJobs(
+  method: string,
+  id: string | undefined,
+  sub: string | undefined,
+  subId: string | undefined,
+  query: URLSearchParams,
+): unknown {
+  if (!id && method === 'GET') {
+    const scope = query.get('scope')
+    const items = demoJobs
+      .filter((job) => !scope || job.scope === scope)
+      .map((job) => clone(job))
+    const list: LongJobList = {
+      items,
+      count: items.length,
+      total: items.length,
+      all: false,
+    }
+    return list
+  }
+  const job = id ? demoJobs.find((item) => item.id === id) : undefined
+  if (!job) notFound('job')
+  if (!sub && method === 'GET') return clone(job)
+  if (sub === 'stop' && !subId && method === 'POST') {
+    if (job.status !== 'finished') job.status = 'paused'
+    job.stop_requested = false
+    refreshDemoJobLabels(job)
+    return clone(job)
+  }
+  if (sub === 'resume' && !subId && method === 'POST') {
+    if (job.status !== 'finished') {
+      job.status = 'running'
+      job.error = ''
+      job.stop_requested = false
+      refreshDemoJobLabels(job)
+    }
+    return clone(job)
+  }
+  if (sub === 'steps' && subId !== undefined && method === 'POST') {
+    const step = job.steps.find((item) => item.index === Number(subId))
+    if (!step) notFound('job step')
+    step.status = 'done'
+    step.error = ''
+    step.summary = 'Retried and finished.'
+    step.finished_at = nowIso()
+    job.steps_done = job.steps.filter((item) => item.status === 'done').length
+    job.failed_step = null
+    job.error = ''
+    job.status = job.steps_done >= job.total_steps ? 'finished' : 'paused'
+    refreshDemoJobLabels(job)
+    return clone(job)
+  }
+  if (!sub && method === 'DELETE') {
+    demoJobs = demoJobs.filter((item) => item.id !== id)
+    return undefined
+  }
+  return { handled: false }
+}
+
 function handleDemoBusiness(
   method: string,
   id: string | undefined,
@@ -3963,6 +4128,10 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
       state.businesses = recomputeBusinesses(state.businesses, state.calls)
       return undefined
     }
+  }
+
+  if (resource === 'jobs') {
+    return handleDemoJobs(method, id, sub, subId, query)
   }
 
   if (resource === 'business') {

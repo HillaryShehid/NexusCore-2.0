@@ -4354,6 +4354,90 @@ export function deletePaste(pasteId: string): Promise<void> {
   })
 }
 
+export type LongJobStatus = 'running' | 'paused' | 'finished' | 'failed'
+export type LongJobScope = 'builder' | 'researcher'
+
+export type LongJobStep = {
+  index: number
+  key: string
+  title: string
+  status: 'pending' | 'done' | 'failed'
+  result: unknown
+  summary: string
+  error: string
+  attempts: number
+  started_at: string | null
+  finished_at: string | null
+}
+
+export type LongJob = {
+  id: string
+  user_id: string
+  kind: string
+  kind_label: string
+  scope: LongJobScope
+  name: string
+  prompt: string
+  customer: string
+  status: LongJobStatus
+  state_label: string
+  progress_label: string
+  steps_done: number
+  total_steps: number
+  failed_step: number | null
+  error: string
+  stop_requested: boolean
+  steps: LongJobStep[]
+  created_at: string | null
+  updated_at: string | null
+  finished_at: string | null
+}
+
+export type LongJobList = {
+  items: LongJob[]
+  count: number
+  total: number
+  all: boolean
+}
+
+export function listLongJobs(scope?: LongJobScope): Promise<LongJobList> {
+  return request<LongJobList>(
+    `/api/jobs${scope ? `?scope=${encodeURIComponent(scope)}` : ''}`,
+  )
+}
+
+export function getLongJob(jobId: string): Promise<LongJob> {
+  return request<LongJob>(`/api/jobs/${encodeURIComponent(jobId)}`)
+}
+
+export function resumeLongJob(jobId: string): Promise<LongJob> {
+  return request<LongJob>(`/api/jobs/${encodeURIComponent(jobId)}/resume`, {
+    method: 'POST',
+  })
+}
+
+export function stopLongJob(jobId: string): Promise<LongJob> {
+  return request<LongJob>(`/api/jobs/${encodeURIComponent(jobId)}/stop`, {
+    method: 'POST',
+  })
+}
+
+export function retryLongJobStep(
+  jobId: string,
+  stepIndex: number,
+): Promise<LongJob> {
+  return request<LongJob>(
+    `/api/jobs/${encodeURIComponent(jobId)}/steps/${stepIndex}/retry`,
+    { method: 'POST' },
+  )
+}
+
+export function deleteLongJob(jobId: string): Promise<void> {
+  return request<void>(`/api/jobs/${encodeURIComponent(jobId)}`, {
+    method: 'DELETE',
+  })
+}
+
 export function markNexusActivitySeen(): Promise<{ ok: boolean; seen: number }> {
   return request<{ ok: boolean; seen: number }>('/api/autonomy/activity/seen', {
     method: 'POST',

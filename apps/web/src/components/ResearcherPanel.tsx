@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import CostGuardPrompt from './CostGuardPrompt'
+import JobsPanel from './JobsPanel'
 import {
   ApiError,
   ackResearcherAlert,
@@ -1064,6 +1065,14 @@ export default function ResearcherPanel({ basePath, onChanged, onAlerts }: Props
           })}
         </ul>
       )}
+
+      <JobsPanel
+        onChanged={() => {
+          void load()
+          onChanged?.()
+        }}
+        scope="researcher"
+      />
     </section>
   )
 }

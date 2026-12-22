@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any, Literal, NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
@@ -32,6 +32,7 @@ from app.services import cloudflare_service, image_generation
 from app.services.built_site_store import BuiltSiteStore
 from app.services.image_generation import ImageGenerationError
 from app.services.image_store import ImageStore
+from app.services.long_jobs import LongJobStore
 from app.services.money_guard import (
     CUSTOM_DOMAIN_CENTS,
     SITE_DEPLOY_CENTS,
@@ -1463,6 +1464,38 @@ async def build_site(
         site_type_key=site_type_key,
         limit=3,
     )
+    job_store = LongJobStore(store.path)
+    job = job_store.create_job(
+        user.id,
+        "site_build",
+        fallback_title(prompt, preset, kind),
+        prompt=prompt,
+        customer=_customer,
+        steps=[
+            {"key": "read", "title": "Read the brief"},
+            {"key": "draft", "title": "Draft the first page"},
+            {"key": "pages", "title": "Add contact and legal pages"},
+            {"key": "guide", "title": "Run the guide check"},
+            {"key": "save", "title": "Save the finished site"},
+        ],
+        meta={
+            "kind": kind,
+            "preset": preset,
+            "vibe": vibe,
+            "model": (payload.model or "").strip(),
+            "source_quote_id": source_quote_id,
+            "source_lead_id": source_lead_id,
+            "source_thread_id": source_thread_id,
+        },
+    )
+    job_id = job["id"]
+    job_store.mark_step_done(
+        job_id,
+        user.id,
+        index=0,
+        result={"kind": kind, "preset": preset, "vibe": vibe},
+        summary="Brief ready.",
+    )
 
     # The provider call is blocking; keep it off the event loop and check for a
     # cancelled request before saving a late result as a site.
@@ -1477,6 +1510,12 @@ async def build_site(
     if await request.is_disconnected():
         return Response(status_code=499)
     if answer.error is not None or answer.text is None:
+        job_store.mark_step_failed(
+            job_id,
+            user.id,
+            index=1,
+            error=answer.error or EMPTY_REPLY_MESSAGE,
+        )
         failed = store.create(
             prompt=prompt,
             title=fallback_title(prompt, preset, kind),
@@ -1495,6 +1534,12 @@ async def build_site(
     html = extract_html(answer.text)
     if html is None:
         _log_incomplete_html(answer)
+        job_store.mark_step_failed(
+            job_id,
+            user.id,
+            index=1,
+            error=_invalid_html_error(answer),
+        )
         failed = store.create(
             prompt=prompt,
             title=fallback_title(prompt, preset, kind),
@@ -1510,9 +1555,31 @@ async def build_site(
         )
         return BuiltSiteOut(**failed)
 
+    kb = max(1, len(html) // 1024)
+    job_store.mark_step_done(
+        job_id,
+        user.id,
+        index=1,
+        result={"chars": len(html)},
+        summary=f"Page draft ready ({kb} KB).",
+    )
+    job_store.update_meta(
+        job_id,
+        user.id,
+        {"model": answer.model or "", "provider": answer.provider or ""},
+    )
+
     if kind == "site":
         html = sanitize_site_html(html, prompt)
     html = enforce_launch_checklist(html, kind=kind)
+    job_store.set_artifact(job_id, user.id, "site_html", html)
+    job_store.mark_step_done(
+        job_id,
+        user.id,
+        index=2,
+        result={"chars": len(html)},
+        summary="Contact and legal pages added.",
+    )
     if kind == "site":
         guide = evaluate_guide(html)
         if not guide["passed"]:
@@ -1539,6 +1606,12 @@ async def build_site(
                     answer.model or "-",
                     len(guide["missing"]),
                 )
+                job_store.mark_step_failed(
+                    job_id,
+                    user.id,
+                    index=3,
+                    error=guide_failure_message(guide["missing"]),
+                )
                 failed = store.create(
                     prompt=prompt,
                     title=fallback_title(prompt, preset, kind),
@@ -1553,6 +1626,21 @@ async def build_site(
                     user_id=user.id,
                 )
                 return BuiltSiteOut(**failed)
+    job_store.mark_step_done(
+        job_id,
+        user.id,
+        index=3,
+        result={"passed": True},
+        summary="Guide check passed.",
+    )
+    current_job = job_store.get_job(job_id, user.id)
+    if current_job is not None and (
+        current_job["status"] != "running" or current_job["stop_requested"]
+    ):
+        return JSONResponse(
+            {"detail": "Paused. Resume this job from the Jobs list."},
+            status_code=409,
+        )
     site = store.create(
         prompt=prompt,
         title=extract_title(html, fallback_title(prompt, preset, kind)),
@@ -1583,6 +1671,16 @@ async def build_site(
                 logger.exception("Could not save filled image slots for site %s", site.get("id"))
     _link_quote_after_build(store.path, user.id, source_quote_id, site)
     _link_lead_after_build(store.path, user.id, source_lead_id, site)
+    job_store.update_meta(job_id, user.id, {"site_id": site["id"]})
+    job_store.delete_artifact(job_id, user.id, "site_html")
+    job_store.mark_step_done(
+        job_id,
+        user.id,
+        index=4,
+        result={"site_id": site["id"], "title": site.get("title") or ""},
+        summary="Site saved.",
+    )
+    job_store.finish_job(job_id, user.id)
     return BuiltSiteOut(**site)
 
 

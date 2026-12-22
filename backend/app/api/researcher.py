@@ -26,6 +26,8 @@ from app.services.money_guard import (
     estimate_job,
     public_cost,
 )
+from app.services.long_job_runners import build_handlers
+from app.services.long_jobs import LongJobStore, run_job
 from app.services.overpass import OverpassError
 from app.services.researcher_outreach import (
     OutreachError,
@@ -90,8 +92,21 @@ def start_research_run(
     business_store: BusinessFoundationStore = Depends(get_business_store),
     user: AuthUser = Depends(get_current_user),
 ) -> dict[str, Any]:
+    job_store = LongJobStore(store.path)
+    job = job_store.create_job(
+        user.id,
+        "research_sweep",
+        f"Research: {payload.query.strip()[:100]}",
+        prompt=payload.query.strip(),
+        customer=payload.query.strip()[:140],
+        steps=[
+            {"key": "research", "title": "Find and save matching leads"},
+        ],
+        meta={"query": payload.query.strip(), "limit": payload.limit},
+    )
+    job_id = job["id"]
     try:
-        return run_research(
+        result = run_research(
             user.id,
             payload.query,
             limit=payload.limit,
@@ -99,10 +114,36 @@ def start_research_run(
             store=store,
             business_store=business_store,
         )
+        weak = int(result.get("weak_found") or 0)
+        created = int(result.get("created") or 0)
+        existing = int(result.get("existing") or 0)
+        job_store.mark_step_done(
+            job_id,
+            user.id,
+            index=0,
+            result={
+                "found": int(result.get("found") or 0),
+                "weak_found": weak,
+                "created": created,
+                "existing": existing,
+                "blocked": int(result.get("blocked") or 0),
+            },
+            summary=(
+                f"Found {weak} weak or missing websites. Added {created} new lead"
+                f"{'s' if created != 1 else ''}; {existing} already saved."
+            ),
+        )
+        job_store.finish_job(job_id, user.id)
+        return result
     except ValueError as exc:
+        job_store.mark_step_failed(job_id, user.id, index=0, error=str(exc))
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except OverpassError as exc:
+        job_store.mark_step_failed(job_id, user.id, index=0, error=str(exc))
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001 - leave a plain reason on the job
+        job_store.mark_step_failed(job_id, user.id, index=0, error=str(exc))
+        raise
 
 
 @router.post("/leads/approve-all")
@@ -181,7 +222,26 @@ def refresh_lead_contact_details(
 ) -> dict[str, Any]:
     """Search public sources again for one lead's contact details."""
     try:
-        return refresh_lead_contacts(
+        lead = store.get_lead(user.id, lead_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    job_store = LongJobStore(store.path)
+    job = job_store.create_job(
+        user.id,
+        "contact_sweep",
+        f"Contact sweep: {str(lead.get('name') or 'lead')[:100]}",
+        customer=str(lead.get("name") or "")[:140],
+        steps=[
+            {
+                "key": f"contact:{lead_id}",
+                "title": f"Find contact details for {str(lead.get('name') or 'lead')[:80]}",
+            }
+        ],
+        meta={"lead_id": lead_id},
+    )
+    job_id = job["id"]
+    try:
+        result = refresh_lead_contacts(
             user.id,
             lead_id,
             database_path=store.path,
@@ -189,7 +249,101 @@ def refresh_lead_contact_details(
             business_store=business_store,
         )
     except LookupError as exc:
+        job_store.mark_step_failed(job_id, user.id, index=0, error=str(exc))
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001 - leave a plain reason on the job
+        job_store.mark_step_failed(job_id, user.id, index=0, error=str(exc))
+        raise
+    emails = result.get("emails") or (
+        [result.get("email")] if result.get("email") else []
+    )
+    emails = [item for item in emails if item]
+    form = bool(result.get("contact_form_url") or result.get("contact_page_url"))
+    if emails:
+        summary = f"Found {len(emails)} public email address{'es' if len(emails) != 1 else ''}."
+    elif form:
+        summary = "No public email found. Contact form is ready on the lead."
+    else:
+        summary = "No email found yet. Check the other contact routes on the lead."
+    job_store.mark_step_done(
+        job_id,
+        user.id,
+        index=0,
+        result={"lead_id": lead_id, "emails": len(emails), "contact_form": form},
+        summary=summary,
+    )
+    job_store.finish_job(job_id, user.id)
+    return result
+
+
+def _aggregate_outreach_job(
+    job_store: LongJobStore, store: ResearcherStore, user_id: str, job_id: str
+) -> dict[str, Any]:
+    job = job_store.get_job(job_id, user_id)
+    totals = {
+        "sent": 0,
+        "queued": 0,
+        "failed": 0,
+        "skipped": 0,
+        "manual": 0,
+        "paused": 0,
+    }
+    failed_errors: list[str] = []
+    if job is not None:
+        for step in job["steps"]:
+            result = step.get("result")
+            if isinstance(result, dict):
+                counts = result.get("counts") if isinstance(result.get("counts"), dict) else {}
+                used = False
+                for key in totals:
+                    if key in counts:
+                        totals[key] += int(counts.get(key) or 0)
+                        used = True
+                if not used and result.get("skipped"):
+                    totals["skipped"] += int(result.get("skipped") or 0)
+            if step.get("status") == "failed":
+                totals["failed"] += 1
+                if step.get("error"):
+                    failed_errors.append(str(step["error"]))
+    parts: list[str] = []
+    if totals["sent"]:
+        parts.append(
+            f"Sent {totals['sent']} outreach email{'s' if totals['sent'] != 1 else ''}."
+        )
+    if totals["manual"]:
+        verb = "has" if totals["manual"] == 1 else "have"
+        parts.append(
+            f"{totals['manual']} lead{'s' if totals['manual'] != 1 else ''} {verb} no email; "
+            "use the contact form, phone or social page shown on the card."
+        )
+    if totals["skipped"]:
+        parts.append(
+            f"{totals['skipped']} address{'es were' if totals['skipped'] != 1 else ' was'} "
+            "already emailed."
+        )
+    if totals["queued"]:
+        parts.append(f"{totals['queued']} queued for the next sending window.")
+    if totals["failed"]:
+        parts.append(
+            f"{totals['failed']} email{'s' if totals['failed'] != 1 else ''} failed."
+        )
+    note = ""
+    if job is not None and job["status"] == "paused":
+        note = f"Paused after step {job['steps_done']} of {job['total_steps']}."
+    if parts:
+        joined = " ".join(parts)
+        if note:
+            note = f"{note} {joined}"
+        else:
+            note = ("" if totals["sent"] else "No email was sent. ") + joined
+    if failed_errors:
+        note = f"{note} {failed_errors[0]}".strip()
+    return {
+        **totals,
+        "note": note,
+        "quota": store.quota(user_id),
+        "leads": store.list_leads(user_id),
+    }
 
 
 @router.post("/outreach")
@@ -209,13 +363,13 @@ def start_outreach(
             if lead.get("status") in {"approved", "queued"}:
                 candidates.append(lead)
     else:
-        candidates = store.list_leads(
-            user.id, statuses=("approved", "queued"), limit=200
+        candidates = list(
+            reversed(
+                store.list_leads(user.id, statuses=("approved", "queued"), limit=200)
+            )
         )
     email_count = sum(
-        1
-        for lead in candidates
-        if str(lead.get("email") or "").strip()
+        1 for lead in candidates if str(lead.get("email") or "").strip()
     )
     guard = MoneyGuard(store.path)
     decision: dict[str, Any] | None = None
@@ -230,19 +384,8 @@ def start_outreach(
         )
         if not decision["run"]:
             raise HTTPException(status_code=409, detail=cost_guard_detail(decision))
-    try:
-        if decision is not None:
-            with guard.tracking(decision) as job:
-                result = send_outreach(
-                    user.id,
-                    payload.lead_ids,
-                    database_path=store.path,
-                    store=store,
-                    business_store=business_store,
-                )
-                sent = int(result.get("sent") or 0)
-                job["actual_cents"] = sent * 1
-        else:
+    if not candidates:
+        try:
             result = send_outreach(
                 user.id,
                 payload.lead_ids,
@@ -250,6 +393,61 @@ def start_outreach(
                 store=store,
                 business_store=business_store,
             )
+        except OutreachError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        if decision is not None:
+            result["cost"] = public_cost(
+                {**decision, "status": "succeeded"},
+                actual_cents=int(result.get("sent") or 0),
+            )
+        return result
+    job_store = LongJobStore(store.path)
+    steps = []
+    for lead in candidates:
+        recipient = str(lead.get("email") or "").strip().lower()
+        steps.append(
+            {
+                "key": f"outreach:{lead['id']}",
+                "title": f"Email {str(lead.get('name') or 'business')[:90]}",
+                "dedupe_key": recipient,
+            }
+        )
+    if len(candidates) == 1:
+        job_name = f"Outreach: {str(candidates[0].get('name') or 'business')[:100]}"
+        customer = str(candidates[0].get("name") or "")[:140]
+    else:
+        job_name = f"Outreach batch ({len(candidates)} businesses)"
+        customer = f"{len(candidates)} businesses"
+    job = job_store.create_job(
+        user.id,
+        "outreach_batch",
+        job_name,
+        prompt="",
+        customer=customer,
+        steps=steps,
+        meta={"lead_ids": [str(lead["id"]) for lead in candidates]},
+    )
+    job_id = job["id"]
+
+    def run_outreach_steps() -> dict[str, Any]:
+        handlers = build_handlers(job_id, user.id, store.path)
+        run_job(job_id, user.id, handlers, database_path=store.path)
+        state = job_store.get_job(job_id, user.id)
+        if (
+            state is not None
+            and state["status"] == "failed"
+            and "AgentMail is not configured" in str(state.get("error") or "")
+        ):
+            raise OutreachError(str(state.get("error") or "AgentMail is not configured."))
+        return _aggregate_outreach_job(job_store, store, user.id, job_id)
+
+    try:
+        if decision is not None:
+            with guard.tracking(decision) as tracked:
+                result = run_outreach_steps()
+                tracked["actual_cents"] = int(result.get("sent") or 0) * 1
+        else:
+            result = run_outreach_steps()
     except OutreachError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     if decision is not None:
