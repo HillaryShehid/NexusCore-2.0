@@ -4,6 +4,7 @@ import Icon from './Icon'
 import type { AuthSession } from '../lib/api'
 import type { ModelSummary } from '../lib/useModelStatus'
 import { withBase } from '../lib/paths'
+import { useOrbState } from '../lib/orbState'
 
 type Props = {
   basePath: string
@@ -29,6 +30,7 @@ export default function CommandBar({
   chatHome,
   pageLabel,
 }: Props) {
+  const orb = useOrbState()
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
@@ -65,9 +67,10 @@ export default function CommandBar({
       <button
         aria-label="Nexus assistant"
         className="nx-orb"
+        data-state={orb.state}
         data-tour="nexus"
         onClick={onOrb}
-        title={chatHome ? 'Focus the chat box' : 'Open Nexus assistant'}
+        title={`${orb.title} ${chatHome ? 'Focus the chat box' : 'Open Nexus assistant'}`}
         type="button"
       >
         <span aria-hidden="true" className="nx-orb-rings">

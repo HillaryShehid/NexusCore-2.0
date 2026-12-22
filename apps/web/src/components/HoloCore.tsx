@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three-holo'
 import CoreOrb from './CoreOrb'
 import { createPointerReaction } from './holoPointer'
+import type { OrbState } from '../lib/orbState'
 
 type CoreStatus = 'pending' | 'live' | 'fallback'
 
@@ -27,6 +28,26 @@ const qualityProfiles: Record<
       high: { dpr: 1.5, rings: 24, filaments: 34, sparks: 120, hero: 5, particles: true, ticks: true, fps: 60 },
   balanced: { dpr: 1.15, rings: 16, filaments: 18, sparks: 80, hero: 3, particles: true, ticks: true, fps: 50 },
   low: { dpr: 0.85, rings: 7, filaments: 8, sparks: 45, hero: 1, particles: false, ticks: false, fps: 40 },
+}
+
+// Motion and colour per shared orb state. Idle drifts slowly, thinking moves a
+// little faster, working leans violet and error uses a soft amber warning.
+export const ORB_MOTION_PROFILES: Record<
+  OrbState,
+  {
+    speed: number
+    pulse: number
+    glow: number
+    halo: number
+    core: number
+    edge: number
+    nucleus: number
+  }
+> = {
+  idle: { speed: 0.65, pulse: 0.95, glow: 0x5fd0ff, halo: 0x2f8fff, core: 0xe4f9ff, edge: 0x2f9dff, nucleus: 0xf2fdff },
+  thinking: { speed: 1.75, pulse: 1.35, glow: 0x6fe8e0, halo: 0x4fc9ff, core: 0xf0fffc, edge: 0x3fd0c0, nucleus: 0xffffff },
+  working: { speed: 1.15, pulse: 1.1, glow: 0x7f9dff, halo: 0x8b7cf6, core: 0xe8f1ff, edge: 0x6f8df4, nucleus: 0xf6f4ff },
+  error: { speed: 0.35, pulse: 0.8, glow: 0xf0c27a, halo: 0xc9a35c, core: 0xfff1d6, edge: 0xcaa35a, nucleus: 0xfff4dd },
 }
 
 /**
@@ -278,8 +299,18 @@ function createArcRing(
   return group
 }
 
-function HoloCore({ className = '', still = false }: { className?: string; still?: boolean }) {
+function HoloCore({
+  className = '',
+  still = false,
+  state = 'idle',
+}: {
+  className?: string
+  still?: boolean
+  state?: OrbState
+}) {
   const mountRef = useRef<HTMLDivElement | null>(null)
+  const stateRef = useRef<OrbState>(state)
+  stateRef.current = state
   const [status, setStatus] = useState<CoreStatus>('pending')
 
   useEffect(() => {
@@ -660,6 +691,9 @@ function HoloCore({ className = '', still = false }: { className?: string; still
 
     const pointer = still ? null : createPointerReaction(mount)
     const smoothed = { x: 0, y: 0 }
+    const colorScratch = new THREE.Color()
+    let stateSpeed = ORB_MOTION_PROFILES[stateRef.current].speed
+    let statePulse = ORB_MOTION_PROFILES[stateRef.current].pulse
     let frame = 0
     let running = false
     let renderStillFrame: (() => void) | null = null
@@ -780,11 +814,21 @@ function HoloCore({ className = '', still = false }: { className?: string; still
       elapsed += delta
       pointer?.decay(delta)
       const boost = pointer?.boost ?? 0
-      const time = elapsed
+      const profile = ORB_MOTION_PROFILES[stateRef.current]
+      // Smoothly move between states so a state change never jumps.
+      const blend = still ? 1 : 0.05
+      stateSpeed += (profile.speed - stateSpeed) * blend
+      statePulse += (profile.pulse - statePulse) * blend
+      glowMaterial.color.lerp(colorScratch.setHex(profile.glow), blend)
+      haloMaterial.color.lerp(colorScratch.setHex(profile.halo), blend)
+      coreMaterial.uniforms.uColorCore.value.lerp(colorScratch.setHex(profile.core), blend)
+      coreMaterial.uniforms.uColorEdge.value.lerp(colorScratch.setHex(profile.edge), blend)
+      nucleusMaterial.color.lerp(colorScratch.setHex(profile.nucleus), blend)
+      const time = elapsed * stateSpeed
       smoothed.x += ((pointer?.target.x ?? 0) - smoothed.x) * 0.06
       smoothed.y += ((pointer?.target.y ?? 0) - smoothed.y) * 0.06
 
-      const pulse = 0.45 + Math.sin(time * 1.35) * 0.28 + boost * 0.4
+      const pulse = 0.45 + Math.sin(time * 1.35) * 0.28 * statePulse + boost * 0.4
       coreMaterial.uniforms.uTime.value = time
       coreMaterial.uniforms.uPulse.value = pulse
 
@@ -799,7 +843,7 @@ function HoloCore({ className = '', still = false }: { className?: string; still
       shell.rotation.x = 0.5 + Math.sin(time * 0.26) * 0.1
 
       for (const { group, speed } of orbRings) {
-        group.rotation.z += speed * delta
+        group.rotation.z += speed * delta * stateSpeed
       }
 
       particleField.rotation.y = time * 0.07

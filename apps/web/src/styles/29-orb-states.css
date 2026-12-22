@@ -1,0 +1,192 @@
+/* ========================================================================
+   ORB STATES
+   One shared store drives idle, thinking, working and needs-attention looks.
+   Idle stays the calm original orb. Thinking is a little faster and brighter.
+   Working leans violet. Needs attention uses a soft amber warning, not red.
+   ======================================================================== */
+
+.nx-orb-state-label {
+  position: absolute;
+  z-index: 3;
+  bottom: 0;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  background: rgba(5, 12, 14, 0.74);
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+  transition: color 180ms ease, border-color 180ms ease;
+}
+
+.nx-chat-core[data-orb-state="thinking"] .nx-orb-state-label {
+  border-color: rgba(95, 240, 211, 0.34);
+  color: #9ff0dd;
+}
+
+.nx-chat-core[data-orb-state="working"] .nx-orb-state-label {
+  border-color: rgba(139, 124, 246, 0.38);
+  color: #c7bcff;
+}
+
+.nx-chat-core[data-orb-state="error"] .nx-orb-state-label {
+  border-color: rgba(242, 201, 122, 0.34);
+  color: #f0d6a2;
+}
+
+/* CSS core fallback tint (before the 3D scene loads or without WebGL). */
+.nx-chat-core[data-orb-state="thinking"] .core-orb-nucleus {
+  box-shadow:
+    0 0 32px rgb(95 240 211 / 66%),
+    0 0 90px rgb(122 212 244 / 26%);
+}
+
+.nx-chat-core[data-orb-state="working"] .core-orb-ring-b {
+  border-color: rgb(139 124 246 / 46%);
+}
+
+.nx-chat-core[data-orb-state="working"] .core-orb-nucleus {
+  background: radial-gradient(circle at 36% 32%, #f6f4ff, #9fd7ff 34%, #5f6fd0 68%, #121a2e 100%);
+  box-shadow:
+    0 0 28px rgb(139 124 246 / 46%),
+    0 0 80px rgb(95 240 211 / 16%);
+}
+
+.nx-chat-core[data-orb-state="error"] .core-orb-ring,
+.nx-chat-core[data-orb-state="error"] .core-orb-ring-b,
+.nx-chat-core[data-orb-state="error"] .core-orb-ring-c {
+  border-color: rgb(242 201 122 / 26%);
+}
+
+.nx-chat-core[data-orb-state="error"] .core-orb-nucleus {
+  background: radial-gradient(circle at 36% 32%, #fff6e4, #f0d29a 36%, #a38555 68%, #1e1810 100%);
+  box-shadow:
+    0 0 24px rgb(242 201 122 / 40%),
+    0 0 70px rgb(139 124 246 / 12%);
+}
+
+/* Command bar mini orb. */
+.nx-orb[data-state="thinking"] {
+  border-color: rgba(95, 240, 211, 0.5);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 0 20px -4px rgba(95, 240, 211, 0.45);
+}
+
+.nx-orb[data-state="thinking"] .nx-orb-core {
+  animation-duration: 2.2s;
+}
+
+.nx-orb[data-state="working"] {
+  border-color: rgba(139, 124, 246, 0.56);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 0 20px -4px rgba(139, 124, 246, 0.5);
+}
+
+.nx-orb[data-state="working"] .nx-orb-core {
+  animation-duration: 3s;
+}
+
+.nx-orb[data-state="error"] {
+  border-color: rgba(242, 201, 122, 0.46);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 0 18px -5px rgba(242, 201, 122, 0.42);
+}
+
+.nx-orb[data-state="error"] .nx-orb-core {
+  background: radial-gradient(circle at 36% 32%, #fff6e4, #f0d29a 48%, #a38555 100%);
+  box-shadow:
+    0 0 14px rgba(242, 201, 122, 0.48),
+    0 0 24px rgba(139, 124, 246, 0.18);
+  animation-duration: 7s;
+}
+
+/* Floating assistant launcher. */
+.nexus-orb-button[data-state="thinking"] {
+  border-color: rgb(95 240 211 / 52%);
+}
+
+.nexus-orb-button[data-state="working"] {
+  border-color: rgb(139 124 246 / 55%);
+  box-shadow: 0 0 0 1px rgb(6 9 11 / 70%), 0 0 32px rgb(139 124 246 / 28%);
+}
+
+.nexus-orb-button[data-state="error"] {
+  border-color: rgb(242 201 122 / 46%);
+  box-shadow: 0 0 0 1px rgb(6 9 11 / 70%), 0 0 28px rgb(242 201 122 / 24%);
+}
+
+.nexus-orb-button[data-state="error"] .nexus-orb-core {
+  background: radial-gradient(circle at 36% 32%, #fff6e4, #f0d29a 48%, #a38555 100%);
+  box-shadow: 0 0 16px rgb(242 201 122 / 48%);
+}
+
+/* Docked mini orb: the shared store uses idle, thinking, working, error. */
+.nx-dock[data-state="working"] {
+  border-color: rgba(139, 124, 246, 0.42);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 18px 42px -18px rgba(0, 0, 0, 0.95),
+    0 0 26px -14px rgba(139, 124, 246, 0.5);
+}
+
+.nx-dock[data-state="working"] .nx-dock-ring-b {
+  border-color: rgba(139, 124, 246, 0.62);
+  animation-duration: 9s;
+}
+
+.nx-dock[data-state="working"] .nx-dock-nucleus {
+  animation-duration: 3.2s;
+}
+
+.nx-dock[data-state="error"] {
+  border-color: rgba(242, 201, 122, 0.42);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 18px 42px -18px rgba(0, 0, 0, 0.95),
+    0 0 26px -14px rgba(242, 201, 122, 0.4);
+}
+
+.nx-dock[data-state="error"] .nx-dock-halo {
+  background: radial-gradient(circle, rgba(242, 201, 122, 0.3), rgba(139, 124, 246, 0.1) 55%, transparent 72%);
+  animation-duration: 7s;
+}
+
+.nx-dock[data-state="error"] .nx-dock-ring {
+  border-color: rgba(242, 201, 122, 0.36);
+  animation-duration: 28s;
+}
+
+.nx-dock[data-state="error"] .nx-dock-nucleus {
+  background: radial-gradient(circle at 36% 32%, #fff6e4, #f0d29a 48%, #a38555 100%);
+  box-shadow:
+    0 0 12px rgba(242, 201, 122, 0.45),
+    0 0 20px rgba(139, 124, 246, 0.18);
+  animation-duration: 7s;
+}
+
+.nx-dock[data-state="error"] .nx-dock-state {
+  color: #f0d6a2;
+}
+
+.nx-dock[data-state="working"] .nx-dock-state {
+  color: #c7bcff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nx-orb-state-label {
+    transition: none;
+  }
+}

@@ -2,6 +2,7 @@ import { useContext, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AuthContext } from '../lib/auth'
 import { litePollMs, useLiteMode } from '../lib/liteMode'
+import { ingestOrbAutonomyActivity, markOrbNoticesSeen } from '../lib/orbState'
 import {
   ApiError,
   getNexusActivity,
@@ -113,9 +114,12 @@ function NexusActivityPanel() {
         if (!active) return
         setData(next)
         setError(null)
+        ingestOrbAutonomyActivity(next)
         if (!markedSeen.current) {
           markedSeen.current = true
-          void markNexusActivitySeen().catch(() => undefined)
+          void markNexusActivitySeen()
+            .then(() => markOrbNoticesSeen())
+            .catch(() => undefined)
         }
       } catch (cause) {
         if (!active) return

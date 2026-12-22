@@ -1,5 +1,6 @@
 import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { useReducedMotion } from '../lib/motion'
+import { useOrbState, type OrbState } from '../lib/orbState'
 import CoreOrb from './CoreOrb'
 import LiteOrb from './LiteOrb'
 import { useLiteMode } from '../lib/liteMode'
@@ -8,7 +9,10 @@ import { useLiteMode } from '../lib/liteMode'
 // then the original HoloCore loads after the first paint.
 const HoloCore = lazy(() => import('./HoloCore'))
 
-class CoreFallbackBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+class CoreFallbackBoundary extends Component<
+  { children: ReactNode; state: OrbState },
+  { failed: boolean }
+> {
   state = { failed: false }
 
   static getDerivedStateFromError() {
@@ -16,7 +20,7 @@ class CoreFallbackBoundary extends Component<{ children: ReactNode }, { failed: 
   }
 
   render() {
-    return this.state.failed ? <CoreOrb /> : this.props.children
+    return this.state.failed ? <CoreOrb state={this.props.state} /> : this.props.children
   }
 }
 
@@ -24,6 +28,7 @@ class CoreFallbackBoundary extends Component<{ children: ReactNode }, { failed: 
  * The original Nexus orb on the chat home. The static core is visible on the
  * first paint; the 3D plasma scene arrives in a later chunk. Reduced motion
  * still gets the same orb as one calm canvas frame, with no animation loop.
+ * Lite mode keeps the static SVG orb and only tints it by state.
  */
 export default function ChatCore({
   className = '',
@@ -34,6 +39,7 @@ export default function ChatCore({
 } = {}) {
   const reduced = useReducedMotion()
   const lite = useLiteMode()
+  const orb = useOrbState()
   const [afterPaint, setAfterPaint] = useState(false)
 
   useEffect(() => {
@@ -54,23 +60,33 @@ export default function ChatCore({
 
   return (
     <div
-      aria-hidden="true"
+      aria-label={`Nexus orb: ${orb.label}. ${orb.detail}`}
       className={`nx-chat-core${className ? ` ${className}` : ''}`}
       data-lite={lite.effective ? 'true' : undefined}
+      data-orb-state={orb.state}
       data-reduced-motion={reduced ? 'true' : undefined}
       data-testid={testId}
+      role="img"
+      title={orb.title}
     >
       {lite.effective ? (
-        <LiteOrb />
+        <LiteOrb state={orb.state} />
       ) : !afterPaint ? (
-        <CoreOrb />
+        <CoreOrb state={orb.state} />
       ) : (
-        <Suspense fallback={<CoreOrb />}>
-          <CoreFallbackBoundary>
-            <HoloCore key={reduced ? 'still' : 'live'} still={reduced} />
+        <Suspense fallback={<CoreOrb state={orb.state} />}>
+          <CoreFallbackBoundary state={orb.state}>
+            <HoloCore
+              key={reduced ? 'still' : 'live'}
+              state={orb.state}
+              still={reduced}
+            />
           </CoreFallbackBoundary>
         </Suspense>
       )}
+      <span className="nx-orb-state-label" data-testid="orb-state-label">
+        {orb.label}
+      </span>
     </div>
   )
 }

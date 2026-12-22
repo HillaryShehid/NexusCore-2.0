@@ -1,5 +1,9 @@
 import { RAILWAY_BACKEND_URL } from './backendConfig'
 import { isLiteModeEffective } from './liteMode'
+import {
+  reportOrbBackendReachable,
+  reportOrbBackendUnreachable,
+} from './orbState'
 import { readStored, setStorageScope, writeStored } from './storage'
 
 export type ChatRole = 'user' | 'assistant'
@@ -1243,9 +1247,12 @@ async function request<T>(
       })
       if (COLD_START_RETRY_STATUSES.has(candidate.status)) {
         if (attempt === maxAttempts - 1) {
+          reportOrbBackendUnreachable(wakingMessage)
           throw new ApiError(wakingMessage)
         }
       } else {
+        // Any real HTTP answer means the backend is reachable.
+        reportOrbBackendReachable()
         response = candidate
         break
       }
@@ -1258,11 +1265,11 @@ async function request<T>(
         throw cause
       }
       if (attempt === maxAttempts - 1) {
-        throw new ApiError(
-          customRetry
-            ? wakingMessage
-            : 'Cannot reach the Nexus backend. Check the backend address and that it is running. On a free host, the service may be waking up; try again in a few seconds.',
-        )
+        const failure = customRetry
+          ? wakingMessage
+          : 'Cannot reach the Nexus backend. Check the backend address and that it is running. On a free host, the service may be waking up; try again in a few seconds.'
+        reportOrbBackendUnreachable(failure)
+        throw new ApiError(failure)
       }
     } finally {
       if (timer !== undefined) clearTimeout(timer)

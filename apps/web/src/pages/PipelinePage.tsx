@@ -7,6 +7,7 @@ import {
   type PipelineJob,
   type PipelineSettings,
 } from '../lib/api'
+import { ingestOrbPipelineJobs, setOrbWork } from '../lib/orbState'
 import PageHeaderIcon from '../components/PageHeaderIcon'
 import { pipelinePage } from './destinations'
 
@@ -79,6 +80,7 @@ function PipelinePage() {
       setSettings(data.settings)
       setCapInput(String(data.settings.daily_send_cap))
       setJobs(data.jobs)
+      ingestOrbPipelineJobs(data.jobs)
       setError(null)
     } catch (cause) {
       setError(message(cause, 'Could not read the auto pipeline.'))
@@ -121,6 +123,7 @@ function PipelinePage() {
     setRunning(true)
     setNotice(null)
     setError(null)
+    setOrbWork('pipeline', 'Running a pipeline pass')
     try {
       await runPipelineNow()
       setNotice('Pipeline pass finished. Read the job log below.')
@@ -128,6 +131,7 @@ function PipelinePage() {
     } catch (cause) {
       setError(message(cause, 'Could not run the pipeline.'))
     } finally {
+      setOrbWork('pipeline', null)
       setRunning(false)
     }
   }

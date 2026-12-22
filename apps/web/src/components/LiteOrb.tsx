@@ -1,22 +1,70 @@
 import { useId } from 'react'
+import type { OrbState } from '../lib/orbState'
+
+/** Subtle static tints per state. Error is a soft amber, not a red alarm. */
+export const LITE_ORB_TINTS: Record<
+  OrbState,
+  { core: string; edge: string; halo: string; violet: string; ring: string }
+> = {
+  idle: {
+    core: '#5ff0d3',
+    edge: '#1b7a76',
+    halo: '#5ff0d3',
+    violet: '#8b7cf6',
+    ring: '#5ff0d3',
+  },
+  thinking: {
+    core: '#8ff7e6',
+    edge: '#2f9fa4',
+    halo: '#7ff2df',
+    violet: '#8bdcff',
+    ring: '#8fe6ff',
+  },
+  working: {
+    core: '#a9d8ff',
+    edge: '#4f62b8',
+    halo: '#9b8cf6',
+    violet: '#b7a8ff',
+    ring: '#9fb4ff',
+  },
+  error: {
+    core: '#f0d29a',
+    edge: '#8c7040',
+    halo: '#f2c97a',
+    violet: '#c7a56a',
+    ring: '#e7c98f',
+  },
+}
 
 /**
- * A light static orb for lite mode. It uses the same teal and violet palette
- * and the same box as the live orb, but it is one SVG with no animation loop
- * and no WebGL chunk.
+ * A light static orb for lite mode. It uses the same palette family and the
+ * same box as the live orb, hints at the shared state with a subtle tint, and
+ * has no animation loop and no WebGL chunk.
  */
-function LiteOrb({ className = '' }: { className?: string }) {
+function LiteOrb({
+  className = '',
+  state = 'idle',
+}: {
+  className?: string
+  state?: OrbState
+}) {
   const rawId = useId()
   const id = rawId.replace(/[^a-zA-Z0-9_-]/g, '')
   const halo = `${id}-halo`
   const core = `${id}-core`
   const violet = `${id}-violet`
+  const tint = LITE_ORB_TINTS[state]
 
   return (
-    <div aria-hidden="true" className={`core-orb core-orb-lite ${className}`.trim()}>
+    <div
+      aria-hidden="true"
+      className={`core-orb core-orb-lite${className ? ` ${className}` : ''}`}
+      data-state={state}
+    >
       <div className="core-orb-body">
         <svg
           className="lite-orb-svg"
+          data-state={state}
           data-testid="lite-orb"
           focusable="false"
           role="presentation"
@@ -25,19 +73,19 @@ function LiteOrb({ className = '' }: { className?: string }) {
         >
           <defs>
             <radialGradient id={halo} cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor="#5ff0d3" stopOpacity="0.34" />
-              <stop offset="55%" stopColor="#7ad4f4" stopOpacity="0.12" />
-              <stop offset="100%" stopColor="#7ad4f4" stopOpacity="0" />
+              <stop offset="0%" stopColor={tint.halo} stopOpacity="0.34" />
+              <stop offset="55%" stopColor={tint.violet} stopOpacity="0.12" />
+              <stop offset="100%" stopColor={tint.violet} stopOpacity="0" />
             </radialGradient>
             <radialGradient id={core} cx="36%" cy="32%" r="70%">
               <stop offset="0%" stopColor="#eafffa" />
-              <stop offset="34%" stopColor="#5ff0d3" />
-              <stop offset="68%" stopColor="#1b7a76" />
+              <stop offset="34%" stopColor={tint.core} />
+              <stop offset="68%" stopColor={tint.edge} />
               <stop offset="100%" stopColor="#0a1a1e" />
             </radialGradient>
             <radialGradient id={violet} cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor="#c7bcff" />
-              <stop offset="100%" stopColor="#8b7cf6" stopOpacity="0.2" />
+              <stop offset="0%" stopColor={tint.violet} />
+              <stop offset="100%" stopColor={tint.violet} stopOpacity="0.2" />
             </radialGradient>
           </defs>
           <circle cx="100" cy="100" fill={`url(#${halo})`} r="96" />
@@ -47,7 +95,7 @@ function LiteOrb({ className = '' }: { className?: string }) {
               cy="100"
               rx="80"
               ry="32"
-              stroke="#5ff0d3"
+              stroke={tint.ring}
               strokeOpacity="0.4"
               strokeWidth="1.2"
               transform="rotate(-18 100 100)"
@@ -57,7 +105,7 @@ function LiteOrb({ className = '' }: { className?: string }) {
               cy="100"
               rx="86"
               ry="30"
-              stroke="#7ad4f4"
+              stroke={tint.violet}
               strokeOpacity="0.42"
               strokeWidth="1.2"
               transform="rotate(46 100 100)"
@@ -67,7 +115,7 @@ function LiteOrb({ className = '' }: { className?: string }) {
               cy="100"
               rx="30"
               ry="82"
-              stroke="#5ff0d3"
+              stroke={tint.ring}
               strokeOpacity="0.26"
               strokeWidth="1.2"
               transform="rotate(24 100 100)"

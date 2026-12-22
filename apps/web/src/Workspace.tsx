@@ -7,6 +7,7 @@ import CommandBar from './components/CommandBar'
 import CommandPalette from './components/CommandPalette'
 import MobileNav from './components/MobileNav'
 import NexusDock from './components/NexusDock'
+import OrbStateWatcher from './components/OrbStateWatcher'
 import { TourProvider } from './components/AppTour'
 import { useAuth } from './lib/auth'
 import { syncLiteAccount } from './lib/liteMode'
@@ -175,6 +176,7 @@ export function AppLayout({
       <div
         className={`nx-app${demo ? ' demo-shell' : ''}${chatHome ? ' nx-app-chat' : ''}`}
       >
+        <OrbStateWatcher />
         <a className="nx-skip-link" href="#main">
           Skip to content
         </a>

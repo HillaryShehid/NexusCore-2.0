@@ -23,6 +23,7 @@ import {
   type Website,
 } from '../lib/api'
 import { describeModel, useModelStatus } from '../lib/useModelStatus'
+import { useOrbState } from '../lib/orbState'
 import { supportsViewTransition } from '../lib/paths'
 import { useTour } from '../components/AppTour'
 import Icon from '../components/Icon'
@@ -75,6 +76,7 @@ function OverviewPage() {
   const vt = supportsViewTransition()
   const { status, failed } = useModelStatus()
   const model = describeModel(status, failed)
+  const orb = useOrbState()
   const name = useDisplayName()
   const [summary, setSummary] = useState<CallSummary | null>(null)
   const [calls, setCalls] = useState<CallRecord[]>([])
@@ -248,8 +250,8 @@ function OverviewPage() {
           <div className="nx-overview-core-stage">
             <div className="nx-core-stage-head">
               <span className="nx-core-stage-title">
-                <span className={`dot ${model.live ? 'dot-live' : 'dot-idle'}`} />
-                Nexus core
+                <span className={`dot ${orb.state !== 'idle' || model.live ? 'dot-live' : 'dot-idle'}`} />
+                Nexus core · {orb.label}
               </span>
               <span className="nx-core-stage-meta">Drag · tilt · poke</span>
             </div>
@@ -257,7 +259,7 @@ function OverviewPage() {
               <span className="nx-core-stage-slot-label">Core bay</span>
             </div>
             <div className="nx-core-stage-foot">
-              <span>{model.live ? 'Link live' : 'Core on standby'}</span>
+              <span title={orb.detail}>{orb.detail}</span>
               <button
                 className="nx-core-reset"
                 onClick={() => setOrbReset((value) => value + 1)}

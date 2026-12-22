@@ -36,8 +36,12 @@ import {
   NEXUS_ASK_EVENT,
   NEXUS_FOCUS_COMPOSER_EVENT,
   NEXUS_NEW_CHAT_EVENT,
-  publishNexusActivity,
 } from '../lib/nexusBus'
+import {
+  publishOrbChatActivity,
+  reportOrbReplyResult,
+  useOrbState,
+} from '../lib/orbState'
 import ChatCore from './ChatCore'
 import ChatComposer from './nexus/ChatComposer'
 import ChatHeader from './nexus/ChatHeader'
@@ -73,6 +77,7 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
   const displayName = useDisplayName()
   const accountTimezone = useAccountTimezone()
   const lite = useLiteMode()
+  const orb = useOrbState()
   const {
     notificationPermission,
     pushState,
@@ -153,9 +158,9 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
   const scroller = useRef<HTMLDivElement | null>(null)
   const filePicker = useRef<HTMLInputElement | null>(null)
 
-  // The docked mini orb mirrors the live chat state on every screen.
+  // The shared orb store mirrors the live chat state on every screen.
   useEffect(() => {
-    publishNexusActivity({
+    publishOrbChatActivity({
       state: listening ? 'listening' : speaking ? 'speaking' : sending ? 'thinking' : 'idle',
       note: listening
         ? 'Listening for your voice…'
@@ -169,7 +174,7 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
 
   useEffect(
     () => () => {
-      publishNexusActivity({ state: 'idle', note: null })
+      publishOrbChatActivity({ state: 'idle', note: null })
     },
     [],
   )
@@ -776,6 +781,8 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
     setError(null)
     setInput('')
     setImageError(null)
+    // A new send clears the previous reply failure; this one is now thinking.
+    reportOrbReplyResult(true)
     setSending(true)
     // A poll that overlaps a failed send can find the same user message in
     // the database. Negative ids mark the optimistic copy so it can be removed.
@@ -819,6 +826,7 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
         },
       ])
       setMode(reply.source)
+      reportOrbReplyResult(true)
       if (speak) {
         speakReply(reply.reply)
       }
@@ -839,6 +847,7 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
           writeStored(CONVERSATION_STORAGE_KEY, caught.conversationId)
         }
         setError(caught.message)
+        reportOrbReplyResult(false, caught.message)
         if (caught.retryAfter && caught.retryAfter > 0) {
           setRetryLeft(caught.retryAfter)
           setRetryAt(Date.now() + caught.retryAfter * 1000)
@@ -846,7 +855,9 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
           setRetryAt(null)
         }
       } else {
-        setError('Something went wrong sending that message.')
+        const failed = 'Something went wrong sending that message.'
+        setError(failed)
+        reportOrbReplyResult(false, failed)
         setRetryAt(null)
       }
     } finally {
@@ -911,6 +922,7 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
     setMessages([])
     setMode(null)
     setReturnedLate(null)
+    reportOrbReplyResult(true)
     setError(null)
     setRetryAt(null)
     setRetryLeft(0)
@@ -1114,7 +1126,9 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
           aria-expanded={open}
           aria-label="Nexus assistant"
           className="nexus-orb-button"
+          data-state={orb.state}
           onClick={togglePanel}
+          title={orb.title}
           type="button"
         >
           <span aria-hidden="true" className="nexus-orb-rings">

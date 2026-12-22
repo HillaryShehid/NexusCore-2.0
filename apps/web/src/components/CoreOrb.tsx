@@ -1,6 +1,18 @@
-function CoreOrb({ className = '' }: { className?: string }) {
+import type { OrbState } from '../lib/orbState'
+
+function CoreOrb({
+  className = '',
+  state = 'idle',
+}: {
+  className?: string
+  state?: OrbState
+}) {
   return (
-    <div aria-hidden="true" className={`core-orb ${className}`.trim()}>
+    <div
+      aria-hidden="true"
+      className={`core-orb ${className}`.trim()}
+      data-state={state}
+    >
       <div className="core-orb-body">
         <span className="core-orb-ring core-orb-ring-a" />
         <span className="core-orb-ring core-orb-ring-b" />

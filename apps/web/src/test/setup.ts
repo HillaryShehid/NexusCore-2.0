@@ -3,6 +3,7 @@ import '@testing-library/jest-dom/vitest'
 import { afterEach } from 'vitest'
 import { clearAuthToken, resetConversationCache } from '../lib/api'
 import { resetLiteModeForTests } from '../lib/liteMode'
+import { resetOrbStateForTests } from '../lib/orbState'
 
 // Lazy routes and parallel test files can exceed the default 1s find timeout
 // on a busy machine; keep the real async assertions but allow them to settle.
@@ -61,4 +62,5 @@ afterEach(() => {
   clearAuthToken()
   resetConversationCache()
   resetLiteModeForTests()
+  resetOrbStateForTests()
 })

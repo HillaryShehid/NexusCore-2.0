@@ -45,6 +45,7 @@ import {
   replaceEditableText,
   type EditableTextBlock,
 } from '../lib/siteHtml'
+import { setOrbWork } from '../lib/orbState'
 import { builderPage, websitesPage } from '../pages/destinations'
 import { runSiteCheck, type SiteCheckResult } from '../lib/siteCheck'
 import { runSiteReview } from '../lib/siteReview'
@@ -416,6 +417,27 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
   const openTokenRef = useRef(0)
   const checkTokenRef = useRef(0)
   const kindTouchedRef = useRef(false)
+
+  // Publish the real build and edit work to the shared orb store.
+  useEffect(() => {
+    if (building) {
+      setOrbWork(
+        'builder',
+        buildStage === 'rendering'
+          ? 'Reviewing the build'
+          : buildStage === 'reviewing'
+            ? 'Polishing the build'
+            : 'Building a page',
+      )
+      return () => setOrbWork('builder', null)
+    }
+    if (busyAction) {
+      setOrbWork('builder', 'Updating the page')
+      return () => setOrbWork('builder', null)
+    }
+    setOrbWork('builder', null)
+    return undefined
+  }, [building, buildStage, busyAction])
 
   const editableBlocks = useMemo(
     () =>
