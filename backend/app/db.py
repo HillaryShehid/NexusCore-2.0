@@ -1037,6 +1037,35 @@ CREATE TABLE IF NOT EXISTS money_jobs (
 
 CREATE INDEX IF NOT EXISTS idx_money_jobs_day
     ON money_jobs (day, id DESC);
+
+-- Watch mode: pages, GitHub repos and the shared mailbox. One row per watch.
+-- Text snapshots hold readable page text only, never raw HTML or mail bodies.
+CREATE TABLE IF NOT EXISTS watch_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('page', 'repo', 'mailbox')),
+    name TEXT NOT NULL,
+    value TEXT NOT NULL,
+    interval_key TEXT NOT NULL DEFAULT '1h'
+        CHECK (interval_key IN ('15m', '1h', 'daily')),
+    enabled INTEGER NOT NULL DEFAULT 1,
+    baseline_set INTEGER NOT NULL DEFAULT 0,
+    fingerprint TEXT NOT NULL DEFAULT '',
+    baseline_text TEXT NOT NULL DEFAULT '',
+    state_json TEXT NOT NULL DEFAULT '{}',
+    last_checked_at TEXT NOT NULL DEFAULT '',
+    last_changed_at TEXT NOT NULL DEFAULT '',
+    last_change_text TEXT NOT NULL DEFAULT '',
+    last_error TEXT NOT NULL DEFAULT '',
+    failure_count INTEGER NOT NULL DEFAULT 0,
+    paused INTEGER NOT NULL DEFAULT 0,
+    paused_notice_sent INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_watch_items_user
+    ON watch_items (user_id, id DESC);
 """
 
 

@@ -16,6 +16,7 @@ from app.db import LOCAL_OWNER_NAME, connect, name_from_email
 from app.services.auth_store import UserStore
 from app.services.memory_store import MemoryStore
 from app.services.money_guard import MAX_LIMIT_CENTS, MoneyGuard
+from app.services.watch_mode import WatchError, WatchStore
 
 
 def _no_store(response: Response) -> None:
@@ -184,6 +185,89 @@ def set_money_state(
         job_limit_cents=payload.job_limit_cents,
     )
     return AdminMoneyState(**state)
+
+
+class WatchIn(BaseModel):
+    kind: str = Field(min_length=1, max_length=20)
+    value: str = Field(default="", max_length=2048)
+    name: str = Field(default="", max_length=120)
+    interval: str = Field(default="1h", max_length=20)
+
+
+class WatchToggleIn(BaseModel):
+    enabled: bool
+
+
+class WatchOut(BaseModel):
+    id: int
+    kind: str
+    name: str
+    value: str
+    interval: str
+    enabled: bool
+    paused: bool = False
+    baseline_set: bool = False
+    last_checked_at: str = ""
+    last_changed_at: str = ""
+    last_change_text: str = ""
+    last_error: str = ""
+    failure_count: int = 0
+    created_at: str
+    updated_at: str = ""
+
+
+@router.get("/watches", response_model=list[WatchOut])
+def list_watches(
+    admin: AuthUser = Depends(get_admin_user),
+    store: UserStore = Depends(get_user_store),
+) -> list[WatchOut]:
+    return [
+        WatchOut(**row)
+        for row in WatchStore(store.path).list_watches(admin.id)
+    ]
+
+
+@router.post("/watches", response_model=WatchOut, status_code=201)
+def add_watch(
+    payload: WatchIn,
+    admin: AuthUser = Depends(get_admin_user),
+    store: UserStore = Depends(get_user_store),
+) -> WatchOut:
+    try:
+        row = WatchStore(store.path).add_watch(
+            admin.id,
+            kind=payload.kind,
+            value=payload.value,
+            name=payload.name,
+            interval=payload.interval,
+        )
+    except WatchError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return WatchOut(**row)
+
+
+@router.patch("/watches/{watch_id}", response_model=WatchOut)
+def toggle_watch(
+    watch_id: int,
+    payload: WatchToggleIn,
+    admin: AuthUser = Depends(get_admin_user),
+    store: UserStore = Depends(get_user_store),
+) -> WatchOut:
+    row = WatchStore(store.path).set_enabled(watch_id, admin.id, payload.enabled)
+    if row is None:
+        raise HTTPException(status_code=404, detail="That watch is not in your account.")
+    return WatchOut(**row)
+
+
+@router.delete("/watches/{watch_id}", status_code=204)
+def remove_watch(
+    watch_id: int,
+    admin: AuthUser = Depends(get_admin_user),
+    store: UserStore = Depends(get_user_store),
+) -> Response:
+    if not WatchStore(store.path).delete_watch(watch_id, admin.id):
+        raise HTTPException(status_code=404, detail="That watch is not in your account.")
+    return Response(status_code=204)
 
 
 @router.get("/memory", response_model=AdminMemoryState)

@@ -123,6 +123,34 @@ export type MoneyLimitsInput = {
   job_limit_cents?: number
 }
 
+export type WatchKind = 'page' | 'repo' | 'mailbox'
+export type WatchInterval = '15m' | '1h' | 'daily'
+
+export type WatchItem = {
+  id: number
+  kind: WatchKind
+  name: string
+  value: string
+  interval: WatchInterval
+  enabled: boolean
+  paused: boolean
+  baseline_set: boolean
+  last_checked_at: string
+  last_changed_at: string
+  last_change_text: string
+  last_error: string
+  failure_count: number
+  created_at: string
+  updated_at: string
+}
+
+export type WatchInput = {
+  kind: WatchKind
+  value: string
+  name?: string
+  interval: WatchInterval
+}
+
 export type Memory = {
   id: number
   fact: string
@@ -2001,6 +2029,30 @@ export function saveAdminMoney(input: MoneyLimitsInput): Promise<AdminMoneyState
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   })
+}
+
+export function getAdminWatches(): Promise<WatchItem[]> {
+  return request<WatchItem[]>('/api/admin/watches')
+}
+
+export function addAdminWatch(input: WatchInput): Promise<WatchItem> {
+  return request<WatchItem>('/api/admin/watches', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+}
+
+export function setAdminWatchEnabled(id: number, enabled: boolean): Promise<WatchItem> {
+  return request<WatchItem>(`/api/admin/watches/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled }),
+  })
+}
+
+export function removeAdminWatch(id: number): Promise<void> {
+  return request<void>(`/api/admin/watches/${id}`, { method: 'DELETE' })
 }
 
 export function getGreeting(): Promise<Greeting> {

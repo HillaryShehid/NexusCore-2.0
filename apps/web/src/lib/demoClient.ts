@@ -66,6 +66,7 @@ import type {
   ThreadMember,
   ThreadMessage,
   ThreadSummary,
+  WatchItem,
 } from './api'
 import { demoBuiltSiteHtml, demoBuiltSiteTitle } from './demoBuiltSite'
 import { setStorageScope } from './storage'
@@ -103,6 +104,8 @@ let demoMemoryEnabled = true
 let demoPersonalMemoryEnabled = true
 let demoMoneyMonthlyLimitCents = 500
 let demoMoneyJobLimitCents = 100
+let demoWatches: WatchItem[] = []
+let demoWatchSeq = 1
 
 export function resetDemoState(): void {
   state = createDemoState()
@@ -120,6 +123,8 @@ export function resetDemoState(): void {
   demoPersonalMemoryEnabled = true
   demoMoneyMonthlyLimitCents = 500
   demoMoneyJobLimitCents = 100
+  demoWatches = []
+  demoWatchSeq = 1
 }
 
 function seedDemoApiKeys(): RouterApiKey[] {
@@ -3431,6 +3436,73 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
       if (method === 'PUT') {
         demoMemoryEnabled = payload.enabled !== false
         return memoryState()
+      }
+    }
+    if (id === 'watches') {
+      if (!sub && method === 'GET') {
+        return demoWatches
+      }
+      if (!sub && method === 'POST') {
+        const kind = text(payload.kind)
+        const value = text(payload.value).trim()
+        if (kind !== 'page' && kind !== 'repo' && kind !== 'mailbox') {
+          fail('Choose a page, a GitHub repo, or a mailbox.')
+        }
+        if (kind !== 'mailbox' && !value) {
+          fail(kind === 'page' ? 'Enter a page URL.' : 'Enter a GitHub repo as owner/name.')
+        }
+        const intervalRaw = text(payload.interval)
+        const interval =
+          intervalRaw === '15m' || intervalRaw === '1h' || intervalRaw === 'daily'
+            ? intervalRaw
+            : '1h'
+        const fallbackName =
+          kind === 'repo'
+            ? value
+            : kind === 'mailbox'
+              ? 'AgentMail inbox'
+              : value.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/$/, '')
+        const stamp = nowIso()
+        const created: WatchItem = {
+          id: demoWatchSeq++,
+          kind,
+          name: (text(payload.name).trim() || fallbackName || 'Watch').slice(0, 120),
+          value: kind === 'mailbox' ? 'tzhhmsites@agentmail.to' : value,
+          interval,
+          enabled: true,
+          paused: false,
+          baseline_set: false,
+          last_checked_at: '',
+          last_changed_at: '',
+          last_change_text: '',
+          last_error: '',
+          failure_count: 0,
+          created_at: stamp,
+          updated_at: stamp,
+        }
+        demoWatches = [created, ...demoWatches]
+        return created
+      }
+      if (sub) {
+        const index = demoWatches.findIndex((item) => String(item.id) === sub)
+        if (index < 0) notFound('watch')
+        const current = demoWatches[index]
+        if (method === 'PATCH') {
+          const next: WatchItem = {
+            ...current,
+            enabled: payload.enabled !== false,
+            paused: false,
+            failure_count: 0,
+            last_error: '',
+            updated_at: nowIso(),
+          }
+          demoWatches[index] = next
+          return next
+        }
+        if (method === 'DELETE') {
+          demoWatches.splice(index, 1)
+          return undefined
+        }
       }
     }
     if (id === 'accounts' && sub && parts[4] === 'conversations' && method === 'GET') {

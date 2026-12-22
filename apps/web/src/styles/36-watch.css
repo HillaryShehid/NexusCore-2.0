@@ -1,0 +1,324 @@
+/* ==========================================================================
+   36 - Watch mode
+   Calm teal controls for the owner watch card: page, repo and mailbox rows,
+   on/off switches, Remove buttons and the Add a watch form. No animation.
+   ========================================================================== */
+
+.owner-watch-card {
+  margin: 0 0 12px;
+  padding: 12px;
+  border: 1px solid var(--line-soft, rgba(255, 255, 255, 0.08));
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.02);
+  min-width: 0;
+}
+
+.owner-watch-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.owner-watch-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: #e6f3f1;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.owner-watch-icon {
+  flex: 0 0 auto;
+  color: #9fded2;
+}
+
+.owner-watch-lede {
+  margin: 4px 0 0;
+  max-width: 62ch;
+  color: #93a8a5;
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.owner-watch-tag {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border: 1px solid rgba(95, 240, 211, 0.26);
+  border-radius: 999px;
+  background: rgba(95, 240, 211, 0.06);
+  color: #9fded2;
+  font-family: var(--mono);
+  font-size: 8.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.owner-watch-section {
+  margin-top: 4px;
+  min-width: 0;
+}
+
+.owner-watch-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.owner-watch-subtitle {
+  margin: 0;
+  color: #c9d9d7;
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.owner-watch-help,
+.owner-watch-note {
+  margin: 2px 0 0;
+  color: #829693;
+  font-size: 10.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.owner-watch-note {
+  margin: 8px 0 0;
+}
+
+.owner-watch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.owner-watch-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px 12px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--line-soft, rgba(255, 255, 255, 0.08));
+  border-radius: 12px;
+  background: rgba(7, 16, 18, 0.42);
+}
+
+.owner-watch-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.owner-watch-name {
+  color: #dbe9e7;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.owner-watch-meta {
+  color: #829693;
+  font-size: 10px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.owner-watch-change {
+  color: #c6d5d3;
+  font-size: 10.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.owner-watch-warn {
+  color: #d8c7a0;
+  font-size: 10px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.owner-watch-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.owner-watch-switch,
+.owner-watch-remove,
+.owner-watch-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.owner-watch-switch {
+  min-width: 62px;
+  border: 1px solid rgba(190, 204, 208, 0.24);
+  background: rgba(255, 255, 255, 0.03);
+  color: #aebdc1;
+}
+
+.owner-watch-switch-on {
+  border-color: rgba(95, 240, 211, 0.36);
+  background: rgba(95, 240, 211, 0.12);
+  color: #d9f7f1;
+}
+
+.owner-watch-remove {
+  border: 1px solid rgba(190, 204, 208, 0.2);
+  background: transparent;
+  color: #aebdc1;
+}
+
+.owner-watch-add {
+  width: 100%;
+  border: 1px solid rgba(95, 240, 211, 0.34);
+  background: rgba(95, 240, 211, 0.12);
+  color: #d9f7f1;
+}
+
+.owner-watch-switch:hover:not(:disabled),
+.owner-watch-add:hover:not(:disabled) {
+  border-color: rgba(95, 240, 211, 0.55);
+  background: rgba(95, 240, 211, 0.18);
+}
+
+.owner-watch-remove:hover:not(:disabled) {
+  border-color: rgba(190, 204, 208, 0.42);
+  color: #dbe9e7;
+}
+
+.owner-watch-switch:disabled,
+.owner-watch-remove:disabled,
+.owner-watch-add:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.owner-watch-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft, rgba(255, 255, 255, 0.08));
+  min-width: 0;
+}
+
+.owner-watch-form-title {
+  grid-column: 1 / -1;
+}
+
+.owner-watch-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  color: #aebdc1;
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+.owner-watch-field input,
+.owner-watch-field select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--line-soft, rgba(255, 255, 255, 0.12));
+  border-radius: 10px;
+  background: rgba(7, 16, 18, 0.6);
+  color: #dbe9e7;
+  font: inherit;
+  font-size: 12px;
+}
+
+.owner-watch-field input {
+  font-family: var(--mono);
+}
+
+.owner-watch-field input::placeholder {
+  color: #607472;
+}
+
+.owner-watch-field input:focus,
+.owner-watch-field select:focus {
+  outline: 2px solid rgba(95, 240, 211, 0.35);
+  outline-offset: 1px;
+}
+
+.owner-watch-form-help {
+  grid-column: 1 / -1;
+}
+
+.owner-watch-add {
+  grid-column: 1 / -1;
+}
+
+.owner-watch-error {
+  margin: 8px 0 0;
+  color: #ffb4a8;
+  font-size: 10.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.lite-mode .owner-watch-card,
+.lite-mode .owner-watch-row {
+  border-radius: 0;
+  background: transparent;
+}
+
+.lite-mode .owner-watch-switch,
+.lite-mode .owner-watch-remove,
+.lite-mode .owner-watch-add {
+  box-shadow: none;
+}
+
+@media (max-width: 420px) {
+  .owner-watch-card {
+    padding: 10px;
+  }
+
+  .owner-watch-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .owner-watch-row-actions {
+    justify-content: stretch;
+  }
+
+  .owner-watch-row-actions > button {
+    flex: 1 1 110px;
+  }
+
+  .owner-watch-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -343,6 +343,7 @@ def _run_pass(
         "drafts": 0,
         "built_sites": 0,
         "payments": 0,
+        "watches": 0,
         "errors": 0,
     }
     did: list[str] = []
@@ -1290,6 +1291,23 @@ def _run_pass(
                 )
 
     guard("money", "money", check_money)
+
+    # --------------------------------------------------------------- watches
+    def check_watches() -> None:
+        from app.services.watch_mode import run_due_watches
+
+        results = run_due_watches(
+            path,
+            now=moment,
+            notice_store=store,
+        )
+        checked["watches"] = len(results)
+        for result in results:
+            notice_line = result.get("notice")
+            if notice_line:
+                did.append(str(notice_line))
+
+    guard("watches", "watches", check_watches)
 
     # --------------------------------------------------------------- errors
     def check_errors() -> None:
