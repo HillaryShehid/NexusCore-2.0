@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import RouterPage from './RouterPage'
+import { MODEL_CHECK_REPORT } from '../lib/modelCheckReport'
 import type {
   RouterCatalogProvider,
   RouterKey,
@@ -900,6 +901,12 @@ describe('Router page', () => {
     expect(within(counts).getByText('2 active')).toBeInTheDocument()
     expect(within(counts).getByText('One key can give many models.')).toBeInTheDocument()
     expect(within(counts).getByText('Models unknown for 1 entry.')).toBeInTheDocument()
+    const modelCheck = within(counts).getByTestId('model-check-summary')
+    const summary = MODEL_CHECK_REPORT.summary
+    expect(modelCheck).toHaveTextContent(`${summary.keys_answered} keys answered`)
+    expect(modelCheck).toHaveTextContent(`${summary.models_answered} models answered`)
+    expect(modelCheck).toHaveTextContent(`${summary.models_failed} failed`)
+    expect(modelCheck).toHaveTextContent(`${summary.models_not_tested} not tested`)
 
     const breakdown = await screen.findByTestId('pool-key-breakdown')
     const groqRow = within(breakdown).getByText('Groq').closest('li') as HTMLElement

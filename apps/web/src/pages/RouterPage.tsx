@@ -42,6 +42,7 @@ import RouterRequestsPanel from '../components/RouterRequestsPanel'
 import RouterSyncPanel from '../components/RouterSyncPanel'
 import RouterTaskCombos from '../components/RouterTaskCombos'
 import { prefersReducedMotion } from '../lib/motion'
+import { MODEL_CHECK_REPORT } from '../lib/modelCheckReport'
 import { litePollMs, useLiteMode } from '../lib/liteMode'
 import {
   FREE_PROVIDERS,
@@ -598,6 +599,7 @@ export default function RouterPage() {
   const keylessRows = stats?.keyless ?? []
   const totalModels = stats?.total_models ?? 0
   const unknownModelKeys = stats?.unknown_model_keys ?? 0
+  const modelCheck = MODEL_CHECK_REPORT.summary
   const totalModelsLabel =
     totalModels === 0 && unknownModelKeys > 0
       ? 'Models unknown'
@@ -838,6 +840,14 @@ export default function RouterPage() {
                 <span>Active keys</span>
                 <strong>{stats ? `${stats.active_keys} active` : '—'}</strong>
               </div>
+              <div className="router-pool-count">
+                <span>Keys answered</span>
+                <strong>{modelCheck.keys_answered} answered</strong>
+              </div>
+              <div className="router-pool-count">
+                <span>Models answered</span>
+                <strong>{modelCheck.models_answered} answered</strong>
+              </div>
               {unknownModelKeys > 0 && totalModels > 0 && (
                 <p className="router-pool-unknown">
                   Models unknown for {unknownModelKeys}{' '}
@@ -845,6 +855,11 @@ export default function RouterPage() {
                 </p>
               )}
               <p className="router-pool-note">One key can give many models.</p>
+              <p className="router-pool-note" data-testid="model-check-summary">
+                Last real model check: {modelCheck.keys_answered} keys answered,{' '}
+                {modelCheck.models_answered} models answered. {modelCheck.models_failed}{' '}
+                failed, {modelCheck.models_not_tested} not tested.
+              </p>
             </div>
 
             {poolBreakdown.length > 0 && (
