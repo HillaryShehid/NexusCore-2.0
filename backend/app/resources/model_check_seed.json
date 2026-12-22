@@ -1,0 +1,726 @@
+{
+  "generated_at": "2026-12-22T09:57:31+00:00",
+  "prompt": "say ok",
+  "timeout_seconds": 4.0,
+  "summary": {
+    "keys_total": 0,
+    "keys_answered": 0,
+    "keyless_routes_total": 4,
+    "keyless_routes_answered": 3,
+    "models_total": 74,
+    "models_answered": 23,
+    "models_failed": 26,
+    "models_not_tested": 25
+  },
+  "rows": [
+    {
+      "provider": "pollinations",
+      "provider_name": "Pollinations",
+      "key_kind": "keyless",
+      "key_id": "keyless_pollinations",
+      "key_label": "Pollinations (keyless)",
+      "models_total": 1,
+      "models_answered": 0,
+      "models_failed": 1,
+      "models_not_tested": 0,
+      "results": [
+        {
+          "model": "openai",
+          "provider": "pollinations",
+          "provider_name": "Pollinations",
+          "status": "failed",
+          "reason": "The provider rejected the request (HTTP 400).",
+          "latency_ms": 337
+        }
+      ]
+    },
+    {
+      "provider": "aihorde",
+      "provider_name": "AI Horde",
+      "key_kind": "keyless",
+      "key_id": "keyless_aihorde",
+      "key_label": "AI Horde (keyless)",
+      "models_total": 22,
+      "models_answered": 1,
+      "models_failed": 21,
+      "models_not_tested": 0,
+      "results": [
+        {
+          "model": "koboldcpp/Apertus-v1.5-8B",
+          "provider": "aihorde",
+          "provider_name": "AI Horde",
+          "status": "failed",
+          "reason": "The provider did not answer in time.",
+          "latency_ms": 4608
+        },
+        {
+          "model": "koboldcpp/Qwen3-1.7B",
+          "provider": "aihorde",
+          "provider_name": "AI Horde",
+          "status": "failed",
+          "reason": "The provider had a server error (HTTP 503).",
+          "latency_ms": 979
+        },
+        {
+          "model": "koboldcpp/Gemma-4-E4B-it-Ultra-Uncensored-Heretic",
+          "provider": "aihorde",
+          "provider_name": "AI Horde",
+          "status": "failed",
+          "reason": "The provider did not answer in time.",
+          "latency_ms": 4815
+        },
+        {
+          "model": "koboldcpp/L3-8B-Lunaris-v1.i1-Q4_K_M",
+          "provider": "aihorde",
+          "provider_name": "AI Horde",
+          "status": "failed",
+          "reason": "The provider did not answer in time.",
+          "latency_ms": 4563
+        },
+        {
+          "model": "koboldcpp/L3-8B-Stheno-v3.2",
+          "provider": "aihorde",
+          "provider_name": "AI Horde",
+          "status": "failed",
+          "reason": "The provider did not answer in time.",
+          "latency_ms": 4505
+        },
+        {
+          "model": "koboldcpp/L3-Super-Nova-RP-8B",
+          "provider": "aihorde",
+          "provider_name": "AI Horde",
+          "status": "failed",
+          "reason": "The provider had a server error (HTTP 503).",
+          "latency_ms": 1015
+        },
+        {
+          "model": "koboldcpp/LFM3-1.7B-Q8_0.gguf",
+          "provider": "aihorde",
+          "provider_name": "AI Horde",
+          "status": "failed",
+          "reason": "The model was not found at this provider (HTTP 404).",
+          "latency_ms": 3669
+        },
+        {
+          "model": "koboldcpp/Llama-3-Lumimaid-8B-v0.1",
+          "provider": "aihorde",
+          "provider_name": "AI Horde",
+          "status": "failed",
+          "reason": "The provider did not answer in time.",
+          "latency_ms": 4688
+        },
+        {
+          "model": "koboldcpp/Llama-3.2-1B-Instruct",
+          "provider": "aihorde",
+          "provider_name": "AI Horde",
+          "status": "failed",
+          "reason": "The provider had a server error (HTTP 503).",
+          "latency_ms": 1285
+        },
+        {
+          "model": "koboldcpp/Llama-3.2-3B-Instruct",
+          "provider": "aihorde",
+          "provider_name": "AI Horde",
+          "status": "failed",
+          "reason": "The provider did not answer in time.",
+          "latency_ms": 4632
+        },
+        {
+          "model": "koboldcpp/Mistral-Small-24B-Instruct-2501-IQ4_XS",
+          "provider": "aihorde",
+          "provider_name": "AI Horde",
+          "status": "failed",
+          "reason": "The provider had a server error (HTTP 503).",
+          "latency_ms": 1130
+        },
+        {
+          "model": "koboldcpp/Qwen2.5-0.5B-Instruct",
+          "provider": "aihorde",
+          "provider_name": "AI Horde",
+          "status": "failed",
+          "reason": "The provider did not answer in time.",
+          "latency_ms": 4422
+        },
+        {
+          "model": "koboldcpp/Qwen2.5-1.5B-Instruct",
+          "provider": "aihorde",
+          "provider_name": "AI Horde",
+          "status": "failed",
+          "reason": "The provider did not answer in time.",
+          "latency_ms": 4882
+        },
+        {
+          "model": "koboldcpp/Qwen3-Coder-Next",
+          "provider": "aihorde",
+          "provider_name": "AI Horde",
+          "status": "failed",
+          "reason": "The provider had a server error (HTTP 503).",
+          "latency_ms": 713
+        },
+        {
+          "model": "koboldcpp/RPBizkit-Gemma4-v2-26B-A4B",
+          "provider": "aihorde",
+          "provider_name": "AI Horde",
+          "status": "failed",
+          "reason": "The provider did not answer in time.",
+          "latency_ms": 4380
+        },
+        {
+          "model": "koboldcpp/debug-Gemma-4-E2B-it-ARA-Abliterated.i1",
+          "provider": "aihorde",
+          "provider_name": "AI Horde",
+          "status": "failed",
+          "reason": "The provider did not answer in time.",
+          "latency_ms": 4397
+        },
+        {
+          "model": "koboldcpp/debug-Vesper-26B-A4B-Nocturne.i1-Q4_K_M_hb16",
+          "provider": "aihorde",
+          "provider_name": "AI Horde",
+          "status": "failed",
+          "reason": "The provider did not answer in time.",
+          "latency_ms": 4395
+        },
+        {
+          "model": "koboldcpp/gemma-4-12B-it",
+          "provider": "aihorde",
+          "provider_name": "AI Horde",
+          "status": "failed",
+          "reason": "The provider had a server error (HTTP 503).",
+          "latency_ms": 1659
+        },
+        {
+          "model": "koboldcpp/gemma-4-E4B-it",
+          "provider": "aihorde",
+          "provider_name": "AI Horde",
+          "status": "answered",
+          "reason": null,
+          "latency_ms": 2911
+        },
+        {
+          "model": "koboldcpp/hamzah0asadullah/Schauspieler-1B",
+          "provider": "aihorde",
+          "provider_name": "AI Horde",
+          "status": "failed",
+          "reason": "The model was not found at this provider (HTTP 404).",
+          "latency_ms": 1225
+        },
+        {
+          "model": "koboldcpp/koboldcpp",
+          "provider": "aihorde",
+          "provider_name": "AI Horde",
+          "status": "failed",
+          "reason": "The model was not found at this provider (HTTP 404).",
+          "latency_ms": 1072
+        },
+        {
+          "model": "koboldcpp/mini-magnum-12b-v1.1",
+          "provider": "aihorde",
+          "provider_name": "AI Horde",
+          "status": "failed",
+          "reason": "The provider did not answer in time.",
+          "latency_ms": 4529
+        }
+      ]
+    },
+    {
+      "provider": "kilo",
+      "provider_name": "Kilo Gateway",
+      "key_kind": "keyless",
+      "key_id": "keyless_kilo",
+      "key_label": "Kilo Gateway (keyless)",
+      "models_total": 8,
+      "models_answered": 5,
+      "models_failed": 3,
+      "models_not_tested": 0,
+      "results": [
+        {
+          "model": "kilo-auto/free",
+          "provider": "kilo",
+          "provider_name": "Kilo Gateway",
+          "status": "answered",
+          "reason": null,
+          "latency_ms": 583
+        },
+        {
+          "model": "nvidia/nemotron-3.5-lightning:free",
+          "provider": "kilo",
+          "provider_name": "Kilo Gateway",
+          "status": "failed",
+          "reason": "The provider did not answer in time.",
+          "latency_ms": 4124
+        },
+        {
+          "model": "recursive/flint-v1.1:free",
+          "provider": "kilo",
+          "provider_name": "Kilo Gateway",
+          "status": "failed",
+          "reason": "The provider did not answer in time.",
+          "latency_ms": 4056
+        },
+        {
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "provider": "kilo",
+          "provider_name": "Kilo Gateway",
+          "status": "answered",
+          "reason": null,
+          "latency_ms": 1356
+        },
+        {
+          "model": "liquid/lfm-3-1.7b:free",
+          "provider": "kilo",
+          "provider_name": "Kilo Gateway",
+          "status": "answered",
+          "reason": null,
+          "latency_ms": 1004
+        },
+        {
+          "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+          "provider": "kilo",
+          "provider_name": "Kilo Gateway",
+          "status": "answered",
+          "reason": null,
+          "latency_ms": 1392
+        },
+        {
+          "model": "upstage/solar-mini-4-5-free",
+          "provider": "kilo",
+          "provider_name": "Kilo Gateway",
+          "status": "answered",
+          "reason": null,
+          "latency_ms": 601
+        },
+        {
+          "model": "~recursive/flint-latest:free",
+          "provider": "kilo",
+          "provider_name": "Kilo Gateway",
+          "status": "failed",
+          "reason": "The provider did not answer in time.",
+          "latency_ms": 4050
+        }
+      ]
+    },
+    {
+      "provider": "ovh",
+      "provider_name": "OVHcloud AI Endpoints",
+      "key_kind": "keyless",
+      "key_id": "keyless_ovh",
+      "key_label": "OVHcloud AI Endpoints (keyless)",
+      "models_total": 18,
+      "models_answered": 17,
+      "models_failed": 1,
+      "models_not_tested": 0,
+      "results": [
+        {
+          "model": "Qwen3.5-397B-A17B",
+          "provider": "ovh",
+          "provider_name": "OVHcloud AI Endpoints",
+          "status": "answered",
+          "reason": null,
+          "latency_ms": 3155
+        },
+        {
+          "model": "Qwen3.8-27B",
+          "provider": "ovh",
+          "provider_name": "OVHcloud AI Endpoints",
+          "status": "answered",
+          "reason": null,
+          "latency_ms": 1001
+        },
+        {
+          "model": "Qwen3.6-27B",
+          "provider": "ovh",
+          "provider_name": "OVHcloud AI Endpoints",
+          "status": "answered",
+          "reason": null,
+          "latency_ms": 1686
+        },
+        {
+          "model": "DeepSeek-V4.1-Flash-1017",
+          "provider": "ovh",
+          "provider_name": "OVHcloud AI Endpoints",
+          "status": "answered",
+          "reason": null,
+          "latency_ms": 1984
+        },
+        {
+          "model": "gpt-oss-120b",
+          "provider": "ovh",
+          "provider_name": "OVHcloud AI Endpoints",
+          "status": "answered",
+          "reason": null,
+          "latency_ms": 1772
+        },
+        {
+          "model": "gemma-4-26b-a4b",
+          "provider": "ovh",
+          "provider_name": "OVHcloud AI Endpoints",
+          "status": "failed",
+          "reason": "Rate limited or quota reached (HTTP 429).",
+          "latency_ms": 516
+        },
+        {
+          "model": "laguna-xs-2.1",
+          "provider": "ovh",
+          "provider_name": "OVHcloud AI Endpoints",
+          "status": "answered",
+          "reason": null,
+          "latency_ms": 2189
+        },
+        {
+          "model": "Meta-Llama-3_3-70B-Instruct",
+          "provider": "ovh",
+          "provider_name": "OVHcloud AI Endpoints",
+          "status": "answered",
+          "reason": null,
+          "latency_ms": 773
+        },
+        {
+          "model": "Mistral-Small-3.2-24B-Instruct-2506",
+          "provider": "ovh",
+          "provider_name": "OVHcloud AI Endpoints",
+          "status": "answered",
+          "reason": null,
+          "latency_ms": 602
+        },
+        {
+          "model": "Olala-v1.0-mini-7A1B",
+          "provider": "ovh",
+          "provider_name": "OVHcloud AI Endpoints",
+          "status": "answered",
+          "reason": null,
+          "latency_ms": 1045
+        },
+        {
+          "model": "Olala-v1.0-summarise",
+          "provider": "ovh",
+          "provider_name": "OVHcloud AI Endpoints",
+          "status": "answered",
+          "reason": null,
+          "latency_ms": 1156
+        },
+        {
+          "model": "Qwen2.5-VL-72B-Instruct",
+          "provider": "ovh",
+          "provider_name": "OVHcloud AI Endpoints",
+          "status": "answered",
+          "reason": null,
+          "latency_ms": 602
+        },
+        {
+          "model": "Qwen3.5-9B",
+          "provider": "ovh",
+          "provider_name": "OVHcloud AI Endpoints",
+          "status": "answered",
+          "reason": null,
+          "latency_ms": 1533
+        },
+        {
+          "model": "gpt-oss-20b",
+          "provider": "ovh",
+          "provider_name": "OVHcloud AI Endpoints",
+          "status": "answered",
+          "reason": null,
+          "latency_ms": 744
+        },
+        {
+          "model": "nemotron3-nano-30b",
+          "provider": "ovh",
+          "provider_name": "OVHcloud AI Endpoints",
+          "status": "answered",
+          "reason": null,
+          "latency_ms": 2188
+        },
+        {
+          "model": "nemotron3-omni-30b",
+          "provider": "ovh",
+          "provider_name": "OVHcloud AI Endpoints",
+          "status": "answered",
+          "reason": null,
+          "latency_ms": 751
+        },
+        {
+          "model": "qwen3-vl-30b-a3b",
+          "provider": "ovh",
+          "provider_name": "OVHcloud AI Endpoints",
+          "status": "answered",
+          "reason": null,
+          "latency_ms": 694
+        },
+        {
+          "model": "qwen3.6-35b-a3b",
+          "provider": "ovh",
+          "provider_name": "OVHcloud AI Endpoints",
+          "status": "answered",
+          "reason": null,
+          "latency_ms": 1446
+        }
+      ]
+    },
+    {
+      "provider": "gemini",
+      "provider_name": "Google Gemini",
+      "key_kind": "missing_key",
+      "key_id": null,
+      "key_label": "No key saved",
+      "models_total": 14,
+      "models_answered": 0,
+      "models_failed": 0,
+      "models_not_tested": 14,
+      "results": [
+        {
+          "model": "gemini-3.8-flash",
+          "provider": "gemini",
+          "provider_name": "Google Gemini",
+          "status": "not_tested",
+          "reason": "No key saved in this pool.",
+          "latency_ms": 0
+        },
+        {
+          "model": "gemini-3.6-flash",
+          "provider": "gemini",
+          "provider_name": "Google Gemini",
+          "status": "not_tested",
+          "reason": "No key saved in this pool.",
+          "latency_ms": 0
+        },
+        {
+          "model": "gemini-3.5-flash-lite",
+          "provider": "gemini",
+          "provider_name": "Google Gemini",
+          "status": "not_tested",
+          "reason": "No key saved in this pool.",
+          "latency_ms": 0
+        },
+        {
+          "model": "gemini-3.1-flash-lite",
+          "provider": "gemini",
+          "provider_name": "Google Gemini",
+          "status": "not_tested",
+          "reason": "No key saved in this pool.",
+          "latency_ms": 0
+        },
+        {
+          "model": "gemini-3-flash-preview",
+          "provider": "gemini",
+          "provider_name": "Google Gemini",
+          "status": "not_tested",
+          "reason": "No key saved in this pool.",
+          "latency_ms": 0
+        },
+        {
+          "model": "gemini-3.1-flash-lite-preview",
+          "provider": "gemini",
+          "provider_name": "Google Gemini",
+          "status": "not_tested",
+          "reason": "No key saved in this pool.",
+          "latency_ms": 0
+        },
+        {
+          "model": "gemini-3.5-flash",
+          "provider": "gemini",
+          "provider_name": "Google Gemini",
+          "status": "not_tested",
+          "reason": "No key saved in this pool.",
+          "latency_ms": 0
+        },
+        {
+          "model": "gemini-3.7-flash",
+          "provider": "gemini",
+          "provider_name": "Google Gemini",
+          "status": "not_tested",
+          "reason": "No key saved in this pool.",
+          "latency_ms": 0
+        },
+        {
+          "model": "gemini-4-helium",
+          "provider": "gemini",
+          "provider_name": "Google Gemini",
+          "status": "not_tested",
+          "reason": "No key saved in this pool.",
+          "latency_ms": 0
+        },
+        {
+          "model": "gemini-flash-latest",
+          "provider": "gemini",
+          "provider_name": "Google Gemini",
+          "status": "not_tested",
+          "reason": "No key saved in this pool.",
+          "latency_ms": 0
+        },
+        {
+          "model": "gemini-flash-lite-latest",
+          "provider": "gemini",
+          "provider_name": "Google Gemini",
+          "status": "not_tested",
+          "reason": "No key saved in this pool.",
+          "latency_ms": 0
+        },
+        {
+          "model": "gemini-helium",
+          "provider": "gemini",
+          "provider_name": "Google Gemini",
+          "status": "not_tested",
+          "reason": "No key saved in this pool.",
+          "latency_ms": 0
+        },
+        {
+          "model": "gemma-4-26b-a4b-it",
+          "provider": "gemini",
+          "provider_name": "Google Gemini",
+          "status": "not_tested",
+          "reason": "No key saved in this pool.",
+          "latency_ms": 0
+        },
+        {
+          "model": "gemma-4-31b-it",
+          "provider": "gemini",
+          "provider_name": "Google Gemini",
+          "status": "not_tested",
+          "reason": "No key saved in this pool.",
+          "latency_ms": 0
+        }
+      ]
+    },
+    {
+      "provider": "groq",
+      "provider_name": "Groq",
+      "key_kind": "missing_key",
+      "key_id": null,
+      "key_label": "No key saved",
+      "models_total": 4,
+      "models_answered": 0,
+      "models_failed": 0,
+      "models_not_tested": 4,
+      "results": [
+        {
+          "model": "openai/gpt-oss-120b",
+          "provider": "groq",
+          "provider_name": "Groq",
+          "status": "not_tested",
+          "reason": "No key saved in this pool.",
+          "latency_ms": 0
+        },
+        {
+          "model": "openai/gpt-oss-20b",
+          "provider": "groq",
+          "provider_name": "Groq",
+          "status": "not_tested",
+          "reason": "No key saved in this pool.",
+          "latency_ms": 0
+        },
+        {
+          "model": "qwen/qwen3.8-27b",
+          "provider": "groq",
+          "provider_name": "Groq",
+          "status": "not_tested",
+          "reason": "No key saved in this pool.",
+          "latency_ms": 0
+        },
+        {
+          "model": "allam-2-7b",
+          "provider": "groq",
+          "provider_name": "Groq",
+          "status": "not_tested",
+          "reason": "No key saved in this pool.",
+          "latency_ms": 0
+        }
+      ]
+    },
+    {
+      "provider": "openrouter",
+      "provider_name": "OpenRouter",
+      "key_kind": "missing_key",
+      "key_id": null,
+      "key_label": "No key saved",
+      "models_total": 7,
+      "models_answered": 0,
+      "models_failed": 0,
+      "models_not_tested": 7,
+      "results": [
+        {
+          "model": "nvidia/nemotron-3.5-lightning:free",
+          "provider": "openrouter",
+          "provider_name": "OpenRouter",
+          "status": "not_tested",
+          "reason": "No key saved in this pool.",
+          "latency_ms": 0
+        },
+        {
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "provider": "openrouter",
+          "provider_name": "OpenRouter",
+          "status": "not_tested",
+          "reason": "No key saved in this pool.",
+          "latency_ms": 0
+        },
+        {
+          "model": "recursive/flint-v1.1:free",
+          "provider": "openrouter",
+          "provider_name": "OpenRouter",
+          "status": "not_tested",
+          "reason": "No key saved in this pool.",
+          "latency_ms": 0
+        },
+        {
+          "model": "liquid/lfm-3-1.7b:free",
+          "provider": "openrouter",
+          "provider_name": "OpenRouter",
+          "status": "not_tested",
+          "reason": "No key saved in this pool.",
+          "latency_ms": 0
+        },
+        {
+          "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+          "provider": "openrouter",
+          "provider_name": "OpenRouter",
+          "status": "not_tested",
+          "reason": "No key saved in this pool.",
+          "latency_ms": 0
+        },
+        {
+          "model": "prime-intellect/intellect-4:free",
+          "provider": "openrouter",
+          "provider_name": "OpenRouter",
+          "status": "not_tested",
+          "reason": "No key saved in this pool.",
+          "latency_ms": 0
+        },
+        {
+          "model": "~recursive/flint-latest:free",
+          "provider": "openrouter",
+          "provider_name": "OpenRouter",
+          "status": "not_tested",
+          "reason": "No key saved in this pool.",
+          "latency_ms": 0
+        }
+      ]
+    }
+  ],
+  "not_tested": [
+    {
+      "provider": "pollinations",
+      "provider_name": "Pollinations",
+      "reason": "The provider rejected the request (HTTP 400).",
+      "models": 1
+    },
+    {
+      "provider": "gemini",
+      "provider_name": "Google Gemini",
+      "reason": "No key saved in this pool.",
+      "models": 14
+    },
+    {
+      "provider": "groq",
+      "provider_name": "Groq",
+      "reason": "No key saved in this pool.",
+      "models": 4
+    },
+    {
+      "provider": "openrouter",
+      "provider_name": "OpenRouter",
+      "reason": "No key saved in this pool.",
+      "models": 7
+    }
+  ]
+}

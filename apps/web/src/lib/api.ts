@@ -471,6 +471,54 @@ export type CompressionSummary = {
   modes: Record<string, CompressionModeSummary>
 }
 
+export type ModelCheckStatus = 'answered' | 'failed' | 'not_tested'
+
+export type ModelScoreboardSummary = {
+  models_total: number
+  models_answered: number
+  models_failed: number
+  models_not_tested: number
+}
+
+export type ModelScoreboardProvider = {
+  id: string
+  name: string
+}
+
+export type ModelScoreboardModel = {
+  provider: string
+  provider_name: string
+  model: string
+  status: ModelCheckStatus
+  reason: string | null
+  latency_ms: number
+  checked_at: string
+  answered_count: number
+  checks_count: number
+  recent: ModelCheckStatus[]
+  trend: 'up' | 'down' | 'steady'
+}
+
+export type ModelCheckJob = {
+  running: boolean
+  provider: string | null
+  done: number
+  total: number
+  current: string
+  started_at: string
+  finished_at: string | null
+  error: string | null
+  summary: ModelScoreboardSummary | null
+}
+
+export type ModelScoreboard = {
+  generated_at: string | null
+  summary: ModelScoreboardSummary
+  providers: ModelScoreboardProvider[]
+  models: ModelScoreboardModel[]
+  job: ModelCheckJob | null
+}
+
 export type RouterStats = {
   mode: RoutingMode
   routing?: RoutingOverview | null
@@ -489,6 +537,7 @@ export type RouterStats = {
   keyless?: RouterKeylessTier[]
   catalog?: RouterCatalogSummary | null
   grab?: RouterGrabState | null
+  model_check?: ModelScoreboard | null
 }
 
 export type RouterModelRow = {
@@ -3129,6 +3178,14 @@ export function getModelStatus(): Promise<ModelStatus> {
 
 export function getRouterStats(): Promise<RouterStats> {
   return request<RouterStats>('/api/router/stats')
+}
+
+export function runModelCheck(provider?: string | null): Promise<ModelScoreboard> {
+  return request<ModelScoreboard>('/api/router/model-check/run', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ provider: provider || null }),
+  })
 }
 
 export function getRouterModelLists(): Promise<RouterModelLists> {

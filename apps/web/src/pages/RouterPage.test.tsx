@@ -14,6 +14,7 @@ type State = {
   last_provider: string | null
   keys: RouterKey[]
   keyless?: RouterStats['keyless']
+  model_check?: RouterStats['model_check']
 }
 
 function key(overrides: Partial<RouterKey> = {}): RouterKey {
@@ -106,6 +107,7 @@ function statsPayload(state: State): RouterStats {
       portals_opened: true,
     },
     usage_day: '2026-12-15',
+    model_check: state.model_check,
     compression: {
       week_start: '2026-12-09',
       week_end: '2026-12-15',
@@ -132,6 +134,65 @@ function statsPayload(state: State): RouterStats {
         },
       },
     },
+  }
+}
+
+function scoreboardFixture(): NonNullable<RouterStats['model_check']> {
+  return {
+    generated_at: '2026-12-22T09:57:31+00:00',
+    summary: {
+      models_total: 3,
+      models_answered: 1,
+      models_failed: 1,
+      models_not_tested: 1,
+    },
+    providers: [
+      { id: 'groq', name: 'Groq' },
+      { id: 'ovh', name: 'OVHcloud AI Endpoints' },
+      { id: 'gemini', name: 'Google Gemini' },
+    ],
+    models: [
+      {
+        provider: 'groq',
+        provider_name: 'Groq',
+        model: 'slow-model',
+        status: 'answered',
+        reason: null,
+        latency_ms: 900,
+        checked_at: '2026-12-22T09:57:31+00:00',
+        answered_count: 4,
+        checks_count: 5,
+        recent: ['answered', 'failed', 'answered', 'answered', 'answered'],
+        trend: 'up',
+      },
+      {
+        provider: 'ovh',
+        provider_name: 'OVHcloud AI Endpoints',
+        model: 'fast-model',
+        status: 'answered',
+        reason: null,
+        latency_ms: 50,
+        checked_at: '2026-12-22T09:57:31+00:00',
+        answered_count: 2,
+        checks_count: 2,
+        recent: ['answered', 'answered'],
+        trend: 'steady',
+      },
+      {
+        provider: 'gemini',
+        provider_name: 'Google Gemini',
+        model: 'failed-model',
+        status: 'failed',
+        reason: 'No key saved in this pool.',
+        latency_ms: 0,
+        checked_at: '2026-12-22T09:57:31+00:00',
+        answered_count: 0,
+        checks_count: 2,
+        recent: ['failed', 'failed'],
+        trend: 'steady',
+      },
+    ],
+    job: null,
   }
 }
 
@@ -631,6 +692,26 @@ function installFetch(state: State) {
         ],
       })
     }
+    if (url.endsWith('/api/router/model-check/run') && method === 'POST') {
+      const current = state.model_check ?? scoreboardFixture()
+      const provider = body?.provider ?? null
+      const next = {
+        ...current,
+        job: {
+          running: true,
+          provider,
+          done: 1,
+          total: current.models.length,
+          current: 'Groq · slow-model',
+          started_at: '2026-12-22T10:00:00+00:00',
+          finished_at: null,
+          error: null,
+          summary: null,
+        },
+      }
+      state.model_check = next
+      return jsonResponse(next)
+    }
     if (url.endsWith('/api/router/stats')) {
       return jsonResponse(statsPayload(state))
     }
@@ -925,6 +1006,44 @@ describe('Router page', () => {
     const unknownRow = within(breakdown).getByText('Mistral').closest('li') as HTMLElement
     expect(unknownRow).toHaveTextContent('models unknown')
     expect(breakdown.textContent).not.toContain('gsk_full_secret_value')
+  })
+
+  it('shows the model scoreboard, sorts it, and starts a check', async () => {
+    state.model_check = scoreboardFixture()
+    const requests = installFetch(state)
+    render(<RouterPage />)
+
+    const board = await screen.findByTestId('model-scoreboard')
+    expect(within(board).getByTestId('model-scoreboard-totals')).toHaveTextContent(
+      '1 answered',
+    )
+    expect(within(board).getByTestId('model-scoreboard-totals')).toHaveTextContent('1 failed')
+    expect(within(board).getByTestId('model-scoreboard-totals')).toHaveTextContent(
+      '1 not tested',
+    )
+    const list = within(board).getByTestId('model-scoreboard-list')
+    const rowModels = () =>
+      within(list)
+        .getAllByRole('listitem')
+        .map((item) => item.querySelector('.router-score-name strong')?.textContent)
+
+    expect(rowModels()).toEqual(['failed-model', 'slow-model', 'fast-model'])
+    fireEvent.click(within(board).getByRole('button', { name: 'Fastest' }))
+    expect(rowModels()).toEqual(['fast-model', 'slow-model', 'failed-model'])
+    fireEvent.click(within(board).getByRole('button', { name: 'Most reliable' }))
+    expect(rowModels()).toEqual(['slow-model', 'fast-model', 'failed-model'])
+    expect(within(list).getByText('No key saved in this pool.')).toBeInTheDocument()
+
+    fireEvent.click(within(board).getByRole('button', { name: 'Check models now' }))
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (request) =>
+            request.url.endsWith('/api/router/model-check/run') && request.method === 'POST',
+        ),
+      ).toBe(true),
+    )
+    expect(await within(board).findByRole('status')).toHaveTextContent(/Checking all tested providers/)
   })
 
   it('shows the Link all button and opens the provider walk', async () => {

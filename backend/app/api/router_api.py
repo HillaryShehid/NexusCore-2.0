@@ -20,6 +20,11 @@ from app.services.nexus_router import (
     get_key_pool,
     pool_for_user_id,
 )
+from app.services.model_check_service import (
+    build_scoreboard,
+    get_job,
+    start_check,
+)
 from app.services.omniroute_catalog import CatalogSyncError
 from app.services.request_log_store import RequestLogStore
 
@@ -194,6 +199,52 @@ class CompressionSummaryOut(BaseModel):
     modes: dict[str, CompressionModeOut] = {}
 
 
+class ModelCheckSummaryOut(BaseModel):
+    models_total: int = 0
+    models_answered: int = 0
+    models_failed: int = 0
+    models_not_tested: int = 0
+
+
+class ModelCheckProviderOut(BaseModel):
+    id: str
+    name: str
+
+
+class ModelCheckModelOut(BaseModel):
+    provider: str
+    provider_name: str
+    model: str
+    status: Literal["answered", "failed", "not_tested"]
+    reason: str | None = None
+    latency_ms: int = 0
+    checked_at: str = ""
+    answered_count: int = 0
+    checks_count: int = 0
+    recent: list[Literal["answered", "failed", "not_tested"]] = []
+    trend: Literal["up", "down", "steady"] = "steady"
+
+
+class ModelCheckJobOut(BaseModel):
+    running: bool = False
+    provider: str | None = None
+    done: int = 0
+    total: int = 0
+    current: str = ""
+    started_at: str = ""
+    finished_at: str | None = None
+    error: str | None = None
+    summary: dict[str, int] | None = None
+
+
+class ModelCheckScoreboardOut(BaseModel):
+    generated_at: str | None = None
+    summary: ModelCheckSummaryOut = ModelCheckSummaryOut()
+    providers: list[ModelCheckProviderOut] = []
+    models: list[ModelCheckModelOut] = []
+    job: ModelCheckJobOut | None = None
+
+
 class RouterStats(BaseModel):
     mode: RoutingMode
     routing: dict[str, Any] | None = None
@@ -212,6 +263,7 @@ class RouterStats(BaseModel):
     keyless: list[KeylessOut] = []
     catalog: CatalogOut | None = None
     grab: GrabStateOut | None = None
+    model_check: ModelCheckScoreboardOut | None = None
 
 
 class KeyCreate(BaseModel):
@@ -591,6 +643,10 @@ class TestRequest(BaseModel):
     mode: RoutingMode | None = None
 
 
+class ModelCheckRunRequest(BaseModel):
+    provider: str | None = Field(default=None, max_length=64)
+
+
 class GrabRequest(BaseModel):
     seconds: int = Field(default=300, ge=60, le=900)
 
@@ -691,9 +747,53 @@ def _record_pool_usage_background(
 @router.get("/stats", response_model=RouterStats)
 def router_stats(pool: NexusRouter = Depends(get_key_pool)) -> RouterStats:
     try:
-        return RouterStats(**pool.get_dashboard_stats())
+        payload = pool.get_dashboard_stats()
+        if pool.database_path:
+            try:
+                payload["model_check"] = build_scoreboard(
+                    pool.user_id,
+                    pool.database_path,
+                    job=get_job(pool.user_id),
+                )
+            except Exception:  # noqa: BLE001 - the pool stats still answer
+                payload["model_check"] = None
+        return RouterStats(**payload)
     except (RouterError, KeyVaultError) as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.get("/model-check", response_model=ModelCheckScoreboardOut)
+def router_model_check(pool: NexusRouter = Depends(get_key_pool)) -> ModelCheckScoreboardOut:
+    if not pool.database_path:
+        raise HTTPException(status_code=503, detail="The model scoreboard needs a database.")
+    return ModelCheckScoreboardOut(
+        **build_scoreboard(pool.user_id, pool.database_path, job=get_job(pool.user_id))
+    )
+
+
+@router.post("/model-check/run", response_model=ModelCheckScoreboardOut)
+def router_model_check_run(
+    payload: ModelCheckRunRequest | None = None,
+    pool: NexusRouter = Depends(get_key_pool),
+) -> ModelCheckScoreboardOut:
+    if not pool.database_path:
+        raise HTTPException(status_code=503, detail="The model scoreboard needs a database.")
+    try:
+        start_check(
+            pool.user_id,
+            pool.database_path,
+            pool,
+            provider=payload.provider if payload else None,
+        )
+        return ModelCheckScoreboardOut(
+            **build_scoreboard(pool.user_id, pool.database_path, job=get_job(pool.user_id))
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001 - keep startup errors plain
+        raise HTTPException(
+            status_code=500, detail="Could not start the model check. Try again."
+        ) from exc
 
 
 def _require_catalog_owner(

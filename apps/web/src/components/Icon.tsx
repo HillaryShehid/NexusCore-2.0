@@ -26,6 +26,9 @@ export type IconName =
   | 'help'
   | 'arrow-right'
   | 'server'
+  | 'trend-up'
+  | 'trend-down'
+  | 'trend-steady'
 
 const ICONS: Record<IconName, ReactNode> = {
   overview: (
@@ -153,6 +156,19 @@ const ICONS: Record<IconName, ReactNode> = {
       <path d="M11 7.5h5.5M11 16.5h5.5" />
     </>
   ),
+  'trend-up': (
+    <>
+      <path d="M4 16l5-5 3.5 3.5L20 7" />
+      <path d="M15 7h5v5" />
+    </>
+  ),
+  'trend-down': (
+    <>
+      <path d="M4 8l5 5 3.5-3.5L20 17" />
+      <path d="M15 17h5v-5" />
+    </>
+  ),
+  'trend-steady': <path d="M4 12h16" />,
 }
 
 type Props = {

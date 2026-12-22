@@ -501,6 +501,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     (docs_dir / "model-check.json").write_text(
         json.dumps(report, indent=2) + "\n", encoding="utf-8"
     )
+    seed_report = BACKEND_ROOT / "app" / "resources" / "model_check_seed.json"
+    seed_report.parent.mkdir(parents=True, exist_ok=True)
+    seed_report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     (docs_dir / "model-check.md").write_text(
         render_markdown(report), encoding="utf-8"
     )

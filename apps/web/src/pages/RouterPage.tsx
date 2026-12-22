@@ -11,6 +11,7 @@ import {
   getRouterStats,
   grabFreeKeys,
   refreshCustomProvider,
+  runModelCheck,
   resetRouterProviderUsage,
   setCustomProviderModel,
   setCustomProviderPrimary,
@@ -33,6 +34,7 @@ import BrandMark from '../components/BrandMark'
 import FreeProvidersPanel from '../components/FreeProvidersPanel'
 import Icon, { type IconName } from '../components/Icon'
 import ModelListDialog, { type ModelListKind } from '../components/ModelListDialog'
+import ModelScoreboard from '../components/ModelScoreboard'
 import NairPanel from '../components/NairPanel'
 import RouterEndpointPanel from '../components/RouterEndpointPanel'
 import RouterLinkAll from '../components/RouterLinkAll'
@@ -184,6 +186,8 @@ export default function RouterPage() {
   const [grabbing, setGrabbing] = useState(false)
   const [testResult, setTestResult] = useState<RouterTestResult | null>(null)
   const [testError, setTestError] = useState<string | null>(null)
+  const [checkingModels, setCheckingModels] = useState(false)
+  const [modelCheckError, setModelCheckError] = useState<string | null>(null)
   const [modelListKind, setModelListKind] = useState<ModelListKind | null>(null)
   const [modelLists, setModelLists] = useState<RouterModelLists | null>(null)
   const [modelListLoading, setModelListLoading] = useState(false)
@@ -580,6 +584,22 @@ export default function RouterPage() {
     }
   }
 
+  async function runModelCheckNow(providerId: string | null) {
+    setModelCheckError(null)
+    setCheckingModels(true)
+    try {
+      const next = await runModelCheck(providerId)
+      setStats((current) => (current ? { ...current, model_check: next } : current))
+      if (!next.job?.running) {
+        await refresh()
+      }
+    } catch (cause) {
+      setModelCheckError(message(cause, 'Could not start the model check.'))
+    } finally {
+      setCheckingModels(false)
+    }
+  }
+
   async function openModelList(kind: ModelListKind) {
     setModelListKind(kind)
     setModelListLoading(true)
@@ -599,7 +619,16 @@ export default function RouterPage() {
   const keylessRows = stats?.keyless ?? []
   const totalModels = stats?.total_models ?? 0
   const unknownModelKeys = stats?.unknown_model_keys ?? 0
-  const modelCheck = MODEL_CHECK_REPORT.summary
+  const liveCheck = stats?.model_check?.summary
+  const modelCheck = liveCheck
+    ? {
+        ...MODEL_CHECK_REPORT.summary,
+        models_total: liveCheck.models_total,
+        models_answered: liveCheck.models_answered,
+        models_failed: liveCheck.models_failed,
+        models_not_tested: liveCheck.models_not_tested,
+      }
+    : MODEL_CHECK_REPORT.summary
   const totalModelsLabel =
     totalModels === 0 && unknownModelKeys > 0
       ? 'Models unknown'
@@ -827,6 +856,7 @@ export default function RouterPage() {
             {notice && <p className="router-inline-notice">{notice}</p>}
             {actionError && <p className="router-inline-error">{actionError}</p>}
 
+            <div className="router-key-pool-top">
             <div className="router-pool-counts" data-testid="pool-counts">
               <div className="router-pool-count">
                 <span>Keys in pool</span>
@@ -860,6 +890,13 @@ export default function RouterPage() {
                 {modelCheck.models_answered} models answered. {modelCheck.models_failed}{' '}
                 failed, {modelCheck.models_not_tested} not tested.
               </p>
+            </div>
+            <ModelScoreboard
+              checking={checkingModels}
+              error={modelCheckError}
+              onCheck={runModelCheckNow}
+              scoreboard={stats?.model_check ?? null}
+            />
             </div>
 
             {poolBreakdown.length > 0 && (

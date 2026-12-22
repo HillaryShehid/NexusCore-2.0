@@ -244,6 +244,25 @@ CREATE TABLE IF NOT EXISTS router_request_logs (
 CREATE INDEX IF NOT EXISTS idx_router_request_logs_user
     ON router_request_logs (user_id, id DESC);
 
+-- Real model check history for the Router scoreboard. Each row keeps only a
+-- result, a plain reason, timing and run metadata; never a provider key.
+CREATE TABLE IF NOT EXISTS model_check_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL,
+    run_id TEXT NOT NULL,
+    checked_at TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    provider_name TEXT NOT NULL DEFAULT '',
+    model TEXT NOT NULL,
+    key_kind TEXT NOT NULL DEFAULT 'key',
+    status TEXT NOT NULL CHECK (status IN ('answered', 'failed', 'not_tested')),
+    reason TEXT,
+    latency_ms INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_model_check_history_user_model
+    ON model_check_history (user_id, provider, model, id DESC);
+
 -- The nine workspace sections keep user-entered data, not placeholders.
 CREATE TABLE IF NOT EXISTS ledger_entries (
     id TEXT PRIMARY KEY,
