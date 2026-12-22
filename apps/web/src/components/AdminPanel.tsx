@@ -10,6 +10,7 @@ import {
 } from '../lib/api'
 import OwnerBackendFacts from './OwnerBackendFacts'
 import OwnerMemoryCard from './OwnerMemoryCard'
+import OwnerMoneyCard from './OwnerMoneyCard'
 
 const PLURALS: Record<string, string> = { memory: 'memories' }
 
@@ -112,6 +113,7 @@ function AdminPanel() {
 
       <OwnerBackendFacts />
       <OwnerMemoryCard />
+      <OwnerMoneyCard />
 
       {error && (
         <p className="auth-error" role="alert">

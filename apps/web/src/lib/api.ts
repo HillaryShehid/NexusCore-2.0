@@ -72,6 +72,55 @@ export type ChatReply = {
   reminder?: Reminder | null
   routing?: NairRouting | null
   compression?: ChatCompression | null
+  cost?: MoneyCost | null
+}
+
+export type MoneyCost = {
+  kind: string
+  label: string
+  outcome: string
+  free: boolean
+  estimate_cents: number
+  actual_cents: number | null
+  cost_cents: number
+  line: string | null
+  question: string | null
+  job_id: number | null
+  monthly_limit_cents: number
+  job_limit_cents: number
+  remaining_cents: number
+  service: string
+}
+
+export type MoneyJob = {
+  id: number
+  kind: string
+  label: string
+  estimate_cents: number
+  actual_cents: number | null
+  cost_cents: number
+  service: string
+  status: string
+  failed: boolean
+  error: string
+  day: string
+  started_at: string
+  finished_at: string
+  created_at: string
+}
+
+export type AdminMoneyState = {
+  month: string
+  monthly_limit_cents: number
+  job_limit_cents: number
+  spent_cents: number
+  left_cents: number
+  jobs: MoneyJob[]
+}
+
+export type MoneyLimitsInput = {
+  monthly_limit_cents?: number
+  job_limit_cents?: number
 }
 
 export type Memory = {
@@ -1187,16 +1236,34 @@ export function googleSignInUrl(returnTo?: string): string {
 export class ApiError extends Error {
   retryAfter?: number
   conversationId?: string
+  code?: string
+  cost?: MoneyCost | null
 
-  constructor(message: string, details: { retryAfter?: number; conversationId?: string } = {}) {
+  constructor(
+    message: string,
+    details: {
+      retryAfter?: number
+      conversationId?: string
+      code?: string
+      cost?: MoneyCost | null
+    } = {},
+  ) {
     super(message)
     this.name = 'ApiError'
     this.retryAfter = details.retryAfter
     this.conversationId = details.conversationId
+    this.code = details.code
+    this.cost = details.cost ?? null
   }
 }
 
-type ErrorDetails = { message: string; retryAfter?: number; conversationId?: string }
+type ErrorDetails = {
+  message: string
+  retryAfter?: number
+  conversationId?: string
+  code?: string
+  cost?: MoneyCost | null
+}
 
 async function readError(response: Response): Promise<ErrorDetails> {
   try {
@@ -1210,6 +1277,8 @@ async function readError(response: Response): Promise<ErrorDetails> {
         message?: unknown
         retry_after?: unknown
         conversation_id?: unknown
+        code?: unknown
+        cost?: unknown
       }
       return {
         message:
@@ -1217,6 +1286,11 @@ async function readError(response: Response): Promise<ErrorDetails> {
         retryAfter: typeof value.retry_after === 'number' ? value.retry_after : undefined,
         conversationId:
           typeof value.conversation_id === 'string' ? value.conversation_id : undefined,
+        code: typeof value.code === 'string' ? value.code : undefined,
+        cost:
+          value.cost !== null && typeof value.cost === 'object' && !Array.isArray(value.cost)
+            ? (value.cost as MoneyCost)
+            : null,
       }
     }
     if (Array.isArray(detail) && detail.length > 0) {
@@ -1814,6 +1888,7 @@ export async function sendChat(
   conversationId?: string | null,
   image?: string | null,
   timezone: string = browserTimezone(),
+  approveCost: boolean = false,
 ): Promise<ChatReply> {
   const reply = await request<ChatReply>('/api/chat', {
     method: 'POST',
@@ -1823,6 +1898,7 @@ export async function sendChat(
       conversation_id: conversationId ?? null,
       image: image ?? null,
       timezone,
+      ...(approveCost ? { approve_cost: true } : {}),
     }),
   })
   // The new message is already on screen; the next list/detail read must see it.
@@ -1912,6 +1988,18 @@ export function saveAdminMemory(enabled: boolean): Promise<AdminMemoryState> {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ enabled }),
+  })
+}
+
+export function getAdminMoney(): Promise<AdminMoneyState> {
+  return request<AdminMoneyState>('/api/admin/money')
+}
+
+export function saveAdminMoney(input: MoneyLimitsInput): Promise<AdminMoneyState> {
+  return request<AdminMoneyState>('/api/admin/money', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
   })
 }
 
@@ -2508,6 +2596,7 @@ export type ResearcherOutreachResult = {
   note: string
   quota: ResearcherQuota
   leads: ResearcherLead[]
+  cost?: MoneyCost | null
 }
 
 export type ResearcherBuildResult = {
@@ -2560,9 +2649,11 @@ export function updateResearcherLeadEmail(
 
 export function startResearcherOutreach(
   leadIds?: string[],
+  approveCost: boolean = false,
 ): Promise<ResearcherOutreachResult> {
   return jsonPost<ResearcherOutreachResult>('/api/business/researcher/outreach', {
     ...(leadIds ? { lead_ids: leadIds } : {}),
+    ...(approveCost ? { approve_cost: true } : {}),
   })
 }
 
@@ -2825,6 +2916,7 @@ export type SiteDomainResult = {
   message: string | null
   error: string | null
   checked_at: string | null
+  cost?: MoneyCost | null
 }
 
 export type SiteWatch = {
@@ -2950,6 +3042,7 @@ export type BuiltSite = BuiltSiteSummary & {
   checklist?: LaunchChecklistResult | null
   watches?: SiteWatch[]
   watch_changes?: SiteWatchChange[]
+  cost?: MoneyCost | null
 }
 
 export async function getBuiltSiteChecklist(
@@ -3135,10 +3228,13 @@ export function deleteBuiltSite(siteId: string): Promise<void> {
   })
 }
 
-export function publishBuiltSite(siteId: string): Promise<BuiltSite> {
+export function publishBuiltSite(
+  siteId: string,
+  approveCost: boolean = false,
+): Promise<BuiltSite> {
   return jsonPost<BuiltSite>(
     `/api/built-sites/${encodeURIComponent(siteId)}/publish`,
-    {},
+    approveCost ? { approve_cost: true } : {},
   )
 }
 
@@ -3162,10 +3258,11 @@ export function updateBuiltSiteWorkerName(
 export function connectBuiltSiteDomain(
   siteId: string,
   domain: string,
+  approveCost: boolean = false,
 ): Promise<SiteDomainResult> {
   return jsonPost<SiteDomainResult>(
     `/api/built-sites/${encodeURIComponent(siteId)}/domain`,
-    { domain },
+    { domain, ...(approveCost ? { approve_cost: true } : {}) },
   )
 }
 

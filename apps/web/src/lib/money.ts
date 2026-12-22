@@ -20,3 +20,9 @@ export function amountToCents(value: string): number | null {
   if (!Number.isFinite(parsed) || parsed < 0) return null
   return Math.round(parsed * 100)
 }
+
+/** Fixed dollar text for the money guard and owner card, for example $0.04. */
+export function formatUsd(cents: number): string {
+  const safe = Number.isFinite(cents) ? Math.max(0, Math.round(cents)) : 0
+  return `$${(safe / 100).toFixed(2)}`
+}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import CostGuardPrompt from './CostGuardPrompt'
 import {
   ApiError,
   ackResearcherAlert,
@@ -131,6 +132,7 @@ export default function ResearcherPanel({ basePath, onChanged, onAlerts }: Props
   const [loadError, setLoadError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [costQuestion, setCostQuestion] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [limit, setLimit] = useState(5)
   const [running, setRunning] = useState(false)
@@ -323,19 +325,20 @@ export default function ResearcherPanel({ basePath, onChanged, onAlerts }: Props
     }
   }
 
-  async function startOutreach() {
+  async function startOutreach(approveCost: boolean = false) {
     clearMessages()
     if (approvedLeads.length === 0) {
       setActionError('Approve at least one lead first, then choose Start outreach.')
       return
     }
     setOutreachBusy(true)
+    setCostQuestion(null)
     try {
       for (const lead of approvedLeads) {
         const saved = await persistEmailDraft(lead)
         if (!saved) return
       }
-      const result = await startResearcherOutreach()
+      const result = await startResearcherOutreach(undefined, approveCost)
       setOverview((current) => {
         if (!current) return current
         return {
@@ -350,7 +353,7 @@ export default function ResearcherPanel({ basePath, onChanged, onAlerts }: Props
           }, {}),
         }
       })
-      setNotice(result.note)
+      setNotice(result.cost?.line ? `${result.note} ${result.cost.line}.` : result.note)
       if (result.failed > 0) {
         setActionError(
           `${result.failed} email${result.failed === 1 ? '' : 's'} failed. Check the error on each lead.`,
@@ -358,6 +361,11 @@ export default function ResearcherPanel({ basePath, onChanged, onAlerts }: Props
       }
       onChanged?.()
     } catch (cause) {
+      if (!approveCost && cause instanceof ApiError && cause.code === 'cost_guard') {
+        setActionError(null)
+        setCostQuestion(cause.message)
+        return
+      }
       setActionError(message(cause, 'Could not start outreach right now.'))
     } finally {
       setOutreachBusy(false)
@@ -520,6 +528,17 @@ export default function ResearcherPanel({ basePath, onChanged, onAlerts }: Props
         <p className="biz-notice" role="status">
           {notice}
         </p>
+      )}
+      {costQuestion && (
+        <CostGuardPrompt
+          busy={outreachBusy}
+          message={costQuestion}
+          onCancel={() => setCostQuestion(null)}
+          onRunAnyway={() => {
+            setCostQuestion(null)
+            void startOutreach(true)
+          }}
+        />
       )}
       {actionError && (
         <p className="form-note form-note-error" role="alert">

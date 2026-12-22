@@ -101,6 +101,8 @@ let demoLinkAllSkipped = new Set<string>()
 const demoLinkAllErrors = new Map<string, string>()
 let demoMemoryEnabled = true
 let demoPersonalMemoryEnabled = true
+let demoMoneyMonthlyLimitCents = 500
+let demoMoneyJobLimitCents = 100
 
 export function resetDemoState(): void {
   state = createDemoState()
@@ -116,6 +118,8 @@ export function resetDemoState(): void {
   demoLinkAllErrors.clear()
   demoMemoryEnabled = true
   demoPersonalMemoryEnabled = true
+  demoMoneyMonthlyLimitCents = 500
+  demoMoneyJobLimitCents = 100
 }
 
 function seedDemoApiKeys(): RouterApiKey[] {
@@ -3384,6 +3388,31 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
   if (resource === 'admin') {
     if (id === 'accounts' && !sub && method === 'GET') {
       return [mayaAdminAccount(), ...state.adminExtras.map((item) => item.account)]
+    }
+    if (id === 'money' && !sub) {
+      const moneyState = () => ({
+        month: new Date().toISOString().slice(0, 7),
+        monthly_limit_cents: demoMoneyMonthlyLimitCents,
+        job_limit_cents: demoMoneyJobLimitCents,
+        spent_cents: 0,
+        left_cents: demoMoneyMonthlyLimitCents,
+        jobs: [],
+      })
+      if (method === 'GET') {
+        return moneyState()
+      }
+      if (method === 'PUT') {
+        if (typeof payload.monthly_limit_cents === 'number') {
+          demoMoneyMonthlyLimitCents = Math.max(
+            0,
+            Math.round(payload.monthly_limit_cents),
+          )
+        }
+        if (typeof payload.job_limit_cents === 'number') {
+          demoMoneyJobLimitCents = Math.max(0, Math.round(payload.job_limit_cents))
+        }
+        return moneyState()
+      }
     }
     if (id === 'memory' && !sub) {
       const memoryState = () => ({

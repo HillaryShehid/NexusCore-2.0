@@ -32,6 +32,7 @@ import httpx
 from app.services import image_generation
 from app.services.clock import now_utc
 from app.services.image_store import ImageStore
+from app.services.money_guard import estimate_job
 from app.services.knowledge_store import (
     KnowledgeStore,
     knowledge_store_for,
@@ -824,6 +825,8 @@ class WebToolbox:
         read_fn: Callable[..., dict[str, Any]] | None = None,
         knowledge_store: KnowledgeStore | None = None,
         image_store: ImageStore | None = None,
+        money_guard: Any | None = None,
+        cost_approved: bool = False,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self.user_id = user_id
@@ -832,6 +835,8 @@ class WebToolbox:
         self.knowledge_store = knowledge_store
         self.image_store = image_store
         self.owner_tools = owner_tools
+        self.money_guard = money_guard
+        self.cost_approved = bool(cost_approved)
         self.max_calls = max(1, int(max_calls))
         self.max_context_chars = max(200, int(max_context_chars))
         self.knowledge_context_chars = max(200, int(knowledge_context_chars))
@@ -1222,9 +1227,42 @@ class WebToolbox:
                 query="",
                 started=started,
             )
+        search_job: dict[str, Any] | None = None
+        if self.money_guard is not None and self._search_fn is search_web:
+            tavily_key, _ = _web_settings()
+            if tavily_key.strip():
+                decision = self.money_guard.start(
+                    user_id=self.user_id,
+                    kind="hosted_crawl",
+                    label="Web search",
+                    estimate_cents=estimate_job("hosted_crawl", 1),
+                    service="Tavily",
+                    approve=self.cost_approved,
+                )
+                if not decision["run"]:
+                    question = str(decision.get("question") or decision.get("line") or "")
+                    return self._finish(
+                        ToolResult(
+                            content=question,
+                            ok=False,
+                            detail="cost guard: " + question,
+                            status="blocked",
+                        ),
+                        tool="web_search",
+                        query=query,
+                        started=started,
+                    )
+                search_job = decision
         try:
             provider, results = self._search_fn(query)
         except Exception as exc:
+            if search_job is not None and search_job.get("job_id") is not None:
+                self.money_guard.finish(
+                    int(search_job["job_id"]),
+                    actual_cents=0,
+                    status="failed",
+                    error=str(exc),
+                )
             message = str(exc) if isinstance(exc, ToolError) else "Web search is unavailable."
             return self._finish(
                 ToolResult(
@@ -1240,6 +1278,14 @@ class WebToolbox:
                 tool="web_search",
                 query=query,
                 started=started,
+            )
+        if search_job is not None and search_job.get("job_id") is not None:
+            self.money_guard.finish(
+                int(search_job["job_id"]),
+                actual_cents=int(search_job.get("estimate_cents") or 0)
+                if provider == "tavily"
+                else 0,
+                status="succeeded",
             )
         urls = tuple(item["url"] for item in results if item.get("url"))
         lines = [
@@ -1395,10 +1441,43 @@ class WebToolbox:
                 query="",
                 started=started,
             )
+        read_job: dict[str, Any] | None = None
+        if self.money_guard is not None and self._read_fn is read_page:
+            _, jina_key = _web_settings()
+            if jina_key.strip():
+                decision = self.money_guard.start(
+                    user_id=self.user_id,
+                    kind="hosted_browser",
+                    label="Read page",
+                    estimate_cents=estimate_job("hosted_browser", 1),
+                    service="Jina Reader",
+                    approve=self.cost_approved,
+                )
+                if not decision["run"]:
+                    question = str(decision.get("question") or decision.get("line") or "")
+                    return self._finish(
+                        ToolResult(
+                            content=question,
+                            ok=False,
+                            detail="cost guard: " + question,
+                            status="blocked",
+                        ),
+                        tool="read_url",
+                        query=log_query,
+                        started=started,
+                    )
+                read_job = decision
         try:
             validate_public_url(requested)
             page = self._read_fn(requested)
         except Exception as exc:
+            if read_job is not None and read_job.get("job_id") is not None:
+                self.money_guard.finish(
+                    int(read_job["job_id"]),
+                    actual_cents=0,
+                    status="failed",
+                    error=str(exc),
+                )
             message = str(exc) if isinstance(exc, ToolError) else "The page could not be fetched."
             blocked = "blocked" in message.lower() or "not allowed" in message.lower()
             return self._finish(
@@ -1420,6 +1499,14 @@ class WebToolbox:
         raw_text = str(page.get("text") or "")
         text = raw_text
         method = str(page.get("method") or "trafilatura")
+        if read_job is not None and read_job.get("job_id") is not None:
+            self.money_guard.finish(
+                int(read_job["job_id"]),
+                actual_cents=int(read_job.get("estimate_cents") or 0)
+                if method == "jina"
+                else 0,
+                status="succeeded",
+            )
         # Per-page cap first, then the shared per-request context budget.
         if len(text) > self.max_page_chars:
             text = text[: self.max_page_chars - 1].rstrip() + "…"

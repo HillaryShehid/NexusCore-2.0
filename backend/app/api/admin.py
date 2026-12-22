@@ -9,12 +9,13 @@ from __future__ import annotations
 from contextlib import closing
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.api.auth import AuthUser, current_user_or_none, get_user_store
 from app.db import LOCAL_OWNER_NAME, connect, name_from_email
 from app.services.auth_store import UserStore
 from app.services.memory_store import MemoryStore
+from app.services.money_guard import MAX_LIMIT_CENTS, MoneyGuard
 
 
 def _no_store(response: Response) -> None:
@@ -129,6 +130,60 @@ def _memory_state(store: UserStore) -> AdminMemoryState:
 
 class MemoryToggleIn(BaseModel):
     enabled: bool
+
+
+class MoneyJobOut(BaseModel):
+    id: int
+    kind: str
+    label: str
+    estimate_cents: int
+    actual_cents: int | None = None
+    cost_cents: int
+    service: str = ""
+    status: str
+    failed: bool = False
+    error: str = ""
+    day: str
+    started_at: str
+    finished_at: str = ""
+    created_at: str
+
+
+class AdminMoneyState(BaseModel):
+    month: str
+    monthly_limit_cents: int
+    job_limit_cents: int
+    spent_cents: int
+    left_cents: int
+    jobs: list[MoneyJobOut]
+
+
+class MoneyLimitsIn(BaseModel):
+    monthly_limit_cents: int | None = Field(
+        default=None, ge=0, le=MAX_LIMIT_CENTS
+    )
+    job_limit_cents: int | None = Field(default=None, ge=0, le=MAX_LIMIT_CENTS)
+
+
+@router.get("/money", response_model=AdminMoneyState)
+def get_money_state(
+    admin: AuthUser = Depends(get_admin_user),
+    store: UserStore = Depends(get_user_store),
+) -> AdminMoneyState:
+    return AdminMoneyState(**MoneyGuard(store.path).state())
+
+
+@router.put("/money", response_model=AdminMoneyState)
+def set_money_state(
+    payload: MoneyLimitsIn,
+    admin: AuthUser = Depends(get_admin_user),
+    store: UserStore = Depends(get_user_store),
+) -> AdminMoneyState:
+    state = MoneyGuard(store.path).set_limits(
+        monthly_limit_cents=payload.monthly_limit_cents,
+        job_limit_cents=payload.job_limit_cents,
+    )
+    return AdminMoneyState(**state)
 
 
 @router.get("/memory", response_model=AdminMemoryState)

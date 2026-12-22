@@ -1432,6 +1432,22 @@ class NexusRouter:
         """True when a key exists that is not rejected forever (cooling counts)."""
         return self.has_keys()
 
+    def has_free_route(self) -> bool:
+        """True when a keyless or free-tier route can answer without a paid call."""
+        try:
+            state, entries = self._entries()
+        except Exception:  # noqa: BLE001 - a broken pool is not a free route
+            return False
+        if self._pollinations_fallback(state):
+            return True
+        for provider_id in self._keyless_providers(state):
+            if self._keyless_enabled(provider_id, state):
+                return True
+        for entry in entries:
+            if str(entry.get("tier") or "").strip().lower() in {"free", "keyless"}:
+                return True
+        return False
+
     # ------------------------------------------------------------- reporting
 
     def _custom_unreachable_reason(self, entry: Mapping[str, Any]) -> str | None:

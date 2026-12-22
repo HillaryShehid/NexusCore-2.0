@@ -1015,6 +1015,28 @@ CREATE INDEX IF NOT EXISTS idx_nexus_undo_user_created
 
 CREATE INDEX IF NOT EXISTS idx_nexus_undo_expires
     ON nexus_undo (expires_at);
+
+-- Money guard spend log. One row per paid job with the estimate and the
+-- actual cost when a provider reports one. No secrets, cards or bills.
+CREATE TABLE IF NOT EXISTS money_jobs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    label TEXT NOT NULL,
+    estimate_cents INTEGER NOT NULL DEFAULT 0,
+    actual_cents INTEGER,
+    service TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'running'
+        CHECK (status IN ('running', 'succeeded', 'failed')),
+    error TEXT NOT NULL DEFAULT '',
+    day TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    finished_at TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_money_jobs_day
+    ON money_jobs (day, id DESC);
 """
 
 

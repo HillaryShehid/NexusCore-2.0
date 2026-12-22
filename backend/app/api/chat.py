@@ -30,6 +30,14 @@ from app.services.memory_store import (
     SecretMemoryError,
     extract_facts,
 )
+from app.services.money_guard import (
+    MoneyGuard,
+    actual_chat_cost_cents,
+    chat_service_label,
+    cost_guard_detail,
+    estimate_chat_cost,
+    public_cost,
+)
 from app.services.model_gateway import ModelGateway, ProviderBusyError, ProviderError
 from app.services.owner_tools import OwnerToolExecutor
 from app.services.paste_store import (
@@ -145,6 +153,8 @@ class ChatRequest(BaseModel):
     conversation_id: str | None = None
     # Optional IANA zone override. When omitted, the account timezone is used.
     timezone: str | None = Field(default=None, max_length=64)
+    # Run anyway for this one job after the money guard asked a question.
+    approve_cost: bool = False
 
 
 class ReminderOut(BaseModel):
@@ -169,6 +179,7 @@ class ChatResponse(BaseModel):
     reminder: ReminderOut | None = None
     routing: dict[str, Any] | None = None
     compression: dict[str, Any] | None = None
+    cost: dict[str, Any] | None = None
 
 
 class ClockOut(BaseModel):
@@ -334,6 +345,29 @@ def send_message(
     is_long_paste = (
         bool(message) and len(message) > AUTO_SAVE_THRESHOLD and not secret_paste
     )
+    reminder_like = (
+        image is None and not is_long_paste and looks_like_reminder(prompt)
+    )
+
+    # Money guard: stop a paid model call before anything is saved or sent.
+    guard = MoneyGuard(str(store.path))
+    cost_decision: dict[str, Any] | None = None
+    if not secret_paste and not reminder_like:
+        estimate_cents = estimate_chat_cost(gateway, prompt, image=image is not None)
+        if estimate_cents > 0:
+            cost_decision = guard.start(
+                user_id=user.id,
+                kind="paid_model_call",
+                label="Chat model call",
+                estimate_cents=estimate_cents,
+                service=chat_service_label(gateway),
+                approve=bool(payload.approve_cost),
+            )
+            if not cost_decision["run"]:
+                raise HTTPException(
+                    status_code=409, detail=cost_guard_detail(cost_decision)
+                )
+
     user_content: str | None = None
     user_paste_id: str | None = None
     paste_warning: str | None = None
@@ -410,7 +444,7 @@ def send_message(
 
     # Reminder sentences are a fixed, local feature: no model call, no key
     # pool, no cooldown. The parser runs only when there is no image.
-    if image is None and not is_long_paste and looks_like_reminder(prompt):
+    if reminder_like:
         parsed = parse_reminder(prompt, now, zone.key)
         if parsed is None:
             reply_text = REMINDER_HELP
@@ -511,6 +545,8 @@ def send_message(
                 knowledge_store=knowledge_store_for(str(store.path)),
                 image_store=ImageStore(str(store.path)),
                 owner_tools=owner_tools,
+                money_guard=guard,
+                cost_approved=bool(payload.approve_cost),
                 max_calls=(
                     OWNER_MAX_TOOL_CALLS if owner_tools is not None else MAX_TOOL_CALLS
                 ),
@@ -529,16 +565,30 @@ def send_message(
                 image=image,
             )
     except ProviderBusyError as exc:
+        cost_job_id = (cost_decision or {}).get("job_id")
+        message_text = str(exc)
+        if cost_job_id is not None:
+            guard.finish(
+                int(cost_job_id), actual_cents=0, status="failed", error=message_text
+            )
+            message_text = f"{message_text} This job failed, so it cost nothing."
         raise HTTPException(
             status_code=429,
             detail={
-                "message": str(exc),
+                "message": message_text,
                 "retry_after": exc.retry_after,
                 "conversation_id": conversation_id,
             },
         ) from exc
     except ProviderError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        cost_job_id = (cost_decision or {}).get("job_id")
+        message_text = str(exc)
+        if cost_job_id is not None:
+            guard.finish(
+                int(cost_job_id), actual_cents=0, status="failed", error=message_text
+            )
+            message_text = f"{message_text} This job failed, so it cost nothing."
+        raise HTTPException(status_code=502, detail=message_text) from exc
 
     text, facts = extract_facts(reply.text, limit=MAX_FACTS_PER_REPLY)
     secret_blocked = False
@@ -570,6 +620,19 @@ def send_message(
         compression_out: dict[str, Any] | None = dict(compression_stats)
     else:
         compression_out = None
+    reply_routing = getattr(reply, "routing", None)
+    cost_out: dict[str, Any] | None = None
+    cost_job_id = (cost_decision or {}).get("job_id")
+    if cost_decision is not None and cost_job_id is not None:
+        actual_cents = actual_chat_cost_cents(usage_events, reply_routing)
+        guard.finish(
+            int(cost_job_id),
+            actual_cents=actual_cents,
+            status="succeeded",
+            service=chat_service_label(gateway, reply_routing),
+        )
+        decision_for_output = {**cost_decision, "status": "succeeded"}
+        cost_out = public_cost(decision_for_output, actual_cents=actual_cents)
     if usage_events or compression_out is not None:
         completed_at = now_utc()
         database_path = str(getattr(store, "path", settings.database_path))
@@ -585,9 +648,13 @@ def send_message(
             key_router,
         )
 
-    routing = getattr(reply, "routing", None)
+    routing = reply_routing
     if memory_used:
         routing = {**(routing or {}), "memory_used": True}
+    if cost_decision is not None and cost_decision.get("line"):
+        routing = {**(routing or {}), "cost_line": cost_decision["line"]}
+        if cost_out is not None:
+            cost_out["line"] = cost_decision["line"]
     return ChatResponse(
         conversation_id=conversation_id,
         reply=stored["content"],
@@ -600,6 +667,7 @@ def send_message(
         paste_warning=paste_warning,
         routing=routing,
         compression=compression_out,
+        cost=cost_out,
     )
 
 

@@ -83,6 +83,22 @@ describe('NAIR answer line', () => {
     )
   })
 
+  it('shows the short money guard cost line only when a paid job ran', () => {
+    mockCombos.mockResolvedValue(combos)
+    const { unmount } = render(<NairReplyLine routing={routing} />)
+    expect(screen.queryByTestId('nair-cost')).not.toBeInTheDocument()
+    unmount()
+
+    render(
+      <NairReplyLine
+        routing={{ ...routing, cost_line: 'This job may cost about $0.04' }}
+      />,
+    )
+    expect(screen.getByTestId('nair-cost')).toHaveTextContent(
+      'This job may cost about $0.04',
+    )
+  })
+
   it('adds a short memory tag only when a memory was used in the answer', () => {
     mockCombos.mockResolvedValue(combos)
     const { unmount } = render(<NairReplyLine routing={routing} />)

@@ -1,0 +1,331 @@
+/* ==========================================================================
+   35 - Money guard
+   Quiet teal and grey controls for the owner money card, the one-line cost
+   line on chat answers, and the Run anyway / Cancel question. No animation.
+   ========================================================================== */
+
+.nair-cost {
+  margin: 4px 0 0;
+  color: #9fded2;
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.money-guard-prompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  border: 1px solid rgba(95, 240, 211, 0.26);
+  border-radius: 14px;
+  background: rgba(95, 240, 211, 0.055);
+  min-width: 0;
+}
+
+.money-guard-question {
+  flex: 1 1 180px;
+  margin: 0;
+  color: #dbe9e7;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.money-guard-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.money-guard-run,
+.money-guard-cancel,
+.owner-money-save {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.money-guard-run,
+.owner-money-save {
+  border: 1px solid rgba(95, 240, 211, 0.34);
+  background: rgba(95, 240, 211, 0.12);
+  color: #d9f7f1;
+}
+
+.money-guard-cancel {
+  border: 1px solid rgba(190, 204, 208, 0.22);
+  background: rgba(255, 255, 255, 0.03);
+  color: #aebdc1;
+}
+
+.money-guard-run:hover:not(:disabled),
+.owner-money-save:hover:not(:disabled) {
+  border-color: rgba(95, 240, 211, 0.55);
+  background: rgba(95, 240, 211, 0.18);
+}
+
+.money-guard-cancel:hover:not(:disabled) {
+  border-color: rgba(190, 204, 208, 0.4);
+  color: #dbe9e7;
+}
+
+.money-guard-run:disabled,
+.money-guard-cancel:disabled,
+.owner-money-save:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* -------- Owner money card -------- */
+
+.owner-money-card {
+  margin: 0 0 12px;
+  padding: 12px;
+  border: 1px solid var(--line-soft, rgba(255, 255, 255, 0.08));
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.02);
+  min-width: 0;
+}
+
+.owner-money-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.owner-money-title {
+  margin: 0;
+  color: #e6f3f1;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.owner-money-lede {
+  margin: 4px 0 0;
+  max-width: 62ch;
+  color: #93a8a5;
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.owner-money-tag {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border: 1px solid rgba(95, 240, 211, 0.26);
+  border-radius: 999px;
+  background: rgba(95, 240, 211, 0.06);
+  color: #9fded2;
+  font-family: var(--mono);
+  font-size: 8.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.owner-money-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 8px;
+}
+
+.owner-money-total {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line-soft, rgba(255, 255, 255, 0.08));
+  border-radius: 12px;
+  background: rgba(7, 16, 18, 0.42);
+}
+
+.owner-money-total-label {
+  color: #829693;
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.owner-money-total-value {
+  color: #dbe9e7;
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.owner-money-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  align-items: end;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.owner-money-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  color: #aebdc1;
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+.owner-money-field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--line-soft, rgba(255, 255, 255, 0.12));
+  border-radius: 10px;
+  background: rgba(7, 16, 18, 0.6);
+  color: #dbe9e7;
+  font: inherit;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.owner-money-field input:focus {
+  outline: 2px solid rgba(95, 240, 211, 0.35);
+  outline-offset: 1px;
+}
+
+.owner-money-save {
+  width: 100%;
+  min-width: 0;
+}
+
+.owner-money-section {
+  margin-top: 12px;
+  min-width: 0;
+}
+
+.owner-money-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.owner-money-subtitle {
+  margin: 0;
+  color: #c9d9d7;
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.owner-money-help,
+.owner-money-note {
+  margin: 2px 0 0;
+  color: #829693;
+  font-size: 10.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.owner-money-note {
+  margin: 8px 0 0;
+}
+
+.owner-money-jobs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.owner-money-job {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line-soft, rgba(255, 255, 255, 0.08));
+  border-radius: 12px;
+  background: rgba(7, 16, 18, 0.42);
+}
+
+.owner-money-job-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.owner-money-job-label {
+  color: #c6d5d3;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.owner-money-job-meta,
+.owner-money-job-failed {
+  color: #829693;
+  font-size: 10px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.owner-money-job-failed {
+  color: #b9c8c6;
+}
+
+.owner-money-job-cost {
+  flex: 0 0 auto;
+  color: #9fded2;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.5;
+}
+
+.owner-money-error {
+  margin: 8px 0 0;
+  color: #ffb4a8;
+  font-size: 10.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 420px) {
+  .owner-money-card {
+    padding: 10px;
+  }
+
+  .money-guard-actions {
+    width: 100%;
+  }
+
+  .money-guard-run,
+  .money-guard-cancel {
+    flex: 1 1 110px;
+  }
+}

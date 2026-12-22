@@ -19,6 +19,13 @@ from app.api.business import get_business_store
 from app.core.config import settings
 from app.services.built_site_store import BuiltSiteStore
 from app.services.business_foundation_store import BusinessFoundationStore
+from app.services import agentmail_service
+from app.services.money_guard import (
+    MoneyGuard,
+    cost_guard_detail,
+    estimate_job,
+    public_cost,
+)
 from app.services.overpass import OverpassError
 from app.services.researcher_outreach import (
     OutreachError,
@@ -64,6 +71,7 @@ class LeadEmailIn(BaseModel):
 
 class OutreachIn(BaseModel):
     lead_ids: list[str] | None = None
+    approve_cost: bool = False
 
 
 @router.get("/leads")
@@ -191,16 +199,65 @@ def start_outreach(
     business_store: BusinessFoundationStore = Depends(get_business_store),
     user: AuthUser = Depends(get_current_user),
 ) -> dict[str, Any]:
-    try:
-        return send_outreach(
-            user.id,
-            payload.lead_ids,
-            database_path=store.path,
-            store=store,
-            business_store=business_store,
+    candidates: list[dict[str, Any]] = []
+    if payload.lead_ids:
+        for lead_id in payload.lead_ids:
+            try:
+                lead = store.get_lead(user.id, lead_id)
+            except LookupError:
+                continue
+            if lead.get("status") in {"approved", "queued"}:
+                candidates.append(lead)
+    else:
+        candidates = store.list_leads(
+            user.id, statuses=("approved", "queued"), limit=200
         )
+    email_count = sum(
+        1
+        for lead in candidates
+        if str(lead.get("email") or "").strip()
+    )
+    guard = MoneyGuard(store.path)
+    decision: dict[str, Any] | None = None
+    if email_count > 0 and agentmail_service.agentmail_configured():
+        decision = guard.start(
+            user_id=user.id,
+            kind="outbound_email",
+            label=f"Send {email_count} outreach email{'s' if email_count != 1 else ''}",
+            estimate_cents=estimate_job("outbound_email", email_count),
+            service="AgentMail",
+            approve=bool(payload.approve_cost),
+        )
+        if not decision["run"]:
+            raise HTTPException(status_code=409, detail=cost_guard_detail(decision))
+    try:
+        if decision is not None:
+            with guard.tracking(decision) as job:
+                result = send_outreach(
+                    user.id,
+                    payload.lead_ids,
+                    database_path=store.path,
+                    store=store,
+                    business_store=business_store,
+                )
+                sent = int(result.get("sent") or 0)
+                job["actual_cents"] = sent * 1
+        else:
+            result = send_outreach(
+                user.id,
+                payload.lead_ids,
+                database_path=store.path,
+                store=store,
+                business_store=business_store,
+            )
     except OutreachError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if decision is not None:
+        result["cost"] = public_cost(
+            {**decision, "status": "succeeded"},
+            actual_cents=int(result.get("sent") or 0),
+        )
+    return result
 
 
 @router.post("/leads/{lead_id}/build")

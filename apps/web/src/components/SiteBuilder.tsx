@@ -6,6 +6,7 @@ import {
   useState,
   type FormEvent,
 } from 'react'
+import CostGuardPrompt from './CostGuardPrompt'
 import PageHeaderIcon from './PageHeaderIcon'
 import {
   ApiError,
@@ -394,6 +395,11 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
   const [editOpen, setEditOpen] = useState(false)
   const [busyAction, setBusyAction] = useState<BusyAction>(null)
   const [editorError, setEditorError] = useState<string | null>(null)
+  const [costPrompt, setCostPrompt] = useState<{
+    message: string
+    action: 'publish' | 'republish' | 'domain'
+    domain?: string
+  } | null>(null)
   const [followup, setFollowup] = useState('')
   const [checking, setChecking] = useState(false)
   const [checkResult, setCheckResult] = useState<SiteCheckResult | null>(null)
@@ -1117,7 +1123,7 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
     }
   }
 
-  async function handlePublishToggle() {
+  async function handlePublishToggle(approveCost: boolean = false) {
     if (!selected || selected.status !== 'ready' || busyAction || building) return
     let latest = selected
     if (dirty) {
@@ -1129,10 +1135,11 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
     setBusyAction(action)
     setEditorError(null)
     setNotice(null)
+    setCostPrompt(null)
     try {
       const updated = latest.published
         ? await unpublishBuiltSite(latest.id)
-        : await publishBuiltSite(latest.id)
+        : await publishBuiltSite(latest.id, approveCost)
       setSelected(updated)
       setSavedHtml(updated.html)
       setWorkerNameInput(updated.worker_name ?? '')
@@ -1148,10 +1155,17 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
           false,
           updated.kind === 'app' ? 'app' : 'site',
         )
-        setNotice(feedback.notice)
+        setNotice(
+          updated.cost?.line ? `${feedback.notice} ${updated.cost.line}.` : feedback.notice,
+        )
         setEditorError(feedback.error)
       }
     } catch (cause) {
+      if (!approveCost && !latest.published && cause instanceof ApiError && cause.code === 'cost_guard') {
+        setEditorError(null)
+        setCostPrompt({ message: cause.message, action: 'publish' })
+        return
+      }
       setEditorError(
         message(
           cause,
@@ -1165,7 +1179,7 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
     }
   }
 
-  async function handleRepublish() {
+  async function handleRepublish(approveCost: boolean = false) {
     if (!selected || selected.status !== 'ready' || busyAction || building) return
     let latest = selected
     if (dirty) {
@@ -1176,8 +1190,9 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
     setBusyAction('publish')
     setEditorError(null)
     setNotice(null)
+    setCostPrompt(null)
     try {
-      const updated = await publishBuiltSite(latest.id)
+      const updated = await publishBuiltSite(latest.id, approveCost)
       setSelected(updated)
       setSavedHtml(updated.html)
       setWorkerNameInput(updated.worker_name ?? '')
@@ -1188,9 +1203,16 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
         true,
         updated.kind === 'app' ? 'app' : 'site',
       )
-      setNotice(feedback.notice)
+      setNotice(
+        updated.cost?.line ? `${feedback.notice} ${updated.cost.line}.` : feedback.notice,
+      )
       setEditorError(feedback.error)
     } catch (cause) {
+      if (!approveCost && cause instanceof ApiError && cause.code === 'cost_guard') {
+        setEditorError(null)
+        setCostPrompt({ message: cause.message, action: 'republish' })
+        return
+      }
       setEditorError(message(cause, 'Could not republish this site.'))
     } finally {
       setBusyAction(null)
@@ -1264,21 +1286,36 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
       setDomainError('Enter a customer domain, like shopname.ca.')
       return
     }
+    await connectDomain(domain, false)
+  }
+
+  async function connectDomain(domain: string, approveCost: boolean = false) {
+    if (!selected || selected.status !== 'ready' || busyAction || building || domainBusy) {
+      return
+    }
     setDomainBusy('connect')
     setDomainError(null)
     setEditorError(null)
     setNotice(null)
+    setCostPrompt(null)
     try {
-      const result = await connectBuiltSiteDomain(selected.id, domain)
+      const result = await connectBuiltSiteDomain(selected.id, domain, approveCost)
       applyDomainResult(result)
       setDomainInput('')
       setDomainPanelOpen(true)
-      setNotice(
+      const baseNotice =
         result.status === 'live'
           ? `Domain ${result.domain ?? domain} is live.`
-          : result.message || 'Add the DNS record below, then press Check again.',
+          : result.message || 'Add the DNS record below, then press Check again.'
+      setNotice(
+        result.cost?.line ? `${baseNotice} ${result.cost.line}.` : baseNotice,
       )
     } catch (cause) {
+      if (!approveCost && cause instanceof ApiError && cause.code === 'cost_guard') {
+        setDomainError(null)
+        setCostPrompt({ message: cause.message, action: 'domain', domain })
+        return
+      }
       setDomainError(message(cause, 'Could not connect that domain.'))
     } finally {
       setDomainBusy(null)
@@ -2913,6 +2950,24 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                 <p className="wb-unsaved" role="status">
                   Unsaved text changes
                 </p>
+              )}
+              {costPrompt && (
+                <CostGuardPrompt
+                  busy={busyAction !== null || domainBusy !== null}
+                  message={costPrompt.message}
+                  onCancel={() => setCostPrompt(null)}
+                  onRunAnyway={() => {
+                    const pending = costPrompt
+                    setCostPrompt(null)
+                    if (pending.action === 'domain') {
+                      void connectDomain(pending.domain ?? domainInput.trim(), true)
+                    } else if (pending.action === 'republish') {
+                      void handleRepublish(true)
+                    } else {
+                      void handlePublishToggle(true)
+                    }
+                  }}
+                />
               )}
               {editorError && (
                 <p className="wb-inline-error" role="alert">

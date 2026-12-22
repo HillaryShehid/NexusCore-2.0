@@ -107,6 +107,11 @@ export default function NairReplyLine({ routing }: { routing: NairRouting }) {
           {compactNote}
         </p>
       )}
+      {routing.cost_line && (
+        <p className="nair-cost" data-testid="nair-cost">
+          {routing.cost_line}
+        </p>
+      )}
       {backups.length > 0 && (
         <div className="nair-next" data-testid="nair-next">
           <span className="nair-next-label">Next in line</span>

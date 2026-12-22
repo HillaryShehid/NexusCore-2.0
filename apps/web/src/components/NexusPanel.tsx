@@ -54,6 +54,7 @@ import {
 } from '../lib/orbState'
 import ChatCore from './ChatCore'
 import OrbModeSwitch from './OrbModeSwitch'
+import CostGuardPrompt from './CostGuardPrompt'
 import ChatComposer from './nexus/ChatComposer'
 import ChatHeader from './nexus/ChatHeader'
 import MemoryView from './nexus/MemoryView'
@@ -129,6 +130,12 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
   const [imageError, setImageError] = useState<string | null>(null)
   const [retryAt, setRetryAt] = useState<number | null>(null)
   const [retryLeft, setRetryLeft] = useState(0)
+  const [costQuestion, setCostQuestion] = useState<{
+    message: string
+    text: string
+    attached: string | null
+    speak: boolean
+  } | null>(null)
 
   // Read the real server clock for this account's timezone and refresh it, so
   // a wrong device clock never changes the date shown in chat.
@@ -796,7 +803,12 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
     }
   }
 
-  async function deliver(text: string, attached: string | null, speak: boolean) {
+  async function deliver(
+    text: string,
+    attached: string | null,
+    speak: boolean,
+    approveCost: boolean = false,
+  ) {
     if (!text || sending || retryLeft > 0) {
       return
     }
@@ -805,6 +817,7 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
     let recorded = false
     stopSpeaking()
     setError(null)
+    setCostQuestion(null)
     setInput('')
     setImageError(null)
     // A new send clears the previous reply failure; this one is now thinking.
@@ -829,7 +842,13 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
     ])
 
     try {
-      const reply = await sendChat(text, conversationId.current, attached, accountTimezone)
+      const reply = await sendChat(
+        text,
+        conversationId.current,
+        attached,
+        accountTimezone,
+        approveCost,
+      )
       conversationId.current = reply.conversation_id
       writeStored(CONVERSATION_STORAGE_KEY, reply.conversation_id)
       // The attachment is kept until the send succeeds, so a provider error
@@ -886,6 +905,23 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
       // A reply may have marked a durable fact, so the list can have changed.
       void refreshMemories()
     } catch (caught) {
+      if (caught instanceof ApiError && caught.code === 'cost_guard' && !approveCost) {
+        // The paid job stopped before the backend saved or sent anything.
+        // Remove the optimistic copy and show the one-line question instead.
+        setMessages((current) => current.filter((message) => message.id !== optimisticId))
+        setInput(text)
+        setImage(attached)
+        setError(null)
+        setRetryAt(null)
+        setCostQuestion({
+          message: caught.message,
+          text,
+          attached,
+          speak,
+        })
+        reportOrbReplyResult(false, caught.message)
+        return
+      }
       if (!recorded) {
         recordNairRequest(
           buildNairRecord(null, {
@@ -1002,6 +1038,7 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
     cancelListening()
     stopSpeaking()
     setVoiceError(null)
+    setCostQuestion(null)
     conversationId.current = null
     writeStored(CONVERSATION_STORAGE_KEY, null)
     knownMessageIds.current = new Set()
@@ -1118,6 +1155,22 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
               ))}
               {sending && <p className="text-xs text-slate-500">Nexus is thinking…</p>}
             </div>
+          {costQuestion && (
+            <CostGuardPrompt
+              busy={sending}
+              message={costQuestion.message}
+              onCancel={() => {
+                setCostQuestion(null)
+                setInput(costQuestion.text)
+                setError(null)
+              }}
+              onRunAnyway={() => {
+                const pending = costQuestion
+                setCostQuestion(null)
+                void deliver(pending.text, pending.attached, pending.speak, true)
+              }}
+            />
+          )}
           <ChatComposer
             composerInputRef={composerInput}
             error={error}

@@ -32,6 +32,13 @@ from app.services import cloudflare_service, image_generation
 from app.services.built_site_store import BuiltSiteStore
 from app.services.image_generation import ImageGenerationError
 from app.services.image_store import ImageStore
+from app.services.money_guard import (
+    CUSTOM_DOMAIN_CENTS,
+    SITE_DEPLOY_CENTS,
+    MoneyGuard,
+    cost_guard_detail,
+    public_cost,
+)
 from app.services.launch_checklist import (
     enforce_launch_checklist,
     evaluate_build,
@@ -300,11 +307,16 @@ class SiteWatchChangeOut(BaseModel):
     created_at: str
 
 
+class CostApprovalIn(BaseModel):
+    approve_cost: bool = False
+
+
 class BuiltSiteOut(BuiltSiteSummaryOut):
     html: str
     checklist: LaunchChecklistOut | None = None
     watches: list[SiteWatchOut] = Field(default_factory=list)
     watch_changes: list[SiteWatchChangeOut] = Field(default_factory=list)
+    cost: dict[str, Any] | None = None
 
 
 class SiteWatchIn(BaseModel):
@@ -343,6 +355,7 @@ class SiteWorkerNameIn(BaseModel):
 
 class SiteDomainIn(BaseModel):
     domain: str = Field(min_length=3, max_length=253)
+    approve_cost: bool = False
 
 
 class DnsRecordOut(BaseModel):
@@ -368,6 +381,7 @@ class SiteDomainOut(BaseModel):
     message: str | None = None
     error: str | None = None
     checked_at: str | None = None
+    cost: dict[str, Any] | None = None
 
 
 class SiteReviseIn(BaseModel):
@@ -1001,6 +1015,7 @@ def _domain_response(
     error: str | None = None,
     zone_in_account: bool | None = None,
     nameservers: list[str] | None = None,
+    cost: dict[str, Any] | None = None,
 ) -> SiteDomainOut:
     domain = str(site.get("custom_domain") or "") or None
     worker_name = str(site.get("worker_name") or "")
@@ -1079,6 +1094,7 @@ def _domain_response(
         message=message,
         error=stored_error,
         checked_at=site.get("domain_checked_at"),
+        cost=cost,
     )
 
 
@@ -2151,6 +2167,7 @@ def mark_site_launch_ready(
 @router.post("/{site_id}/publish", response_model=BuiltSiteOut)
 def publish_built_site(
     site_id: str,
+    payload: CostApprovalIn | None = None,
     store: BuiltSiteStore = Depends(get_built_site_store),
     user: AuthUser = Depends(get_current_user),
 ) -> BuiltSiteOut:
@@ -2178,23 +2195,36 @@ def publish_built_site(
             raise HTTPException(
                 status_code=409, detail=guide_failure_message(guide["missing"])
             )
-    try:
-        published = store.publish(site_id, user.id)
-    except (LookupError, ValueError) as exc:
-        _raise(exc)
-    if not cloudflare_service.cloudflare_configured():
-        site = store.record_publish(
-            site_id,
-            user.id,
-            provider="render",
-            worker_name=str(published.get("worker_name") or ""),
-            worker_url=str(published.get("worker_url") or ""),
-            status="fallback",
-            error=None,
-            last_published_at=_now(),
-        )
-        return BuiltSiteOut(**site)
-    return BuiltSiteOut(**_publish_to_cloudflare(store, published, user.id))
+    guard = MoneyGuard(store.path)
+    decision = guard.start(
+        user_id=user.id,
+        kind="site_deploy",
+        label=f"Publish {current.get('title') or 'site'}",
+        estimate_cents=SITE_DEPLOY_CENTS,
+        service="Cloudflare Workers",
+        approve=bool(payload and payload.approve_cost),
+    )
+    if not decision["run"]:
+        raise HTTPException(status_code=409, detail=cost_guard_detail(decision))
+    cost = public_cost({**decision, "status": "succeeded"})
+    with guard.tracking(decision):
+        try:
+            published = store.publish(site_id, user.id)
+        except (LookupError, ValueError) as exc:
+            _raise(exc)
+        if not cloudflare_service.cloudflare_configured():
+            site = store.record_publish(
+                site_id,
+                user.id,
+                provider="render",
+                worker_name=str(published.get("worker_name") or ""),
+                worker_url=str(published.get("worker_url") or ""),
+                status="fallback",
+                error=None,
+                last_published_at=_now(),
+            )
+            return BuiltSiteOut(**site, cost=cost)
+        return BuiltSiteOut(**_publish_to_cloudflare(store, published, user.id), cost=cost)
 
 
 @router.post("/{site_id}/unpublish", response_model=BuiltSiteOut)
@@ -2420,72 +2450,88 @@ def connect_site_domain(
             status_code=503,
             detail="Cloudflare Workers is not configured. Set CLOUDFLARE_API_TOKEN on the server.",
         )
-    try:
-        zone = cloudflare_service.find_zone(domain)
-    except CloudflareError as exc:
-        raise _cloudflare_http_error(exc) from exc
-    now = _now()
-    if zone is not None:
-        zone_id = str(zone.get("id") or "").strip()
-        zone_name = str(zone.get("name") or "").strip().lower()
-        zone_nameservers = _zone_nameservers(zone)
-        if not _zone_is_active(zone):
-            records = _nameserver_records(domain, zone_nameservers)
-            updated = store.set_domain(
-                site_id,
-                user.id,
-                custom_domain=domain,
-                status="pending_dns",
-                zone_id=zone_id,
-                zone_name=zone_name,
-                worker_domain_id="",
-                records=records,
-                error=None,
-                checked_at=now,
-                connected_at=None,
-            )
+    guard = MoneyGuard(store.path)
+    decision = guard.start(
+        user_id=user.id,
+        kind="custom_domain",
+        label=f"Connect {domain}",
+        estimate_cents=CUSTOM_DOMAIN_CENTS,
+        service="Cloudflare Workers",
+        approve=bool(payload.approve_cost),
+    )
+    if not decision["run"]:
+        raise HTTPException(status_code=409, detail=cost_guard_detail(decision))
+    domain_cost = public_cost({**decision, "status": "succeeded"})
+    with guard.tracking(decision):
+        try:
+            zone = cloudflare_service.find_zone(domain)
+        except CloudflareError as exc:
+            raise _cloudflare_http_error(exc) from exc
+        now = _now()
+        if zone is not None:
+            zone_id = str(zone.get("id") or "").strip()
+            zone_name = str(zone.get("name") or "").strip().lower()
+            zone_nameservers = _zone_nameservers(zone)
+            if not _zone_is_active(zone):
+                records = _nameserver_records(domain, zone_nameservers)
+                updated = store.set_domain(
+                    site_id,
+                    user.id,
+                    custom_domain=domain,
+                    status="pending_dns",
+                    zone_id=zone_id,
+                    zone_name=zone_name,
+                    worker_domain_id="",
+                    records=records,
+                    error=None,
+                    checked_at=now,
+                    connected_at=None,
+                )
+                return _domain_response(
+                    updated,
+                    cost=domain_cost,
+                    message=(
+                        "Cloudflare has the zone, but its nameservers are not active yet. "
+                        "Update the registrar to the nameservers below, then press Check again."
+                        if zone_nameservers
+                        else "Cloudflare has the zone, but it is not active yet. Activate it "
+                        "in Cloudflare, then press Check again."
+                    ),
+                    zone_in_account=True,
+                    nameservers=zone_nameservers,
+                )
+            updated = _attach_domain_for_site(store, current, user.id, domain, zone)
             return _domain_response(
                 updated,
-                message=(
-                    "Cloudflare has the zone, but its nameservers are not active yet. "
-                    "Update the registrar to the nameservers below, then press Check again."
-                    if zone_nameservers
-                    else "Cloudflare has the zone, but it is not active yet. Activate it "
-                    "in Cloudflare, then press Check again."
-                ),
+                cost=domain_cost,
+                message="Domain is connected. Cloudflare DNS is handled automatically.",
                 zone_in_account=True,
                 nameservers=zone_nameservers,
             )
-        updated = _attach_domain_for_site(store, current, user.id, domain, zone)
+        records = _domain_records(domain, worker_name)
+        updated = store.set_domain(
+            site_id,
+            user.id,
+            custom_domain=domain,
+            status="pending_dns",
+            zone_id="",
+            zone_name="",
+            worker_domain_id="",
+            records=records,
+            error=None,
+            checked_at=now,
+            connected_at=None,
+        )
         return _domain_response(
             updated,
-            message="Domain is connected. Cloudflare DNS is handled automatically.",
-            zone_in_account=True,
-            nameservers=zone_nameservers,
+            cost=domain_cost,
+            message=(
+                "Add the DNS record below at the customer's registrar, then press Check again. "
+                "If it does not load over HTTPS, add the domain in Cloudflare and use the "
+                "nameservers route."
+            ),
+            zone_in_account=False,
         )
-    records = _domain_records(domain, worker_name)
-    updated = store.set_domain(
-        site_id,
-        user.id,
-        custom_domain=domain,
-        status="pending_dns",
-        zone_id="",
-        zone_name="",
-        worker_domain_id="",
-        records=records,
-        error=None,
-        checked_at=now,
-        connected_at=None,
-    )
-    return _domain_response(
-        updated,
-        message=(
-            "Add the DNS record below at the customer's registrar, then press Check again. "
-            "If it does not load over HTTPS, add the domain in Cloudflare and use the "
-            "nameservers route."
-        ),
-        zone_in_account=False,
-    )
 
 
 @router.get("/{site_id}/domain/status", response_model=SiteDomainOut)
