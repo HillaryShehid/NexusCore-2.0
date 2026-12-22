@@ -18,6 +18,10 @@ from uuid import uuid4
 
 from app.db import LOCAL_USER_ID, connect, initialize
 from app.services.launch_checklist import evaluate_build, html_hash
+from app.services.undo_store import (
+    built_site_snapshot,
+    record_undo as write_undo,
+)
 from app.services.site_builder import (
     DEFAULT_VIBE,
     TITLE_LIMIT,
@@ -263,6 +267,7 @@ class BuiltSiteStore:
         source_lead_id: str | None = None,
         source_thread_id: str | None = None,
         user_id: str = LOCAL_USER_ID,
+        record_undo: bool = False,
     ) -> dict[str, Any]:
         cleaned_prompt = clean_prompt(prompt)
         cleaned_kind = clean_kind(kind)
@@ -323,7 +328,19 @@ class BuiltSiteStore:
                     timestamp,
                     reset_launch_ready=True,
                 )
+            after_snapshot = built_site_snapshot(connection, user_id, site_id)
             connection.commit()
+        if record_undo and after_snapshot is not None:
+            write_undo(
+                user_id,
+                self.path,
+                entity_type="built_site",
+                entity_id=site_id,
+                action="Added a site build",
+                old_state=None,
+                new_state=after_snapshot,
+                where="Websites",
+            )
         site = self.get(site_id, user_id)
         if site is None:  # pragma: no cover - the insert just succeeded
             raise RuntimeError("The built site could not be read after saving.")
@@ -385,6 +402,7 @@ class BuiltSiteStore:
         title = extract_title(cleaned_html, current["title"])
         timestamp = _now()
         with closing(connect(self.path)) as connection:
+            before_snapshot = built_site_snapshot(connection, user_id, site_id)
             connection.execute(
                 "UPDATE built_sites SET html = ?, title = ?, provider = ?, model = ?,"
                 " status = 'ready', error = NULL, reviewed = 0, review_changed = 0,"
@@ -408,7 +426,23 @@ class BuiltSiteStore:
                 timestamp,
                 reset_launch_ready=True,
             )
+            after_snapshot = built_site_snapshot(connection, user_id, site_id)
             connection.commit()
+        if (
+            before_snapshot is not None
+            and after_snapshot is not None
+            and before_snapshot != after_snapshot
+        ):
+            write_undo(
+                user_id,
+                self.path,
+                entity_type="built_site",
+                entity_id=site_id,
+                action="Replaced the site build",
+                old_state=before_snapshot,
+                new_state=after_snapshot,
+                where="Websites",
+            )
         return self.get(site_id, user_id)  # type: ignore[return-value]
 
     def refresh_checklist(self, site_id: str, user_id: str) -> dict[str, Any]:

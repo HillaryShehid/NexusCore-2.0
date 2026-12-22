@@ -3861,14 +3861,41 @@ export type NexusNotice = {
   created_at: string
 }
 
+export type NexusUndo = {
+  id: string
+  action: string
+  description: string
+  where: string
+  entity_type: string
+  entity_id?: string
+  created_at: string
+  expires_at: string
+  status?: string
+}
+
+export type NexusUndoResult = {
+  ok: boolean
+  message: string
+  undone_id: string
+  description?: string
+}
+
 export type NexusActivity = {
   passes: NexusPass[]
   notices: NexusNotice[]
   timezone: string
+  undo?: NexusUndo[]
+  undo_window_days?: number
 }
 
 export function getNexusActivity(): Promise<NexusActivity> {
   return request<NexusActivity>('/api/autonomy/activity')
+}
+
+export function undoNexusChange(undoId: string): Promise<NexusUndoResult> {
+  return request<NexusUndoResult>(`/api/undo/${encodeURIComponent(undoId)}`, {
+    method: 'POST',
+  })
 }
 
 export function markNexusActivitySeen(): Promise<{ ok: boolean; seen: number }> {

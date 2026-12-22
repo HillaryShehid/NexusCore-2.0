@@ -330,9 +330,129 @@
   line-height: 1.45;
 }
 
+.nx-undo-confirm {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 4px;
+  color: #9fb4b0;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.nx-undo-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 13px 14px;
+  border: 1px solid rgba(190, 168, 255, 0.18);
+  border-radius: 16px;
+  background: linear-gradient(
+    135deg,
+    rgba(190, 168, 255, 0.045),
+    rgba(255, 255, 255, 0.02)
+  );
+}
+
+.nx-undo-note {
+  margin: 0;
+  color: #8fa5a2;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.nx-undo-message,
+.nx-undo-error {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid rgba(95, 240, 211, 0.25);
+  border-radius: 11px;
+  background: rgba(95, 240, 211, 0.07);
+  color: #d9fff7;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.nx-undo-error {
+  border-color: rgba(255, 150, 130, 0.35);
+  background: rgba(255, 120, 100, 0.08);
+  color: #ffd4cb;
+}
+
+.nx-undo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nx-undo-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 1px solid rgba(238, 244, 242, 0.08);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.nx-undo-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.nx-undo-desc {
+  margin: 0;
+  color: #cfe0dc;
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.nx-undo-meta {
+  margin: 0;
+  color: #7f9794;
+  font-size: 10.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.nx-undo-button {
+  flex: none;
+  padding: 6px 12px;
+  border: 1px solid rgba(95, 240, 211, 0.3);
+  border-radius: 999px;
+  background: rgba(95, 240, 211, 0.08);
+  color: #d9fff7;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+  transition:
+    background 160ms ease,
+    border-color 160ms ease;
+}
+
+.nx-undo-button:hover:not(:disabled) {
+  border-color: rgba(95, 240, 211, 0.6);
+  background: rgba(95, 240, 211, 0.16);
+}
+
+.nx-undo-button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
 .nx-activity-notice a:focus-visible,
 .nx-activity-refresh:focus-visible,
-.nx-activity-pass summary:focus-visible {
+.nx-activity-pass summary:focus-visible,
+.nx-undo-button:focus-visible {
   outline: 2px solid #5ff0d3;
   outline-offset: 2px;
 }

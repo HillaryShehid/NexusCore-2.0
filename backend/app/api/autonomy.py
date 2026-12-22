@@ -12,6 +12,7 @@ from app.core.config import settings
 from app.services.autonomy import run_autonomy_pass
 from app.services.autonomy_store import AutonomyStore
 from app.services.quote_intake import resolve_owner_user_id
+from app.services.undo_store import UNDO_WINDOW_DAYS, list_undo
 
 router = APIRouter(prefix="/autonomy", tags=["autonomy"])
 
@@ -80,8 +81,12 @@ def get_autonomy_activity(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only the owner can read Nexus activity.",
         )
-    store = AutonomyStore(_database_path(request))
-    return store.activity(user.id, limit=limit)
+    path = _database_path(request)
+    store = AutonomyStore(path)
+    payload = store.activity(user.id, limit=limit)
+    payload["undo"] = list_undo(user.id, path, limit=8)
+    payload["undo_window_days"] = UNDO_WINDOW_DAYS
+    return payload
 
 
 @router.post("/activity/seen")

@@ -973,6 +973,32 @@ CREATE TABLE IF NOT EXISTS nexus_notices (
 
 CREATE INDEX IF NOT EXISTS idx_nexus_notices_user_created
     ON nexus_notices (user_id, created_at DESC);
+
+-- One undo record for each change Nexus makes on its own. Old state is the
+-- exact inverse input; provider keys are never stored here.
+CREATE TABLE IF NOT EXISTS nexus_undo (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    entity_type TEXT NOT NULL,
+    entity_id TEXT NOT NULL DEFAULT '',
+    action TEXT NOT NULL,
+    description TEXT NOT NULL,
+    where_text TEXT NOT NULL DEFAULT '',
+    old_value_json TEXT NOT NULL DEFAULT 'null',
+    new_value_json TEXT NOT NULL DEFAULT 'null',
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'available'
+        CHECK (status IN ('available', 'used')),
+    undone_at TEXT,
+    undone_result_json TEXT NOT NULL DEFAULT '{}'
+);
+
+CREATE INDEX IF NOT EXISTS idx_nexus_undo_user_created
+    ON nexus_undo (user_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_nexus_undo_expires
+    ON nexus_undo (expires_at);
 """
 
 

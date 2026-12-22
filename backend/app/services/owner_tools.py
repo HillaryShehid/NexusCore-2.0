@@ -31,6 +31,7 @@ from app.core.config import (
 from app.db import connect
 from app.services.auth_store import UserStore
 from app.services.clock import now_utc
+from app.services.undo_store import record_undo as write_undo
 from app.services.agentmail_service import (
     AGENTMAIL_FROM_EMAIL,
     AGENTMAIL_FROM_NAME,
@@ -1813,6 +1814,22 @@ class OwnerToolExecutor:
             before={key: before_value},
             after={key: after_value},
         )
+        column = "name" if key == "display_name" else key
+        try:
+            write_undo(
+                self.user_id,
+                self.database_path,
+                entity_type="user_setting",
+                entity_id=column,
+                action=f"Changed the {key.replace('_', ' ')} setting",
+                old_state={"value": before_value},
+                new_state={"value": after_value},
+                where="Account settings",
+            )
+        except Exception:  # noqa: BLE001 - the setting was saved; keep the reply
+            logging.getLogger(__name__).warning(
+                "Could not write the undo row for %s", column, exc_info=True
+            )
         return self._outcome(
             f"Updated {key}. Before: {_one_line(before_value, 500) or '(empty)'}; "
             f"after: {_one_line(after_value, 500) or '(empty)'}. "

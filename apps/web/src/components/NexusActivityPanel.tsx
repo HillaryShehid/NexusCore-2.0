@@ -8,9 +8,11 @@ import {
   ApiError,
   getNexusActivity,
   markNexusActivitySeen,
+  undoNexusChange,
   type NexusActivity,
   type NexusNotice,
   type NexusPass,
+  type NexusUndo,
 } from '../lib/api'
 
 const CHECK_LABELS: Record<string, string> = {
@@ -44,7 +46,17 @@ function priorityLabel(notice: NexusNotice): string {
   return notice.priority === 'low' ? 'For later' : 'Notice'
 }
 
-function PassBody({ pass }: { pass: NexusPass }) {
+function PassBody({
+  pass,
+  latestUndo,
+  onUndo,
+  undoBusy,
+}: {
+  pass: NexusPass
+  latestUndo?: NexusUndo | null
+  onUndo?: (record: NexusUndo) => void
+  undoBusy?: string | null
+}) {
   const entries = Object.entries(pass.checked ?? {})
   const hasCounts = entries.some(([, count]) => count > 0)
   const checks = hasCounts ? entries.filter(([, count]) => count > 0) : entries
@@ -68,6 +80,19 @@ function PassBody({ pass }: { pass: NexusPass }) {
               <li key={`${pass.id}-did-${index}`}>{item}</li>
             ))}
           </ul>
+        </div>
+      )}
+      {pass.did.length > 0 && latestUndo && onUndo && (
+        <div className="nx-undo-confirm">
+          <span>{latestUndo.description}</span>
+          <button
+            className="nx-undo-button"
+            type="button"
+            disabled={undoBusy === latestUndo.id}
+            onClick={() => onUndo(latestUndo)}
+          >
+            {undoBusy === latestUndo.id ? 'Undoing...' : 'Undo'}
+          </button>
         </div>
       )}
       {pass.needs.length > 0 && (
@@ -104,6 +129,29 @@ function NexusActivityPanel() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [reload, setReload] = useState(0)
+  const [undoBusy, setUndoBusy] = useState<string | null>(null)
+  const [undoMessage, setUndoMessage] = useState<string | null>(null)
+  const [undoError, setUndoError] = useState<string | null>(null)
+
+  async function handleUndo(record: NexusUndo) {
+    if (undoBusy) return
+    setUndoBusy(record.id)
+    setUndoMessage(null)
+    setUndoError(null)
+    try {
+      const result = await undoNexusChange(record.id)
+      setUndoMessage(result.message || 'Nexus took that change back.')
+      setReload((value) => value + 1)
+    } catch (cause) {
+      setUndoError(
+        cause instanceof ApiError
+          ? cause.message
+          : 'Nexus could not undo that change. Nothing was changed.',
+      )
+    } finally {
+      setUndoBusy(null)
+    }
+  }
 
   useEffect(() => {
     if (!owner) {
@@ -149,6 +197,9 @@ function NexusActivityPanel() {
 
   const passes = data?.passes ?? []
   const notices = data?.notices ?? []
+  const undo = data?.undo ?? []
+  const undoWindow = data?.undo_window_days ?? 30
+  const latestUndo = undo[0] ?? null
   const latest = passes[0]
 
   return (
@@ -260,7 +311,12 @@ function NexusActivityPanel() {
                         </time>
                         <span className="nx-activity-pass-summary">{pass.summary}</span>
                       </div>
-                      <PassBody pass={pass} />
+                      <PassBody
+                        pass={pass}
+                        latestUndo={latestUndo}
+                        onUndo={(record) => void handleUndo(record)}
+                        undoBusy={undoBusy}
+                      />
                     </li>
                   ) : (
                     <li className="nx-activity-pass" key={pass.id}>
@@ -277,6 +333,60 @@ function NexusActivityPanel() {
                   ),
                 )}
               </ol>
+            )}
+          </section>
+
+          <section
+            className="nx-undo-panel"
+            aria-label="Undo"
+            data-testid="nexus-undo-panel"
+          >
+            <div className="nx-activity-log-head">
+              <p className="nx-activity-sublabel">Undo</p>
+              <span className="nx-activity-last">Stays for {undoWindow} days</span>
+            </div>
+            <p className="nx-undo-note">
+              Undo records stay for {undoWindow} days, then they drop out. Each
+              change can be taken back once.
+            </p>
+            {undoMessage && (
+              <p className="nx-undo-message" role="status">
+                {undoMessage}
+              </p>
+            )}
+            {undoError && (
+              <p className="nx-undo-error" role="alert">
+                {undoError}
+              </p>
+            )}
+            {undo.length === 0 ? (
+              <p className="nx-activity-empty">
+                No Nexus changes to take back right now.
+              </p>
+            ) : (
+              <ul className="nx-undo-list">
+                {undo.slice(0, 6).map((record) => (
+                  <li className="nx-undo-row" key={record.id}>
+                    <div className="nx-undo-copy">
+                      <p className="nx-undo-desc">{record.description}</p>
+                      <p className="nx-undo-meta">
+                        {record.action} · {record.where} ·{' '}
+                        <time dateTime={record.created_at}>
+                          {when(record.created_at)}
+                        </time>
+                      </p>
+                    </div>
+                    <button
+                      className="nx-undo-button"
+                      type="button"
+                      disabled={Boolean(undoBusy)}
+                      onClick={() => void handleUndo(record)}
+                    >
+                      {undoBusy === record.id ? 'Undoing...' : 'Undo'}
+                    </button>
+                  </li>
+                ))}
+              </ul>
             )}
           </section>
         </>

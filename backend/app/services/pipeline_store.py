@@ -18,6 +18,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from app.db import LOCAL_USER_ID, connect, initialize
+from app.services.undo_store import record_undo as write_undo
 
 PIPELINE_PAUSED = "pipeline_paused"
 PIPELINE_SENDING_PAUSED = "pipeline_sending_paused"
@@ -143,8 +144,21 @@ def set_pipeline_settings(path: str | Path, changes: dict[str, Any]) -> dict[str
         target = Path(path)
         initialize(target)
         stamp = _now()
+        old_states: dict[str, dict[str, Any]] = {}
         with closing(connect(target)) as connection:
             for name, value in updates:
+                existing = connection.execute(
+                    "SELECT value, updated_at FROM app_settings WHERE name = ?",
+                    (name,),
+                ).fetchone()
+                if existing is None:
+                    old_states[name] = {"exists": False}
+                else:
+                    old_states[name] = {
+                        "exists": True,
+                        "value": existing["value"],
+                        "updated_at": existing["updated_at"],
+                    }
                 connection.execute(
                     "INSERT INTO app_settings (name, value, updated_at) VALUES (?, ?, ?)"
                     " ON CONFLICT(name) DO UPDATE SET value = excluded.value,"
@@ -152,6 +166,20 @@ def set_pipeline_settings(path: str | Path, changes: dict[str, Any]) -> dict[str
                     (name, value, stamp),
                 )
             connection.commit()
+        for name, value in updates:
+            old_state = old_states.get(name) or {"exists": False}
+            if old_state.get("exists") and str(old_state.get("value")) == value:
+                continue
+            write_undo(
+                LOCAL_USER_ID,
+                target,
+                entity_type="app_setting",
+                entity_id=name,
+                action=f"Changed the {name.replace('_', ' ')} setting",
+                old_state=old_state,
+                new_state={"exists": True, "value": value, "updated_at": stamp},
+                where="Pipeline settings",
+            )
         _invalidate_settings_cache(target)
     return get_pipeline_settings(path)
 

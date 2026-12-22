@@ -739,6 +739,7 @@ def build_draft_for_lead(
             source_lead_id=lead_id,
             source_thread_id=lead.get("email_thread_id"),
             user_id=user_id,
+            record_undo=True,
         )
     except Exception as exc:  # noqa: BLE001 - keep the lead visible with the error
         store.update_lead(

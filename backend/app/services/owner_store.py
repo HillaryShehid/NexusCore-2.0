@@ -15,6 +15,7 @@ from typing import Any
 from uuid import uuid4
 
 from app.db import connect, initialize
+from app.services.undo_store import record_undo as write_undo
 
 AUDIT_STRING_MAX = 4000
 PROPOSAL_RISKS = ("low", "medium", "high")
@@ -366,6 +367,7 @@ class OwnerStore:
         """Move queued jobs to running and return them for the worker."""
         capped = max(1, min(int(limit), 25))
         claimed: list[dict[str, Any]] = []
+        changes: list[tuple[str, dict[str, Any], dict[str, Any]]] = []
         timestamp = _now()
         with closing(connect(self.path)) as connection:
             rows = connection.execute(
@@ -374,6 +376,10 @@ class OwnerStore:
                 (capped,),
             ).fetchall()
             for row in rows:
+                before_row = connection.execute(
+                    "SELECT * FROM owner_jobs WHERE id = ?", (row["id"],)
+                ).fetchone()
+                before = dict(before_row) if before_row is not None else None
                 cursor = connection.execute(
                     "UPDATE owner_jobs SET status = 'running',"
                     " attempts = attempts + 1, started_at = ?, updated_at = ?"
@@ -389,7 +395,20 @@ class OwnerStore:
                     ).fetchone()
                     if detail is not None:
                         claimed.append(self._job(detail))
+                        if before is not None:
+                            changes.append((str(row["id"]), before, dict(detail)))
             connection.commit()
+        for job_id, before, after in changes:
+            write_undo(
+                str(before.get("user_id") or "local-owner"),
+                self.path,
+                entity_type="owner_job",
+                entity_id=job_id,
+                action="Started an owner job",
+                old_state=before,
+                new_state=after,
+                where="Owner jobs",
+            )
         return claimed
 
     def finish_job(
@@ -402,7 +421,12 @@ class OwnerStore:
     ) -> dict[str, Any] | None:
         timestamp = _now()
         clean_error = (error or "")[:1000] or None
+        change: tuple[str, str, dict[str, Any], dict[str, Any]] | None = None
         with closing(connect(self.path)) as connection:
+            before_row = connection.execute(
+                "SELECT * FROM owner_jobs WHERE id = ?", (job_id,)
+            ).fetchone()
+            before = dict(before_row) if before_row is not None else None
             connection.execute(
                 "UPDATE owner_jobs SET status = ?, result_json = ?,"
                 " last_error = ?, updated_at = ?, finished_at = ?"
@@ -416,13 +440,30 @@ class OwnerStore:
                     job_id,
                 ),
             )
-            connection.commit()
             row = connection.execute(
-                "SELECT id, user_id, kind, title, status, attempts, last_error,"
-                " result_json, created_at, updated_at, started_at, finished_at"
-                " FROM owner_jobs WHERE id = ?",
-                (job_id,),
+                "SELECT * FROM owner_jobs WHERE id = ?", (job_id,)
             ).fetchone()
+            after = dict(row) if row is not None else None
+            if before is not None and after is not None and before != after:
+                change = (
+                    str(before.get("user_id") or "local-owner"),
+                    "Marked an owner job done" if ok else "Marked an owner job failed",
+                    before,
+                    after,
+                )
+            connection.commit()
+        if change is not None:
+            owner_id, action, before_state, after_state = change
+            write_undo(
+                owner_id,
+                self.path,
+                entity_type="owner_job",
+                entity_id=job_id,
+                action=action,
+                old_state=before_state,
+                new_state=after_state,
+                where="Owner jobs",
+            )
         return self._job(row) if row is not None else None
 
     def retry_job(self, job_id: str, user_id: str) -> dict[str, Any]:
@@ -434,16 +475,42 @@ class OwnerStore:
                 f"Only failed jobs can be retried. This job is {current['status']}."
             )
         timestamp = _now()
+        before_change: dict[str, Any] | None = None
+        after_change: dict[str, Any] | None = None
         with closing(connect(self.path)) as connection:
+            before_row = connection.execute(
+                "SELECT * FROM owner_jobs WHERE id = ? AND user_id = ?",
+                (job_id, user_id),
+            ).fetchone()
+            before = dict(before_row) if before_row is not None else None
             cursor = connection.execute(
                 "UPDATE owner_jobs SET status = 'queued', last_error = NULL,"
                 " result_json = 'null', updated_at = ?, finished_at = NULL"
                 " WHERE id = ? AND user_id = ? AND status = 'failed'",
                 (timestamp, job_id, user_id),
             )
+            after_row = connection.execute(
+                "SELECT * FROM owner_jobs WHERE id = ? AND user_id = ?",
+                (job_id, user_id),
+            ).fetchone()
+            after = dict(after_row) if after_row is not None else None
+            if before is not None and after is not None and before != after:
+                before_change = before
+                after_change = after
             connection.commit()
         if cursor.rowcount != 1:
             raise JobConflict("Only failed jobs can be retried.")
+        if before_change is not None and after_change is not None:
+            write_undo(
+                user_id,
+                self.path,
+                entity_type="owner_job",
+                entity_id=job_id,
+                action="Requeued an owner job",
+                old_state=before_change,
+                new_state=after_change,
+                where="Owner jobs",
+            )
         updated = self.get_job(job_id, user_id)
         if updated is None:  # pragma: no cover
             raise JobNotFound("Job not found.")

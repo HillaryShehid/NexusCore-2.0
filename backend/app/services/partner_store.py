@@ -13,6 +13,10 @@ from typing import Any
 from uuid import uuid4
 
 from app.db import LOCAL_USER_ID, connect, initialize
+from app.services.undo_store import (
+    partner_snapshot,
+    record_undo as write_undo,
+)
 
 STATUSES = ("active", "paused", "ended")
 STAGES = ("", "interested", "customer")
@@ -183,7 +187,19 @@ class PartnerStore:
                     timestamp,
                 ),
             )
+            after_snapshot = partner_snapshot(connection, user_id, partner_id)
             connection.commit()
+        if after_snapshot is not None:
+            write_undo(
+                user_id,
+                self.path,
+                entity_type="partner",
+                entity_id=partner_id,
+                action="Added a partner record",
+                old_state=None,
+                new_state=after_snapshot,
+                where="Partners",
+            )
         return self.get_partner(partner_id, user_id)  # type: ignore[return-value]
 
     def update_partner(
@@ -203,6 +219,7 @@ class PartnerStore:
             raise ValueError("Send something to change.")
 
         with closing(connect(self.path)) as connection:
+            before_snapshot = partner_snapshot(connection, user_id, partner_id)
             connection.execute(
                 "UPDATE partners SET name = ?, role = ?, contact = ?,"
                 " status = ?, updated_at = ? WHERE id = ? AND user_id = ?",
@@ -218,16 +235,44 @@ class PartnerStore:
                     user_id,
                 ),
             )
+            after_snapshot = partner_snapshot(connection, user_id, partner_id)
             connection.commit()
+        if (
+            before_snapshot is not None
+            and after_snapshot is not None
+            and before_snapshot != after_snapshot
+        ):
+            write_undo(
+                user_id,
+                self.path,
+                entity_type="partner",
+                entity_id=partner_id,
+                action="Updated a partner record",
+                old_state=before_snapshot,
+                new_state=after_snapshot,
+                where="Partners",
+            )
         return self.get_partner(partner_id, user_id)  # type: ignore[return-value]
 
     def delete_partner(self, partner_id: str, user_id: str = LOCAL_USER_ID) -> bool:
         with closing(connect(self.path)) as connection:
+            before_snapshot = partner_snapshot(connection, user_id, partner_id)
             cursor = connection.execute(
                 "DELETE FROM partners WHERE id = ? AND user_id = ?",
                 (partner_id, user_id),
             )
             connection.commit()
+        if cursor.rowcount > 0 and before_snapshot is not None:
+            write_undo(
+                user_id,
+                self.path,
+                entity_type="partner",
+                entity_id=partner_id,
+                action="Removed a partner record",
+                old_state=before_snapshot,
+                new_state=None,
+                where="Partners",
+            )
         return cursor.rowcount > 0
 
     def _find_pipeline_partner(
@@ -358,6 +403,7 @@ class PartnerStore:
             )
             if existing is None:
                 partner_id = uuid4().hex
+                before_snapshot = None
                 connection.execute(
                     "INSERT INTO partners"
                     " (id, user_id, name, role, contact, status, stage, email, city,"
@@ -385,6 +431,7 @@ class PartnerStore:
                 self._ensure_interaction(connection, user_id, partner_id, today, summary)
             else:
                 partner_id = str(existing["id"])
+                before_snapshot = partner_snapshot(connection, user_id, partner_id)
                 existing_stage = str(existing["stage"] or "")
                 stage = "customer" if existing_stage == "customer" else "interested"
                 connection.execute(
@@ -417,7 +464,23 @@ class PartnerStore:
                     self._ensure_interaction(
                         connection, user_id, partner_id, today, summary
                     )
+            after_snapshot = partner_snapshot(connection, user_id, partner_id)
             connection.commit()
+        if after_snapshot is not None and before_snapshot != after_snapshot:
+            write_undo(
+                user_id,
+                self.path,
+                entity_type="partner",
+                entity_id=partner_id,
+                action=(
+                    "Added a partner record from an interested lead"
+                    if before_snapshot is None
+                    else "Updated a partner record from an interested lead"
+                ),
+                old_state=before_snapshot,
+                new_state=after_snapshot,
+                where="Partners",
+            )
         partner = self.get_partner(partner_id, user_id)
         return partner  # type: ignore[return-value]
 
@@ -461,6 +524,7 @@ class PartnerStore:
             )
             if existing is None:
                 partner_id = uuid4().hex
+                before_snapshot = None
                 connection.execute(
                     "INSERT INTO partners"
                     " (id, user_id, name, role, contact, status, stage, email, city,"
@@ -483,6 +547,7 @@ class PartnerStore:
                 )
             else:
                 partner_id = str(existing["id"])
+                before_snapshot = partner_snapshot(connection, user_id, partner_id)
                 connection.execute(
                     "UPDATE partners SET stage = 'customer',"
                     " email = COALESCE(NULLIF(email, ''), ?),"
@@ -503,7 +568,23 @@ class PartnerStore:
                     ),
                 )
             self._ensure_interaction(connection, user_id, partner_id, today, details)
+            after_snapshot = partner_snapshot(connection, user_id, partner_id)
             connection.commit()
+        if after_snapshot is not None and before_snapshot != after_snapshot:
+            write_undo(
+                user_id,
+                self.path,
+                entity_type="partner",
+                entity_id=partner_id,
+                action=(
+                    "Added a partner record from a customer purchase"
+                    if before_snapshot is None
+                    else "Updated a partner record from a customer purchase"
+                ),
+                old_state=before_snapshot,
+                new_state=after_snapshot,
+                where="Partners",
+            )
         return self.get_partner(partner_id, user_id)  # type: ignore[return-value]
 
     def add_interaction(

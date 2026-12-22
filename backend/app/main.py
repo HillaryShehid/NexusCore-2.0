@@ -43,6 +43,7 @@ from app.api.researcher import router as researcher_router
 from app.api.router_api import router as router_api_router
 from app.api.status import router as status_router
 from app.api.threads import router as threads_router
+from app.api.undo import router as undo_router
 from app.core.config import load_allowed_origins, settings
 from app.core.secret_key import (
     SOURCE_DATABASE,
@@ -413,6 +414,7 @@ def create_app(
     app.include_router(ledger_router, prefix="/api")
     app.include_router(business_router, prefix="/api")
     app.include_router(autonomy_router, prefix="/api")
+    app.include_router(undo_router, prefix="/api")
     app.include_router(researcher_router, prefix="/api")
     app.include_router(quotes_router, prefix="/api")
     app.include_router(builder_router, prefix="/api")

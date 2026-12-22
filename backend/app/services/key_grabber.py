@@ -200,7 +200,10 @@ def watch_and_capture(
                 if ok:
                     try:
                         entry = router.add_key(
-                            f"{provider_name(provider)} (grabbed)", provider, value
+                            f"{provider_name(provider)} (grabbed)",
+                            provider,
+                            value,
+                            record_undo=True,
                         )
                     except ValueError as exc:
                         skipped.append(str(exc))

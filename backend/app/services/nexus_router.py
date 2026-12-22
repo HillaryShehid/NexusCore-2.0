@@ -985,6 +985,7 @@ class NexusRouter:
         *,
         base_url: str | None = None,
         model: str | None = None,
+        record_undo: bool = False,
     ) -> dict[str, Any]:
         provider = (provider or "").strip().lower()
         catalog_entry = omniroute_catalog.get_catalog_provider(
@@ -1081,6 +1082,22 @@ class NexusRouter:
                 )
             state["keys"].append(entry)
             self._write(state)
+        if record_undo and self.database_path:
+            from app.services.undo_store import (
+                key_pool_state,
+                record_undo as write_undo,
+            )
+
+            write_undo(
+                self.user_id,
+                self.database_path,
+                entity_type="key_pool",
+                entity_id=str(entry.get("id") or ""),
+                action="Added a key pool entry",
+                old_state=None,
+                new_state=key_pool_state(self, entry),
+                where="NexusRoute key pool",
+            )
         return self._sanitize(entry)
 
     def delete_key(self, key_id: str) -> bool:
@@ -1794,6 +1811,7 @@ class NexusRouter:
             self._catalog_cache = ({}, None)
             self._catalog_vision_cache = ({}, None)
         try:
+            removed_entries: list[tuple[dict[str, Any], list[str]]] = []
             with self._lock:
                 state = self._read()
                 removed = False
@@ -1802,12 +1820,32 @@ class NexusRouter:
                         continue
                     custom_models = entry.get("custom_models")
                     if isinstance(custom_models, list) and model in custom_models:
+                        old_models = [str(name) for name in custom_models]
                         entry["custom_models"] = [
-                            str(name) for name in custom_models if str(name) != model
+                            name for name in old_models if name != model
                         ]
                         removed = True
+                        removed_entries.append((entry, old_models))
                 if removed:
                     self._write(state)
+                    if self.database_path:
+                        from app.services.undo_store import (
+                            key_pool_state,
+                            record_undo as write_undo,
+                        )
+
+                        for entry, old_models in removed_entries:
+                            new_state = key_pool_state(self, entry)
+                            write_undo(
+                                self.user_id,
+                                self.database_path,
+                                entity_type="key_pool",
+                                entity_id=str(entry.get("id") or ""),
+                                action="Removed an unavailable model from a pool entry",
+                                old_state={**new_state, "models": old_models},
+                                new_state=new_state,
+                                where="NexusRoute key pool",
+                            )
         except Exception as exc:  # noqa: BLE001 - prune is best effort
             logger.warning("Could not prune custom model %s/%s: %s", provider, model, exc)
 
