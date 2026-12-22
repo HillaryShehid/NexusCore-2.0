@@ -12,7 +12,9 @@ export const IMAGE_ONLY_PROMPT = 'What is in this image?'
 export type View = 'chat' | 'memory' | 'reminders'
 
 export function asSource(value: string | null): ChatSource | null {
-  return value === 'mock' || value === 'model' || value === 'reminder' ? value : null
+  return value === 'mock' || value === 'model' || value === 'reminder' || value === 'local'
+    ? value
+    : null
 }
 
 export function currentNotificationPermission(): NotificationPermission | 'unsupported' {

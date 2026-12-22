@@ -75,6 +75,7 @@ class ChatStore:
         source: str | None = None,
         unread: bool = False,
         user_id: str | None = None,
+        paste_id: str | None = None,
     ) -> dict[str, Any]:
         if role not in VALID_ROLES:
             raise ValueError(f"Unsupported message role: {role}")
@@ -89,9 +90,17 @@ class ChatStore:
                     raise LookupError("Conversation not found.")
             cursor = connection.execute(
                 "INSERT INTO messages"
-                " (conversation_id, role, content, source, unread, created_at)"
-                " VALUES (?, ?, ?, ?, ?, ?)",
-                (conversation_id, role, content, source, int(unread), timestamp),
+                " (conversation_id, role, content, source, unread, paste_id, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    conversation_id,
+                    role,
+                    content,
+                    source,
+                    int(unread),
+                    paste_id,
+                    timestamp,
+                ),
             )
             connection.execute(
                 "UPDATE conversations SET updated_at = ? WHERE id = ?",
@@ -107,6 +116,7 @@ class ChatStore:
             "content": content,
             "source": source,
             "unread": unread,
+            "paste_id": paste_id,
             "created_at": timestamp,
         }
 
@@ -120,7 +130,7 @@ class ChatStore:
                 " c.created_at AS conversation_created_at,"
                 " c.updated_at AS conversation_updated_at,"
                 " m.id AS message_id, m.role, m.content, m.source, m.unread,"
-                " m.created_at AS message_created_at,"
+                " m.paste_id, m.created_at AS message_created_at,"
                 " r.due_at AS reminder_due_at"
                 " FROM conversations c"
                 " LEFT JOIN messages m ON m.conversation_id = c.id"
@@ -139,6 +149,7 @@ class ChatStore:
                 "content": row["content"],
                 "source": row["source"],
                 "unread": bool(row["unread"]),
+                "paste_id": row["paste_id"],
                 "created_at": row["message_created_at"],
                 "reminder_due_at": row["reminder_due_at"],
             }

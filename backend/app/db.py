@@ -89,11 +89,27 @@ CREATE TABLE IF NOT EXISTS messages (
     content TEXT NOT NULL,
     source TEXT,
     unread INTEGER NOT NULL DEFAULT 0,
+    paste_id TEXT,
     created_at TEXT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_messages_conversation
     ON messages (conversation_id, id);
+
+-- Paste bin: long text kept per account, with a short title and note.
+CREATE TABLE IF NOT EXISTS pastes (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    title TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'manual',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_pastes_user_created
+    ON pastes (user_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS memories (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1191,6 +1207,8 @@ def _initialize(path: str | Path) -> None:
             connection.execute(
                 "ALTER TABLE messages ADD COLUMN unread INTEGER NOT NULL DEFAULT 0"
             )
+        if "paste_id" not in _columns(connection, "messages"):
+            connection.execute("ALTER TABLE messages ADD COLUMN paste_id TEXT")
 
         if "user_id" not in _columns(connection, "conversations"):
             connection.execute(

@@ -35,6 +35,7 @@ const LedgerPage = lazy(() => import('./pages/LedgerPage'))
 const PaymentsPage = lazy(() => import('./pages/PaymentsPage'))
 const PartnersPage = lazy(() => import('./pages/PartnersPage'))
 const PersonalPage = lazy(() => import('./pages/PersonalPage'))
+const PasteBinPage = lazy(() => import('./pages/PasteBinPage'))
 const FinderPage = lazy(() => import('./pages/FinderPage'))
 const ConversationPage = lazy(() => import('./pages/ConversationPage'))
 const SettingsPage = lazy(() => import('./pages/SettingsPage'))
@@ -285,6 +286,7 @@ export const workspaceRoutes: RouteObject[] = [
   { path: 'payments', element: <PaymentsPage /> },
   { path: 'partners', element: <PartnersPage /> },
   { path: 'personal', element: <PersonalPage /> },
+  { path: 'paste-bin', element: <PasteBinPage /> },
   { path: 'finder', element: <FinderPage /> },
   { path: 'conversations/:conversationId', element: <ConversationPage /> },
   { path: 'settings', element: <SettingsPage /> },

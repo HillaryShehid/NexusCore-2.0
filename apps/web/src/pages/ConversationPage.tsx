@@ -114,7 +114,19 @@ function ConversationPage() {
                   <span>{message.role === 'assistant' ? 'Nexus' : 'You'}</span>
                   <time dateTime={message.created_at}>{when(message.created_at)}</time>
                 </div>
-                <p>{message.content}</p>
+                {message.paste_id ? (
+                  <p>
+                    {message.content.replace(/\s*·\s*open in Paste bin\s*$/i, '')} ·{' '}
+                    <Link
+                      className="inline-link"
+                      to={`/paste-bin?paste=${encodeURIComponent(message.paste_id)}`}
+                    >
+                      open in Paste bin
+                    </Link>
+                  </p>
+                ) : (
+                  <p>{message.content}</p>
+                )}
               </article>
             ))}
           </div>

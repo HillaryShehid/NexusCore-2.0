@@ -26,6 +26,14 @@ from app.services.image_store import ImageStore
 from app.services.memory_store import MemoryStore, extract_facts
 from app.services.model_gateway import ModelGateway, ProviderBusyError, ProviderError
 from app.services.owner_tools import OwnerToolExecutor
+from app.services.paste_store import (
+    AUTO_SAVE_THRESHOLD,
+    PASTE_BODY_MAX,
+    PASTE_SECRET_WARNING,
+    PasteStore,
+    looks_like_secret,
+    summarize_paste,
+)
 from app.services.reminders import (
     ReminderStore,
     format_when,
@@ -109,7 +117,7 @@ def build_memory_context(memories: list[dict]) -> str | None:
 
 
 class ChatRequest(BaseModel):
-    message: str = Field(default="", max_length=8000)
+    message: str = Field(default="", max_length=PASTE_BODY_MAX)
     # A data URL (data:image/png;base64,...) read by the browser.
     image: str | None = Field(default=None, max_length=MAX_IMAGE_CHARS)
     conversation_id: str | None = None
@@ -129,10 +137,13 @@ class ReminderOut(BaseModel):
 class ChatResponse(BaseModel):
     conversation_id: str
     reply: str
-    source: Literal["mock", "model", "reminder"]
+    source: Literal["mock", "model", "reminder", "local"]
     created_at: str
     user_message_id: int | None = None
     assistant_message_id: int | None = None
+    user_content: str | None = None
+    user_paste_id: str | None = None
+    paste_warning: str | None = None
     reminder: ReminderOut | None = None
     routing: dict[str, Any] | None = None
     compression: dict[str, Any] | None = None
@@ -162,6 +173,7 @@ class MessageOut(BaseModel):
     content: str
     source: str | None = None
     unread: bool = False
+    paste_id: str | None = None
     reminder_due_at: str | None = None
     created_at: str
 
@@ -281,19 +293,60 @@ def send_message(
         raise HTTPException(status_code=422, detail="The message cannot be empty.")
 
     prompt = message or IMAGE_ONLY_PROMPT
-    stored_text = f"{prompt}{IMAGE_MARKER}" if image else prompt
-
     conversation_id = payload.conversation_id
     if conversation_id:
         if not store.conversation_exists(conversation_id, user.id):
             raise HTTPException(status_code=404, detail="Conversation not found.")
+
+    secret_paste = bool(message) and looks_like_secret(message)
+    is_long_paste = (
+        bool(message) and len(message) > AUTO_SAVE_THRESHOLD and not secret_paste
+    )
+    user_content: str | None = None
+    user_paste_id: str | None = None
+    paste_warning: str | None = None
+    paste_summary: str | None = None
+    paste_title: str | None = None
+    if secret_paste:
+        # Never save a key-looking paste and never send it to a model.
+        user_content = (
+            f"Pasted text ({len(message):,} characters) · "
+            "flagged: looks like a key or password"
+        )
+        paste_warning = PASTE_SECRET_WARNING
+    elif is_long_paste:
+        paste = PasteStore(str(store.path)).create_paste(
+            body=prompt,
+            note="Saved from chat.",
+            source="chat",
+            user_id=user.id,
+        )
+        user_paste_id = paste["id"]
+        paste_title = paste["title"]
+        user_content = f"Pasted text ({len(prompt):,} characters) · open in Paste bin"
+        paste_summary = summarize_paste(paste["title"], prompt)
+
+    if secret_paste:
+        conversation_title = f"Pasted text ({len(message):,} characters) · flagged"
+    elif is_long_paste:
+        conversation_title = title_for(paste_title or prompt)
     else:
+        conversation_title = title_for(prompt)
+    if not conversation_id:
         conversation_id = store.create_conversation(
-            title=title_for(prompt), user_id=user.id
+            title=conversation_title, user_id=user.id
         )
 
+    if secret_paste or is_long_paste:
+        stored_text = f"{user_content}{IMAGE_MARKER}" if image else (user_content or "")
+    else:
+        stored_text = f"{prompt}{IMAGE_MARKER}" if image else prompt
     user_message = store.add_message(
-        conversation_id, "user", stored_text, user_id=user.id
+        conversation_id,
+        "user",
+        stored_text,
+        user_id=user.id,
+        paste_id=user_paste_id,
     )
 
     # One real clock reading powers this whole request: the reminder parser
@@ -303,9 +356,29 @@ def send_message(
     if hasattr(gateway, "set_clock_context"):
         gateway.set_clock_context(clock_context(now, zone))
 
+    if secret_paste:
+        stored = store.add_message(
+            conversation_id,
+            "assistant",
+            PASTE_SECRET_WARNING,
+            source="local",
+            user_id=user.id,
+        )
+        return ChatResponse(
+            conversation_id=conversation_id,
+            reply=stored["content"],
+            source="local",
+            created_at=stored["created_at"],
+            user_message_id=user_message["id"],
+            assistant_message_id=stored["id"],
+            user_content=user_content,
+            user_paste_id=None,
+            paste_warning=paste_warning,
+        )
+
     # Reminder sentences are a fixed, local feature: no model call, no key
     # pool, no cooldown. The parser runs only when there is no image.
-    if image is None and looks_like_reminder(prompt):
+    if image is None and not is_long_paste and looks_like_reminder(prompt):
         parsed = parse_reminder(prompt, now, zone.key)
         if parsed is None:
             reply_text = REMINDER_HELP
@@ -353,9 +426,19 @@ def send_message(
         )
 
     memories = memory_store.search(
-        prompt, limit=MAX_MEMORIES_IN_CONTEXT, user_id=user.id
+        paste_summary or prompt,
+        limit=MAX_MEMORIES_IN_CONTEXT,
+        user_id=user.id,
     )
     memory_context = build_memory_context(memories)
+    history = store.history(conversation_id)
+    if paste_summary:
+        # The saved chat line stays collapsed; the model sees only the short
+        # summary, never the whole pasted text.
+        for item in reversed(history):
+            if item.get("role") == "user":
+                item["content"] = paste_summary
+                break
     try:
         reply_with_tools = getattr(gateway, "reply_with_tools", None)
         if callable(reply_with_tools):
@@ -395,14 +478,14 @@ def send_message(
                 clock=lambda: now,
             )
             reply = reply_with_tools(
-                store.history(conversation_id),
+                history,
                 toolbox=toolbox,
                 context=memory_context,
                 image=image,
             )
         else:
             reply = gateway.reply(
-                store.history(conversation_id),
+                history,
                 context=memory_context,
                 image=image,
             )
@@ -462,6 +545,9 @@ def send_message(
         created_at=stored["created_at"],
         user_message_id=user_message["id"],
         assistant_message_id=stored["id"],
+        user_content=user_content,
+        user_paste_id=user_paste_id,
+        paste_warning=paste_warning,
         routing=getattr(reply, "routing", None),
         compression=compression_out,
     )

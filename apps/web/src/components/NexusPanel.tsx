@@ -798,12 +798,16 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
     // A poll that overlaps a failed send can find the same user message in
     // the database. Negative ids mark the optimistic copy so it can be removed.
     const optimisticId = -Date.now()
+    const optimisticContent =
+      text.length > 2000
+        ? `Pasted text (${text.length.toLocaleString()} characters) · saving in Paste bin…`
+        : text
     setMessages((current) => [
       ...current,
       {
         id: optimisticId,
         role: 'user',
-        content: text,
+        content: optimisticContent,
         source: null,
         created_at: new Date().toISOString(),
       },
@@ -821,7 +825,14 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
       knownMessageIds.current.add(userId)
       setMessages((current) =>
         current.map((message) =>
-          message.id === optimisticId ? { ...message, id: userId } : message,
+          message.id === optimisticId
+            ? {
+                ...message,
+                id: userId,
+                content: reply.user_content ?? message.content,
+                paste_id: reply.user_paste_id ?? message.paste_id ?? null,
+              }
+            : message,
         ),
       )
       const assistantId = reply.assistant_message_id ?? Date.now() + 1
@@ -971,7 +982,9 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
         ? 'Mock mode'
         : mode === 'reminder'
           ? 'Reminder'
-          : 'Ready'
+          : mode === 'local'
+            ? 'Local notice'
+            : 'Ready'
   const unreadReminders = messages.filter(
     (message) => message.unread && message.source === 'reminder',
   ).length

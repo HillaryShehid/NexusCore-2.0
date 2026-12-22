@@ -1,4 +1,5 @@
 import { createElement, useMemo, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import type { ChatMessage } from '../../lib/api'
 import {
   parseInline,
@@ -143,6 +144,10 @@ export default function MessageBubble({ message }: { message: ChatMessage }) {
   const hasAttachment = isUser && message.content.endsWith(suffix)
   const body = hasAttachment ? message.content.slice(0, -suffix.length) : message.content
   const showNair = !isUser && Boolean(message.nair) && message.source !== 'reminder'
+  const pasteId = isUser ? message.paste_id ?? null : null
+  const pasteShort = pasteId
+    ? body.replace(/\s*·\s*open in Paste bin\s*$/i, '').trim()
+    : body
   const blocks = useMemo(
     () => (isUser ? [] : parseMessage(body)),
     [body, isUser],
@@ -159,7 +164,19 @@ export default function MessageBubble({ message }: { message: ChatMessage }) {
       }`}
     >
       {isUser ? (
-        renderUserBody(body)
+        pasteId ? (
+          <p className="nx-paste-line">
+            {pasteShort || 'Pasted text'} ·{' '}
+            <Link
+              className="nx-paste-open"
+              to={`/paste-bin?paste=${encodeURIComponent(pasteId)}`}
+            >
+              open in Paste bin
+            </Link>
+          </p>
+        ) : (
+          renderUserBody(body)
+        )
       ) : (
         <div className="nx-message-body">{renderBlocks(blocks)}</div>
       )}

@@ -21,6 +21,7 @@ export type IconName =
   | 'credit-card'
   | 'partners'
   | 'notebook'
+  | 'paste'
   | 'search'
   | 'settings'
   | 'help'
@@ -122,6 +123,12 @@ const ICONS: Record<IconName, ReactNode> = {
     <>
       <rect x="5" y="3.5" width="14" height="17" rx="2.5" />
       <path d="M9 3.5v17M12.5 8.5h3.5M12.5 12.5h3.5" />
+    </>
+  ),
+  paste: (
+    <>
+      <rect x="6" y="4" width="12" height="16" rx="2.2" />
+      <path d="M9 4.5V3.5h6v1M9.5 9.5h5M9.5 13h5M9.5 16.5h3" />
     </>
   ),
   search: (

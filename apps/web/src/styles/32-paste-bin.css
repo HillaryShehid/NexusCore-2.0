@@ -1,0 +1,216 @@
+/* ==========================================================================
+   32 - Paste bin
+   Teal main, violet only as a tiny accent, rounded quiet surfaces.
+   ========================================================================== */
+
+.paste-bin-page .paste-search {
+  margin-bottom: 6px;
+}
+
+.paste-bin-page .field-hint {
+  margin: 0;
+  color: var(--nx-muted, #8fa5a2);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.paste-warning {
+  margin: 0;
+  padding: 9px 11px;
+  border: 1px solid rgba(190, 168, 255, 0.3);
+  border-radius: 12px;
+  background: linear-gradient(
+    135deg,
+    rgba(190, 168, 255, 0.08),
+    rgba(255, 214, 150, 0.04)
+  );
+  color: #eee4ff;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.paste-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.paste-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 14px 15px;
+  border: 1px solid rgba(95, 240, 211, 0.16);
+  border-radius: 18px;
+  background:
+    radial-gradient(120% 140% at 100% 0%, rgba(95, 240, 211, 0.06), transparent 55%),
+    rgba(12, 26, 30, 0.55);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.12);
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.paste-card:hover {
+  border-color: rgba(95, 240, 211, 0.3);
+  box-shadow: 0 12px 32px rgba(95, 240, 211, 0.06);
+}
+
+.paste-card.is-focused {
+  border-color: rgba(95, 240, 211, 0.48);
+  box-shadow: 0 0 0 1px rgba(95, 240, 211, 0.16), 0 14px 34px rgba(95, 240, 211, 0.08);
+}
+
+.paste-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.paste-card-title-wrap {
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.paste-title {
+  margin: 0;
+  color: #eef4f2;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.paste-meta {
+  margin: 3px 0 0;
+  color: #8fa5a2;
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+.paste-note {
+  margin: 0;
+  padding: 7px 10px;
+  border-left: 2px solid rgba(190, 168, 255, 0.35);
+  border-radius: 0 9px 9px 0;
+  background: rgba(190, 168, 255, 0.045);
+  color: #c8d8d4;
+  font-size: 11.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.paste-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.paste-action {
+  padding: 5px 10px;
+  border: 1px solid rgba(95, 240, 211, 0.24);
+  border-radius: 999px;
+  background: rgba(95, 240, 211, 0.06);
+  color: #d9fff7;
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 650;
+  cursor: pointer;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease;
+}
+
+.paste-action:hover {
+  border-color: rgba(95, 240, 211, 0.55);
+  background: rgba(95, 240, 211, 0.14);
+}
+
+.paste-action-delete {
+  border-color: rgba(238, 244, 242, 0.14);
+  background: rgba(255, 255, 255, 0.03);
+  color: #c8d8d4;
+}
+
+.paste-action-delete:hover {
+  border-color: rgba(255, 214, 150, 0.4);
+  background: rgba(255, 214, 150, 0.08);
+}
+
+.paste-action:focus-visible,
+.paste-bin-page button:focus-visible,
+.paste-bin-page input:focus-visible,
+.paste-bin-page textarea:focus-visible,
+.nx-paste-open:focus-visible {
+  outline: 2px solid #5ff0d3;
+  outline-offset: 2px;
+}
+
+.paste-text {
+  margin: 0;
+  padding: 11px 12px;
+  border: 1px solid rgba(238, 244, 242, 0.08);
+  border-radius: 13px;
+  background: rgba(3, 12, 14, 0.55);
+  color: #cfe0dc;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 520px;
+  overflow-y: auto;
+}
+
+.paste-edit-form {
+  padding: 10px 11px;
+  border: 1px solid rgba(95, 240, 211, 0.16);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.paste-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 11px;
+  border: 1px solid rgba(190, 168, 255, 0.24);
+  border-radius: 13px;
+  background: rgba(190, 168, 255, 0.05);
+  color: #d7e5e1;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.nx-paste-line {
+  margin: 0;
+  color: #d9fff7;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.nx-paste-open {
+  color: #8ff3df;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.nx-paste-open:hover {
+  color: #d9fff7;
+}
+
+@media (max-width: 760px) {
+  .paste-card {
+    padding: 12px;
+    border-radius: 16px;
+  }
+
+  .paste-actions {
+    width: 100%;
+  }
+}

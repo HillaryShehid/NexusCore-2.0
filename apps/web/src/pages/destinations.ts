@@ -127,6 +127,13 @@ export const personalPage: PageDef = {
   description: 'Your own notes and goals, kept per account.',
 }
 
+export const pasteBinPage: PageDef = {
+  label: 'Paste bin',
+  path: '/paste-bin',
+  icon: 'paste',
+  description: 'Long text pastes with a title, note, search, copy and delete.',
+}
+
 export const finderPage: PageDef = {
   label: 'Finder',
   path: '/finder',
@@ -159,7 +166,7 @@ export const railGroups: { label: string; items: PageDef[] }[] = [
   },
   { label: 'Build', items: [pipelinePage, builderPage, researchPage, websitesPage, businessPage] },
   { label: 'Money', items: [paymentsPage, partnersPage] },
-  { label: 'Personal', items: [personalPage, finderPage] },
+  { label: 'Personal', items: [personalPage, pasteBinPage, finderPage] },
   { label: 'System', items: [settingsPage, helpPage] },
 ]
 
@@ -181,6 +188,7 @@ export const livePages: PageDef[] = [
   paymentsPage,
   partnersPage,
   personalPage,
+  pasteBinPage,
   finderPage,
   settingsPage,
   helpPage,
@@ -201,6 +209,6 @@ export const moreGroups: { label: string; items: PageDef[] }[] = [
   { label: 'Operations', items: [teamChatPage, teamPage, leaderboardPage] },
   { label: 'Build', items: [pipelinePage, builderPage, researchPage, websitesPage, businessPage] },
   { label: 'Money', items: [paymentsPage, partnersPage] },
-  { label: 'Personal', items: [personalPage, finderPage] },
+  { label: 'Personal', items: [personalPage, pasteBinPage, finderPage] },
   { label: 'System', items: [settingsPage, helpPage] },
 ]

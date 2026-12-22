@@ -8,7 +8,7 @@ import type { NairRouting } from './nair'
 import { readStored, setStorageScope, writeStored } from './storage'
 
 export type ChatRole = 'user' | 'assistant'
-export type ChatSource = 'mock' | 'model' | 'reminder'
+export type ChatSource = 'mock' | 'model' | 'reminder' | 'local'
 
 export type ChatMessage = {
   id: number
@@ -16,6 +16,7 @@ export type ChatMessage = {
   content: string
   source: string | null
   unread?: boolean
+  paste_id?: string | null
   reminder_due_at?: string | null
   created_at: string
   /** NAIR routing result, when this reply came from a real model call. */
@@ -65,6 +66,9 @@ export type ChatReply = {
   created_at: string
   user_message_id?: number | null
   assistant_message_id?: number | null
+  user_content?: string | null
+  user_paste_id?: string | null
+  paste_warning?: string | null
   reminder?: Reminder | null
   routing?: NairRouting | null
   compression?: ChatCompression | null
@@ -3895,6 +3899,57 @@ export function getNexusActivity(): Promise<NexusActivity> {
 export function undoNexusChange(undoId: string): Promise<NexusUndoResult> {
   return request<NexusUndoResult>(`/api/undo/${encodeURIComponent(undoId)}`, {
     method: 'POST',
+  })
+}
+
+export type Paste = {
+  id: string
+  title: string
+  note: string
+  body: string
+  source: string
+  character_count: number
+  created_at: string
+  updated_at: string
+}
+
+export function listPastes(query: string = ''): Promise<Paste[]> {
+  const cleaned = query.trim()
+  return request<Paste[]>(
+    `/api/pastes${cleaned ? `?q=${encodeURIComponent(cleaned)}` : ''}`,
+  )
+}
+
+export function getPaste(pasteId: string): Promise<Paste> {
+  return request<Paste>(`/api/pastes/${encodeURIComponent(pasteId)}`)
+}
+
+export function createPaste(input: {
+  body: string
+  note?: string
+  title?: string
+}): Promise<Paste> {
+  return request<Paste>('/api/pastes', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+}
+
+export function updatePaste(
+  pasteId: string,
+  input: { title?: string; note?: string; body?: string },
+): Promise<Paste> {
+  return request<Paste>(`/api/pastes/${encodeURIComponent(pasteId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+}
+
+export function deletePaste(pasteId: string): Promise<void> {
+  return request<void>(`/api/pastes/${encodeURIComponent(pasteId)}`, {
+    method: 'DELETE',
   })
 }
 
