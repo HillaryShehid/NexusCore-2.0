@@ -5,6 +5,7 @@ import NexusPanel from './components/NexusPanel'
 import PageTransition from './components/PageTransition'
 import CommandBar from './components/CommandBar'
 import CommandPalette from './components/CommandPalette'
+import BackendVersionNotice from './components/BackendVersionNotice'
 import MobileNav from './components/MobileNav'
 import NexusDock from './components/NexusDock'
 import OrbStateWatcher from './components/OrbStateWatcher'
@@ -234,6 +235,9 @@ export function AppLayout({
             id="main"
             tabIndex={-1}
           >
+            <BackendVersionNotice
+              isOwner={!demo && Boolean(session.user?.is_admin)}
+            />
             <Suspense fallback={<RouteFallback />}>
               <PageTransition disabled={chatHome}>
                 <Outlet />

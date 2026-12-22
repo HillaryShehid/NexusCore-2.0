@@ -45,6 +45,7 @@ from app.api.router_api import router as router_api_router
 from app.api.status import router as status_router
 from app.api.threads import router as threads_router
 from app.api.undo import router as undo_router
+from app.api.version import PROCESS_STARTED_AT, router as version_router
 from app.core.config import load_allowed_origins, settings
 from app.core.secret_key import (
     SOURCE_DATABASE,
@@ -310,6 +311,7 @@ def create_app(
     app.state.setup_token = settings.setup_token or ""
     app.state.keys_dir = settings.keys_dir
     app.state.database_path = settings.database_path
+    app.state.started_at = PROCESS_STARTED_AT
     app.state.force_secure_cookie = settings.auth_cookie_secure
     app.state.v1_rate_limiter = KeyRateLimiter()
     app.add_middleware(
@@ -397,6 +399,7 @@ def create_app(
         return await call_next(request)
 
     app.include_router(health_router, prefix="/api")
+    app.include_router(version_router, prefix="/api")
     app.include_router(auth_router, prefix="/api")
     app.include_router(admin_router, prefix="/api")
     app.include_router(fix_proposals_router, prefix="/api")
@@ -427,6 +430,8 @@ def create_app(
     app.include_router(websites_router, prefix="/api")
     app.include_router(finder_router, prefix="/api")
     app.include_router(built_sites_public_router)
+    # Record the same unique path count the version route reports.
+    app.state.route_count = len(app.openapi().get("paths", {}))
     return app
 
 

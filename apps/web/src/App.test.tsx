@@ -3,6 +3,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { appRoutes } from './App'
 import { readAuthToken } from './lib/api'
+import { livePages } from './pages/destinations'
 
 function jsonResponse(body: unknown, status = 200): Response {
   return {
@@ -298,7 +299,7 @@ describe('NexusCore navigation', () => {
     const rail = document.querySelector('.nx-rail') as HTMLElement
     expect(rail).not.toBeNull()
     const icons = Array.from(rail.querySelectorAll('.nav-icon'))
-    expect(icons).toHaveLength(20)
+    expect(icons).toHaveLength(livePages.length + 1)
     for (const icon of icons) {
       const svg = icon.querySelector('svg')
       expect(svg).not.toBeNull()
@@ -849,6 +850,13 @@ describe('NexusCore navigation', () => {
     ).not.toBeInTheDocument()
     expect(fetchMock).not.toHaveBeenCalledWith(
       '/api/admin/accounts',
+      expect.anything(),
+    )
+    expect(
+      screen.queryByText(/The backend is running an older version/),
+    ).not.toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      expect.stringContaining('/api/version'),
       expect.anything(),
     )
   })

@@ -1,0 +1,153 @@
+/* ==========================================================================
+   33 - Backend version notice and owner facts
+   Quiet grey line, rounded corners, teal only for focus. No alarm styling.
+   ========================================================================== */
+
+.nx-backend-older {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  width: min(100%, 1180px);
+  margin: 12px auto 0;
+  padding: 9px 13px;
+  border: 1px solid rgba(190, 204, 208, 0.16);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.025);
+  color: #aebdc1;
+  font-size: 12px;
+  line-height: 1.45;
+  box-shadow: 0 10px 24px -18px rgba(0, 0, 0, 0.7);
+}
+
+.nx-backend-older > span {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.nx-backend-older-retry {
+  flex: none;
+  padding: 5px 11px;
+  border: 1px solid rgba(95, 240, 211, 0.26);
+  border-radius: 999px;
+  background: rgba(95, 240, 211, 0.05);
+  color: #c8ece5;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    background 150ms ease;
+}
+
+.nx-backend-older-retry:hover:not(:disabled) {
+  border-color: rgba(95, 240, 211, 0.5);
+  background: rgba(95, 240, 211, 0.11);
+}
+
+.nx-backend-older-retry:disabled,
+.owner-backend-refresh:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+
+.nx-backend-older-retry:focus-visible,
+.owner-backend-refresh:focus-visible {
+  outline: 2px solid #5ff0d3;
+  outline-offset: 2px;
+}
+
+.owner-backend-facts {
+  margin-top: 14px;
+  padding: 11px 12px;
+  border: 1px solid var(--line-soft, rgba(255, 255, 255, 0.08));
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.owner-backend-facts-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+
+.owner-backend-facts-title {
+  margin: 0;
+  color: #9fb2b6;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 8.5px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.owner-backend-refresh {
+  padding: 4px 10px;
+  border: 1px solid rgba(95, 240, 211, 0.2);
+  border-radius: 999px;
+  background: rgba(95, 240, 211, 0.04);
+  color: #bfe9e2;
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    background 150ms ease;
+}
+
+.owner-backend-refresh:hover:not(:disabled) {
+  border-color: rgba(95, 240, 211, 0.45);
+  background: rgba(95, 240, 211, 0.1);
+}
+
+.owner-backend-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px 14px;
+  margin: 0;
+}
+
+.owner-backend-grid > div {
+  min-width: 0;
+}
+
+.owner-backend-grid dt {
+  margin: 0 0 2px;
+  color: #70868b;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 8px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.owner-backend-grid dd {
+  margin: 0;
+  color: #c6d5d3;
+  font-size: 11.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 860px) {
+  .owner-backend-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .nx-backend-older {
+    margin-top: 10px;
+    padding: 9px 11px;
+    border-radius: 13px;
+  }
+
+  .owner-backend-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

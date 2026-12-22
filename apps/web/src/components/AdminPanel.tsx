@@ -8,6 +8,7 @@ import {
   type AdminConversation,
   type AdminMessage,
 } from '../lib/api'
+import OwnerBackendFacts from './OwnerBackendFacts'
 
 const PLURALS: Record<string, string> = { memory: 'memories' }
 
@@ -107,6 +108,8 @@ function AdminPanel() {
         Every account and the chats it made. Only the owner can see this page. Nothing
         here can be edited or deleted.
       </p>
+
+      <OwnerBackendFacts />
 
       {error && (
         <p className="auth-error" role="alert">

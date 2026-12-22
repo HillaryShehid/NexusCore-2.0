@@ -3,6 +3,12 @@ import { loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 import { normalizeApiBaseUrl, resolveBuildApiBaseUrl } from './src/lib/backendConfig'
+import { countBackendRoutes } from '../../workers/nexus-web/route-count.mjs'
+
+// Read the expected backend route count from the backend code at build time.
+// The frontend uses it to notice a backend that is running an older build.
+const repoRoot = fileURLToPath(new URL('../..', import.meta.url))
+const expectedBackendRoutes = countBackendRoutes(repoRoot)
 
 const threeCore = fileURLToPath(
   new URL('./node_modules/three/build/three.core.js', import.meta.url),
@@ -33,6 +39,7 @@ export default defineConfig(({ command, mode }) => {
       : normalizeApiBaseUrl(rawApiBase)
   if (command === 'build') {
     console.log(`Nexus web API base: ${buildApiBase}`)
+    console.log(`Nexus web expected backend routes: ${expectedBackendRoutes}`)
   }
   // Hosted dev previews reach the server under their own hostname. Set
   // NEXUS_ALLOWED_HOSTS to a comma-separated list instead of editing this file.
@@ -41,14 +48,18 @@ export default defineConfig(({ command, mode }) => {
     .map((host) => host.trim())
     .filter(Boolean)
 
+  const define: Record<string, string> = {
+    'import.meta.env.VITE_EXPECTED_BACKEND_ROUTES': JSON.stringify(
+      String(expectedBackendRoutes),
+    ),
+  }
+  if (command === 'build') {
+    define['import.meta.env.VITE_API_BASE_URL'] = JSON.stringify(buildApiBase)
+  }
+
   return {
     plugins: [react(), holoThreeIsolate],
-    define:
-      command === 'build'
-        ? {
-            'import.meta.env.VITE_API_BASE_URL': JSON.stringify(buildApiBase),
-          }
-        : {},
+    define,
     resolve: {
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url)),
