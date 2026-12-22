@@ -1,6 +1,7 @@
 import { act, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import ChatCore from './ChatCore'
+import { resetLiteModeForTests, setLitePreference } from '../lib/liteMode'
 
 const holoState = vi.hoisted(() => ({ imported: 0 }))
 
@@ -73,6 +74,24 @@ describe('chat home original orb', () => {
 
     expect(await screen.findByTestId('holo-core')).toBeInTheDocument()
     expect(holoState.imported).toBe(1)
+  })
+
+  it('renders the static SVG orb in lite mode and never loads the 3D HoloCore', async () => {
+    mockReducedMotion(false)
+    const frames = queueFrames()
+    holoState.imported = 0
+    setLitePreference('on', 'acct-lite')
+
+    const { container } = render(<ChatCore />)
+    act(() => frames.flush())
+    act(() => frames.flush())
+
+    expect(screen.getByTestId('nexus-orb')).toHaveAttribute('data-lite', 'true')
+    expect(screen.getByTestId('lite-orb')).toBeInTheDocument()
+    expect(container.querySelector('.core-orb-lite')).toBeInTheDocument()
+    expect(screen.queryByTestId('holo-core')).not.toBeInTheDocument()
+    expect(holoState.imported).toBe(0)
+    resetLiteModeForTests()
   })
 
   it('renders the calm static core and passes still mode under reduced motion', async () => {

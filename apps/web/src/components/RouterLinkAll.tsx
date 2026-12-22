@@ -11,6 +11,7 @@ import {
   type LinkAllStep,
   type LinkAllStepStatus,
 } from '../lib/api'
+import { litePollMs, useLiteMode } from '../lib/liteMode'
 import BrandMark from './BrandMark'
 
 type Props = {
@@ -58,6 +59,7 @@ function nextOpenAfter(status: LinkAllStatus, currentId: string): string | null 
 
 /** One Link all button and the per-provider walk behind it. */
 export default function RouterLinkAll({ onPoolChanged }: Props) {
+  const lite = useLiteMode()
   const [status, setStatus] = useState<LinkAllStatus | null>(null)
   const [open, setOpen] = useState(false)
   const [currentId, setCurrentId] = useState<string | null>(null)
@@ -93,9 +95,9 @@ export default function RouterLinkAll({ onPoolChanged }: Props) {
     if (!open) return
     const timer = window.setInterval(() => {
       void load(true)
-    }, 5000)
+    }, litePollMs(5000))
     return () => window.clearInterval(timer)
-  }, [open, load])
+  }, [open, load, lite.effective])
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)

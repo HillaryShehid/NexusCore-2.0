@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { isLiteModeEffective } from '../lib/liteMode'
 
 type Props = {
   value: number
@@ -9,6 +10,7 @@ type Props = {
 
 function canAnimate(): boolean {
   if (import.meta.env.MODE === 'test') return false
+  if (isLiteModeEffective()) return false
   if (typeof window === 'undefined') return false
   if (typeof window.requestAnimationFrame !== 'function') return false
   if (

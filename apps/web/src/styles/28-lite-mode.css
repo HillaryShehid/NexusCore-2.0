@@ -1,0 +1,57 @@
+/* ========================================================================
+   LITE MODE
+   Applied only when the root gets data-lite="true". Normal devices keep the
+   full look: blur, live orb, long motion and fast refresh.
+   ======================================================================== */
+
+html[data-lite="true"] *,
+html[data-lite="true"] *::before,
+html[data-lite="true"] *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  animation: none !important;
+  transition-duration: 80ms !important;
+  transition-delay: 0s !important;
+}
+
+html[data-lite="true"] {
+  --nx-blur-1: none;
+  --nx-blur-2: none;
+  scroll-behavior: auto;
+}
+
+/* The large fixed drift layer and the orbiting dock rings are pure decoration. */
+html[data-lite="true"] .app-shell::before {
+  animation: none !important;
+  will-change: auto;
+}
+
+html[data-lite="true"] .nexus-orb-rings {
+  display: none;
+}
+
+/* Soft CSS blur filters are expensive on old GPUs; the radial gradients keep
+   the same soft look without them. */
+html[data-lite="true"] .core-orb-halo,
+html[data-lite="true"] .core-orb-nucleus,
+html[data-lite="true"] .nx-chat-core::before {
+  filter: none;
+}
+
+html[data-lite="true"] .nx-landing-orb,
+html[data-lite="true"] .nx-overview-orb {
+  will-change: auto;
+}
+
+/* The static SVG orb fills the same box as the CSS and WebGL orbs. */
+.core-orb-lite .core-orb-body {
+  display: grid;
+  animation: none;
+  place-items: center;
+}
+
+.lite-orb-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}

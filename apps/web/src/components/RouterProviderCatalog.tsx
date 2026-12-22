@@ -16,6 +16,7 @@ import {
   type RouterProviderCatalog as RouterProviderCatalogData,
   type RouterProviderUsage,
 } from '../lib/api'
+import { litePollMs, useLiteMode } from '../lib/liteMode'
 import BrandMark from './BrandMark'
 import KeyPageLink from './KeyPageLink'
 
@@ -165,6 +166,7 @@ export default function RouterProviderCatalog({
   onReload,
   onPoolChanged,
 }: Props = {}) {
+  const lite = useLiteMode()
   const controlled = controlledCatalog !== undefined
   const [internalCatalog, setInternalCatalog] = useState<RouterProviderCatalogData | null>(null)
   const [internalError, setInternalError] = useState<string | null>(null)
@@ -219,9 +221,9 @@ export default function RouterProviderCatalog({
     void loadCatalog()
     const timer = window.setInterval(() => {
       void loadCatalog(true)
-    }, 5000)
+    }, litePollMs(5000))
     return () => window.clearInterval(timer)
-  }, [controlled, loadCatalog])
+  }, [controlled, loadCatalog, lite.effective])
 
   const selected = useMemo(
     () => catalog?.providers.find((provider) => provider.id === selectedId) ?? null,

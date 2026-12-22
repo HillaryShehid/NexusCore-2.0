@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AuthContext } from '../lib/auth'
+import { litePollMs, useLiteMode } from '../lib/liteMode'
 import {
   ApiError,
   getNexusActivity,
@@ -89,6 +90,7 @@ function PassBody({ pass }: { pass: NexusPass }) {
 }
 
 function NexusActivityPanel() {
+  const lite = useLiteMode()
   const auth = useContext(AuthContext)
   const owner =
     !auth?.session.user ||
@@ -126,12 +128,15 @@ function NexusActivityPanel() {
         if (active) setLoading(false)
       }
     })()
-    const timer = window.setInterval(() => setReload((value) => value + 1), 60000)
+    const timer = window.setInterval(
+      () => setReload((value) => value + 1),
+      litePollMs(60000),
+    )
     return () => {
       active = false
       window.clearInterval(timer)
     }
-  }, [owner, reload])
+  }, [owner, reload, lite.effective])
 
   if (!owner) return null
 

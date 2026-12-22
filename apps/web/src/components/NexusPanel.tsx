@@ -29,6 +29,7 @@ import { isStandalone } from '../lib/push'
 import { createSpeechRecognition, speechSupport, type SpeechRecognitionLike } from '../lib/speech'
 import { readStored, writeStored } from '../lib/storage'
 import { useAccountTimezone, useDisplayName } from '../lib/auth'
+import { litePollMs, useLiteMode } from '../lib/liteMode'
 import {
   consumePendingAsk,
   consumePendingNewChat,
@@ -71,6 +72,7 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
   const demo = isDemoMode()
   const displayName = useDisplayName()
   const accountTimezone = useAccountTimezone()
+  const lite = useLiteMode()
   const {
     notificationPermission,
     pushState,
@@ -123,12 +125,12 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
         })
     }
     sync()
-    const timer = window.setInterval(sync, 30_000)
+    const timer = window.setInterval(sync, litePollMs(30_000))
     return () => {
       cancelled = true
       window.clearInterval(timer)
     }
-  }, [accountTimezone])
+  }, [accountTimezone, lite.effective])
 
   const clockNow = clockInfo ? new Date(clockInfo.now) : new Date()
   const todayLine = clockInfo?.date_line || dateLine(clockNow, accountTimezone)
@@ -408,10 +410,10 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
         .catch(() => {
           // The backend can be briefly unreachable; the next poll retries.
         })
-    }, POLL_MS)
+    }, litePollMs(POLL_MS))
 
     return () => window.clearInterval(timer)
-  }, [sending, refreshReminders])
+  }, [sending, refreshReminders, lite.effective])
 
   // A reminder stays unread until the conversation is actually on screen.
   useEffect(() => {

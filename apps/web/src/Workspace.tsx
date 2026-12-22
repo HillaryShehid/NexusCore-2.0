@@ -9,6 +9,7 @@ import MobileNav from './components/MobileNav'
 import NexusDock from './components/NexusDock'
 import { TourProvider } from './components/AppTour'
 import { useAuth } from './lib/auth'
+import { syncLiteAccount } from './lib/liteMode'
 import { describeModel, useModelStatus } from './lib/useModelStatus'
 import { focusComposer } from './lib/nexusBus'
 import { supportsViewTransition, withBase } from './lib/paths'
@@ -130,6 +131,15 @@ export function AppLayout({
   const { status, failed } = useModelStatus()
   const { session, signOut } = useAuth()
   const model = describeModel(status, failed)
+  const liteAccountId = session.user?.id ?? null
+
+  // Lite mode is saved per account, with the shared key before sign-in.
+  useEffect(() => {
+    syncLiteAccount(liteAccountId)
+    return () => {
+      if (liteAccountId) syncLiteAccount(null)
+    }
+  }, [liteAccountId])
   const [paletteOpen, setPaletteOpen] = useState(false)
   const localPath =
     basePath && (pathname === basePath || pathname.startsWith(`${basePath}/`))

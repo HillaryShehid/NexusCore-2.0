@@ -1,6 +1,8 @@
 import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { useReducedMotion } from '../lib/motion'
 import CoreOrb from './CoreOrb'
+import LiteOrb from './LiteOrb'
+import { useLiteMode } from '../lib/liteMode'
 
 // Three.js stays in its own chunk. The CSS core paints first on chat home,
 // then the original HoloCore loads after the first paint.
@@ -31,9 +33,11 @@ export default function ChatCore({
   testId?: string
 } = {}) {
   const reduced = useReducedMotion()
+  const lite = useLiteMode()
   const [afterPaint, setAfterPaint] = useState(false)
 
   useEffect(() => {
+    if (lite.effective) return
     if (typeof requestAnimationFrame !== 'function') {
       setAfterPaint(true)
       return
@@ -46,16 +50,19 @@ export default function ChatCore({
       cancelAnimationFrame(firstFrame)
       cancelAnimationFrame(secondFrame)
     }
-  }, [])
+  }, [lite.effective])
 
   return (
     <div
       aria-hidden="true"
       className={`nx-chat-core${className ? ` ${className}` : ''}`}
+      data-lite={lite.effective ? 'true' : undefined}
       data-reduced-motion={reduced ? 'true' : undefined}
       data-testid={testId}
     >
-      {!afterPaint ? (
+      {lite.effective ? (
+        <LiteOrb />
+      ) : !afterPaint ? (
         <CoreOrb />
       ) : (
         <Suspense fallback={<CoreOrb />}>

@@ -1,9 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { resetLiteModeForTests, setLitePreference } from './liteMode'
 import {
   apiUrl,
   clearAuthToken,
   getAuthSession,
+  LITE_MAX_RETRIES,
+  LITE_RETRY_CAP_MS,
+  COLD_START_RETRY_CAP_MS,
   readAuthToken,
+  retryBackoffMs,
   resetRouterProviderUsage,
   sendChat,
   signIn,
@@ -12,6 +17,7 @@ import {
 
 afterEach(() => {
   clearAuthToken()
+  resetLiteModeForTests()
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
 })
@@ -112,6 +118,30 @@ describe('backend address', () => {
       'Nexus is waking up. Wait a few seconds and try again.',
     )
     expect(fetchMock).toHaveBeenCalledTimes(4)
+  })
+
+  it('caps retry backoff and retries less in lite mode', async () => {
+    // Exponential, then capped, for both 502s and timeouts.
+    expect(retryBackoffMs(0, { lite: false })).toBe(1200)
+    expect(retryBackoffMs(1, { lite: false })).toBe(2400)
+    expect(retryBackoffMs(10, { lite: false })).toBe(COLD_START_RETRY_CAP_MS)
+    expect(retryBackoffMs(0, { lite: true })).toBe(800)
+    expect(retryBackoffMs(10, { lite: true })).toBe(LITE_RETRY_CAP_MS)
+
+    vi.stubEnv('VITE_API_BASE_URL', '')
+    setLitePreference('on', 'acct-retry')
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 502,
+      statusText: 'Bad Gateway',
+      json: async () => ({ detail: 'Bad gateway' }),
+    } as unknown as Response)
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(sendChat('hello')).rejects.toThrow(
+      'Nexus is waking up. Wait a few seconds and try again.',
+    )
+    expect(fetchMock).toHaveBeenCalledTimes(LITE_MAX_RETRIES + 1)
   })
 
   it('stores the sign-in token and sends it as a Bearer header', async () => {

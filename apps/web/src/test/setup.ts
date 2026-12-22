@@ -2,6 +2,7 @@ import { cleanup, configure } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { afterEach } from 'vitest'
 import { clearAuthToken, resetConversationCache } from '../lib/api'
+import { resetLiteModeForTests } from '../lib/liteMode'
 
 // Lazy routes and parallel test files can exceed the default 1s find timeout
 // on a busy machine; keep the real async assertions but allow them to settle.
@@ -59,4 +60,5 @@ afterEach(() => {
   cleanup()
   clearAuthToken()
   resetConversationCache()
+  resetLiteModeForTests()
 })

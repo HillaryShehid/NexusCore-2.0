@@ -1,4 +1,5 @@
 import { RAILWAY_BACKEND_URL } from './backendConfig'
+import { isLiteModeEffective } from './liteMode'
 import { readStored, setStorageScope, writeStored } from './storage'
 
 export type ChatRole = 'user' | 'assistant'
@@ -1122,7 +1123,24 @@ async function readError(response: Response): Promise<ErrorDetails> {
 // request can fail with a gateway error or a network error while it wakes.
 // Retry briefly before showing an error to the user.
 const COLD_START_RETRY_STATUSES = new Set([502, 503, 504])
-const COLD_START_RETRY_DELAYS_MS = [1200, 3500, 7000]
+export const COLD_START_RETRY_BASE_MS = 1200
+export const COLD_START_RETRY_CAP_MS = 8000
+export const LITE_RETRY_BASE_MS = 800
+export const LITE_RETRY_CAP_MS = 4000
+export const COLD_START_MAX_RETRIES = 3
+export const LITE_MAX_RETRIES = 1
+
+/** Exponential backoff with a hard cap so a 502 or timeout never spins. */
+export function retryBackoffMs(
+  attempt: number,
+  options: { lite?: boolean; baseMs?: number; capMs?: number } = {},
+): number {
+  const lite = options.lite ?? isLiteModeEffective()
+  const base = options.baseMs ?? (lite ? LITE_RETRY_BASE_MS : COLD_START_RETRY_BASE_MS)
+  const cap = options.capMs ?? (lite ? LITE_RETRY_CAP_MS : COLD_START_RETRY_CAP_MS)
+  const safeAttempt = Math.max(0, Math.floor(attempt))
+  return Math.min(cap, Math.round(base * 2 ** safeAttempt))
+}
 
 function coldStartWait(ms: number): Promise<void> {
   if (ms <= 0 || import.meta.env.MODE === 'test') return Promise.resolve()
@@ -1199,10 +1217,11 @@ async function request<T>(
     headers.set('Authorization', `Bearer ${token}`)
   }
 
+  const lite = isLiteModeEffective()
   const customRetry = options.retries !== undefined
   const maxAttempts = customRetry
     ? Math.max(1, options.retries ?? 0) + 1
-    : COLD_START_RETRY_DELAYS_MS.length + 1
+    : (lite ? LITE_MAX_RETRIES : COLD_START_MAX_RETRIES) + 1
   const wakingMessage = 'Nexus is waking up. Wait a few seconds and try again.'
   let response: Response | null = null
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
@@ -1249,7 +1268,13 @@ async function request<T>(
       if (timer !== undefined) clearTimeout(timer)
     }
     await coldStartWait(
-      customRetry ? (options.retryDelayMs ?? 300) : COLD_START_RETRY_DELAYS_MS[attempt],
+      customRetry
+        ? retryBackoffMs(attempt, {
+            lite: false,
+            baseMs: options.retryDelayMs ?? 300,
+            capMs: COLD_START_RETRY_CAP_MS,
+          })
+        : retryBackoffMs(attempt, { lite }),
     )
   }
   if (!response) {

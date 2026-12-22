@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, getRouterRequests, type RouterRequestLogRow, type RouterRequests } from '../lib/api'
+import { litePollMs, useLiteMode } from '../lib/liteMode'
 
 type Props = {
   taskLabels?: Record<string, string>
@@ -75,6 +76,7 @@ function RequestRow({
 }
 
 export default function RouterRequestsPanel({ taskLabels }: Props) {
+  const lite = useLiteMode()
   const [data, setData] = useState<RouterRequests | null>(null)
   const [provider, setProvider] = useState('all')
   const [status, setStatus] = useState('all')
@@ -107,9 +109,9 @@ export default function RouterRequestsPanel({ taskLabels }: Props) {
     void load()
     const timer = window.setInterval(() => {
       void load(true)
-    }, 10000)
+    }, litePollMs(10000))
     return () => window.clearInterval(timer)
-  }, [load])
+  }, [load, lite.effective])
 
   const stats = data?.stats
   const items = data?.items ?? []

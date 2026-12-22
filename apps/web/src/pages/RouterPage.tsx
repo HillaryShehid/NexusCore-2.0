@@ -41,6 +41,7 @@ import RouterRequestsPanel from '../components/RouterRequestsPanel'
 import RouterSyncPanel from '../components/RouterSyncPanel'
 import RouterTaskCombos from '../components/RouterTaskCombos'
 import { prefersReducedMotion } from '../lib/motion'
+import { litePollMs, useLiteMode } from '../lib/liteMode'
 import {
   FREE_PROVIDERS,
   PROVIDER_KEY_PAGES,
@@ -155,6 +156,7 @@ function modelsFromInput(value: string): string[] {
 }
 
 export default function RouterPage() {
+  const lite = useLiteMode()
   const [stats, setStats] = useState<RouterStats | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [catalog, setCatalog] = useState<RouterProviderCatalogData | null>(null)
@@ -238,9 +240,9 @@ export default function RouterPage() {
     const timer = window.setInterval(() => {
       void refresh()
       void loadCatalog(true)
-    }, REFRESH_MS)
+    }, litePollMs(REFRESH_MS))
     return () => window.clearInterval(timer)
-  }, [refresh, loadCatalog])
+  }, [refresh, loadCatalog, lite.effective])
 
   function jumpToSection(id: string) {
     setActiveSection(id)

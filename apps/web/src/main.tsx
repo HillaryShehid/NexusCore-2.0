@@ -3,8 +3,12 @@ import ReactDOM from 'react-dom/client'
 import App from './App'
 import './index.css'
 import { isDemoPath } from './lib/api'
+import { initLiteMode } from './lib/liteMode'
 import { registerServiceWorker } from './lib/push'
 import { BrowserRouter } from 'react-router-dom'
+
+// Detect a slow device before the first render so lite mode applies at once.
+initLiteMode()
 
 // On the public demo, start the shell chunk at once instead of waiting for
 // React to render the lazy boundary. The real workspace never asks for it.
