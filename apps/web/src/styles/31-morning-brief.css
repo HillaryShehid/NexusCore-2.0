@@ -1,0 +1,263 @@
+/* ========================================================================
+   MORNING BRIEF
+   One quiet daily card at the top of Overview. Teal is primary, violet is a
+   tiny accent. No animation, no count-up, no loud effects.
+   ======================================================================== */
+
+.brief-card {
+  position: relative;
+  z-index: 1;
+  margin: 18px clamp(14px, 2.2vw, 30px) 22px;
+  padding: 16px 18px 17px;
+  border: 1px solid var(--line-soft);
+  border-radius: 18px;
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(95, 240, 211, 0.07), transparent 58%),
+    rgba(8, 17, 19, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.04),
+    0 18px 42px -28px rgba(0, 0, 0, 0.8);
+}
+
+.brief-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.brief-card-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.brief-card-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #8ff2df;
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.brief-card-heading h2 {
+  margin: 0;
+  color: #f2faf7;
+  font-family: var(--font-display);
+  font-size: clamp(1.15rem, 2vw, 1.45rem);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.brief-toggle,
+.brief-history-today {
+  flex: 0 0 auto;
+  padding: 5px 11px;
+  border: 1px solid rgba(95, 240, 211, 0.28);
+  border-radius: 999px;
+  background: rgba(95, 240, 211, 0.06);
+  color: #b9f5e9;
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.brief-toggle:hover,
+.brief-history-today:hover {
+  background: rgba(95, 240, 211, 0.12);
+}
+
+.brief-toggle:focus-visible,
+.brief-history-today:focus-visible,
+.brief-history-list button:focus-visible {
+  outline: 2px solid rgba(95, 240, 211, 0.65);
+  outline-offset: 2px;
+}
+
+.brief-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.brief-section {
+  min-width: 0;
+  padding: 11px 12px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.018);
+}
+
+.brief-section h3 {
+  margin: 0 0 7px;
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.brief-section-due h3 {
+  color: #b9d8ee;
+}
+
+.brief-section-needs {
+  border-color: rgba(139, 124, 246, 0.18);
+}
+
+.brief-section-needs h3 {
+  color: #c7bcff;
+}
+
+.brief-section ul {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.brief-section li {
+  position: relative;
+  padding-left: 11px;
+  color: var(--text-1, var(--text));
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.brief-section li::before {
+  content: "";
+  position: absolute;
+  top: 0.62em;
+  left: 0;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(95, 240, 211, 0.75);
+}
+
+.brief-section-needs li::before {
+  background: rgba(139, 124, 246, 0.8);
+}
+
+.brief-loading {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.brief-plain-text {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-1, var(--text));
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.brief-history {
+  margin-top: 13px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.brief-history-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+
+.brief-history-title {
+  margin: 0;
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.brief-history-title span {
+  color: var(--text-2);
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: none;
+}
+
+.brief-history-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.brief-history-list button {
+  padding: 4px 9px;
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 9.5px;
+  cursor: pointer;
+}
+
+.brief-history-list button.is-active {
+  border-color: rgba(95, 240, 211, 0.38);
+  background: rgba(95, 240, 211, 0.09);
+  color: #b9f5e9;
+}
+
+.brief-history-empty {
+  margin: 8px 0 0;
+  color: var(--text-2);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* Same brief text inside the existing owner notices path. */
+.nx-activity-brief {
+  margin-bottom: 14px;
+}
+
+.nx-activity-brief-text {
+  margin: 6px 0 0;
+  padding: 0;
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 900px) {
+  .brief-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .brief-card {
+    margin: 14px 12px 18px;
+    padding: 14px;
+  }
+}

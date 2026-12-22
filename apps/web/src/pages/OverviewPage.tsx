@@ -32,6 +32,7 @@ import DeferredChart from '../components/charts/DeferredChart'
 import AnimatedNumber from '../components/AnimatedNumber'
 import OverviewOrb from '../components/OverviewOrb'
 import NexusActivityPanel from '../components/NexusActivityPanel'
+import MorningBrief from '../components/MorningBrief'
 
 const OUTCOME_LABELS: Record<string, string> = {
   connected: 'Connected',
@@ -271,6 +272,8 @@ function OverviewPage() {
           </div>
         </div>
       </header>
+
+      <MorningBrief />
 
       <OverviewOrb pageRef={pageRef} resetTick={orbReset} slotRef={coreSlotRef} />
 

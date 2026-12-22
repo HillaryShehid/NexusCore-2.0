@@ -5,6 +5,7 @@ import { clearAuthToken, resetConversationCache } from '../lib/api'
 import { resetLiteModeForTests } from '../lib/liteMode'
 import { resetOrbStateForTests } from '../lib/orbState'
 import { resetNairForTests } from '../lib/nair'
+import { resetMorningBriefForTests } from '../lib/morningBrief'
 
 // Lazy routes and parallel test files can exceed the default 1s find timeout
 // on a busy machine; keep the real async assertions but allow them to settle.
@@ -65,4 +66,5 @@ afterEach(() => {
   resetLiteModeForTests()
   resetOrbStateForTests()
   resetNairForTests()
+  resetMorningBriefForTests()
 })

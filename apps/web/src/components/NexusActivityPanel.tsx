@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { AuthContext } from '../lib/auth'
 import { litePollMs, useLiteMode } from '../lib/liteMode'
 import { ingestOrbAutonomyActivity, markOrbNoticesSeen } from '../lib/orbState'
+import { useMorningBriefHistory } from '../lib/morningBrief'
 import {
   ApiError,
   getNexusActivity,
@@ -97,6 +98,8 @@ function NexusActivityPanel() {
     !auth?.session.user ||
     Boolean(auth.session.user.is_admin || auth.session.user.local)
   const markedSeen = useRef(false)
+  const briefHistory = useMorningBriefHistory()
+  const latestBrief = briefHistory[0] ?? null
   const [data, setData] = useState<NexusActivity | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -180,6 +183,23 @@ function NexusActivityPanel() {
         <p className="nx-activity-empty">Reading Nexus activity...</p>
       ) : (
         <>
+          {latestBrief && (
+            <section
+              aria-label="Morning brief notice"
+              className="nx-activity-brief"
+              data-testid="activity-morning-brief"
+            >
+              <p className="nx-activity-sublabel">Morning brief</p>
+              <div className="nx-activity-notice nx-activity-notice-low">
+                <div className="nx-activity-notice-top">
+                  <strong>Morning brief — {latestBrief.dateLabel}</strong>
+                  <span className="nx-activity-notice-tag">Daily</span>
+                </div>
+                <pre className="nx-activity-brief-text">{latestBrief.text}</pre>
+              </div>
+            </section>
+          )}
+
           {notices.length > 0 && (
             <section className="nx-activity-notices" aria-label="Owner notices">
               <p className="nx-activity-sublabel">Owner notices</p>
