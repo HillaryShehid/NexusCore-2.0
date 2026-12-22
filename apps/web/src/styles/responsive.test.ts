@@ -88,6 +88,32 @@ describe('responsive layout contracts', () => {
     expect(tileFrame.get('height')).toBe('230px')
   })
 
+  it('fits the newest phone pieces at 390px and 360px widths', () => {
+    const scoreRow = declarationsInMedia('./20-router.css', '(max-width: 640px)', '.router-score-row')
+    const scoreMeta = declarationsInMedia('./20-router.css', '(max-width: 640px)', '.router-score-meta')
+    const scoreHistory = declarationsInMedia('./20-router.css', '(max-width: 640px)', '.router-score-history')
+    const scoreSort = declarationsInMedia('./20-router.css', '(max-width: 640px)', '.router-score-sort')
+    const pasteActions = declarationsInMedia('./32-paste-bin.css', '(max-width: 640px)', '.paste-actions')
+    const pasteAction = declarationsInMedia('./32-paste-bin.css', '(max-width: 640px)', '.paste-action')
+    const pasteOpen = declarationsInMedia('./32-paste-bin.css', '(max-width: 640px)', '.nx-paste-open')
+    const undoButton = declarationsInMedia('./27-autonomy-activity.css', '(max-width: 640px)', '.nx-undo-button')
+    const undoConfirm = declarationsInMedia('./27-autonomy-activity.css', '(max-width: 640px)', '.nx-undo-confirm')
+    const notice = declarationsInMedia('./33-backend-version.css', '(max-width: 640px)', '.nx-backend-older')
+    const noticeRetry = declarationsInMedia('./33-backend-version.css', '(max-width: 640px)', '.nx-backend-older-retry')
+
+    expect(scoreRow.get('display')).toBe('grid')
+    expect(scoreMeta.get('display')).toBe('contents')
+    expect(scoreHistory.get('grid-row')).toBe('2')
+    expect(scoreSort.get('overflow-x')).toBe('auto')
+    expect(pasteActions.get('display')).toBe('grid')
+    expect(pasteAction.get('min-height')).toBe('44px')
+    expect(pasteOpen.get('min-height')).toBe('44px')
+    expect(undoButton.get('min-height')).toBe('44px')
+    expect(undoConfirm.get('flex-wrap')).toBe('wrap')
+    expect(notice.get('flex-direction')).toBe('column')
+    expect(noticeRetry.get('min-height')).toBe('44px')
+  })
+
   it('gives the lazy route fallback shell-matched surfaces and height', () => {
     const loading = declarationsFor('./16-route-fallback.css', '.nx-route-loading')
     const hero = declarationsFor('./16-route-fallback.css', '.nx-route-loading-hero')

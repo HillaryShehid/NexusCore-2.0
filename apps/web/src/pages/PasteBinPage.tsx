@@ -338,7 +338,7 @@ function PasteBinPage() {
                         {canExpand && (
                           <button
                             aria-label={`${isExpanded ? 'Show less' : 'Show full text'} of ${paste.title}`}
-                            className="paste-action"
+                            className="paste-action paste-action-expand"
                             onClick={() => toggleExpanded(paste.id)}
                             type="button"
                           >

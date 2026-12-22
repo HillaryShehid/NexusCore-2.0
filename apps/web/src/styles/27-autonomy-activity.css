@@ -490,3 +490,75 @@
     font-size: 10px;
   }
 }
+
+/* Phone pass: Undo rows stay readable, with full-size tap targets and wrapping copy. */
+@media (max-width: 640px) {
+  .nx-nexus-activity,
+  .nx-activity-pass,
+  .nx-activity-pass-latest,
+  .nx-undo-panel,
+  .nx-undo-list {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .nx-undo-panel {
+    width: 100%;
+    padding: 12px;
+    border-radius: 15px;
+    box-sizing: border-box;
+  }
+
+  .nx-undo-row {
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    max-width: 100%;
+    padding: 10px 11px;
+    box-sizing: border-box;
+  }
+
+  .nx-undo-copy {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .nx-undo-desc {
+    font-size: 12.5px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+
+  .nx-undo-meta {
+    font-size: 10.5px;
+    overflow-wrap: anywhere;
+  }
+
+  .nx-undo-button {
+    flex: none;
+    min-width: 68px;
+    min-height: 44px;
+    padding: 0 14px;
+    font-size: 12.5px;
+  }
+
+  .nx-undo-confirm {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    min-width: 0;
+    max-width: 100%;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  .nx-undo-confirm > span {
+    flex: 1 1 160px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .nx-undo-confirm .nx-undo-button {
+    margin-left: auto;
+  }
+}
