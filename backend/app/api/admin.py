@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from app.api.auth import AuthUser, current_user_or_none, get_user_store
 from app.db import LOCAL_OWNER_NAME, connect, name_from_email
 from app.services.auth_store import UserStore
+from app.services.memory_store import MemoryStore
 
 
 def _no_store(response: Response) -> None:
@@ -80,6 +81,17 @@ class AdminMessage(BaseModel):
     created_at: str
 
 
+class MemoryPersonCount(BaseModel):
+    id: str
+    label: str
+    memories: int
+
+
+class AdminMemoryState(BaseModel):
+    enabled: bool
+    people: list[MemoryPersonCount]
+
+
 def get_admin_user(
     user: AuthUser | None = Depends(current_user_or_none),
 ) -> AuthUser:
@@ -90,6 +102,51 @@ def get_admin_user(
             detail="Only the owner can open this view.",
         )
     return user
+
+
+MEMORY_PEOPLE_SQL = """
+SELECT u.id, u.name, u.email,
+       (SELECT COUNT(*) FROM memories m WHERE m.user_id = u.id) AS memories
+FROM users u
+ORDER BY u.created_at DESC, u.id DESC
+"""
+
+
+def _memory_state(store: UserStore) -> AdminMemoryState:
+    memories = MemoryStore(store.path)
+    with closing(connect(store.path)) as connection:
+        rows = connection.execute(MEMORY_PEOPLE_SQL).fetchall()
+    people = [
+        MemoryPersonCount(
+            id=row["id"],
+            label=row["name"] or name_from_email(row["email"]) or LOCAL_OWNER_NAME,
+            memories=int(row["memories"]),
+        )
+        for row in rows
+    ]
+    return AdminMemoryState(enabled=memories.global_enabled(), people=people)
+
+
+class MemoryToggleIn(BaseModel):
+    enabled: bool
+
+
+@router.get("/memory", response_model=AdminMemoryState)
+def get_memory_state(
+    admin: AuthUser = Depends(get_admin_user),
+    store: UserStore = Depends(get_user_store),
+) -> AdminMemoryState:
+    return _memory_state(store)
+
+
+@router.put("/memory", response_model=AdminMemoryState)
+def set_memory_state(
+    payload: MemoryToggleIn,
+    admin: AuthUser = Depends(get_admin_user),
+    store: UserStore = Depends(get_user_store),
+) -> AdminMemoryState:
+    MemoryStore(store.path).set_global_enabled(payload.enabled)
+    return _memory_state(store)
 
 
 @router.get("/accounts", response_model=list[AdminAccount])

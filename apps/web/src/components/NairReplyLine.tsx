@@ -95,6 +95,11 @@ export default function NairReplyLine({ routing }: { routing: NairRouting }) {
           </svg>
           NAIR
         </span>
+        {routing.memory_used && (
+          <span className="nair-memory-tag" data-testid="nair-memory-tag">
+            memory
+          </span>
+        )}
         <p className="nair-pick">{pick.sentence}</p>
       </div>
       {compactNote && (

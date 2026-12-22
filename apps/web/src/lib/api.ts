@@ -81,6 +81,23 @@ export type Memory = {
   updated_at: string
 }
 
+export type MemorySettings = {
+  personal_enabled: boolean
+  global_enabled: boolean
+  enabled: boolean
+}
+
+export type MemoryPersonCount = {
+  id: string
+  label: string
+  memories: number
+}
+
+export type AdminMemoryState = {
+  enabled: boolean
+  people: MemoryPersonCount[]
+}
+
 export type Greeting = {
   text: string
   reason: string
@@ -1868,6 +1885,34 @@ export function listMemories(): Promise<Memory[]> {
 
 export function deleteMemory(memoryId: number): Promise<void> {
   return request<void>(`/api/memories/${memoryId}`, { method: 'DELETE' })
+}
+
+export function clearMemories(): Promise<void> {
+  return request<void>('/api/memories', { method: 'DELETE' })
+}
+
+export function getMemorySettings(): Promise<MemorySettings> {
+  return request<MemorySettings>('/api/memory/settings')
+}
+
+export function saveMemorySettings(enabled: boolean): Promise<MemorySettings> {
+  return request<MemorySettings>('/api/memory/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled }),
+  })
+}
+
+export function getAdminMemory(): Promise<AdminMemoryState> {
+  return request<AdminMemoryState>('/api/admin/memory')
+}
+
+export function saveAdminMemory(enabled: boolean): Promise<AdminMemoryState> {
+  return request<AdminMemoryState>('/api/admin/memory', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled }),
+  })
 }
 
 export function getGreeting(): Promise<Greeting> {

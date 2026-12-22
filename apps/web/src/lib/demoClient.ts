@@ -99,6 +99,8 @@ let demoCustomCombos: Record<string, RouterComboStep[]> = {}
 let demoRequests: RouterRequestLogRow[] = seedDemoRequests()
 let demoLinkAllSkipped = new Set<string>()
 const demoLinkAllErrors = new Map<string, string>()
+let demoMemoryEnabled = true
+let demoPersonalMemoryEnabled = true
 
 export function resetDemoState(): void {
   state = createDemoState()
@@ -112,6 +114,8 @@ export function resetDemoState(): void {
   demoRequests = seedDemoRequests()
   demoLinkAllSkipped = new Set<string>()
   demoLinkAllErrors.clear()
+  demoMemoryEnabled = true
+  demoPersonalMemoryEnabled = true
 }
 
 function seedDemoApiKeys(): RouterApiKey[] {
@@ -3169,9 +3173,28 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
     }
   }
 
+  if (resource === 'memory' && id === 'settings') {
+    const settings = () => ({
+      personal_enabled: demoPersonalMemoryEnabled,
+      global_enabled: demoMemoryEnabled,
+      enabled: demoMemoryEnabled && demoPersonalMemoryEnabled,
+    })
+    if (method === 'GET') {
+      return settings()
+    }
+    if (method === 'PUT') {
+      demoPersonalMemoryEnabled = payload.enabled !== false
+      return settings()
+    }
+  }
+
   if (resource === 'memories') {
     if (!id && method === 'GET') {
       return [...state.memories].sort((a, b) => a.id - b.id)
+    }
+    if (!id && method === 'DELETE') {
+      state.memories = []
+      return undefined
     }
     if (id && method === 'DELETE') {
       const memoryId = Number(id)
@@ -3361,6 +3384,25 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
   if (resource === 'admin') {
     if (id === 'accounts' && !sub && method === 'GET') {
       return [mayaAdminAccount(), ...state.adminExtras.map((item) => item.account)]
+    }
+    if (id === 'memory' && !sub) {
+      const memoryState = () => ({
+        enabled: demoMemoryEnabled,
+        people: [mayaAdminAccount(), ...state.adminExtras.map((item) => item.account)].map(
+          (account) => ({
+            id: account.id,
+            label: account.name,
+            memories: account.memories,
+          }),
+        ),
+      })
+      if (method === 'GET') {
+        return memoryState()
+      }
+      if (method === 'PUT') {
+        demoMemoryEnabled = payload.enabled !== false
+        return memoryState()
+      }
     }
     if (id === 'accounts' && sub && parts[4] === 'conversations' && method === 'GET') {
       return adminConversations(sub)

@@ -66,6 +66,7 @@ type Routes = {
   memories?: unknown
   greeting?: unknown
   reminders?: unknown
+  memorySettings?: unknown
 }
 
 // The panel talks to several endpoints, so stub by path instead of by call order.
@@ -75,7 +76,31 @@ function stubApi(routes: Routes): Call[] {
     const path = String(input)
     calls.push({ path, init })
     if (path === '/api/chat') return Promise.resolve(jsonResponse(routes.chat))
-    if (path === '/api/memories') return Promise.resolve(jsonResponse(routes.memories ?? []))
+    if (path === '/api/memory/settings') {
+      if (init?.method === 'PUT') {
+        const enabled = JSON.parse(String(init.body)).enabled === true
+        return Promise.resolve(
+          jsonResponse({
+            personal_enabled: enabled,
+            global_enabled: true,
+            enabled,
+          }),
+        )
+      }
+      return Promise.resolve(
+        jsonResponse(
+          routes.memorySettings ?? {
+            personal_enabled: true,
+            global_enabled: true,
+            enabled: true,
+          },
+        ),
+      )
+    }
+    if (path === '/api/memories') {
+      if (init?.method === 'DELETE') return Promise.resolve(noContent())
+      return Promise.resolve(jsonResponse(routes.memories ?? []))
+    }
     if (path === '/api/reminders') {
       return Promise.resolve(jsonResponse(routes.reminders ?? []))
     }
@@ -567,6 +592,43 @@ describe('Nexus panel', () => {
 
     expect(await screen.findByText('Evening, Hilal. We left off on pricing.')).toBeInTheDocument()
     expect(screen.getByText('Nexus spoke first')).toBeInTheDocument()
+  })
+
+  it('turns personal memory off and clears all memories after one ask', async () => {
+    const calls = stubApi({
+      memories: [
+        {
+          id: 7,
+          fact: 'My bakery is in Toronto.',
+          created_at: '2026-12-20T10:00:00Z',
+          updated_at: '2026-12-20T10:00:00Z',
+        },
+      ],
+    })
+
+    render(<NexusPanel />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nexus assistant' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Remembers (1)' }))
+
+    const toggle = await screen.findByRole('switch', { name: 'Remember facts for me' })
+    expect(toggle).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(toggle)
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'false'))
+    expect(
+      calls.some(
+        (call) =>
+          call.path === '/api/memory/settings' &&
+          call.init?.method === 'PUT' &&
+          call.init.body === '{"enabled":false}',
+      ),
+    ).toBe(true)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all' }))
+    expect(screen.getByText('Clear all your memories? This cannot be undone.')).toBeInTheDocument()
+    expect(calls.some((call) => call.path === '/api/memories' && call.init?.method === 'DELETE')).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, clear all' }))
+    await waitFor(() => expect(screen.queryByText('My bakery is in Toronto.')).not.toBeInTheDocument())
+    expect(calls.some((call) => call.path === '/api/memories' && call.init?.method === 'DELETE')).toBe(true)
   })
 
   it('explains an empty memory list instead of showing a blank panel', async () => {

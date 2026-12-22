@@ -21,6 +21,7 @@ export type NairRouting = {
   attempts?: number | null
   fallback_used?: boolean | null
   compression_level?: string | null
+  memory_used?: boolean | null
 }
 
 export type NairComboStep = {
@@ -79,6 +80,7 @@ export type NairRecord = {
   fallback_used: boolean
   assistant_message_id: number | null
   compression_level?: string | null
+  memory_used?: boolean
 }
 
 export type NairCompressionLevel =
@@ -288,6 +290,7 @@ export function buildNairRecord(
     assistant_message_id:
       typeof options.assistantMessageId === 'number' ? options.assistantMessageId : null,
     compression_level: nairCompressionLevel(routing?.compression_level),
+    memory_used: Boolean(routing?.memory_used),
   }
 }
 
@@ -302,6 +305,7 @@ export function routingFromNairRecord(record: NairRecord): NairRouting {
     attempts: record.fallback_used ? 2 : 1,
     fallback_used: record.fallback_used,
     compression_level: nairCompressionLevel(record.compression_level),
+    memory_used: record.memory_used === true,
   }
 }
 
@@ -328,6 +332,7 @@ function cleanRecord(value: unknown): NairRecord | null {
         ? row.assistant_message_id
         : null,
     compression_level: nairCompressionLevel(row.compression_level),
+    memory_used: row.memory_used === true,
   }
 }
 

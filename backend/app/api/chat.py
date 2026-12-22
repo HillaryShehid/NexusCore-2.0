@@ -8,6 +8,7 @@ in memory, recalled into later conversations, and never shown as markers.
 from __future__ import annotations
 
 import logging
+import re
 from functools import lru_cache
 from typing import Any, Literal
 
@@ -23,7 +24,12 @@ from app.services.chat_store import ChatStore, title_for
 from app.services.nexus_router import NexusRouter, get_key_pool
 from app.services.knowledge_store import knowledge_store_for
 from app.services.image_store import ImageStore
-from app.services.memory_store import MemoryStore, extract_facts
+from app.services.memory_store import (
+    MEMORY_SECRET_MESSAGE,
+    MemoryStore,
+    SecretMemoryError,
+    extract_facts,
+)
 from app.services.model_gateway import ModelGateway, ProviderBusyError, ProviderError
 from app.services.owner_tools import OwnerToolExecutor
 from app.services.paste_store import (
@@ -50,6 +56,12 @@ router = APIRouter()
 
 MAX_FACTS_PER_REPLY = 3
 MAX_MEMORIES_IN_CONTEXT = 5
+LIGHT_MEMORIES_IN_CONTEXT = 2
+FULL_MEMORY_RE = re.compile(
+    r"(?i)\b(?:remember|recall|memories|memory|who am i|about me|"
+    r"what do you know|what did i (?:say|tell|mention)|"
+    r"my (?:business|work|name|company|shop|bakery|site|website|preferences))\b"
+)
 NO_TEXT_REPLY = "Noted."
 MAX_IMAGE_CHARS = 8_000_000
 IMAGE_MARKER = "\n\n[image attached]"
@@ -103,6 +115,16 @@ def get_gateway(
         key_router=pool,
         clock_context=clock_context(now_utc(), zone),
     )
+
+
+def memory_context_limit(message: str) -> int:
+    """Small context for normal chat, none for one-word messages, full when asked."""
+    words = re.findall(r"[A-Za-z0-9']+", message or "")
+    if len(words) <= 1:
+        return 0
+    if FULL_MEMORY_RE.search(message or ""):
+        return MAX_MEMORIES_IN_CONTEXT
+    return LIGHT_MEMORIES_IN_CONTEXT
 
 
 def build_memory_context(memories: list[dict]) -> str | None:
@@ -199,6 +221,16 @@ class MemoryOut(BaseModel):
     fact: str
     created_at: str
     updated_at: str
+
+
+class MemorySettingsIn(BaseModel):
+    enabled: bool
+
+
+class MemorySettingsOut(BaseModel):
+    personal_enabled: bool
+    global_enabled: bool
+    enabled: bool
 
 
 def _record_chat_usage_background(
@@ -360,7 +392,7 @@ def send_message(
         stored = store.add_message(
             conversation_id,
             "assistant",
-            PASTE_SECRET_WARNING,
+            f"{PASTE_SECRET_WARNING} {MEMORY_SECRET_MESSAGE}",
             source="local",
             user_id=user.id,
         )
@@ -425,12 +457,19 @@ def send_message(
             },
         )
 
-    memories = memory_store.search(
-        paste_summary or prompt,
-        limit=MAX_MEMORIES_IN_CONTEXT,
-        user_id=user.id,
+    memory_enabled = memory_store.is_enabled(user.id)
+    memory_limit = memory_context_limit(prompt) if memory_enabled else 0
+    memories = (
+        memory_store.search(
+            paste_summary or prompt,
+            limit=memory_limit,
+            user_id=user.id,
+        )
+        if memory_limit
+        else []
     )
     memory_context = build_memory_context(memories)
+    memory_used = bool(memory_context)
     history = store.history(conversation_id)
     if paste_summary:
         # The saved chat line stays collapsed; the model sees only the short
@@ -502,13 +541,21 @@ def send_message(
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     text, facts = extract_facts(reply.text, limit=MAX_FACTS_PER_REPLY)
-    for fact in facts:
-        memory_store.remember(fact, user_id=user.id)
+    secret_blocked = False
+    if memory_enabled:
+        for fact in facts:
+            try:
+                memory_store.remember(fact, user_id=user.id)
+            except SecretMemoryError:
+                secret_blocked = True
 
+    reply_text = text or NO_TEXT_REPLY
+    if secret_blocked and MEMORY_SECRET_MESSAGE not in reply_text:
+        reply_text = f"{reply_text} {MEMORY_SECRET_MESSAGE}".strip()
     stored = store.add_message(
         conversation_id,
         "assistant",
-        text or NO_TEXT_REPLY,
+        reply_text,
         source=reply.source,
         user_id=user.id,
     )
@@ -538,6 +585,9 @@ def send_message(
             key_router,
         )
 
+    routing = getattr(reply, "routing", None)
+    if memory_used:
+        routing = {**(routing or {}), "memory_used": True}
     return ChatResponse(
         conversation_id=conversation_id,
         reply=stored["content"],
@@ -548,7 +598,7 @@ def send_message(
         user_content=user_content,
         user_paste_id=user_paste_id,
         paste_warning=paste_warning,
-        routing=getattr(reply, "routing", None),
+        routing=routing,
         compression=compression_out,
     )
 
@@ -646,6 +696,37 @@ def list_memories(
     return [
         MemoryOut(**memory) for memory in memory_store.all(user_id=user.id)
     ]
+
+
+@router.delete("/memories", status_code=204, tags=["memory"])
+def clear_memories(
+    memory_store: MemoryStore = Depends(get_memory_store),
+    user: AuthUser = Depends(get_current_user),
+) -> None:
+    memory_store.clear(user.id)
+
+
+@router.get(
+    "/memory/settings", response_model=MemorySettingsOut, tags=["memory"]
+)
+def get_memory_settings(
+    memory_store: MemoryStore = Depends(get_memory_store),
+    user: AuthUser = Depends(get_current_user),
+) -> MemorySettingsOut:
+    return MemorySettingsOut(**memory_store.settings_for(user.id))
+
+
+@router.put(
+    "/memory/settings", response_model=MemorySettingsOut, tags=["memory"]
+)
+def set_memory_settings(
+    payload: MemorySettingsIn,
+    memory_store: MemoryStore = Depends(get_memory_store),
+    user: AuthUser = Depends(get_current_user),
+) -> MemorySettingsOut:
+    return MemorySettingsOut(
+        **memory_store.set_personal_enabled(user.id, payload.enabled)
+    )
 
 
 @router.delete("/memories/{memory_id}", status_code=204, tags=["memory"])

@@ -9,20 +9,24 @@ import {
 import {
   ApiError,
   cancelReminder,
+  clearMemories,
   deleteMemory,
   getConversation,
   getGreeting,
+  getMemorySettings,
   getServerClock,
   isDemoMode,
   listMemories,
   listReminders,
   markConversationRead,
+  saveMemorySettings,
   sendChat,
   type ChatMessage,
   type ChatSource,
   type ClockInfo,
   type Greeting,
   type Memory,
+  type MemorySettings,
   type Reminder,
 } from '../lib/api'
 import { isStandalone } from '../lib/push'
@@ -108,6 +112,9 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
   const [loadingMemories, setLoadingMemories] = useState(false)
   const [memoryError, setMemoryError] = useState<string | null>(null)
   const [forgettingId, setForgettingId] = useState<number | null>(null)
+  const [memorySettings, setMemorySettings] = useState<MemorySettings | null>(null)
+  const [savingMemorySettings, setSavingMemorySettings] = useState(false)
+  const [clearingMemories, setClearingMemories] = useState(false)
   const [reminders, setReminders] = useState<Reminder[]>([])
   const [loadingReminders, setLoadingReminders] = useState(false)
   const [reminderError, setReminderError] = useState<string | null>(null)
@@ -206,6 +213,14 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
       )
     } finally {
       setLoadingMemories(false)
+    }
+  }, [])
+
+  const refreshMemorySettings = useCallback(async () => {
+    try {
+      setMemorySettings(await getMemorySettings())
+    } catch {
+      // Keep the plain memory list if settings cannot be read yet.
     }
   }, [])
 
@@ -918,6 +933,35 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
     await deliver(text, attached, false)
   }
 
+  async function toggleMemory(enabled: boolean) {
+    setMemoryError(null)
+    setSavingMemorySettings(true)
+    try {
+      setMemorySettings(await saveMemorySettings(enabled))
+    } catch (caught) {
+      setMemoryError(
+        caught instanceof ApiError ? caught.message : 'Could not save the memory setting.',
+      )
+    } finally {
+      setSavingMemorySettings(false)
+    }
+  }
+
+  async function clearAllMemories() {
+    setMemoryError(null)
+    setClearingMemories(true)
+    try {
+      await clearMemories()
+      setMemories([])
+    } catch (caught) {
+      setMemoryError(
+        caught instanceof ApiError ? caught.message : 'Could not clear your memories.',
+      )
+    } finally {
+      setClearingMemories(false)
+    }
+  }
+
   async function forgetMemory(id: number) {
     setMemoryError(null)
     setForgettingId(id)
@@ -1001,7 +1045,10 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
   function selectView(next: View) {
     if (next !== 'chat') cancelListening()
     setView(next)
-    if (next === 'memory') void refreshMemories()
+    if (next === 'memory') {
+      void refreshMemories()
+      void refreshMemorySettings()
+    }
     if (next === 'reminders') void refreshReminders()
   }
 
@@ -1096,11 +1143,16 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
         </>
       ) : view === 'memory' ? (
         <MemoryView
+          clearing={clearingMemories}
           error={memoryError}
           forgettingId={forgettingId}
           loading={loadingMemories}
           memories={memories}
+          onClearAll={() => void clearAllMemories()}
           onForget={(id) => void forgetMemory(id)}
+          onToggle={(enabled) => void toggleMemory(enabled)}
+          savingSettings={savingMemorySettings}
+          settings={memorySettings}
         />
       ) : (
         <RemindersView

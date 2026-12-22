@@ -83,6 +83,17 @@ describe('NAIR answer line', () => {
     )
   })
 
+  it('adds a short memory tag only when a memory was used in the answer', () => {
+    mockCombos.mockResolvedValue(combos)
+    const { unmount } = render(<NairReplyLine routing={routing} />)
+    expect(screen.queryByTestId('nair-memory-tag')).not.toBeInTheDocument()
+    unmount()
+
+    render(<NairReplyLine routing={{ ...routing, memory_used: true }} />)
+    const tag = screen.getByTestId('nair-memory-tag')
+    expect(tag).toHaveTextContent('memory')
+  })
+
   it('shows only the chosen model and reason in lite mode, with no fetch', () => {
     mockCombos.mockClear()
     setLitePreference('on', null)
