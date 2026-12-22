@@ -1872,6 +1872,28 @@ function sendChat(payload: Payload): ChatReply {
   conversation.updated_at = assistantMessage.created_at
   state.conversations.sort((a, b) => b.updated_at.localeCompare(a.updated_at))
 
+  const routing = reminder
+    ? {
+        task: 'quick_chat',
+        task_label: 'Quick chat',
+        provider: 'reminder',
+        provider_name: 'Local reminder',
+        model: null,
+        attempts: 1,
+        fallback_used: false,
+        strategy: 'local',
+      }
+    : {
+        task: 'quick_chat',
+        task_label: 'Quick chat',
+        provider: 'groq',
+        provider_name: 'Groq',
+        model: 'llama-3.1-8b-instant',
+        attempts: 1,
+        fallback_used: false,
+        strategy: 'task',
+      }
+
   return {
     conversation_id: conversation.id,
     reply,
@@ -1880,6 +1902,7 @@ function sendChat(payload: Payload): ChatReply {
     user_message_id: userMessageId,
     assistant_message_id: assistantMessageId,
     reminder,
+    routing,
   }
 }
 

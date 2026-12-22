@@ -4,6 +4,7 @@ import {
   reportOrbBackendReachable,
   reportOrbBackendUnreachable,
 } from './orbState'
+import type { NairRouting } from './nair'
 import { readStored, setStorageScope, writeStored } from './storage'
 
 export type ChatRole = 'user' | 'assistant'
@@ -17,6 +18,8 @@ export type ChatMessage = {
   unread?: boolean
   reminder_due_at?: string | null
   created_at: string
+  /** NAIR routing result, when this reply came from a real model call. */
+  nair?: NairRouting | null
 }
 
 export type Conversation = {
@@ -52,6 +55,7 @@ export type ChatReply = {
   user_message_id?: number | null
   assistant_message_id?: number | null
   reminder?: Reminder | null
+  routing?: NairRouting | null
 }
 
 export type Memory = {

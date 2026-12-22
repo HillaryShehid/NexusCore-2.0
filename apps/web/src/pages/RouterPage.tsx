@@ -33,6 +33,7 @@ import BrandMark from '../components/BrandMark'
 import FreeProvidersPanel from '../components/FreeProvidersPanel'
 import Icon, { type IconName } from '../components/Icon'
 import ModelListDialog, { type ModelListKind } from '../components/ModelListDialog'
+import NairPanel from '../components/NairPanel'
 import RouterEndpointPanel from '../components/RouterEndpointPanel'
 import RouterLinkAll from '../components/RouterLinkAll'
 import RouterOmniRoutePanel from '../components/RouterOmniRoutePanel'
@@ -103,6 +104,7 @@ const STRATEGY_OPTIONS: RoutingStrategyOption[] = [
 
 const ROUTER_SECTIONS: Array<{ id: string; label: string; icon: IconName }> = [
   { id: 'router-overview', label: 'Overview', icon: 'overview' },
+  { id: 'router-nair', label: 'NAIR', icon: 'route' },
   { id: 'router-omniroute', label: 'NexusRoute console', icon: 'server' },
   { id: 'router-endpoint', label: 'Endpoint', icon: 'globe' },
   { id: 'router-providers', label: 'Providers', icon: 'server' },
@@ -672,6 +674,8 @@ export default function RouterPage() {
           <RouterOmniRoutePanel />
 
           <RouterEndpointPanel />
+
+          <NairPanel />
 
           <RouterLinkAll
             onPoolChanged={async () => {

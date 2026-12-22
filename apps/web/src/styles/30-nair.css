@@ -1,0 +1,261 @@
+/* ========================================================================
+   NAIR — Nexus Adaptive Intelligence Routing
+   Small, quiet routing line under chat answers, plus a fuller view in the
+   router area. Teal is primary, violet is a tiny accent. No animation.
+   ======================================================================== */
+
+.nx-message-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 86%;
+  min-width: 0;
+}
+
+.nx-message-stack .nx-bubble {
+  max-width: 100%;
+}
+
+.nair-reply {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: rgba(7, 16, 18, 0.62);
+}
+
+.nair-reply-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+}
+
+.nair-tag {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px 1px 5px;
+  border: 1px solid rgba(95, 240, 211, 0.32);
+  border-radius: 999px;
+  background: rgba(95, 240, 211, 0.08);
+  color: #8ff2df;
+  font-family: var(--mono);
+  font-size: 8.5px;
+  font-weight: 600;
+  line-height: 1.6;
+  letter-spacing: 0.12em;
+}
+
+.nair-tag-icon {
+  width: 10px;
+  height: 10px;
+}
+
+.nair-pick {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 10.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.nair-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.nair-next-label {
+  color: var(--text-3, var(--text-2));
+  font-family: var(--mono);
+  font-size: 8.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.nair-next-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: nair-next;
+}
+
+.nair-next-list li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  color: var(--text-2);
+  font-size: 10px;
+  line-height: 1.5;
+  counter-increment: nair-next;
+}
+
+.nair-next-list li::before {
+  content: counter(nair-next) ".";
+  color: #9b93e8;
+  font-family: var(--mono);
+  font-size: 8.5px;
+}
+
+.nair-next-provider {
+  color: var(--text-2);
+}
+
+.nair-next-list code {
+  color: #b9b2ff;
+  font-family: var(--mono);
+  font-size: 9px;
+  overflow-wrap: anywhere;
+}
+
+/* Router area: fuller NAIR view. */
+.nair-heading-icon {
+  display: inline-flex;
+  vertical-align: -3px;
+  margin-right: 7px;
+  color: #8ff2df;
+}
+
+.nair-count {
+  flex: 0 0 auto;
+  padding: 3px 9px;
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+.nair-recent {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.nair-recent h3 {
+  margin: 0;
+  color: var(--text-1, var(--text));
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.nair-recent-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nair-recent-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.018);
+}
+
+.nair-result {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: 8.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.nair-result.is-ok {
+  border-color: rgba(95, 240, 211, 0.3);
+  background: rgba(95, 240, 211, 0.08);
+  color: #8ff2df;
+}
+
+.nair-result.is-bad {
+  border-color: rgba(242, 201, 122, 0.32);
+  background: rgba(242, 201, 122, 0.08);
+  color: #f0d6a2;
+}
+
+.nair-recent-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.nair-recent-main strong {
+  color: var(--text-1, var(--text));
+  font-size: 11px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.nair-recent-meta {
+  color: var(--text-2);
+  font-size: 10px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.nair-recent-side {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.nair-note {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+@media (max-width: 640px) {
+  .nair-recent-row {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .nair-recent-main {
+    flex-basis: calc(100% - 74px);
+  }
+
+  .nair-recent-side {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 8px;
+    width: 100%;
+    padding-left: 2px;
+  }
+}

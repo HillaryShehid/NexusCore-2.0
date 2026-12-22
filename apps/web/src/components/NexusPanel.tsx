@@ -31,6 +31,11 @@ import { readStored, writeStored } from '../lib/storage'
 import { useAccountTimezone, useDisplayName } from '../lib/auth'
 import { litePollMs, useLiteMode } from '../lib/liteMode'
 import {
+  attachNairToMessages,
+  buildNairRecord,
+  recordNairRequest,
+} from '../lib/nair'
+import {
   consumePendingAsk,
   consumePendingNewChat,
   NEXUS_ASK_EVENT,
@@ -256,7 +261,7 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
         if (cancelled) return
         knownMessageIds.current = new Set(conversation.messages.map((message) => message.id))
         restored.current = true
-        setMessages(conversation.messages)
+        setMessages(attachNairToMessages(conversation.messages))
         const lastAssistant = [...conversation.messages]
           .reverse()
           .find((message) => message.role === 'assistant')
@@ -376,8 +381,10 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
 
       getConversation(conversation, { fresh: true })
         .then((current) => {
-          const newMessages = current.messages.filter(
-            (message) => !knownMessageIds.current.has(message.id),
+          const newMessages = attachNairToMessages(
+            current.messages.filter(
+              (message) => !knownMessageIds.current.has(message.id),
+            ),
           )
           if (newMessages.length === 0) {
             return
@@ -777,6 +784,8 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
       return
     }
 
+    const startedAt = Date.now()
+    let recorded = false
     stopSpeaking()
     setError(null)
     setInput('')
@@ -815,6 +824,7 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
       )
       const assistantId = reply.assistant_message_id ?? Date.now() + 1
       knownMessageIds.current.add(assistantId)
+      const routing = reply.routing ?? null
       setMessages((current) => [
         ...current,
         {
@@ -823,8 +833,17 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
           content: reply.reply,
           source: reply.source,
           created_at: reply.created_at,
+          nair: routing,
         },
       ])
+      recordNairRequest(
+        buildNairRecord(routing, {
+          latencyMs: Date.now() - startedAt,
+          ok: true,
+          assistantMessageId: assistantId,
+        }),
+      )
+      recorded = true
       setMode(reply.source)
       reportOrbReplyResult(true)
       if (speak) {
@@ -836,6 +855,14 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
       // A reply may have marked a durable fact, so the list can have changed.
       void refreshMemories()
     } catch (caught) {
+      if (!recorded) {
+        recordNairRequest(
+          buildNairRecord(null, {
+            latencyMs: Date.now() - startedAt,
+            ok: false,
+          }),
+        )
+      }
       setInput(text)
       // Never speak an error: a keyless wait stays silent and shows the
       // existing countdown banner instead.
