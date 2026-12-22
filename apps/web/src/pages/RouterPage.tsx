@@ -146,6 +146,11 @@ function statusLabel(key: RouterStats['keys'][number]): string {
   return 'Active'
 }
 
+function modelCountLabel(count: number | undefined | null, known?: boolean): string {
+  if (known === false || typeof count !== 'number') return 'models unknown'
+  return `${count} ${count === 1 ? 'model' : 'models'}`
+}
+
 function modelsFromInput(value: string): string[] {
   const models: string[] = []
   for (const raw of value.split(',')) {
@@ -590,6 +595,33 @@ export default function RouterPage() {
   }
 
   const keys = stats?.keys ?? []
+  const keylessRows = stats?.keyless ?? []
+  const totalModels = stats?.total_models ?? 0
+  const unknownModelKeys = stats?.unknown_model_keys ?? 0
+  const totalModelsLabel =
+    totalModels === 0 && unknownModelKeys > 0
+      ? 'Models unknown'
+      : modelCountLabel(totalModels, true)
+  const poolBreakdown = [
+    ...keys.map((key) => ({
+      id: `key-${key.id}`,
+      provider: key.provider,
+      providerName: key.provider_name,
+      keyHint: key.masked_key,
+      status: key.status === 'active' ? 'active' : statusLabel(key).toLowerCase(),
+      models: modelCountLabel(key.model_count, key.models_known),
+      keyless: false,
+    })),
+    ...keylessRows.map((row) => ({
+      id: `keyless-${row.provider}`,
+      provider: row.provider,
+      providerName: row.name,
+      keyHint: 'No key needed',
+      status: 'active',
+      models: modelCountLabel(row.model_count, row.models_known),
+      keyless: true,
+    })),
+  ]
   const providers = stats?.providers?.length ? stats.providers : FALLBACK_PROVIDERS
   const customProviders = stats?.custom_providers?.length
     ? stats.custom_providers
@@ -715,8 +747,19 @@ export default function RouterPage() {
               </article>
               <article>
                 <span>Keys in pool</span>
-                <strong>{stats ? keys.length : '—'}</strong>
+                <strong>{stats ? `${keys.length} ${keys.length === 1 ? 'key' : 'keys'}` : '—'}</strong>
                 <small>{stats ? `${stats.active_keys} active` : 'Loading'}</small>
+              </article>
+              <article>
+                <span>Models these keys give</span>
+                <strong>{stats ? totalModelsLabel : '—'}</strong>
+                <small>
+                  {stats
+                    ? unknownModelKeys > 0
+                      ? `${unknownModelKeys} unknown`
+                      : 'Counted from pool model lists'
+                    : 'Loading'}
+                </small>
               </article>
               <article>
                 <span>Current strategy</span>
@@ -782,6 +825,54 @@ export default function RouterPage() {
             {notice && <p className="router-inline-notice">{notice}</p>}
             {actionError && <p className="router-inline-error">{actionError}</p>}
 
+            <div className="router-pool-counts" data-testid="pool-counts">
+              <div className="router-pool-count">
+                <span>Keys in pool</span>
+                <strong>{keys.length} {keys.length === 1 ? 'key' : 'keys'}</strong>
+              </div>
+              <div className="router-pool-count">
+                <span>Models these keys give</span>
+                <strong>{totalModelsLabel}</strong>
+              </div>
+              <div className="router-pool-count">
+                <span>Active keys</span>
+                <strong>{stats ? `${stats.active_keys} active` : '—'}</strong>
+              </div>
+              {unknownModelKeys > 0 && totalModels > 0 && (
+                <p className="router-pool-unknown">
+                  Models unknown for {unknownModelKeys}{' '}
+                  {unknownModelKeys === 1 ? 'entry' : 'entries'}.
+                </p>
+              )}
+              <p className="router-pool-note">One key can give many models.</p>
+            </div>
+
+            {poolBreakdown.length > 0 && (
+              <div className="router-pool-breakdown" data-testid="pool-key-breakdown">
+                <div className="router-pool-breakdown-head" aria-hidden="true">
+                  <span>Provider</span>
+                  <span>Key hint</span>
+                  <span>Status</span>
+                  <span>Models</span>
+                </div>
+                <ul>
+                  {poolBreakdown.map((entry) => (
+                    <li key={entry.id}>
+                      <span className="router-pool-breakdown-name">
+                        <BrandMark name={entry.providerName} slug={entry.provider} size={15} />
+                        {entry.providerName}
+                      </span>
+                      <span className="router-pool-breakdown-key router-mono">
+                        {entry.keyHint}
+                      </span>
+                      <span className="router-pool-breakdown-status">{entry.status}</span>
+                      <span className="router-pool-breakdown-models">{entry.models}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             <div className="router-pool-pills">
               <button
                 className="router-quiet-button"
@@ -836,6 +927,7 @@ export default function RouterPage() {
                       <th>Provider</th>
                       <th>Key</th>
                       <th>Status</th>
+                      <th className="is-right">Models</th>
                       <th className="is-right">Requests</th>
                       <th className="is-right">Tokens</th>
                       <th className="is-right">Latency</th>
@@ -860,6 +952,9 @@ export default function RouterPage() {
                           >
                             {statusLabel(key)}
                           </span>
+                        </td>
+                        <td className="is-right">
+                          {modelCountLabel(key.model_count, key.models_known)}
                         </td>
                         <td className="is-right">{key.requests.toLocaleString()}</td>
                         <td className="is-right">{key.tokens.toLocaleString()}</td>

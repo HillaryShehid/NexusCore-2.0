@@ -45,6 +45,7 @@ class KeyOut(BaseModel):
     base_url: str | None = None
     models: list[str] = []
     model_count: int = 0
+    models_known: bool = True
     models_source: str | None = None
     models_error: str | None = None
     selected_model: str = ""
@@ -65,6 +66,8 @@ class KeylessOut(BaseModel):
     provider: str
     name: str
     model: str
+    model_count: int = 0
+    models_known: bool = True
 
 
 class CatalogOut(BaseModel):
@@ -199,6 +202,8 @@ class RouterStats(BaseModel):
     last_provider: str | None
     total_keys: int
     active_keys: int
+    total_models: int = 0
+    unknown_model_keys: int = 0
     total_requests: int
     total_tokens: int
     keys: list[KeyOut]

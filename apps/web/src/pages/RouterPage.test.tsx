@@ -12,6 +12,7 @@ type State = {
   mode: RouterStats['mode']
   last_provider: string | null
   keys: RouterKey[]
+  keyless?: RouterStats['keyless']
 }
 
 function key(overrides: Partial<RouterKey> = {}): RouterKey {
@@ -51,11 +52,32 @@ function customKey(overrides: Partial<RouterKey> = {}): RouterKey {
 }
 
 function statsPayload(state: State): RouterStats {
+  const keyless = state.keyless ?? [
+    { provider: 'pollinations', name: 'Pollinations (keyless)', model: 'openai' },
+  ]
+  const knownKeyModels = state.keys.reduce(
+    (total, item) =>
+      total + (item.models_known !== false && typeof item.model_count === 'number' ? item.model_count : 0),
+    0,
+  )
+  const knownKeylessModels = keyless.reduce(
+    (total, item) =>
+      total + (item.models_known !== false && typeof item.model_count === 'number' ? item.model_count : 0),
+    0,
+  )
+  const unknownKeys = state.keys.filter(
+    (item) => item.models_known === false || typeof item.model_count !== 'number',
+  ).length +
+    keyless.filter(
+      (item) => item.models_known === false || typeof item.model_count !== 'number',
+    ).length
   return {
     mode: state.mode,
     last_provider: state.last_provider,
     total_keys: state.keys.length,
     active_keys: state.keys.filter((item) => item.status === 'active').length,
+    total_models: knownKeyModels + knownKeylessModels,
+    unknown_model_keys: unknownKeys,
     total_requests: state.keys.reduce((total, item) => total + item.requests, 0),
     total_tokens: state.keys.reduce((total, item) => total + item.tokens, 0),
     keys: state.keys,
@@ -67,7 +89,7 @@ function statsPayload(state: State): RouterStats {
       { id: 'mistral', name: 'Mistral' },
       { id: 'openrouter', name: 'OpenRouter' },
     ],
-    keyless: [{ provider: 'pollinations', name: 'Pollinations (keyless)', model: 'openai' }],
+    keyless,
     catalog: {
       synced_at: '2026-12-13T10:00:00+00:00',
       openrouter_free: 3,
@@ -816,7 +838,7 @@ describe('Router page', () => {
     installFetch(state)
     render(<RouterPage />)
 
-    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText('gsk_…3456')[0]).toBeInTheDocument())
 
     expect(screen.getByRole('heading', { name: 'NexusRoute' })).toBeInTheDocument()
     expect(screen.getByText('1 / 2')).toBeInTheDocument()
@@ -824,15 +846,84 @@ describe('Router page', () => {
     expect(screen.getByText('3,100')).toBeInTheDocument()
     expect(screen.getByText('Cooldown 42s')).toBeInTheDocument()
     expect(screen.getByText('Active')).toBeInTheDocument()
-    expect(screen.getByText('AIza…9x2a')).toBeInTheDocument()
+    expect(screen.getAllByText('AIza…9x2a')[0]).toBeInTheDocument()
     // The full key never comes back from the API, and the page must not invent one.
     expect(screen.queryByDisplayValue(/gsk_…/)).not.toBeInTheDocument()
+  })
+
+  it('shows separate key and model counts with a per-key breakdown', async () => {
+    state.keys = [
+      key({
+        id: 'key_groq',
+        provider: 'groq',
+        provider_name: 'Groq',
+        masked_key: 'gsk_…3456',
+        status: 'active',
+        model_count: 22,
+        models_known: true,
+      }),
+      key({
+        id: 'key_ovh',
+        provider: 'ovh',
+        provider_name: 'OVH',
+        masked_key: 'ovh_…9876',
+        status: 'active',
+        model_count: 18,
+        models_known: true,
+      }),
+      key({
+        id: 'key_unknown',
+        provider: 'mistral',
+        provider_name: 'Mistral',
+        masked_key: 'mis_…1111',
+        status: 'cooldown',
+        cooldown_remaining: 12,
+        model_count: 0,
+        models_known: false,
+      }),
+    ]
+    state.keyless = [
+      {
+        provider: 'aihorde',
+        name: 'AI Horde',
+        model: 'koboldcpp/Apertus-v1.5-8B',
+        model_count: 22,
+        models_known: true,
+      },
+    ]
+    installFetch(state)
+    render(<RouterPage />)
+
+    const counts = await screen.findByTestId('pool-counts')
+    expect(within(counts).getByText('3 keys')).toBeInTheDocument()
+    expect(within(counts).getByText('62 models')).toBeInTheDocument()
+    expect(within(counts).getByText('2 active')).toBeInTheDocument()
+    expect(within(counts).getByText('One key can give many models.')).toBeInTheDocument()
+    expect(within(counts).getByText('Models unknown for 1 entry.')).toBeInTheDocument()
+
+    const breakdown = await screen.findByTestId('pool-key-breakdown')
+    const groqRow = within(breakdown).getByText('Groq').closest('li') as HTMLElement
+    expect(groqRow).toHaveTextContent('gsk_…3456')
+    expect(groqRow).toHaveTextContent('active')
+    expect(groqRow).toHaveTextContent('22 models')
+
+    const ovhRow = within(breakdown).getByText('OVH').closest('li') as HTMLElement
+    expect(ovhRow).toHaveTextContent('ovh_…9876')
+    expect(ovhRow).toHaveTextContent('18 models')
+
+    const hordeRow = within(breakdown).getByText('AI Horde').closest('li') as HTMLElement
+    expect(hordeRow).toHaveTextContent('No key needed')
+    expect(hordeRow).toHaveTextContent('22 models')
+
+    const unknownRow = within(breakdown).getByText('Mistral').closest('li') as HTMLElement
+    expect(unknownRow).toHaveTextContent('models unknown')
+    expect(breakdown.textContent).not.toContain('gsk_full_secret_value')
   })
 
   it('shows the Link all button and opens the provider walk', async () => {
     installFetch(state)
     render(<RouterPage />)
-    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText('gsk_…3456')[0]).toBeInTheDocument())
 
     const section = document.getElementById('router-link-all') as HTMLElement
     expect(section).not.toBeNull()
@@ -867,7 +958,7 @@ describe('Router page', () => {
   it('adds a key from the provider detail and clears the password field', async () => {
     const requests = installFetch(state)
     render(<RouterPage />)
-    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText('gsk_…3456')[0]).toBeInTheDocument())
 
     fireEvent.click(await screen.findByRole('button', { name: /open groq details/i }))
     fireEvent.change(screen.getByLabelText(/owner \/ label/i), {
@@ -895,7 +986,7 @@ describe('Router page', () => {
   it('starts the automatic key grabber', async () => {
     const requests = installFetch(state)
     render(<RouterPage />)
-    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText('gsk_…3456')[0]).toBeInTheDocument())
 
     fireEvent.click(screen.getByRole('button', { name: /auto-grab keys/i }))
 
@@ -907,7 +998,7 @@ describe('Router page', () => {
   it('saves the routing strategy and reports a failed pool test', async () => {
     const requests = installFetch(state)
     render(<RouterPage />)
-    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText('gsk_…3456')[0]).toBeInTheDocument())
 
     expect(screen.getByRole('button', { name: /task-aware/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /cheapest first/i })).toBeInTheDocument()
@@ -976,7 +1067,7 @@ describe('Router page', () => {
   it('saves a custom provider with its models and a masked key', async () => {
     const requests = installFetch(state)
     render(<RouterPage />)
-    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText('gsk_…3456')[0]).toBeInTheDocument())
 
     fireEvent.change(screen.getByLabelText(/provider name/i), {
       target: { value: 'My FreeLLMAPI' },
@@ -1012,7 +1103,7 @@ describe('Router page', () => {
   it('fills every FreeLLMAPI preset so only the key is left', async () => {
     const requests = installFetch(state)
     render(<RouterPage />)
-    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText('gsk_…3456')[0]).toBeInTheDocument())
 
     fireEvent.click(screen.getByRole('button', { name: 'FreeLLMAPI (hosted URL)' }))
     expect(screen.getByLabelText(/provider name/i)).toHaveValue('FreeLLMAPI')
@@ -1082,7 +1173,7 @@ describe('Router page', () => {
   it('opens the provider detail with its real key page and connect form', async () => {
     installFetch(state)
     render(<RouterPage />)
-    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText('gsk_…3456')[0]).toBeInTheDocument())
 
     fireEvent.click(await screen.findByRole('button', { name: /open groq details/i }))
     const panel = screen.getByRole('complementary', { name: /Groq provider panel/i })
@@ -1098,7 +1189,7 @@ describe('Router page', () => {
   it('links each cloud free provider to its real key page and explains local providers', async () => {
     installFetch(state)
     render(<RouterPage />)
-    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText('gsk_…3456')[0]).toBeInTheDocument())
 
     const panel = finderPanel()
     const rows = within(panel).getAllByRole('listitem')
@@ -1145,7 +1236,7 @@ describe('Router page', () => {
   it('filters the free provider finder with its search box', async () => {
     installFetch(state)
     render(<RouterPage />)
-    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText('gsk_…3456')[0]).toBeInTheDocument())
 
     const panel = finderPanel()
     const search = within(panel).getByRole('searchbox', {
@@ -1173,7 +1264,7 @@ describe('Router page', () => {
   it('jumps from the Key pool pill to the free provider finder', async () => {
     installFetch(state)
     render(<RouterPage />)
-    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText('gsk_…3456')[0]).toBeInTheDocument())
 
     fireEvent.click(screen.getByRole('button', { name: 'Free providers found · 14' }))
 
@@ -1185,7 +1276,7 @@ describe('Router page', () => {
   it('opens the Add a key dialog prefilled for a cloud free provider', async () => {
     installFetch(state)
     render(<RouterPage />)
-    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText('gsk_…3456')[0]).toBeInTheDocument())
 
     const groqRow = finderRow('Groq')
     const trigger = within(groqRow).getByRole('button', { name: 'Use this provider: Groq' })
@@ -1216,7 +1307,7 @@ describe('Router page', () => {
   it('opens the Add a key dialog for a local provider and saves it as a custom endpoint', async () => {
     const requests = installFetch(state)
     render(<RouterPage />)
-    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText('gsk_…3456')[0]).toBeInTheDocument())
 
     const ollamaRow = finderRow('Ollama')
     fireEvent.click(
@@ -1255,7 +1346,7 @@ describe('Router page', () => {
   it('opens the OpenRouter pill and lists the models behind the count', async () => {
     const requests = installFetch(state)
     render(<RouterPage />)
-    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText('gsk_…3456')[0]).toBeInTheDocument())
 
     const trigger = screen.getByRole('button', {
       name: /3 free OpenRouter models found/i,
@@ -1296,7 +1387,7 @@ describe('Router page', () => {
   it('opens the keyless pill and the key grabber pill with their real state', async () => {
     installFetch(state)
     render(<RouterPage />)
-    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText('gsk_…3456')[0]).toBeInTheDocument())
 
     fireEvent.click(screen.getByRole('button', { name: /keyless tier ready/i }))
     let dialog = await screen.findByRole('dialog')
@@ -1339,12 +1430,12 @@ describe('Router page', () => {
   it('deletes a key from the pool', async () => {
     installFetch(state)
     render(<RouterPage />)
-    await waitFor(() => expect(screen.getByText('gsk_…3456')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText('gsk_…3456')[0]).toBeInTheDocument())
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete Hilal — Groq 1' }))
 
     await waitFor(() => expect(screen.queryByText('gsk_…3456')).not.toBeInTheDocument())
-    expect(screen.getByText('AIza…9x2a')).toBeInTheDocument()
+    expect(screen.getAllByText('AIza…9x2a')[0]).toBeInTheDocument()
   })
 
   it('renders the provider grid and filters it with the search box', async () => {

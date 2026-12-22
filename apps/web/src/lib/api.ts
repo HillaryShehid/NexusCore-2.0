@@ -100,6 +100,7 @@ export type RouterKey = {
   base_url?: string | null
   models?: string[]
   model_count?: number
+  models_known?: boolean
   models_source?: string | null
   models_error?: string | null
   selected_model?: string
@@ -337,7 +338,13 @@ export type ModelStatus = {
   last_provider: string | null
 }
 
-export type RouterKeylessTier = { provider: string; name: string; model: string }
+export type RouterKeylessTier = {
+  provider: string
+  name: string
+  model: string
+  model_count?: number
+  models_known?: boolean
+}
 
 export type RouterCatalogSummary = {
   synced_at: string | null
@@ -460,6 +467,8 @@ export type RouterStats = {
   last_provider: string | null
   total_keys: number
   active_keys: number
+  total_models?: number
+  unknown_model_keys?: number
   total_requests: number
   total_tokens: number
   keys: RouterKey[]

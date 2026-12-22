@@ -1450,7 +1450,9 @@ class NexusRouter:
         selected_model = str(entry.get("selected_model") or "").strip()
         if selected_model not in custom_models:
             selected_model = custom_models[0] if custom_models else ""
-        model_count = len(custom_models) if custom else len(self._provider_models(provider))
+        available_models = self._entry_models(entry) if not custom else custom_models
+        model_count = len(available_models)
+        models_known = model_count > 0
         return {
             "id": entry.get("id", ""),
             "label": entry.get("label", ""),
@@ -1468,6 +1470,7 @@ class NexusRouter:
             "base_url": str(entry.get("base_url") or "") if custom else None,
             "models": custom_models,
             "model_count": model_count,
+            "models_known": models_known,
             "models_source": str(entry.get("models_source") or "") if custom else None,
             "models_error": entry.get("models_error") if custom else None,
             "selected_model": selected_model,
@@ -1488,6 +1491,25 @@ class NexusRouter:
             if name not in models:
                 models.append(name)
         return models
+
+    def _entry_models(self, entry: Mapping[str, Any]) -> list[str]:
+        """Model ids this pool entry can use, from saved lists, not a guess."""
+        if entry.get("custom"):
+            return _models_from_entry(entry)
+        provider = str(entry.get("provider") or "").strip().lower()
+        config = self._provider_config(provider)
+        return self._available_chat_models(provider, entry, config)
+
+    def _keyless_models(self, provider_id: str) -> list[str]:
+        """Model ids an enabled keyless tier can use."""
+        provider = (provider_id or "").strip().lower()
+        config = self._provider_config(provider)
+        models = self._available_chat_models(provider, None, config)
+        if models:
+            return models
+        if provider == "pollinations":
+            return [str((config or {}).get("fast_model") or "openai")]
+        return []
 
     def free_models(self) -> dict[str, list[str]]:
         """Free model lists from the synced catalog, cached by file time."""
@@ -1901,13 +1923,24 @@ class NexusRouter:
         catalog = free_catalog.read_catalog(self.catalog_file)
         keyless_rows: list[dict[str, Any]] = []
         seen_keyless: set[str] = set()
-        if self._keyless_enabled("pollinations", state):
+
+        def add_keyless_row(provider_id: str, name: str, model: str) -> None:
+            models = self._keyless_models(provider_id)
             keyless_rows.append(
                 {
-                    "provider": "pollinations",
-                    "name": PROVIDER_CONFIGS["pollinations"]["name"],
-                    "model": "openai",
+                    "provider": provider_id,
+                    "name": name,
+                    "model": model,
+                    "model_count": len(models),
+                    "models_known": bool(models),
                 }
+            )
+
+        if self._keyless_enabled("pollinations", state):
+            add_keyless_row(
+                "pollinations",
+                PROVIDER_CONFIGS["pollinations"]["name"],
+                "openai",
             )
             seen_keyless.add("pollinations")
         for provider_id in self._keyless_providers(state):
@@ -1916,14 +1949,29 @@ class NexusRouter:
             provider_entry = self._catalog_provider(provider_id)
             if not provider_entry or not provider_entry.get("keyless"):
                 continue
-            keyless_rows.append(
-                {
-                    "provider": provider_id,
-                    "name": str(provider_entry.get("name") or provider_id),
-                    "model": str(provider_entry.get("fast_model") or ""),
-                }
+            add_keyless_row(
+                provider_id,
+                str(provider_entry.get("name") or provider_id),
+                str(provider_entry.get("fast_model") or ""),
             )
             seen_keyless.add(provider_id)
+
+        model_union: set[tuple[str, str]] = set()
+        unknown_model_keys = 0
+        for entry, key in zip(entries, keys):
+            models = self._entry_models(entry)
+            if models:
+                model_union.update((str(key["provider"]), model) for model in models)
+            else:
+                unknown_model_keys += 1
+        for row in keyless_rows:
+            provider_id = str(row["provider"])
+            models = self._keyless_models(provider_id)
+            if models:
+                model_union.update((provider_id, model) for model in models)
+            else:
+                unknown_model_keys += 1
+        total_models = len(model_union)
         return {
             "mode": state["mode"],
             "routing": self.get_routing_overview(),
@@ -1932,6 +1980,8 @@ class NexusRouter:
             "last_provider": state.get("last_provider") or self._last_provider,
             "total_keys": len(keys),
             "active_keys": sum(1 for key in keys if key["status"] == "active"),
+            "total_models": total_models,
+            "unknown_model_keys": unknown_model_keys,
             "total_requests": sum(key["requests"] for key in keys),
             "total_tokens": sum(key["tokens"] for key in keys),
             "keys": keys,

@@ -167,7 +167,7 @@
 
 .router-overview-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -960,6 +960,153 @@
 }
 
 /* ------------------------------------------------------------ key pool */
+
+.router-pool-counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.router-pool-count {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 138px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: var(--nx-surface);
+}
+
+.router-pool-count span {
+  color: var(--text-3);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.router-pool-count strong {
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.router-pool-note,
+.router-pool-unknown {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--text-3);
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+.router-pool-unknown {
+  color: #d8b878;
+}
+
+.router-pool-breakdown {
+  margin-top: 12px;
+  overflow: hidden;
+  border: 1px solid var(--line-soft);
+  border-radius: 14px;
+  background: var(--nx-surface);
+}
+
+.router-pool-breakdown-head,
+.router-pool-breakdown li {
+  display: grid;
+  grid-template-columns: minmax(150px, 1.4fr) minmax(100px, 1fr) minmax(90px, 0.7fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 12px;
+}
+
+.router-pool-breakdown-head {
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--text-3);
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.router-pool-breakdown ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.router-pool-breakdown li {
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--text-2);
+  font-size: 11px;
+}
+
+.router-pool-breakdown li:last-child {
+  border-bottom: 0;
+}
+
+.router-pool-breakdown-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.router-pool-breakdown-key {
+  overflow: hidden;
+  color: var(--text-3);
+  font-family: var(--mono);
+  font-size: 9.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.router-pool-breakdown-status {
+  color: var(--text-2);
+  font-size: 10px;
+  text-transform: capitalize;
+}
+
+.router-pool-breakdown-models {
+  color: var(--teal);
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .router-pool-breakdown-head {
+    display: none;
+  }
+
+  .router-pool-breakdown li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 10px;
+  }
+
+  .router-pool-breakdown-key {
+    grid-column: 1;
+  }
+
+  .router-pool-breakdown-status {
+    grid-column: 2;
+    grid-row: 1;
+    text-align: right;
+  }
+
+  .router-pool-breakdown-models {
+    grid-column: 2;
+    grid-row: 2;
+  }
+}
 
 .router-pool-pills {
   display: flex;
