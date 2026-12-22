@@ -2971,6 +2971,40 @@ export type SiteDomainResult = {
   cost?: MoneyCost | null
 }
 
+export type SiteReview = {
+  site_id: string
+  title: string
+  kind: string
+  customer: string
+  site_type: string
+  guide_passed: boolean
+  guide_applicable: boolean
+  guide_missing: string[]
+  owner_approved: boolean
+  owner_approved_at: string | null
+  published: boolean
+  publish_status: string
+  updated_at: string
+}
+
+export type SiteLesson = {
+  id: number
+  site_id: string
+  site_name: string
+  customer: string
+  site_type: string
+  guide_passed: boolean
+  guide_missing: string[]
+  lesson: string
+  day: string
+  created_at: string
+}
+
+export type SiteRejectResult = {
+  site: BuiltSite
+  lesson: SiteLesson
+}
+
 export type SiteWatch = {
   id: string
   site_id: string
@@ -3058,6 +3092,8 @@ export type BuiltSiteSummary = {
   source_thread_id?: string | null
   launch_ready?: boolean
   launch_ready_at?: string | null
+  owner_approved?: boolean
+  owner_approved_at?: string | null
   checklist_checked_at?: string | null
   checklist_required_failed?: number
   checklist_recommended_failed?: number
@@ -3373,6 +3409,40 @@ export function checkBuiltSiteWatches(
     `/api/built-sites/${encodeURIComponent(siteId)}/watches/check`,
     {},
   )
+}
+
+export function getSiteReview(siteId: string): Promise<SiteReview> {
+  return request<SiteReview>(
+    `/api/admin/site-reviews/${encodeURIComponent(siteId)}`,
+  )
+}
+
+export function approveSiteReview(
+  siteId: string,
+  approveCost: boolean = false,
+): Promise<BuiltSite> {
+  return jsonPost<BuiltSite>(
+    `/api/admin/site-reviews/${encodeURIComponent(siteId)}/approve`,
+    approveCost ? { approve_cost: true } : {},
+  )
+}
+
+export function rejectSiteReview(
+  siteId: string,
+  lesson: string,
+): Promise<SiteRejectResult> {
+  return jsonPost<SiteRejectResult>(
+    `/api/admin/site-reviews/${encodeURIComponent(siteId)}/reject`,
+    { lesson },
+  )
+}
+
+export function listSiteLessons(): Promise<SiteLesson[]> {
+  return request<SiteLesson[]>('/api/admin/site-lessons')
+}
+
+export function deleteSiteLesson(lessonId: number): Promise<void> {
+  return request<void>(`/api/admin/site-lessons/${lessonId}`, { method: 'DELETE' })
 }
 
 export function listWebsites(): Promise<Website[]> {

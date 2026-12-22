@@ -7,6 +7,8 @@ import {
   type FormEvent,
 } from 'react'
 import CostGuardPrompt from './CostGuardPrompt'
+import SiteLessonsList from './SiteLessonsList'
+import SiteReviewPanel from './SiteReviewPanel'
 import PageHeaderIcon from './PageHeaderIcon'
 import {
   ApiError,
@@ -46,6 +48,7 @@ import {
   replaceEditableText,
   type EditableTextBlock,
 } from '../lib/siteHtml'
+import { useAuth } from '../lib/auth'
 import { setOrbWork } from '../lib/orbState'
 import { builderPage, websitesPage } from '../pages/destinations'
 import { runSiteCheck, type SiteCheckResult } from '../lib/siteCheck'
@@ -368,6 +371,9 @@ type SiteBuilderProps = {
 }
 
 export default function SiteBuilder({ mode }: SiteBuilderProps) {
+  const auth = useAuth()
+  const isOwner = Boolean(auth.session.user?.is_admin || auth.session.user?.local)
+  const [lessonsVersion, setLessonsVersion] = useState(0)
   const [sites, setSites] = useState<BuiltSiteSummary[]>([])
   const [listLoading, setListLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -1131,6 +1137,12 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
       if (!saved) return
       latest = saved
     }
+    if (!latest.published && !latest.owner_approved) {
+      setEditorError(
+        'Waiting for your OK. The owner must approve this site before it can publish.',
+      )
+      return
+    }
     const action = latest.published ? 'unpublish' : 'publish'
     setBusyAction(action)
     setEditorError(null)
@@ -1186,6 +1198,12 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
       const saved = await saveCurrent(true)
       if (!saved) return
       latest = saved
+    }
+    if (!latest.owner_approved) {
+      setEditorError(
+        'Waiting for your OK. The owner must approve this site before it can republish it.',
+      )
+      return
     }
     setBusyAction('publish')
     setEditorError(null)
@@ -1800,6 +1818,8 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
         )}
       </section>
 
+      {isBuilder && isOwner && <SiteLessonsList refreshKey={lessonsVersion} />}
+
       <div className="wb-workbench">
         <div className="wb-stage">
           {building ? (
@@ -2330,6 +2350,34 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                 </div>
               </div>
 
+              {selected.status === 'ready' && (
+                <SiteReviewPanel
+                  owner={isOwner}
+                  site={selected}
+                  onApproved={(updated) => {
+                    setSelected(updated)
+                    setSavedHtml(updated.html)
+                    setWorkerNameInput(updated.worker_name ?? '')
+                    setDomainResult(null)
+                    upsertSummary(updated)
+                    setEditorError(null)
+                    setNotice(
+                      updated.published
+                        ? 'Site approved and published.'
+                        : 'Site approved.',
+                    )
+                  }}
+                  onRejected={(result) => {
+                    setSelected(result.site)
+                    setSavedHtml(result.site.html)
+                    upsertSummary(result.site)
+                    setLessonsVersion((value) => value + 1)
+                    setEditorError(null)
+                    setNotice('Site rejected. The lesson was saved.')
+                  }}
+                />
+              )}
+
               {primaryUrl ? (
                 <div className="wb-published-row">
                   <div className="wb-published-copy">
@@ -2381,7 +2429,9 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                     </button>
                     <button
                       className="wb-btn wb-btn-quiet"
-                      disabled={busyAction !== null || building}
+                      disabled={
+                        busyAction !== null || building || !selected.owner_approved
+                      }
                       onClick={() => void handleRepublish()}
                       type="button"
                     >
@@ -2404,15 +2454,26 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                     configured, its own Worker at &lt;worker-name&gt;.hilalinventions.workers.dev.
                     It needs no sign-in and runs in a sandbox so its scripts cannot touch
                     NexusCore.{selected.kind === 'app' ? ' Published apps keep their saved state in the browser on their own Worker.' : ''}
+                    The owner must approve the site, and the live 3D guide check must pass,
+                    before it can publish.
                   </p>
-                  <button
-                    className="wb-btn wb-btn-quiet"
-                    disabled={busyAction !== null || building}
-                    onClick={() => void handlePublishToggle()}
-                    type="button"
-                  >
-                    {busyAction === 'publish' ? 'Publishing…' : 'Publish'}
-                  </button>
+                  <div className="wb-publish-actions">
+                    {!selected.owner_approved && (
+                      <p className="wb-waiting" role="status">
+                        Waiting for your OK
+                      </p>
+                    )}
+                    <button
+                      className="wb-btn wb-btn-quiet"
+                      disabled={
+                        busyAction !== null || building || !selected.owner_approved
+                      }
+                      onClick={() => void handlePublishToggle()}
+                      type="button"
+                    >
+                      {busyAction === 'publish' ? 'Publishing…' : 'Publish'}
+                    </button>
+                  </div>
                 </div>
               )}
 

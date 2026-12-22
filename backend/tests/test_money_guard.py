@@ -517,6 +517,9 @@ async def test_site_publish_stops_over_limit_and_runs_once_with_approval(tmp_pat
         )
         assert created.status_code == 201, created.text
         site_id = created.json()["id"]
+        from app.services.built_site_store import BuiltSiteStore
+
+        BuiltSiteStore(database).set_approval(site_id, approved=True, approved_by="local-owner")
         guard = MoneyGuard(database)
         guard.set_limits(monthly_limit_cents=500, job_limit_cents=0)
 

@@ -67,6 +67,7 @@ import type {
   ThreadMessage,
   ThreadSummary,
   WatchItem,
+  SiteLesson,
 } from './api'
 import { demoBuiltSiteHtml, demoBuiltSiteTitle } from './demoBuiltSite'
 import { setStorageScope } from './storage'
@@ -106,6 +107,8 @@ let demoMoneyMonthlyLimitCents = 500
 let demoMoneyJobLimitCents = 100
 let demoWatches: WatchItem[] = []
 let demoWatchSeq = 1
+let demoLessons: SiteLesson[] = []
+let demoLessonSeq = 1
 
 export function resetDemoState(): void {
   state = createDemoState()
@@ -125,6 +128,8 @@ export function resetDemoState(): void {
   demoMoneyJobLimitCents = 100
   demoWatches = []
   demoWatchSeq = 1
+  demoLessons = []
+  demoLessonSeq = 1
 }
 
 function seedDemoApiKeys(): RouterApiKey[] {
@@ -3438,6 +3443,122 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
         return memoryState()
       }
     }
+    if (id === 'site-reviews' && sub) {
+      const site = state.builtSites.find((item) => item.id === sub)
+      if (!site) notFound('built site')
+      const action = parts[4] ?? ''
+      const customer = (() => {
+        const quoteId = site.source_quote_id ?? ''
+        const quote = quoteId
+          ? demoFoundation.quotes.find((item) => item.id === quoteId)
+          : undefined
+        if (!quote) return 'No customer linked'
+        const name = String(quote.business_name || quote.name || '').trim()
+        return name || 'No customer linked'
+      })()
+      const siteType = (() => {
+        if ((site.kind ?? 'site') === 'app') return 'App'
+        const preset = String(site.preset || '').trim().toLowerCase()
+        if (preset) {
+          return preset
+            .replace(/[_-]+/g, ' ')
+            .split(' ')
+            .filter(Boolean)
+            .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+            .join(' ')
+        }
+        return 'Site'
+      })()
+      const review = () => ({
+        site_id: site.id,
+        title: site.title,
+        kind: site.kind ?? 'site',
+        customer,
+        site_type: siteType,
+        guide_passed: true,
+        guide_applicable: (site.kind ?? 'site') === 'site',
+        guide_missing: [] as string[],
+        owner_approved: Boolean(site.owner_approved),
+        owner_approved_at: site.owner_approved_at ?? null,
+        published: site.published,
+        publish_status: site.publish_status ?? '',
+        updated_at: site.updated_at,
+      })
+      if (!action && method === 'GET') {
+        return review()
+      }
+      if (action === 'approve' && method === 'POST') {
+        if (site.status !== 'ready') {
+          fail('Only a finished site can be approved.')
+        }
+        if (!(site.published && site.owner_approved)) {
+          const stamp = nowIso()
+          site.owner_approved = true
+          site.owner_approved_at = stamp
+          if (!site.slug) {
+            site.slug = `site-demo-${state.builtSites.indexOf(site) + 1}`
+          }
+          if (!site.worker_name) {
+            const base = site.title
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, '-')
+              .replace(/^-+|-+$/g, '')
+              .slice(0, 48)
+            site.worker_name =
+              base.length >= 3
+                ? base
+                : `site-${site.id.replace(/[^a-z0-9]/g, '').slice(-8)}`
+          }
+          site.published = true
+          site.published_at = site.published_at ?? stamp
+          site.publish_provider = 'cloudflare_worker'
+          site.worker_url = `https://${site.worker_name}.hilalinventions.workers.dev`
+          site.publish_status = 'live'
+          site.publish_error = null
+          site.last_published_at = stamp
+          site.updated_at = stamp
+        }
+        return site
+      }
+      if (action === 'reject' && method === 'POST') {
+        if (site.published) {
+          fail('Unpublish the site before rejecting it.')
+        }
+        const lessonText = text(payload.lesson).trim()
+        if (!lessonText) {
+          fail('Write what was wrong before rejecting the site.')
+        }
+        const stamp = nowIso()
+        site.owner_approved = false
+        site.owner_approved_at = null
+        site.updated_at = stamp
+        const lesson: SiteLesson = {
+          id: demoLessonSeq++,
+          site_id: site.id,
+          site_name: site.title,
+          customer: customer === 'No customer linked' ? '' : customer,
+          site_type: siteType,
+          guide_passed: true,
+          guide_missing: [],
+          lesson: lessonText,
+          day: stamp.slice(0, 10),
+          created_at: stamp,
+        }
+        demoLessons = [lesson, ...demoLessons]
+        return { site, lesson }
+      }
+    }
+    if (id === 'site-lessons') {
+      if (!sub && method === 'GET') {
+        return demoLessons
+      }
+      if (sub && method === 'DELETE') {
+        const before = demoLessons.length
+        demoLessons = demoLessons.filter((item) => String(item.id) !== sub)
+        if (demoLessons.length === before) notFound('lesson')
+        return undefined
+      }
+    }
     if (id === 'watches') {
       if (!sub && method === 'GET') {
         return demoWatches
@@ -4040,6 +4161,8 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
       model: site.model,
       provider: site.provider,
       kind: site.kind ?? 'site',
+      owner_approved: Boolean(site.owner_approved),
+      owner_approved_at: site.owner_approved_at ?? null,
       published: site.published,
       slug: site.slug,
       published_at: site.published_at,
@@ -4328,6 +4451,8 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
             ...clone(site),
             id: nextStringId('built'),
             title: `${site.title} copy`.slice(0, 120),
+            owner_approved: false,
+            owner_approved_at: null,
             published: false,
             slug: null,
             published_at: null,
@@ -4355,6 +4480,9 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
         if (sub === 'publish') {
           if (site.status !== 'ready') {
             fail('Only a finished site can be published.')
+          }
+          if (!site.owner_approved) {
+            fail('Waiting for your OK. The owner must approve this site before it can publish.')
           }
           if (!site.slug) {
             site.slug = `site-demo-${state.builtSites.indexOf(site) + 1}`

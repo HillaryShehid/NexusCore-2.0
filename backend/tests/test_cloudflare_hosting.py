@@ -42,7 +42,7 @@ def client_for(app) -> AsyncClient:
 
 
 def create_site(store: BuiltSiteStore, title: str = "Maple Bean Cafe") -> dict:
-    return store.create(
+    site = store.create(
         prompt="A warm cafe landing page",
         title=title,
         html=GOOD_HTML,
@@ -50,6 +50,8 @@ def create_site(store: BuiltSiteStore, title: str = "Maple Bean Cafe") -> dict:
         provider="test-provider",
         status="ready",
     )
+    approved = store.set_approval(site["id"], approved=True, approved_by="local-owner")
+    return approved
 
 
 def enable_cloudflare(monkeypatch, *, deploy=None, delete=None, exists=None):

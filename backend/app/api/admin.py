@@ -12,10 +12,22 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
 
 from app.api.auth import AuthUser, current_user_or_none, get_user_store
+from app.api.built_sites import (
+    BuiltSiteOut,
+    CostApprovalIn,
+    _ensure_checked,
+    publish_site_now,
+)
 from app.db import LOCAL_OWNER_NAME, connect, name_from_email
 from app.services.auth_store import UserStore
+from app.services.built_site_store import BuiltSiteStore
 from app.services.memory_store import MemoryStore
 from app.services.money_guard import MAX_LIMIT_CENTS, MoneyGuard
+from app.services.site_review import (
+    NO_CUSTOMER,
+    SiteLessonStore,
+    build_site_review,
+)
 from app.services.watch_mode import WatchError, WatchStore
 
 
@@ -267,6 +279,157 @@ def remove_watch(
 ) -> Response:
     if not WatchStore(store.path).delete_watch(watch_id, admin.id):
         raise HTTPException(status_code=404, detail="That watch is not in your account.")
+    return Response(status_code=204)
+
+
+class SiteReviewOut(BaseModel):
+    site_id: str
+    title: str
+    kind: str
+    customer: str
+    site_type: str
+    guide_passed: bool
+    guide_applicable: bool = True
+    guide_missing: list[str] = Field(default_factory=list)
+    owner_approved: bool = False
+    owner_approved_at: str | None = None
+    published: bool = False
+    publish_status: str = ""
+    updated_at: str = ""
+
+
+class SiteRejectIn(BaseModel):
+    lesson: str = Field(default="", max_length=2000)
+
+
+class SiteLessonOut(BaseModel):
+    id: int
+    site_id: str
+    site_name: str
+    customer: str = ""
+    site_type: str = ""
+    guide_passed: bool = False
+    guide_missing: list[str] = Field(default_factory=list)
+    lesson: str
+    day: str
+    created_at: str
+
+
+class SiteRejectOut(BaseModel):
+    site: BuiltSiteOut
+    lesson: SiteLessonOut
+
+
+def _owned_site(
+    store: UserStore, site_id: str, admin_id: str, *, ready_only: bool = False
+) -> tuple[BuiltSiteStore, dict]:
+    site_store = BuiltSiteStore(store.path)
+    site = site_store.get(site_id, admin_id)
+    if site is None:
+        raise HTTPException(status_code=404, detail="That site is not in your account.")
+    if ready_only and site.get("status") != "ready":
+        raise HTTPException(
+            status_code=409, detail="Only a finished site can be reviewed."
+        )
+    return site_store, site
+
+
+@router.get("/site-reviews/{site_id}", response_model=SiteReviewOut)
+def get_site_review(
+    site_id: str,
+    admin: AuthUser = Depends(get_admin_user),
+    store: UserStore = Depends(get_user_store),
+) -> SiteReviewOut:
+    _site_store, site = _owned_site(store, site_id, admin.id, ready_only=True)
+    info = build_site_review(store.path, admin.id, site)
+    return SiteReviewOut(
+        site_id=info["site_id"],
+        title=info["title"],
+        kind=info["kind"],
+        customer=info["customer"],
+        site_type=info["site_type"],
+        guide_passed=info["guide_passed"],
+        guide_applicable=info["guide_applicable"],
+        guide_missing=info["guide_missing"],
+        owner_approved=info["owner_approved"],
+        owner_approved_at=info["owner_approved_at"],
+        published=info["published"],
+        publish_status=info["publish_status"],
+        updated_at=info["updated_at"],
+    )
+
+
+@router.post("/site-reviews/{site_id}/approve", response_model=BuiltSiteOut)
+def approve_site_review(
+    site_id: str,
+    payload: CostApprovalIn | None = None,
+    admin: AuthUser = Depends(get_admin_user),
+    store: UserStore = Depends(get_user_store),
+) -> BuiltSiteOut:
+    site_store, site = _owned_site(store, site_id, admin.id, ready_only=True)
+    if site.get("published") and site.get("owner_approved"):
+        return BuiltSiteOut(**site)
+    site_store.set_approval(site_id, admin.id, approved=True, approved_by=admin.id)
+    current = site_store.get(site_id, admin.id)
+    if current is None:  # pragma: no cover - approval just read the row
+        raise HTTPException(status_code=404, detail="That site is not in your account.")
+    current = _ensure_checked(site_store, current, admin.id)
+    result = publish_site_now(
+        site_store, current, admin.id, bool(payload and payload.approve_cost)
+    )
+    return BuiltSiteOut(**result)
+
+
+@router.post("/site-reviews/{site_id}/reject", response_model=SiteRejectOut)
+def reject_site_review(
+    site_id: str,
+    payload: SiteRejectIn,
+    admin: AuthUser = Depends(get_admin_user),
+    store: UserStore = Depends(get_user_store),
+) -> SiteRejectOut:
+    site_store, site = _owned_site(store, site_id, admin.id, ready_only=True)
+    if site.get("published"):
+        raise HTTPException(
+            status_code=409, detail="Unpublish the site before rejecting it."
+        )
+    lesson_text = payload.lesson.replace("\x00", "").strip()
+    if not lesson_text:
+        raise HTTPException(
+            status_code=422, detail="Write what was wrong before rejecting the site."
+        )
+    info = build_site_review(store.path, admin.id, site)
+    site_store.set_approval(site_id, admin.id, approved=False)
+    lesson = SiteLessonStore(store.path).add_lesson(
+        admin.id,
+        site=site,
+        customer="" if info["customer"] == NO_CUSTOMER else info["customer"],
+        customer_key=info["customer_key"],
+        site_type=info["site_type"],
+        site_type_key=info["site_type_key"],
+        guide=info["guide"],
+        lesson=lesson_text,
+    )
+    updated = site_store.get(site_id, admin.id) or site
+    return SiteRejectOut(site=BuiltSiteOut(**updated), lesson=SiteLessonOut(**lesson))
+
+
+@router.get("/site-lessons", response_model=list[SiteLessonOut])
+def list_site_lessons(
+    admin: AuthUser = Depends(get_admin_user),
+    store: UserStore = Depends(get_user_store),
+) -> list[SiteLessonOut]:
+    rows = SiteLessonStore(store.path).list_lessons(admin.id)
+    return [SiteLessonOut(**row) for row in rows]
+
+
+@router.delete("/site-lessons/{lesson_id}", status_code=204)
+def delete_site_lesson(
+    lesson_id: int,
+    admin: AuthUser = Depends(get_admin_user),
+    store: UserStore = Depends(get_user_store),
+) -> Response:
+    if not SiteLessonStore(store.path).delete_lesson(admin.id, lesson_id):
+        raise HTTPException(status_code=404, detail="That lesson was not found.")
     return Response(status_code=204)
 
 

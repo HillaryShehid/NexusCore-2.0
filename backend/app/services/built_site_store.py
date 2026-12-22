@@ -65,6 +65,9 @@ def _summary(row: Any) -> dict[str, Any]:
         len(checklist.get("recommended_failed", [])) if isinstance(checklist, dict) else 0
     )
     data["published"] = bool(data.get("published"))
+    data["owner_approved"] = bool(data.get("owner_approved"))
+    data["owner_approved_at"] = data.get("owner_approved_at")
+    data["owner_approved_by"] = str(data.get("owner_approved_by") or "")
     data["reviewed"] = bool(data.get("reviewed"))
     data["review_changed"] = bool(data.get("review_changed"))
     data["kind"] = clean_kind(str(data.get("kind") or "site"))
@@ -213,7 +216,7 @@ class BuiltSiteStore:
                 " domain_connected_at, sale_watch_last_checked_at, sale_watch_error,"
                 " sale_watch_last_note, sale_watch_last_changed_at, draft, source_quote_id,"
                 " source_lead_id, source_thread_id, checklist_json, checklist_checked_at,"
-                " launch_ready, launch_ready_at,"
+                " launch_ready, launch_ready_at, owner_approved, owner_approved_at,"
                 " (SELECT COUNT(*) FROM built_site_watches w"
                 "  WHERE w.site_id = built_sites.id) AS watch_count,"
                 " created_at, updated_at"
@@ -369,7 +372,9 @@ class BuiltSiteStore:
         with closing(connect(self.path)) as connection:
             connection.execute(
                 "UPDATE built_sites SET html = ?, title = ?, status = 'ready',"
-                " error = NULL, updated_at = ? WHERE id = ? AND user_id = ?",
+                " error = NULL, owner_approved = 0, owner_approved_at = NULL,"
+                " owner_approved_by = '', updated_at = ?"
+                " WHERE id = ? AND user_id = ?",
                 (cleaned_html, cleaned_title, timestamp, site_id, user_id),
             )
             _store_checklist(
@@ -406,6 +411,7 @@ class BuiltSiteStore:
             connection.execute(
                 "UPDATE built_sites SET html = ?, title = ?, provider = ?, model = ?,"
                 " status = 'ready', error = NULL, reviewed = 0, review_changed = 0,"
+                " owner_approved = 0, owner_approved_at = NULL, owner_approved_by = '',"
                 " updated_at = ? WHERE id = ? AND user_id = ?",
                 (
                     cleaned_html,
@@ -865,6 +871,37 @@ class BuiltSiteStore:
                 (checked_at, error or "", checked_at, site_id, user_id),
             )
             connection.commit()
+
+    def set_approval(
+        self,
+        site_id: str,
+        user_id: str = LOCAL_USER_ID,
+        *,
+        approved: bool,
+        approved_by: str = "",
+    ) -> dict[str, Any]:
+        current = self.get(site_id, user_id)
+        if current is None:
+            raise LookupError("That site is not in your account.")
+        timestamp = _now()
+        with closing(connect(self.path)) as connection:
+            connection.execute(
+                "UPDATE built_sites SET owner_approved = ?,"
+                " owner_approved_at = CASE WHEN ? = 1 THEN ? ELSE NULL END,"
+                " owner_approved_by = ?, updated_at = ?"
+                " WHERE id = ? AND user_id = ?",
+                (
+                    1 if approved else 0,
+                    1 if approved else 0,
+                    timestamp,
+                    str(approved_by or "")[:120] if approved else "",
+                    timestamp,
+                    site_id,
+                    user_id,
+                ),
+            )
+            connection.commit()
+        return self.get(site_id, user_id)  # type: ignore[return-value]
 
     def publish(self, site_id: str, user_id: str = LOCAL_USER_ID) -> dict[str, Any]:
         current = self.get(site_id, user_id)

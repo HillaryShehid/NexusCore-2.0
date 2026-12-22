@@ -267,7 +267,25 @@ def fallback_title(
     return title[:TITLE_LIMIT]
 
 
-def _build_app_prompt(prompt: str, preset: str | None, vibe: str | None) -> str:
+def _lesson_block(lessons: list[dict[str, Any]] | None) -> str:
+    lines: list[str] = []
+    for row in (lessons or [])[:3]:
+        text = " ".join(str(row.get("lesson") or "").split())
+        if text:
+            lines.append(f"- {text[:240]}")
+    if not lines:
+        return ""
+    return "Lessons from rejected sites (do not repeat these mistakes):\n" + "\n".join(
+        lines
+    )
+
+
+def _build_app_prompt(
+    prompt: str,
+    preset: str | None,
+    vibe: str | None,
+    lessons: list[dict[str, Any]] | None = None,
+) -> str:
     cleaned_prompt = clean_prompt(prompt)
     preset_name = clean_preset(preset)
     vibe_name = clean_vibe(vibe)
@@ -278,6 +296,9 @@ def _build_app_prompt(prompt: str, preset: str | None, vibe: str | None) -> str:
     if preset_name:
         parts.append(f"App preset: {preset_name}")
     parts.append(f"Brief:\n{cleaned_prompt}")
+    lesson_text = _lesson_block(lessons)
+    if lesson_text:
+        parts.append(lesson_text)
     parts.append(
         "Plan quietly before writing code:\n"
         "- App type, brand name, audience and the one job the app does. Open directly into the working tool, not a sales hero.\n"
@@ -306,9 +327,10 @@ def build_prompt(
     preset: str | None = None,
     vibe: str | None = None,
     kind: str | None = "site",
+    lessons: list[dict[str, Any]] | None = None,
 ) -> str:
     if clean_kind(kind) == "app":
-        return _build_app_prompt(prompt, preset, vibe)
+        return _build_app_prompt(prompt, preset, vibe, lessons)
     cleaned_prompt = clean_prompt(prompt)
     preset_name = clean_preset(preset)
     vibe_name = clean_vibe(vibe)
@@ -323,6 +345,9 @@ def build_prompt(
             "Replace it completely with original code, geometry, copy and layout. The live 3D guide check still applies."
         )
     parts.append(f"Brief:\n{cleaned_prompt}")
+    lesson_text = _lesson_block(lessons)
+    if lesson_text:
+        parts.append(lesson_text)
     parts.append(
         "Plan quietly before writing code:\n"
         "- One object and one visitor verb, with real millimetre parts.\n"

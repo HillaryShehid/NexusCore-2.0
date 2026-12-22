@@ -693,6 +693,7 @@ def test_republish_failure_restores_old_html_and_records_error(tmp_path: Path, m
 async def test_watch_api_add_edit_check_and_remove(tmp_path: Path, monkeypatch) -> None:
     store = make_store(tmp_path)
     site = create_site(store)
+    store.set_approval(site["id"], approved=True, approved_by="local-owner")
     gateway = FakeGateway()
     app = make_app(tmp_path, store, gateway)
     monkeypatch.setattr(

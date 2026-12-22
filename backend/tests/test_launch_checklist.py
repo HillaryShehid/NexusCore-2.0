@@ -10,9 +10,11 @@ from pathlib import Path
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from app.api.auth import get_user_store
 from app.api.built_sites import get_built_site_store
 from app.api.chat import get_gateway
 from app.main import create_app
+from app.services.auth_store import UserStore
 from app.services.built_site_store import BuiltSiteStore
 from app.services.launch_checklist import (
     CHECKLIST_ITEMS,
@@ -164,7 +166,9 @@ def make_app(tmp_path: Path, gateway=None):
     database = tmp_path / "checklist.db"
     app.state.database_path = str(database)
     store = BuiltSiteStore(database)
+    users = UserStore(database)
     app.dependency_overrides[get_built_site_store] = lambda: store
+    app.dependency_overrides[get_user_store] = lambda: users
     if gateway is not None:
         app.dependency_overrides[get_gateway] = lambda: gateway
     return app, store, database
@@ -325,7 +329,7 @@ async def test_builder_refuses_launch_ready_and_publish_when_required_fails(tmp_
         assert marked.status_code == 200, marked.text
         assert marked.json()["launch_ready"] is True
         assert marked.json()["launch_ready_at"] is not None
-        published = await client.post(f"/api/built-sites/{passed['id']}/publish")
+        published = await client.post(f"/api/admin/site-reviews/{passed['id']}/approve")
         assert published.status_code == 200, published.text
 
 

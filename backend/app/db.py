@@ -487,6 +487,9 @@ CREATE TABLE IF NOT EXISTS built_sites (
     checklist_checked_at TEXT,
     launch_ready INTEGER NOT NULL DEFAULT 0,
     launch_ready_at TEXT,
+    owner_approved INTEGER NOT NULL DEFAULT 0,
+    owner_approved_at TEXT,
+    owner_approved_by TEXT NOT NULL DEFAULT '',
     draft INTEGER NOT NULL DEFAULT 0,
     source_quote_id TEXT,
     source_lead_id TEXT,
@@ -513,6 +516,31 @@ CREATE TABLE IF NOT EXISTS built_site_checklists (
 
 CREATE INDEX IF NOT EXISTS idx_built_site_checklists_site
     ON built_site_checklists (site_id, created_at DESC);
+
+-- One row per owner rejection. Rows are never overwritten; deleting a lesson
+-- is the only removal. The builder reads the newest three matching rows.
+CREATE TABLE IF NOT EXISTS site_lessons (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL,
+    site_id TEXT NOT NULL,
+    site_name TEXT NOT NULL,
+    customer TEXT NOT NULL DEFAULT '',
+    customer_key TEXT NOT NULL DEFAULT '',
+    site_type TEXT NOT NULL DEFAULT '',
+    site_type_key TEXT NOT NULL DEFAULT '',
+    guide_passed INTEGER NOT NULL DEFAULT 0,
+    guide_json TEXT NOT NULL DEFAULT '{}',
+    guide_missing_json TEXT NOT NULL DEFAULT '[]',
+    lesson TEXT NOT NULL,
+    day TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_site_lessons_user
+    ON site_lessons (user_id, id DESC);
+
+CREATE INDEX IF NOT EXISTS idx_site_lessons_match
+    ON site_lessons (user_id, site_type_key, customer_key, id DESC);
 
 -- Products a built site watches for price drops and sales. The checker stores
 -- the last applied price and keeps a short change history per site.
@@ -1429,6 +1457,9 @@ def _initialize(path: str | Path) -> None:
             ("checklist_checked_at", "TEXT"),
             ("launch_ready", "INTEGER NOT NULL DEFAULT 0"),
             ("launch_ready_at", "TEXT"),
+            ("owner_approved", "INTEGER NOT NULL DEFAULT 0"),
+            ("owner_approved_at", "TEXT"),
+            ("owner_approved_by", "TEXT NOT NULL DEFAULT ''"),
         ):
             if name not in built_site_columns:
                 connection.execute(

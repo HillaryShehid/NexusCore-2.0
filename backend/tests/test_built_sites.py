@@ -181,8 +181,7 @@ def build_app(tmp_path: Path, *, hosted: bool = False, gateway=None, pool=None):
     store = BuiltSiteStore(database)
     app.dependency_overrides[get_built_site_store] = lambda: store
     users = UserStore(database)
-    if hosted:
-        app.dependency_overrides[get_user_store] = lambda: users
+    app.dependency_overrides[get_user_store] = lambda: users
     if gateway is not None:
         app.dependency_overrides[get_gateway] = lambda: gateway
     if pool is not None:
@@ -554,7 +553,7 @@ async def test_publish_unpublish_and_public_serving(tmp_path) -> None:
         before = await client.get("/s/not-published")
         assert before.status_code == 404
 
-        published = await client.post(f"/api/built-sites/{site_id}/publish")
+        published = await client.post(f"/api/admin/site-reviews/{site_id}/approve")
         assert published.status_code == 200, published.text
         body = published.json()
         slug = body["slug"]
@@ -631,7 +630,8 @@ async def test_built_sites_and_public_serving_are_scoped_to_their_owner(tmp_path
         assert (await anon.get("/api/built-sites")).status_code == 401
         assert (await anon.post(f"/api/built-sites/{site_id}/publish")).status_code == 401
 
-        published = await owner.post(f"/api/built-sites/{site_id}/publish")
+        published = await owner.post(f"/api/admin/site-reviews/{site_id}/approve")
+        assert published.status_code == 200, published.text
         slug = published.json()["slug"]
         # Public serving needs no account, including when the install requires sign-in.
         public = await anon.get(f"/s/{slug}")
@@ -1244,7 +1244,7 @@ async def test_app_build_review_publish_and_no_sale_watch(tmp_path) -> None:
         assert duplicate.status_code == 201
         assert duplicate.json()["kind"] == "app"
 
-        published = await client.post(f"/api/built-sites/{created['id']}/publish")
+        published = await client.post(f"/api/admin/site-reviews/{created['id']}/approve")
         assert published.status_code == 200, published.text
         slug = published.json()["slug"]
         public = await client.get(f"/s/{slug}")

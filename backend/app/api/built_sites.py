@@ -64,6 +64,11 @@ from app.services.site_guide import (
     guide_failure_message,
     guide_repair_prompt,
 )
+from app.services.site_review import (
+    SiteLessonStore,
+    resolve_customer,
+    site_type_for,
+)
 from app.services.site_builder import (
     APP_BUILDING_RULES,
     APP_REVIEW_RULES,
@@ -232,6 +237,8 @@ class BuiltSiteSummaryOut(BaseModel):
     source_thread_id: str | None = None
     launch_ready: bool = False
     launch_ready_at: str | None = None
+    owner_approved: bool = False
+    owner_approved_at: str | None = None
     checklist_checked_at: str | None = None
     checklist_required_failed: int = 0
     checklist_recommended_failed: int = 0
@@ -1337,6 +1344,74 @@ def republish_site_for_watch(
     return _publish_to_cloudflare(store, site, user_id)
 
 
+def publish_site_now(
+    store: BuiltSiteStore,
+    current: dict[str, Any],
+    user_id: str,
+    approve_cost: bool = False,
+) -> dict[str, Any]:
+    """Publish one owner-approved, checked site. Used by publish and approve."""
+    site_id = str(current["id"])
+    if current["status"] != "ready":
+        raise HTTPException(
+            status_code=409, detail="Only a finished site can be published."
+        )
+    checklist = current.get("checklist") or {}
+    if not checklist.get("launch_ready"):
+        failed_titles = [
+            point["title"]
+            for point in checklist.get("points", [])
+            if point.get("severity") == "required" and not point.get("passed")
+        ]
+        raise HTTPException(
+            status_code=409,
+            detail="Fix the required launch checklist points before publishing: "
+            + ", ".join(failed_titles[:4])
+            + ("." if failed_titles else "."),
+        )
+    if clean_kind(current.get("kind")) == "site":
+        guide = evaluate_guide(str(current.get("html") or ""))
+        if not guide["passed"]:
+            raise HTTPException(
+                status_code=409, detail=guide_failure_message(guide["missing"])
+            )
+    if not current.get("owner_approved"):
+        raise HTTPException(
+            status_code=409,
+            detail="Waiting for your OK. The owner must approve this site before it can publish.",
+        )
+    guard = MoneyGuard(store.path)
+    decision = guard.start(
+        user_id=user_id,
+        kind="site_deploy",
+        label=f"Publish {current.get('title') or 'site'}",
+        estimate_cents=SITE_DEPLOY_CENTS,
+        service="Cloudflare Workers",
+        approve=approve_cost,
+    )
+    if not decision["run"]:
+        raise HTTPException(status_code=409, detail=cost_guard_detail(decision))
+    cost = public_cost({**decision, "status": "succeeded"})
+    with guard.tracking(decision):
+        try:
+            published = store.publish(site_id, user_id)
+        except (LookupError, ValueError) as exc:
+            _raise(exc)
+        if not cloudflare_service.cloudflare_configured():
+            site = store.record_publish(
+                site_id,
+                user_id,
+                provider="render",
+                worker_name=str(published.get("worker_name") or ""),
+                worker_url=str(published.get("worker_url") or ""),
+                status="fallback",
+                error=None,
+                last_published_at=_now(),
+            )
+            return {**site, "cost": cost}
+        return {**_publish_to_cloudflare(store, published, user_id), "cost": cost}
+
+
 @router.get("", response_model=list[BuiltSiteSummaryOut])
 def list_built_sites(
     store: BuiltSiteStore = Depends(get_built_site_store),
@@ -1372,13 +1447,30 @@ async def build_site(
     if await request.is_disconnected():
         return Response(status_code=499)
 
+    # Before a new build, add up to three recent rejection lessons that match
+    # this customer or this site type. No paid call is made for the lookup.
+    _site_type, site_type_key = site_type_for(
+        {"preset": preset, "vibe": vibe, "kind": kind}
+    )
+    _customer, customer_key = resolve_customer(
+        store.path,
+        user.id,
+        {"source_quote_id": source_quote_id, "source_lead_id": source_lead_id},
+    )
+    lessons = SiteLessonStore(store.path).relevant_lessons(
+        user.id,
+        customer_key=customer_key,
+        site_type_key=site_type_key,
+        limit=3,
+    )
+
     # The provider call is blocking; keep it off the event loop and check for a
     # cancelled request before saving a late result as a site.
     requested_model = (payload.model or "").strip() or None
     answer = await run_in_threadpool(
         _ask_model,
         gateway,
-        build_prompt(prompt, preset, vibe, kind=kind),
+        build_prompt(prompt, preset, vibe, kind=kind, lessons=lessons),
         context=build_context,
         requested_model=requested_model,
     )
@@ -2172,59 +2264,11 @@ def publish_built_site(
     user: AuthUser = Depends(get_current_user),
 ) -> BuiltSiteOut:
     current = _ensure_checked(store, _owned(store, site_id, user.id), user.id)
-    if current["status"] != "ready":
-        raise HTTPException(
-            status_code=409, detail="Only a finished site can be published."
+    return BuiltSiteOut(
+        **publish_site_now(
+            store, current, user.id, bool(payload and payload.approve_cost)
         )
-    checklist = current.get("checklist") or {}
-    if not checklist.get("launch_ready"):
-        failed_titles = [
-            point["title"]
-            for point in checklist.get("points", [])
-            if point.get("severity") == "required" and not point.get("passed")
-        ]
-        raise HTTPException(
-            status_code=409,
-            detail="Fix the required launch checklist points before publishing: "
-            + ", ".join(failed_titles[:4])
-            + ("." if failed_titles else "."),
-        )
-    if clean_kind(current.get("kind")) == "site":
-        guide = evaluate_guide(str(current.get("html") or ""))
-        if not guide["passed"]:
-            raise HTTPException(
-                status_code=409, detail=guide_failure_message(guide["missing"])
-            )
-    guard = MoneyGuard(store.path)
-    decision = guard.start(
-        user_id=user.id,
-        kind="site_deploy",
-        label=f"Publish {current.get('title') or 'site'}",
-        estimate_cents=SITE_DEPLOY_CENTS,
-        service="Cloudflare Workers",
-        approve=bool(payload and payload.approve_cost),
     )
-    if not decision["run"]:
-        raise HTTPException(status_code=409, detail=cost_guard_detail(decision))
-    cost = public_cost({**decision, "status": "succeeded"})
-    with guard.tracking(decision):
-        try:
-            published = store.publish(site_id, user.id)
-        except (LookupError, ValueError) as exc:
-            _raise(exc)
-        if not cloudflare_service.cloudflare_configured():
-            site = store.record_publish(
-                site_id,
-                user.id,
-                provider="render",
-                worker_name=str(published.get("worker_name") or ""),
-                worker_url=str(published.get("worker_url") or ""),
-                status="fallback",
-                error=None,
-                last_published_at=_now(),
-            )
-            return BuiltSiteOut(**site, cost=cost)
-        return BuiltSiteOut(**_publish_to_cloudflare(store, published, user.id), cost=cost)
 
 
 @router.post("/{site_id}/unpublish", response_model=BuiltSiteOut)
