@@ -21,6 +21,7 @@ from app.services.launch_checklist import (
     fix_safe_gaps,
 )
 from app.services.model_gateway import ModelReply
+from tests.guide_fixture import decorate_with_guide
 
 pytestmark = pytest.mark.anyio
 
@@ -90,7 +91,9 @@ PASS_HTML = """<!DOCTYPE html>
 </html>
 """
 
-FAIL_HTML = """<!DOCTYPE html>
+PASS_HTML = decorate_with_guide(PASS_HTML)
+
+FAIL_HTML = decorate_with_guide("""<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -122,7 +125,7 @@ FAIL_HTML = """<!DOCTYPE html>
   </main>
 </body>
 </html>
-"""
+""")
 
 SIMPLE_SITE_HTML = """<!DOCTYPE html>
 <html lang="en">
@@ -131,6 +134,7 @@ SIMPLE_SITE_HTML = """<!DOCTYPE html>
 <body><main><h1>Simple site</h1><p>Real copy for a small local business.</p></main></body>
 </html>
 """
+SIMPLE_SITE_HTML = decorate_with_guide(SIMPLE_SITE_HTML)
 
 SIMPLE_APP_HTML = """<!DOCTYPE html>
 <html lang="en">
@@ -293,7 +297,8 @@ async def test_checklist_is_saved_per_build_and_old_builds_show_it(tmp_path) -> 
 
 
 async def test_builder_refuses_launch_ready_and_publish_when_required_fails(tmp_path) -> None:
-    gateway = FakeGateway([FAIL_HTML, PASS_HTML])
+    fail_build = FAIL_HTML.replace('<img src="hero.jpg">', '<img src="hero.jpg" alt="Hero">')
+    gateway = FakeGateway([fail_build, PASS_HTML])
     app, store, _database = make_app(tmp_path, gateway=gateway)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         failing = await build_site(client)

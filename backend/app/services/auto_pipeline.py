@@ -426,6 +426,11 @@ def _site_gateway_build(
         sanitize_site_html,
     )
     from app.services.site_design import WEBSITE_BUILDING_RULES
+    from app.services.site_guide import (
+        evaluate_guide,
+        guide_failure_message,
+        guide_repair_prompt,
+    )
 
     site_id = lead.get("built_site_id")
     if not site_id:
@@ -473,7 +478,32 @@ def _site_gateway_build(
         raise ValueError("The Builder did not return a complete HTML page.")
     html = sanitize_site_html(html, prompt)
     html = enforce_launch_checklist(html, kind="site")
-    routing = getattr(reply, "routing", None)
+    guide = evaluate_guide(html)
+    final_reply = reply
+    if not guide["passed"]:
+        repair_prompt_text = guide_repair_prompt(
+            html, prompt, guide["missing"], mode="build"
+        )
+        repair_reply = gateway.reply(
+            [{"role": "user", "content": repair_prompt_text}],
+            context=WEBSITE_BUILDING_RULES,
+            skip_examples=True,
+            max_tokens=BUILD_MAX_TOKENS,
+        )
+        if not (
+            bool(getattr(repair_reply, "is_mock", False))
+            or getattr(repair_reply, "source", None) == "mock"
+        ):
+            repair_text = str(getattr(repair_reply, "text", "") or "").strip()
+            repair_html = extract_html(repair_text) if repair_text else None
+            if repair_html:
+                html = sanitize_site_html(repair_html, prompt)
+                html = enforce_launch_checklist(html, kind="site")
+                final_reply = repair_reply
+                guide = evaluate_guide(html)
+        if not guide["passed"]:
+            raise ValueError(guide_failure_message(guide["missing"]))
+    routing = getattr(final_reply, "routing", None)
     routing = routing if isinstance(routing, dict) else {}
     provider = str(routing.get("provider") or "")
     model = str(routing.get("model") or "")

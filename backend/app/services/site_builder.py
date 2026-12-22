@@ -16,6 +16,7 @@ from collections import Counter
 from html.parser import HTMLParser
 from typing import Any, Final
 
+from app.services.site_guide import guide_missing_reasons
 from app.services.site_design import (
     APP_BUILDING_RULES,
     APP_REVIEW_RULES,
@@ -312,36 +313,33 @@ def build_prompt(
     preset_name = clean_preset(preset)
     vibe_name = clean_vibe(vibe)
     parts = [
-        "Build a complete website from this brief.",
-        f"Design vibe: {vibe_label(vibe_name)}\n{vibe_directive(vibe_name)}",
+        "Build a live 3D website from this brief. Follow the owner's live 3D guide in the system rules exactly.",
+        f"Design vibe: {vibe_label(vibe_name)}",
+        "Use the vibe only as a loose mood note. It must never override the live 3D guide, the 3D scene, the scroll camera or the guide check.",
     ]
     if preset_name:
-        parts.append(f"Style preset: {preset_name}")
+        parts.append(
+            f"Optional starting point: {preset_name}. Use it only as a loose idea and never copy a template. "
+            "Replace it completely with original code, geometry, copy and layout. The live 3D guide check still applies."
+        )
     parts.append(f"Brief:\n{cleaned_prompt}")
     parts.append(
         "Plan quietly before writing code:\n"
-        "- Brand name, audience, one-line promise and one memorable visual concept.\n"
-        "- Palette from the business's own world: 2-3 warm/cool neutrals + one accent that fits the business. NEVER use Nexus brand teal (#5ff0d3, #77f7dd, #3ec8a5, rgba(95,240,211,...)) or a purple wash.\n"
-        "- Rounded scale: 20-32px cards and photo frames, 14-16px controls, pill labels and buttons; no sharp 0-4px main surfaces.\n"
-        "- One distinctive display Google Font + one body Google Font.\n"
-        "- 5-8 sections, each with a different named layout from the section library, using at least 4 arrangement families.\n"
-        "- Real photos through 3-4 empty image slots (`<figure class=\"site-photo\" data-site-image data-image-section=\"hero\" data-image-prompt=\"...\" data-image-alt=\"...\"></figure>`). Never hand-draw decorative SVG scenes of food, rooms, products, people or maps; never a placeholder text label.\n"
-        "- Calm motion only: final numbers in HTML, no [data-reveal] fades, no count-ups, no scroll parallax, no marquee, no scroll listeners; gentle hover/focus transitions only, with prefers-reduced-motion.\n"
-        "- Real contact details from the brief; never a `.test` email or fake data, and no `<form>` or fake submit. Use tel: links and a mailto: link only for a real email.\n"
-        "- Visible :focus-visible styles and at least 3 CSS gradients across the page.\n"
-        "- Full-length finish: 14,000-30,000 characters of HTML/CSS/JS and 5-8 real sections. Do not stop at a thin 7,000-character sketch."
+        "- One object and one visitor verb, with real millimetre parts.\n"
+        "- One fixed full-screen three.js canvas behind the story and six sticky beats in order: id=\"hero\", id=\"close-up\", id=\"apart\", id=\"around\", id=\"rebuild\", id=\"outro\".\n"
+        "- Procedural beveled geometry, two MeshPhysicalMaterial looks per part (satin face, polished edge), PMREM studio with softbox and strip lights, environment rotated by the cursor.\n"
+        "- Scroll cue camera, staggered exploded view, two-column callouts with leader lines, blueprint toggle, hold interaction with progress ring and Web Audio sound.\n"
+        "- Post chain with bloom, ACES and grain; pixel ratio cap 1.75 with adaptive quality and shader compile behind the loader.\n"
+        "- Fluid clamp() type, readable line-height, generous spacing, rounded shapes everywhere, overflow-x: clip, at most two web fonts.\n"
+        "- No video or downloaded models, no loud sci-fi, no glitch/count-up/parallax motion, no 'built in Toronto' style copy, no placeholder copy, no .test emails, no fake forms, no emoji.\n"
+        "- Real contact details from the brief, legal pages from the launch rules, and readable content when JavaScript is disabled.\n"
+        "- Full finish: a complete live 3D site under 60,000 characters, not a thin sketch."
     )
     parts.append(
-        "Quality bar: calm, art-directed and photo-led for a real local business. Bold rounded hero "
-        "with a real generated photo or confident type/colour composition, a business-specific palette "
-        "(rust, olive, cobalt, clay, oxblood), rounded corners throughout, varied layouts (offset grids, "
-        "overlapping cards, stat bands, photo-led spreads), real copy, accessible contrast and focus "
-        "states, and a clean phone layout at 390px. No bland starter, no stacked text blocks, no "
-        "all-sharp boxes, no repeated icon cards, no Nexus teal, no neon glow, no purple wash, no "
-        "emoji, no filler, no crude hand-drawn SVG scenes, no placeholder labels, no fake forms. "
-        "The page must still read with JavaScript disabled."
+        "Quality bar: a live 3D object built from code, lit like a photo studio and directed by the scroll. "
+        "Every part of the live 3D guide must be present. No template copy, no baked static page, no stock starter. "
+        "Return only the complete HTML document."
     )
-    parts.append("Return only the complete HTML document.")
     return "\n\n".join(parts)
 
 
@@ -422,11 +420,12 @@ def revise_prompt(
         change = clean_instruction(instruction)
         task = (
             f"Apply this change from the owner to the current site: {change}. "
-            "Keep the rest of the site's content, rounded visual language, photo slots, "
-            "calm layout and working scripts unless the change requires touching them. "
-            "Never add Nexus teal, [data-reveal], count-ups, parallax, crude SVG scenes, "
-            "placeholder labels, `.test` emails or fake forms. "
-            "Return the complete updated HTML document, not only the changed part."
+            "Keep the rest of the site's content, live 3D scene, fixed canvas, scroll camera, "
+            "exploded view, studio lighting, physical materials, callouts, blueprint toggle, "
+            "hold interaction, Web Audio, post chain, rounded visual language and working scripts "
+            "unless the change requires touching them. Never add Nexus teal, loud sci-fi, "
+            "[data-reveal], count-ups, parallax, placeholder labels, `.test` emails, fake forms "
+            "or template copy. Return the complete updated HTML document, not only the changed part."
         )
     elif mode == "section":
         target = clean_section(section)
@@ -434,23 +433,23 @@ def revise_prompt(
             raise ValueError("Choose a section to regenerate.")
         task = (
             f"Rewrite only the section identified by “{target}”. Keep every "
-            "other section's content, rounded shape language, photo slots, calm layout "
-            "and working scripts the same. Make the section art-directed and distinct, "
-            "never a plain block stack. Never add Nexus teal, reveal/count-up/parallax "
-            "motion, crude SVG scenes, placeholder labels, `.test` emails or fake forms. "
+            "other section's content, live 3D scene, scroll camera, studio lighting, physical "
+            "materials, rounded shape language and working scripts the same. Make the section "
+            "art-directed, distinct and on the live 3D guide, never a plain block stack. Never "
+            "add Nexus teal, loud sci-fi, reveal/count-up/parallax motion, placeholder labels, "
+            "`.test` emails, fake forms or template copy. "
             "Return the complete updated HTML document, not only the section."
         )
     elif mode == "different":
         task = (
-            "Make this site clearly different and more polished than the current "
-            "version. Use a fresh visual concept, calm photo-led hero composition, "
-            "real generated photo slots, a palette from the business's world, rounded "
-            "shape system and varied section layouts, while keeping the same core "
-            "business, purpose, key facts, real contact details and design vibe from "
-            "the original brief. Do not reuse the same section skeletons or card grid. "
-            "Never add Nexus teal, reveal/count-up/parallax motion, crude SVG scenes, "
-            "placeholder labels, `.test` emails or fake forms. Return the complete "
-            "updated HTML document."
+            "Make this site clearly different, original and more polished than the current "
+            "version. Replace any template or preset copy completely. Build a fresh live 3D "
+            "object from code, studio lighting, physical materials, scroll cue camera and story "
+            "sections that follow the live 3D guide, while keeping the same core business, "
+            "purpose, key facts, real contact details and legal pages from the original brief. "
+            "Do not reuse the same section skeletons, object or card grid. Never add Nexus teal, "
+            "loud sci-fi, reveal/count-up/parallax motion, placeholder labels, `.test` emails "
+            "or fake forms. Return the complete updated HTML document."
         )
     else:
         raise ValueError(
@@ -463,8 +462,8 @@ def revise_prompt(
         f"Design vibe: {vibe_label(vibe_name)}\n{vibe_directive(vibe_name)}\n\n"
         f"Current HTML:\n<current_site>\n{current_html}\n</current_site>\n\n"
         f"Task:\n{task}\n\n"
-        "Follow every rule for a complete, self-contained HTML document. Return "
-        "only the full updated HTML document."
+        "Follow every rule in the live 3D guide for a complete, self-contained HTML document. "
+        "Return only the full updated HTML document."
     )
 
 
@@ -560,6 +559,67 @@ def review_prompt(
             has_image=has_image,
             second_pass=second_pass,
         )
+    cleaned_prompt = clean_prompt(original_prompt)
+    vibe_name = clean_vibe(vibe)
+    issues = "\n".join(f"- {item}" for item in (static_issues or []) if item)
+    if not issues:
+        issues = "- No extra static issues were found; judge the guide and the screenshots for craft."
+    image_note = (
+        "Attached is ONE contact sheet made from real browser screenshots: desktop 1440px "
+        "top and mid-page, and phone 390px top and mid-page. Look at it directly before "
+        "deciding what to fix."
+        if has_image
+        else "Screenshots are not attached in this run. Use the browser audit and the HTML; "
+        "be careful not to remove anything that already works."
+    )
+    return (
+        "Review this live 3D website against the owner's live 3D guide before the owner sees it. "
+        "Fix real weaknesses and every missing guide item, then return the complete polished HTML "
+        "document.\n\n"
+        f"Original brief:\n{cleaned_prompt}\n\n"
+        f"Design vibe: {vibe_label(vibe_name)}\n\n"
+        f"{image_note}\n\n"
+        f"Browser audit (1440px and 390px):\n<audit>\n{audit_text}\n</audit>\n\n"
+        f"Static checks and live 3D guide gaps:\n{issues}\n\n"
+        + (
+            "SECOND PASS - THE PREVIOUS REVIEW LEFT GUIDE OR QUALITY GAPS:\n"
+            "Fix every gap listed above instead of only tweaking colour or copy: keep the real "
+            "three.js or WebGL scene, fixed canvas, procedural beveled geometry, physical "
+            "materials, PMREM studio lighting, scroll-driven camera, exploded view, callouts, "
+            "blueprint toggle, hold interaction with Web Audio, post chain, adaptive quality, "
+            "fluid clamp() type, generous spacing, rounded shapes and legal pages. Never remove "
+            "the 3D scene or guide features to simplify the page. Return the complete HTML under "
+            "60,000 characters.\n\n"
+            if second_pass
+            else ""
+        )
+        + "Current HTML:\n<current_site>\n"
+        f"{current_html}\n</current_site>\n\n"
+        "Judge the page against every step of the live 3D guide: one object with one verb; "
+        "fixed full-screen canvas behind the story with overflow-x: clip; procedural beveled "
+        "geometry in real millimetres; MeshPhysicalMaterial with satin face and polished edge; "
+        "PMREM studio with softbox and strip lights; environment rotated by cursor; scroll cues "
+        "moving the camera through hero, close-up, apart, around, rebuild and outro; staggered "
+        "exploded view; two-column callouts with leader lines; blueprint toggle; hold interaction "
+        "with progress ring and Web Audio; bloom, ACES and grain; pixel ratio cap 1.75 with "
+        "adaptive quality and shader compile behind the loader.\n\n"
+        "Look for and fix: missing or fake 3D scene; video or downloaded models; missing story "
+        "sections; missing studio lighting or physical finishes; missing scroll cue camera; "
+        "missing exploded view, callouts, blueprint toggle, hold interaction or audio; missing "
+        "post chain or adaptive quality; sharp corners; broken type or spacing; Nexus brand teal; "
+        "loud sci-fi look; glitch motion, [data-reveal] fades, count-ups, parallax or marquees; "
+        "'built in Toronto' style copy; .test emails, placeholder copy, fake forms, emoji, missing "
+        "alt text, dead anchors, sideways scroll, clipped controls, low contrast, console errors; "
+        "and anything in the screenshots that looks broken, cramped, empty or template-made.\n\n"
+        "Every image needs useful alt text. Content must read with JavaScript disabled. Keep the "
+        "real business facts, legal pages and contact details. Do not shorten the site to hide "
+        "problems. Return ONLY the complete corrected HTML document."
+    )
+
+    # The old static/photo-led site review prompt is kept below as dead reference.
+    cleaned_prompt = clean_prompt(original_prompt)
+    vibe_name = clean_vibe(vibe)
+    issues = "\n".join(f"- {item}" for item in (static_issues or []) if item)
     cleaned_prompt = clean_prompt(original_prompt)
     vibe_name = clean_vibe(vibe)
     issues = "\n".join(f"- {item}" for item in (static_issues or []) if item)
@@ -1076,15 +1136,14 @@ def _site_quick_audit(html: str) -> list[str]:
             "a text-only flat page."
         )
     if _GLITCH_PATTERN.search(document) or re.search(
-        r"addEventListener\s*\(\s*[\"']scroll[\"']|onscroll\s*=|IntersectionObserver"
-        r"|requestAnimationFrame",
-        scripts,
+        r"IntersectionObserver|\bmarquee\b|\bcount-?up\b",
+        scripts + "\n" + document,
         re.IGNORECASE,
     ):
         issues.append(
             "Glitch motion found: remove [data-reveal] fades, count-ups, scroll parallax, "
-            "scroll listeners, marquees and entrance animations. Keep final numbers in HTML "
-            "and use only gentle hover/focus transitions with prefers-reduced-motion."
+            "marquees and observer-driven reveals. Keep the guide's scroll camera, exploded "
+            "view and hold interaction instead."
         )
     repeated_sections, total_sections = _repeated_section_layouts(document)
     if repeated_sections >= 3 and total_sections >= 4:
@@ -1207,9 +1266,13 @@ def award_bar_issues(html: str, kind: str | None = "site") -> list[str]:
         "Document is ",
         "Only ",
     )
-    return [
+    issues = [
         issue for issue in html_quick_audit(html) if issue.startswith(prefixes)
     ]
+    for item in guide_missing_reasons(html):
+        if item not in issues:
+            issues.append(item)
+    return issues
 
 
 def extract_html(text: str) -> str | None:

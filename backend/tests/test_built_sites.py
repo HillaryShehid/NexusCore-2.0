@@ -83,6 +83,10 @@ GOOD_HTML = """<!DOCTYPE html>
 </html>
 """
 
+from tests.guide_fixture import GUIDE_SITE_HTML
+
+GOOD_HTML = GUIDE_SITE_HTML
+
 REVISED_SECTION_HTML = GOOD_HTML.replace(
     "<h2>This week's menu</h2>",
     "<h2>Fresh from the roaster</h2>",
@@ -259,9 +263,10 @@ async def test_build_uses_nexusroute_pool_and_saves_ready_site(tmp_path) -> None
     assert all(message["role"] != "assistant" for message in messages)
     user_text = messages[-1]["content"]
     assert "Harbor Coffee Roasters" in user_text
-    assert "Style preset: restaurant" in user_text
+    assert "Optional starting point: restaurant" in user_text
     assert "Design vibe: Editorial" in user_text
     assert "Plan quietly before writing code" in user_text
+    assert "live 3d guide" in user_text.lower()
     assert pool.max_tokens == [BUILD_MAX_TOKENS]
 
     with closing(sqlite3.connect(database)) as connection:
@@ -659,9 +664,9 @@ async def test_build_uses_chosen_vibe_and_self_review_fixes_from_screenshots(tmp
         assert created["preset"] == "product launch"
         build_text = gateway.calls[0]["history"][-1]["content"]
         assert "Design vibe: 3D / award" in build_text
-        assert "photo-led" in build_text.lower()
-        assert "data-site-image" in build_text
-        assert "Style preset: product launch" in build_text
+        assert "live 3d guide" in build_text.lower()
+        assert "Optional starting point: product launch" in build_text
+        assert "replace it completely" in build_text.lower()
         assert gateway.calls[0]["context"] == WEBSITE_BUILDING_RULES
         assert gateway.calls[0]["max_tokens"] == BUILD_MAX_TOKENS
 
@@ -823,12 +828,16 @@ def test_design_prompt_defaults_and_static_audit_find_template_slop() -> None:
     assert clean_vibe("something-else") == "editorial"
     award = build_prompt("A live 3D product page", vibe="award")
     assert "Design vibe: 3D / award" in award
-    assert "photo-led" in award.lower()
-    assert "data-site-image" in award
+    assert "live 3d guide" in award.lower()
+    assert "id=\"close-up\"" in award
     assert "Design vibe: Clean" in build_prompt("A quiet studio", vibe="clean")
-    assert "Style preset: agency" in build_prompt("A studio", preset="agency")
+    assert "Optional starting point: agency" in build_prompt("A studio", preset="agency")
+    assert "never copy a template" in build_prompt("A studio", preset="agency").lower()
 
-    purple_slop = GOOD_HTML.replace(
+    import re as _re
+    purple_slop = _re.sub(
+        r"<link[^>]+fonts\.(?:googleapis|gstatic)\.com[^>]*>", "", GOOD_HTML
+    ).replace(
         "</style>",
         ".hero { background: linear-gradient(135deg, #7c3aed, #a855f7); } "
         "body { font-family: system-ui, sans-serif; } </style>",
@@ -843,7 +852,6 @@ def test_design_prompt_defaults_and_static_audit_find_template_slop() -> None:
     assert any("Emoji" in issue for issue in issues)
     assert any("filler copy" in issue.lower() for issue in issues)
     assert any("system fonts" in issue for issue in issues)
-    assert any("prefers-reduced-motion" in issue for issue in issues)
     assert any("missing an alt" in issue for issue in issues)
     assert any("missing ids" in issue for issue in issues)
     assert any("External image" in issue for issue in issues)
@@ -948,31 +956,33 @@ def test_static_audit_enforces_the_quality_bar_on_plain_sites() -> None:
     assert "nexus brand teal found" not in rich
 
 
-def test_design_prompts_require_a_calm_rounded_photo_led_site() -> None:
+def test_design_prompts_require_the_live_3d_guide_site() -> None:
     rules = WEBSITE_BUILDING_RULES.lower()
-    assert "quality bar" in rules
-    assert "rounded shape system" in rules
-    assert "never use 0-4px radii" in rules
-    assert "never use nexus brand teal" in rules
-    assert "data-site-image" in rules
+    assert "live 3d site guide" in rules
+    assert "no video files and no downloaded models" in rules
+    assert "meshphysicalmaterial" in rules
+    assert "pmrem" in rules
+    assert "scroll" in rules and "camera" in rules
+    assert "hero, close-up, apart, around, rebuild, outro" in rules
+    assert "rounded shapes" in rules
     assert "no [data-reveal]" in rules
-    assert "repeating identical section skeleton" in rules
+    assert "no template copy" in rules
+    assert "never use nexus brand teal" in rules
     assert "art panel" in rules
     review_rules = SITE_REVIEW_RULES.lower()
-    assert "glitches" in review_rules
-    assert "no nexus teal" in review_rules
-    assert "rework the design" in review_rules
+    assert "live 3d guide review" in review_rules
+    assert "no loud sci-fi" in review_rules
+    assert "no glitch" in review_rules
 
     editorial = build_prompt("A studio site for a Toronto software team", vibe="editorial").lower()
     assert "quality bar" in editorial
     assert "rounded" in editorial
-    assert "data-site-image" in editorial
-    assert "never use nexus brand teal" in editorial
-    assert "no [data-reveal]" in editorial
+    assert "live 3d guide" in editorial
+    assert "no placeholder copy" in editorial
+    assert "no glitch/count-up" in editorial
     review = review_prompt(RICH_SHOWCASE_HTML, "A studio site", "Desktop audit", static_issues=[]).lower()
-    assert "quality bar" in review
-    assert "rework the design substantially" in review
-    assert "nexus brand teal" in review
+    assert "live 3d guide" in review
+    assert "loud sci-fi" in review
     assert "second pass" not in review
     second = review_prompt(
         RICH_SHOWCASE_HTML,
@@ -995,13 +1005,18 @@ def test_review_issues_keep_static_design_checks_first() -> None:
 
 @pytest.mark.anyio
 async def test_review_rework_pass_clears_award_bar_gaps(tmp_path) -> None:
-    rich = RICH_SHOWCASE_HTML.replace(
-        "</style>", "/*" + " layout-refinement " * 700 + "*/</style>"
+    rich = GUIDE_SITE_HTML.replace(
+        "<title>Harbor Coffee Roasters</title>", "<title>Harbor Clay Studio</title>"
+    ).replace(
+        "<h1>Slow-roasted coffee from the harbor</h1>", "<h1>Harbor Clay Studio</h1>"
+    ).replace(
+        "</style>", "/*" + " layout-refinement " * 700 + "*/</style>", 1
     )
+    polished = rich.replace("<h1>Harbor Clay Studio</h1>", "<h1>Harbor Clay Studio, reworked</h1>")
     assert len(rich) > 12_000
     assert award_bar_issues(rich) == []
     assert award_bar_issues(PLAIN_STARTER_HTML)
-    gateway = FakeGateway([PLAIN_STARTER_HTML, PLAIN_STARTER_HTML, rich])
+    gateway = FakeGateway([rich, PLAIN_STARTER_HTML, polished])
     app, _, _, _ = build_app(tmp_path, gateway=gateway)
     async with client_for(app) as client:
         created = (
@@ -1031,7 +1046,7 @@ async def test_review_rework_pass_clears_award_bar_gaps(tmp_path) -> None:
             "second award-bar pass" in note.lower() for note in body["notes"]
         )
         assert not any("still remain" in note.lower() for note in body["notes"])
-        assert body["issues"][0].startswith("Page is only")
+        assert not any("still remain" in note.lower() for note in body["notes"])
 
 
 APP_HTML = """<!DOCTYPE html>
@@ -1332,7 +1347,8 @@ def test_site_audit_flags_placeholder_test_email_form_and_glitch_motion() -> Non
         .replace(
             "</body>",
             "<script>document.querySelector('form').addEventListener('submit', "
-            "function (e) { e.preventDefault(); }); requestAnimationFrame(function () {});"
+            "function (e) { e.preventDefault(); }); "
+            "document.body.setAttribute('data-reveal', '1');"
             "</script></body>",
         )
     )

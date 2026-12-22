@@ -45,6 +45,12 @@ from app.services.site_builder import (
     provider_details,
     provider_failure_message,
     revise_prompt,
+    sanitize_site_html,
+)
+from app.services.site_guide import (
+    evaluate_guide,
+    guide_failure_message,
+    guide_repair_prompt,
 )
 from app.services.web_tools import SafeFetcher, ToolError, validate_public_url
 
@@ -789,6 +795,7 @@ def revise_site_for_watch(
         raise SaleWatchError(
             TRUNCATED_REPLY_MESSAGE if finish_reason == "length" else INVALID_HTML_MESSAGE
         )
+    html = sanitize_site_html(html, str(site.get("prompt") or ""))
     if not _html_mentions_price(
         html,
         int(change.get("new_price_cents") or 0),
@@ -801,6 +808,47 @@ def revise_site_for_watch(
         raise SaleWatchError(
             "The builder did not mark the product as on sale in the revised site."
         )
+    guide = evaluate_guide(html)
+    if not guide["passed"]:
+        repair_prompt_text = guide_repair_prompt(
+            html,
+            str(site.get("prompt") or ""),
+            guide["missing"],
+            mode="followup",
+            instruction=instruction,
+            vibe=site.get("vibe"),
+        )
+        try:
+            repair_reply = gateway.reply(
+                [{"role": "user", "content": repair_prompt_text}],
+                context=WEBSITE_BUILDING_RULES,
+                skip_examples=True,
+                max_tokens=BUILD_MAX_TOKENS,
+            )
+        except Exception as exc:  # noqa: BLE001 - keep old live site on failure
+            raise SaleWatchError(provider_failure_message(exc)) from exc
+        if bool(getattr(repair_reply, "is_mock", False)) or getattr(repair_reply, "source", None) == "mock":
+            raise SaleWatchError(NO_PROVIDER_MESSAGE)
+        repair_text = str(getattr(repair_reply, "text", "") or "").strip()
+        repaired_html = extract_html(repair_text) if repair_text else None
+        if repaired_html is not None:
+            html = sanitize_site_html(repaired_html, str(site.get("prompt") or ""))
+            provider, model = provider_details(repair_reply)
+            guide = evaluate_guide(html)
+        if not guide["passed"]:
+            raise SaleWatchError(guide_failure_message(guide["missing"]))
+        if not _html_mentions_price(
+            html,
+            int(change.get("new_price_cents") or 0),
+            str(change.get("new_currency") or ""),
+        ):
+            raise SaleWatchError(
+                "The builder did not include the new price in the revised site."
+            )
+        if bool(change.get("new_on_sale")) and not _html_mentions_sale(html):
+            raise SaleWatchError(
+                "The builder did not mark the product as on sale in the revised site."
+            )
     return html, provider, model
 
 

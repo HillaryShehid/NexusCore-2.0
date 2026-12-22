@@ -160,8 +160,10 @@ async def test_research_and_builder_instances_receive_identity_block(tmp_path) -
     app.state.database_path = str(database)
     app.state.auth_required = False
     users = UserStore(database)
-    html = (
-        "<!DOCTYPE html><html lang=\"en\"><head><title>Test Site</title></head>"
+    from tests.guide_fixture import decorate_with_guide
+
+    html = decorate_with_guide(
+        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Test Site</title></head>"
         "<body><h1>Test Site</h1></body></html>"
     )
     pool = RecordingPool(

@@ -304,7 +304,7 @@ class BuiltSiteStore:
                     cleaned_vibe,
                     cleaned_preset,
                     status,
-                    (error or "").strip()[:500] if status == "failed" else None,
+                    (error or "").strip()[:2000] if status == "failed" else None,
                     1 if draft else 0,
                     cleaned_quote_id,
                     cleaned_lead_id,

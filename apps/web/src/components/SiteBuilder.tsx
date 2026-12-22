@@ -116,22 +116,22 @@ const VIBES = [
   {
     id: 'editorial',
     label: 'Editorial',
-    hint: 'Warm serif display, rounded art-led layouts, rich colour and motion.',
+    hint: 'Mood note only. The live 3D guide always leads: object, studio light, scroll camera.',
   },
   {
     id: 'award',
     label: '3D / award',
-    hint: 'Showcase Three.js hero, rounded panels, kinetic scroll sections.',
+    hint: 'Mood note only. Every site is a live 3D object built from code and checked against the guide.',
   },
   {
     id: 'bold',
     label: 'Bold',
-    hint: 'Poster type, saturated rounded shapes, marquee motion.'
+    hint: 'Mood note only. Bold type and rounded shapes still follow the live 3D guide.'
   },
   {
     id: 'clean',
     label: 'Clean',
-    hint: 'Soft Swiss grid, rounded cards, crafted art and quiet motion.',
+    hint: 'Mood note only. Quiet spacing and rounded shapes still follow the live 3D guide.',
   },
 ] as const
 
@@ -1599,7 +1599,7 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
             <p className="wb-vibe-hint">
               {kind === 'app'
                 ? 'A working single-page app: calculator, form, board, dashboard or portal. App prompts switch this picker automatically.'
-                : 'A complete website with sections, art and copy. Prompts about an app, tool, dashboard, form or portal switch this picker automatically.'}
+                : 'A live 3D site built from code, directed by the scroll and checked against your guide. Prompts about an app, tool, dashboard, form or portal switch this picker automatically.'}
             </p>
           </fieldset>
           <fieldset className="wb-presets wb-vibes">
@@ -1623,7 +1623,7 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
             </p>
           </fieldset>
           <fieldset className="wb-presets">
-            <legend>{kind === 'app' ? 'App type' : 'Optional taste'}</legend>
+            <legend>{kind === 'app' ? 'App type' : 'Optional starting point'}</legend>
             <div className="wb-preset-row">
               {(kind === 'app' ? APP_PRESETS : PRESETS).map((item) => (
                 <button
@@ -1637,6 +1637,12 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                 </button>
               ))}
             </div>
+            {kind === 'site' && (
+              <p className="wb-vibe-hint">
+                Only a loose starting point. Nexus replaces it with original live 3D code and
+                checks every build against the guide before it can be done or published.
+              </p>
+            )}
           </fieldset>
           <fieldset className="wb-presets wb-model-picker">
             <legend>Coding model</legend>

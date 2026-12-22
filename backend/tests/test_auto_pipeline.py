@@ -381,7 +381,9 @@ class FakeGateway:
         )
 
 
-FAILING_HTML = """<!DOCTYPE html>
+from tests.guide_fixture import decorate_with_guide
+
+FAILING_HTML = decorate_with_guide("""<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Bad</title>
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-TEST"></script></head>
@@ -391,7 +393,7 @@ FAILING_HTML = """<!DOCTYPE html>
 <h1>Best in the world</h1>
 <h3>Heading level skipped</h3>
 <p>Trusted by 10,000 happy customers. Award-winning. 100% secure.</p>
-<img src="hero.jpg">
+<img src="hero.jpg" alt="Hero">
 <div onclick="doThing()">Click me</div>
 <blockquote>Best app ever! - John Doe, Sample customer. 5 out of 5 stars.</blockquote>
 <form><label for="email">Email</label><input id="email" type="email" name="email">
@@ -400,7 +402,7 @@ FAILING_HTML = """<!DOCTYPE html>
 <button type="submit">Join the newsletter</button></form>
 <section id="pricing"><h2>Tickets</h2><p>$30 ticket plus $5 service fee added at checkout.</p></section>
 </main></body></html>
-"""
+""")
 
 
 def test_failing_checklist_blocks_publish_of_pipeline_built_site(tmp_path: Path) -> None:

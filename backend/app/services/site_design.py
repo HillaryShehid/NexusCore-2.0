@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any, Final
 
 from app.services.launch_checklist import BUILDER_LEGAL_RULES
+from app.services.site_guide import LIVE_3D_GUIDE_PROMPT, LIVE_3D_GUIDE_REVIEW_PROMPT
 
 DEFAULT_VIBE: Final = "editorial"
 VIBE_LIMIT: Final = 40
@@ -258,7 +259,13 @@ SELF-REVIEW PASS: JUDGE AS A PRODUCT DESIGNER AND QA ENGINEER
 - Return ONLY the complete corrected HTML document, under 60,000 characters, starting with <!DOCTYPE html> and ending with </html>. No markdown fences and no notes.
 """ + "\n\n" + BUILDER_LEGAL_RULES
 
-SITE_REVIEW_RULES: Final = (
+# The owner's live 3D guide is the active site spec and review spec. The older
+# static/photo-led site rules above are kept only for reference and are not
+# sent to the model. App rules are unchanged.
+WEBSITE_BUILDING_RULES: Final = LIVE_3D_GUIDE_PROMPT + "\n\n" + BUILDER_LEGAL_RULES
+SITE_REVIEW_RULES: Final = LIVE_3D_GUIDE_REVIEW_PROMPT + "\n\n" + BUILDER_LEGAL_RULES
+
+_LEGACY_STATIC_SITE_REVIEW_RULES: Final = (
     WEBSITE_BUILDING_RULES
     + """
 

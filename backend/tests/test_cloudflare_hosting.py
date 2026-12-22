@@ -15,13 +15,14 @@ from app.services import cloudflare_service
 from app.services.built_site_store import BuiltSiteStore
 from app.services.cloudflare_service import CloudflareError, custom_domain_serves_site
 from app.services.launch_checklist import enforce_launch_checklist
+from tests.guide_fixture import decorate_with_guide
 
-GOOD_HTML = enforce_launch_checklist("""<!DOCTYPE html>
+GOOD_HTML = decorate_with_guide(enforce_launch_checklist("""<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="utf-8"><title>Maple Bean Cafe</title></head>
 <body><h1>Maple Bean Cafe</h1><p>Fresh coffee and pastries.</p></body>
 </html>
-""")
+"""))
 
 
 def make_store(tmp_path: Path) -> BuiltSiteStore:

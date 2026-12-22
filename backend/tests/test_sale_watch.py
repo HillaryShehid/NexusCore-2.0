@@ -15,6 +15,7 @@ from app.services import sale_watch
 from app.services.built_site_store import BuiltSiteStore
 from app.services.launch_checklist import enforce_launch_checklist
 from app.services.model_gateway import ProviderError
+from tests.guide_fixture import decorate_with_guide
 from app.services.sale_watch import (
     ProductPrice,
     SaleWatchError,
@@ -30,7 +31,7 @@ from app.services.sale_watch import (
     revise_site_for_watch,
 )
 
-SITE_HTML = enforce_launch_checklist("""<!DOCTYPE html>
+SITE_HTML = decorate_with_guide(enforce_launch_checklist("""<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="utf-8"><title>Maple Bean Cafe</title></head>
 <body>
@@ -38,9 +39,9 @@ SITE_HTML = enforce_launch_checklist("""<!DOCTYPE html>
   <p>Holiday Coffee Bundle: $30.00</p>
 </body>
 </html>
-""".strip())
+""".strip()))
 
-REVISED_HTML = enforce_launch_checklist("""<!DOCTYPE html>
+REVISED_HTML = decorate_with_guide(enforce_launch_checklist("""<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="utf-8"><title>Maple Bean Cafe</title></head>
 <body>
@@ -48,7 +49,7 @@ REVISED_HTML = enforce_launch_checklist("""<!DOCTYPE html>
   <p>Holiday Coffee Bundle: $24.00 <strong>On sale</strong></p>
 </body>
 </html>
-""".strip())
+""".strip()))
 
 
 def make_store(tmp_path: Path) -> BuiltSiteStore:

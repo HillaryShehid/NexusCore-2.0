@@ -52,6 +52,11 @@ from app.services.sale_watch import (
     clean_watch_name,
     clean_watch_url,
 )
+from app.services.site_guide import (
+    evaluate_guide,
+    guide_failure_message,
+    guide_repair_prompt,
+)
 from app.services.site_builder import (
     APP_BUILDING_RULES,
     APP_REVIEW_RULES,
@@ -516,6 +521,45 @@ def _log_incomplete_html(answer: _AskResult) -> None:
         answer.finish_reason or "-",
         answer.reply_length,
     )
+
+
+def _repair_site_for_guide(
+    gateway: ModelGateway,
+    html: str,
+    prompt: str,
+    missing: list[str],
+    *,
+    requested_model: str | None = None,
+    vibe: str | None = None,
+    mode: str = "build",
+    instruction: str | None = None,
+    section: str | None = None,
+) -> tuple[str | None, _AskResult]:
+    """Ask the Builder to fix every missing live 3D guide item."""
+    prompt_text = guide_repair_prompt(
+        html,
+        prompt,
+        missing,
+        mode=mode,
+        instruction=instruction,
+        section=section,
+        vibe=vibe,
+    )
+    answer = _ask_model(
+        gateway,
+        prompt_text,
+        context=WEBSITE_BUILDING_RULES,
+        requested_model=requested_model,
+    )
+    if answer.error is not None or answer.text is None:
+        if answer.text is not None:
+            _log_incomplete_html(answer)
+        return None, answer
+    repaired = extract_html(answer.text)
+    if repaired is None:
+        _log_incomplete_html(answer)
+        return None, answer
+    return repaired, answer
 
 
 def _owned(store: BuiltSiteStore, site_id: str, user_id: str) -> dict[str, Any]:
@@ -1257,6 +1301,10 @@ def republish_site_for_watch(
 ) -> dict[str, Any]:
     """Republish a site after a sale-watch revision, keeping Render fallback."""
     site = _owned(store, site_id, user_id)
+    if clean_kind(site.get("kind")) == "site":
+        guide = evaluate_guide(str(site.get("html") or ""))
+        if not guide["passed"]:
+            raise ValueError(guide_failure_message(guide["missing"]))
     if not site.get("published"):
         return site
     if not cloudflare_service.cloudflare_configured():
@@ -1357,6 +1405,46 @@ async def build_site(
     if kind == "site":
         html = sanitize_site_html(html, prompt)
     html = enforce_launch_checklist(html, kind=kind)
+    if kind == "site":
+        guide = evaluate_guide(html)
+        if not guide["passed"]:
+            repaired_html, repair_answer = await run_in_threadpool(
+                _repair_site_for_guide,
+                gateway,
+                html,
+                prompt,
+                guide["missing"],
+                requested_model=requested_model,
+                vibe=vibe,
+            )
+            if repaired_html is not None:
+                html = enforce_launch_checklist(
+                    sanitize_site_html(repaired_html, prompt), kind=kind
+                )
+                if repair_answer.error is None:
+                    answer = repair_answer
+                guide = evaluate_guide(html)
+            if not guide["passed"]:
+                logger.warning(
+                    "Live 3D guide check failed after retry: provider=%s model=%s gaps=%d",
+                    answer.provider or "-",
+                    answer.model or "-",
+                    len(guide["missing"]),
+                )
+                failed = store.create(
+                    prompt=prompt,
+                    title=fallback_title(prompt, preset, kind),
+                    html="",
+                    model=answer.model,
+                    provider=answer.provider,
+                    kind=kind,
+                    vibe=vibe,
+                    preset=preset,
+                    status="failed",
+                    error=guide_failure_message(guide["missing"]),
+                    user_id=user.id,
+                )
+                return BuiltSiteOut(**failed)
     site = store.create(
         prompt=prompt,
         title=extract_title(html, fallback_title(prompt, preset, kind)),
@@ -1419,6 +1507,11 @@ def save_built_site(
     html = payload.html
     if clean_kind(current.get("kind")) == "site":
         html = sanitize_site_html(html, str(current.get("prompt") or ""))
+        guide = evaluate_guide(enforce_launch_checklist(html, kind="site"))
+        if not guide["passed"]:
+            raise HTTPException(
+                status_code=422, detail=guide_failure_message(guide["missing"])
+            )
     try:
         site = store.save_html(site_id, user.id, html)
     except (LookupError, ValueError) as exc:
@@ -1481,6 +1574,37 @@ def revise_built_site(
                 _public_base(request),
             )
     html = enforce_launch_checklist(html, kind=kind)
+    if kind == "site":
+        guide = evaluate_guide(html)
+        if not guide["passed"]:
+            repaired_html, repair_answer = _repair_site_for_guide(
+                gateway,
+                html,
+                str(current.get("prompt") or ""),
+                guide["missing"],
+                requested_model=(payload.model or "").strip() or None,
+                vibe=current.get("vibe"),
+                mode=payload.mode,
+                instruction=payload.instruction,
+                section=section,
+            )
+            if repaired_html is not None:
+                html = sanitize_site_html(repaired_html, str(current.get("prompt") or ""))
+                if _IMAGE_SLOT_PATTERN.search(html):
+                    html = _fill_site_image_slots(
+                        html,
+                        current,
+                        ImageStore(store.path),
+                        _public_base(request),
+                    )
+                html = enforce_launch_checklist(html, kind=kind)
+                if repair_answer.error is None:
+                    answer = repair_answer
+                guide = evaluate_guide(html)
+            if not guide["passed"]:
+                raise HTTPException(
+                    status_code=422, detail=guide_failure_message(guide["missing"])
+                )
     try:
         updated = store.save_revision(
             site_id,
@@ -1671,10 +1795,53 @@ def review_built_site(
                 _public_base(request),
             )
     html = enforce_launch_checklist(html, kind=kind)
+    guide_missing: list[str] = []
+    if not is_app:
+        guide = evaluate_guide(html)
+        if not guide["passed"]:
+            repair = _ask_model(
+                gateway,
+                guide_repair_prompt(
+                    html,
+                    current["prompt"],
+                    guide["missing"],
+                    mode="build",
+                    vibe=vibe,
+                ),
+                context=review_context,
+                requested_model=requested_model,
+            )
+            repaired_html = (
+                extract_html(repair.text)
+                if repair.error is None and repair.text is not None
+                else None
+            )
+            if repaired_html is not None:
+                html = sanitize_site_html(repaired_html, str(current.get("prompt") or ""))
+                if _IMAGE_SLOT_PATTERN.search(html):
+                    html = _fill_site_image_slots(
+                        html,
+                        current,
+                        ImageStore(store.path),
+                        _public_base(request),
+                    )
+                html = enforce_launch_checklist(html, kind=kind)
+                answer = repair
+                guide = evaluate_guide(html)
+            if not guide["passed"]:
+                guide_missing = list(guide["missing"])
+                # Never save a review edit that breaks the guide.
+                html = str(current.get("html") or "")
     final_static = html_quick_audit(html, kind=kind)
     remaining = award_bar_issues(html, kind=kind)
     if retried:
         for item in final_static:
+            text = " ".join(str(item).split())
+            if text and text not in issues:
+                issues.append(text[:240])
+        issues = issues[:18]
+    if guide_missing:
+        for item in guide_missing:
             text = " ".join(str(item).split())
             if text and text not in issues:
                 issues.append(text[:240])
@@ -1720,6 +1887,10 @@ def review_built_site(
             "Ran a second app-bar pass to strengthen a thin or unfinished result."
             if is_app
             else "Ran a second award-bar pass to strengthen a thin or flat result."
+        )
+    if guide_missing:
+        notes.append(
+            f"The live 3D guide check still lists {len(guide_missing)} missing item(s); fix them before publishing."
         )
     if remaining:
         notes.append(
@@ -1964,6 +2135,12 @@ def mark_site_launch_ready(
                 "failed_titles": failed_titles,
             },
         )
+    if clean_kind(current.get("kind")) == "site":
+        guide = evaluate_guide(str(current.get("html") or ""))
+        if not guide["passed"]:
+            raise HTTPException(
+                status_code=409, detail=guide_failure_message(guide["missing"])
+            )
     try:
         updated = store.mark_launch_ready(site_id, user.id)
     except (LookupError, ValueError) as exc:
@@ -1995,6 +2172,12 @@ def publish_built_site(
             + ", ".join(failed_titles[:4])
             + ("." if failed_titles else "."),
         )
+    if clean_kind(current.get("kind")) == "site":
+        guide = evaluate_guide(str(current.get("html") or ""))
+        if not guide["passed"]:
+            raise HTTPException(
+                status_code=409, detail=guide_failure_message(guide["missing"])
+            )
     try:
         published = store.publish(site_id, user.id)
     except (LookupError, ValueError) as exc:
