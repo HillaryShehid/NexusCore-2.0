@@ -1,12 +1,118 @@
+import { createElement, useMemo, type ReactNode } from 'react'
 import type { ChatMessage } from '../../lib/api'
+import {
+  parseInline,
+  parseMessage,
+  type InlineToken,
+  type MessageBlock,
+} from '../../lib/messageFormat'
 import NairReplyLine from '../NairReplyLine'
 import { ATTACHMENT_MARKER } from './panelModel'
 
 const IMAGE_MARKDOWN =
   /(!\[([^\]]*)\]\(((?:https?:\/\/|\/s\/assets\/)[^\s)]+)\))/g
 
-function renderMessageBody(body: string) {
-  const parts: React.ReactNode[] = []
+function renderImage(alt: string, src: string, key: string): ReactNode {
+  return (
+    <a
+      className="nx-bubble-image-link"
+      href={src}
+      key={key}
+      rel="noreferrer noopener"
+      target="_blank"
+    >
+      <img
+        alt={alt || 'Generated image'}
+        className="nx-bubble-image"
+        loading="lazy"
+        src={src}
+      />
+    </a>
+  )
+}
+
+function renderInlineTokens(tokens: InlineToken[], keyPrefix: string): ReactNode[] {
+  return tokens.map((token, index) => {
+    const key = `${keyPrefix}-${index}`
+    if (token.type === 'text') return token.text
+    if (token.type === 'code') return <code key={key}>{token.text}</code>
+    if (token.type === 'strong') {
+      return <strong key={key}>{renderInlineTokens(parseInline(token.text), key)}</strong>
+    }
+    if (token.type === 'em') {
+      return <em key={key}>{renderInlineTokens(parseInline(token.text), key)}</em>
+    }
+    if (token.type === 'del') {
+      return <del key={key}>{renderInlineTokens(parseInline(token.text), key)}</del>
+    }
+    if (token.type === 'link') {
+      const external = /^https?:\/\//i.test(token.href)
+      return (
+        <a
+          href={token.href}
+          key={key}
+          rel={external ? 'noreferrer noopener' : undefined}
+          target={external ? '_blank' : undefined}
+        >
+          {renderInlineTokens(parseInline(token.text), key)}
+        </a>
+      )
+    }
+    return renderImage(token.alt, token.src, key)
+  })
+}
+
+function renderInline(text: string, keyPrefix: string): ReactNode[] {
+  return renderInlineTokens(parseInline(text), keyPrefix)
+}
+
+function renderBlocks(blocks: MessageBlock[]): ReactNode[] {
+  return blocks.map((block, index) => {
+    const key = `block-${index}`
+    if (block.type === 'paragraph') {
+      return <p key={key}>{renderInline(block.text, key)}</p>
+    }
+    if (block.type === 'heading') {
+      const tag = `h${Math.min(6, Math.max(1, block.level))}`
+      return createElement(
+        tag,
+        { className: `nx-md-heading nx-md-heading-${block.level}`, key },
+        renderInline(block.text, key),
+      )
+    }
+    if (block.type === 'list') {
+      return createElement(
+        block.ordered ? 'ol' : 'ul',
+        { key },
+        block.items.map((item, itemIndex) => (
+          <li key={`${key}-item-${itemIndex}`}>
+            {renderInline(item, `${key}-item-${itemIndex}`)}
+          </li>
+        )),
+      )
+    }
+    if (block.type === 'code') {
+      return (
+        <pre key={key}>
+          <code className={block.lang ? `language-${block.lang}` : undefined}>
+            {block.text}
+          </code>
+        </pre>
+      )
+    }
+    if (block.type === 'image') {
+      return renderImage(block.alt, block.src, key)
+    }
+    return <hr key={key} />
+  })
+}
+
+/** Plain user text, with the existing inline image markdown support. */
+function renderUserBody(body: string) {
+  if (!body.includes('![')) {
+    return <p className="whitespace-pre-wrap">{body}</p>
+  }
+  const parts: ReactNode[] = []
   let last = 0
   let match: RegExpExecArray | null
   IMAGE_MARKDOWN.lastIndex = 0
@@ -18,28 +124,8 @@ function renderMessageBody(body: string) {
         </span>,
       )
     }
-    const alt = match[2] || 'Generated image'
-    const src = match[3]
-    parts.push(
-      <a
-        className="nx-bubble-image-link"
-        href={src}
-        key={`image-${match.index}`}
-        rel="noreferrer noopener"
-        target="_blank"
-      >
-        <img
-          alt={alt}
-          className="nx-bubble-image"
-          loading="lazy"
-          src={src}
-        />
-      </a>,
-    )
+    parts.push(renderImage(match[2] || 'Generated image', match[3], `image-${match.index}`))
     last = match.index + match[0].length
-  }
-  if (last === 0) {
-    return <p className="whitespace-pre-wrap">{body}</p>
   }
   if (last < body.length) {
     parts.push(
@@ -57,6 +143,10 @@ export default function MessageBubble({ message }: { message: ChatMessage }) {
   const hasAttachment = isUser && message.content.endsWith(suffix)
   const body = hasAttachment ? message.content.slice(0, -suffix.length) : message.content
   const showNair = !isUser && Boolean(message.nair) && message.source !== 'reminder'
+  const blocks = useMemo(
+    () => (isUser ? [] : parseMessage(body)),
+    [body, isUser],
+  )
 
   const bubble = (
     <div
@@ -68,10 +158,10 @@ export default function MessageBubble({ message }: { message: ChatMessage }) {
           : 'border border-line bg-ink/70 text-slate-300'
       }`}
     >
-      {isUser || !body.includes('![') ? (
-        <p className="whitespace-pre-wrap">{body}</p>
+      {isUser ? (
+        renderUserBody(body)
       ) : (
-        renderMessageBody(body)
+        <div className="nx-message-body">{renderBlocks(blocks)}</div>
       )}
       {hasAttachment && (
         <p className="mt-1 text-[9px] uppercase tracking-[0.14em] text-teal/60">
@@ -94,7 +184,11 @@ export default function MessageBubble({ message }: { message: ChatMessage }) {
     <div className="nx-message-row flex justify-start">
       <div className="nx-message-stack">
         {bubble}
-        {showNair && message.nair && <NairReplyLine routing={message.nair} />}
+        {showNair && message.nair && (
+          <div className="nx-message-nair">
+            <NairReplyLine routing={message.nair} />
+          </div>
+        )}
       </div>
     </div>
   )
