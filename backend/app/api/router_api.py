@@ -227,6 +227,8 @@ class ModelCheckModelOut(BaseModel):
 
 class ModelCheckJobOut(BaseModel):
     running: bool = False
+    blocked: bool = False
+    cooldown_remaining: int = 0
     provider: str | None = None
     done: int = 0
     total: int = 0
@@ -234,13 +236,42 @@ class ModelCheckJobOut(BaseModel):
     started_at: str = ""
     finished_at: str | None = None
     error: str | None = None
-    summary: dict[str, int] | None = None
+    summary: dict[str, Any] | None = None
+    run_id: str | None = None
+
+
+class ModelCheckFailedModelOut(BaseModel):
+    model: str
+    reason: str | None = None
+
+
+class ModelCheckKeyOut(BaseModel):
+    key_id: str = ""
+    key_label: str = ""
+    provider: str
+    provider_name: str
+    key_kind: Literal["key", "keyless"] = "key"
+    status: str = "active"
+    models_unknown: bool = False
+    models_error: str | None = None
+    models_listed: list[str] = []
+    answered: list[str] = []
+    failed: list[ModelCheckFailedModelOut] = []
+    skipped: list[ModelCheckFailedModelOut] = []
 
 
 class ModelCheckScoreboardOut(BaseModel):
     generated_at: str | None = None
+    run_id: str | None = None
     summary: ModelCheckSummaryOut = ModelCheckSummaryOut()
+    keys_saved: int = 0
+    keys_active: int = 0
+    keys_answered: int = 0
+    keyless_routes_total: int = 0
+    keyless_routes_answered: int = 0
+    models_unknown: int = 0
     providers: list[ModelCheckProviderOut] = []
+    keys: list[ModelCheckKeyOut] = []
     models: list[ModelCheckModelOut] = []
     job: ModelCheckJobOut | None = None
 
@@ -754,46 +785,13 @@ def router_stats(pool: NexusRouter = Depends(get_key_pool)) -> RouterStats:
                     pool.user_id,
                     pool.database_path,
                     job=get_job(pool.user_id),
+                    seed_if_empty=False,
                 )
             except Exception:  # noqa: BLE001 - the pool stats still answer
                 payload["model_check"] = None
         return RouterStats(**payload)
     except (RouterError, KeyVaultError) as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
-
-
-@router.get("/model-check", response_model=ModelCheckScoreboardOut)
-def router_model_check(pool: NexusRouter = Depends(get_key_pool)) -> ModelCheckScoreboardOut:
-    if not pool.database_path:
-        raise HTTPException(status_code=503, detail="The model scoreboard needs a database.")
-    return ModelCheckScoreboardOut(
-        **build_scoreboard(pool.user_id, pool.database_path, job=get_job(pool.user_id))
-    )
-
-
-@router.post("/model-check/run", response_model=ModelCheckScoreboardOut)
-def router_model_check_run(
-    payload: ModelCheckRunRequest | None = None,
-    pool: NexusRouter = Depends(get_key_pool),
-) -> ModelCheckScoreboardOut:
-    if not pool.database_path:
-        raise HTTPException(status_code=503, detail="The model scoreboard needs a database.")
-    try:
-        start_check(
-            pool.user_id,
-            pool.database_path,
-            pool,
-            provider=payload.provider if payload else None,
-        )
-        return ModelCheckScoreboardOut(
-            **build_scoreboard(pool.user_id, pool.database_path, job=get_job(pool.user_id))
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except Exception as exc:  # noqa: BLE001 - keep startup errors plain
-        raise HTTPException(
-            status_code=500, detail="Could not start the model check. Try again."
-        ) from exc
 
 
 def _require_catalog_owner(
@@ -806,6 +804,54 @@ def _require_catalog_owner(
             detail="Only the owner can check NexusRoute for updates or apply catalog changes.",
         )
     return user
+
+
+@router.get("/model-check", response_model=ModelCheckScoreboardOut)
+def router_model_check(
+    pool: NexusRouter = Depends(get_key_pool),
+    _owner: AuthUser = Depends(_require_catalog_owner),
+) -> ModelCheckScoreboardOut:
+    if not pool.database_path:
+        raise HTTPException(status_code=503, detail="The model scoreboard needs a database.")
+    return ModelCheckScoreboardOut(
+        **build_scoreboard(
+            pool.user_id,
+            pool.database_path,
+            job=get_job(pool.user_id),
+            seed_if_empty=False,
+        )
+    )
+
+
+@router.post("/model-check/run", response_model=ModelCheckScoreboardOut)
+def router_model_check_run(
+    payload: ModelCheckRunRequest | None = None,
+    pool: NexusRouter = Depends(get_key_pool),
+    _owner: AuthUser = Depends(_require_catalog_owner),
+) -> ModelCheckScoreboardOut:
+    if not pool.database_path:
+        raise HTTPException(status_code=503, detail="The model scoreboard needs a database.")
+    try:
+        job = start_check(
+            pool.user_id,
+            pool.database_path,
+            pool,
+            provider=payload.provider if payload else None,
+        )
+        return ModelCheckScoreboardOut(
+            **build_scoreboard(
+                pool.user_id,
+                pool.database_path,
+                job=job,
+                seed_if_empty=False,
+            )
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001 - keep startup errors plain
+        raise HTTPException(
+            status_code=500, detail="Could not start the model check. Try again."
+        ) from exc
 
 
 @router.get("/catalog", response_model=RouterProviderCatalogOut)

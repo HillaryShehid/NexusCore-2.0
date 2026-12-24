@@ -612,6 +612,8 @@ export type ModelScoreboardModel = {
 
 export type ModelCheckJob = {
   running: boolean
+  blocked?: boolean
+  cooldown_remaining?: number
   provider: string | null
   done: number
   total: number
@@ -620,12 +622,36 @@ export type ModelCheckJob = {
   finished_at: string | null
   error: string | null
   summary: ModelScoreboardSummary | null
+  run_id?: string | null
+}
+
+export type ModelCheckKeyRow = {
+  key_id: string
+  key_label: string
+  provider: string
+  provider_name: string
+  key_kind: 'key' | 'keyless'
+  status: string
+  models_unknown: boolean
+  models_error: string | null
+  models_listed: string[]
+  answered: string[]
+  failed: { model: string; reason: string | null }[]
+  skipped: { model: string; reason: string | null }[]
 }
 
 export type ModelScoreboard = {
   generated_at: string | null
+  run_id?: string | null
   summary: ModelScoreboardSummary
+  keys_saved?: number
+  keys_active?: number
+  keys_answered?: number
+  keyless_routes_total?: number
+  keyless_routes_answered?: number
+  models_unknown?: number
   providers: ModelScoreboardProvider[]
+  keys?: ModelCheckKeyRow[]
   models: ModelScoreboardModel[]
   job: ModelCheckJob | null
 }

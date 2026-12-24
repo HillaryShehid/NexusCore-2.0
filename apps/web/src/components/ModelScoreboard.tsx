@@ -43,6 +43,13 @@ export default function ModelScoreboard({
     models_not_tested: 0,
   }
   const job = scoreboard?.job ?? null
+  const keys = scoreboard?.keys ?? []
+  const answeredNames = models
+    .filter((item) => item.status === 'answered')
+    .map((item) => item.model)
+  const keysSaved = scoreboard?.keys_saved ?? 0
+  const keysActive = scoreboard?.keys_active ?? 0
+  const modelsUnknown = scoreboard?.models_unknown ?? 0
   const running = checking || Boolean(job?.running)
   const providerName =
     job?.provider && scoreboard?.providers
@@ -126,7 +133,17 @@ export default function ModelScoreboard({
         </label>
       </div>
 
+      <p className="router-score-date" data-testid="model-scoreboard-date">
+        Run date: {scoreboard?.generated_at ? formatCheckedAt(scoreboard.generated_at) : 'no run yet'}
+      </p>
+
       <div className="router-score-totals" data-testid="model-scoreboard-totals">
+        <span>
+          <strong>{keysSaved}</strong> keys saved
+        </span>
+        <span>
+          <strong>{keysActive}</strong> keys active
+        </span>
         <span>
           <strong>{summary.models_answered}</strong> answered
         </span>
@@ -136,13 +153,27 @@ export default function ModelScoreboard({
         <span>
           <strong>{summary.models_not_tested}</strong> not tested
         </span>
+        <span>
+          <strong>{modelsUnknown}</strong> models unknown
+        </span>
       </div>
 
       {fallback && (
         <p className="router-score-fallback" data-testid="model-scoreboard-fallback">
-          Showing the last saved check. Live re-checks need the backend update.
+          No live model check yet. Live re-checks need the backend update.
         </p>
       )}
+      {!fallback && scoreboard?.generated_at && keysActive === 0 && (
+        <p className="router-score-note" data-testid="model-scoreboard-no-active">
+          {keysSaved === 0
+            ? 'No keys are saved in this pool. No keyed model was tested.'
+            : 'No keys are active right now. Only keyless routes can answer.'}
+        </p>
+      )}
+      <p className="router-score-answered" data-testid="model-scoreboard-answered">
+        Answered by name:{' '}
+        {answeredNames.length > 0 ? answeredNames.join(', ') : 'none in this run.'}
+      </p>
       {running && (
         <p className="router-score-progress" role="status">
           Checking {providerName}… {job?.done ?? 0} of {job?.total ?? summary.models_total} models
@@ -151,9 +182,54 @@ export default function ModelScoreboard({
       )}
       {error && <p className="router-inline-error">{error}</p>}
 
+      {keys.length > 0 && (
+        <div className="router-score-key-table" data-testid="model-check-key-table">
+          <table>
+            <thead>
+              <tr>
+                <th>Key label</th>
+                <th>Provider</th>
+                <th>Models listed</th>
+                <th>Answered by id</th>
+                <th>Failed and reason</th>
+              </tr>
+            </thead>
+            <tbody>
+              {keys.map((row) => (
+                <tr key={`${row.key_kind}:${row.key_id || row.key_label}`}>
+                  <td data-label="Key label">{row.key_label}</td>
+                  <td data-label="Provider">{row.provider_name}</td>
+                  <td data-label="Models listed">
+                    {row.models_unknown
+                      ? 'models unknown'
+                      : row.models_listed.length > 0
+                        ? row.models_listed.join(', ')
+                        : '0 models'}
+                  </td>
+                  <td data-label="Answered by id">
+                    {row.answered.length > 0 ? row.answered.join(', ') : 'none'}
+                  </td>
+                  <td data-label="Failed and reason">
+                    {row.failed.length > 0
+                      ? row.failed
+                          .map((item) => `${item.model} — ${item.reason ?? 'failed'}`)
+                          .join('; ')
+                      : row.models_error
+                        ? `not tested — ${row.models_error}`
+                        : 'none'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
       {models.length === 0 ? (
         <p className="router-empty">
-          No model checks are stored yet. Use Check models now to measure the pool.
+          {fallback
+            ? 'No live check is saved yet. Use Check models now after the backend update.'
+            : 'No model answered in this run yet.'}
         </p>
       ) : (
         <ul className="router-score-list" data-testid="model-scoreboard-list">

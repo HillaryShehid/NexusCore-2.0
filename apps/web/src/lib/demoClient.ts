@@ -790,6 +790,44 @@ function demoCompressionSummary() {
   }
 }
 
+function demoModelCheck(): NonNullable<RouterStats['model_check']> {
+  const active = state.keys.filter((key) => key.status === 'active').length
+  const keys = state.keys.map((key) => ({
+    key_id: key.id,
+    key_label: key.label,
+    provider: key.provider,
+    provider_name: key.provider_name,
+    key_kind: 'key' as const,
+    status: key.status,
+    models_unknown: true,
+    models_error: null,
+    models_listed: [],
+    answered: [],
+    failed: [],
+    skipped: [],
+  }))
+  return {
+    generated_at: nowIso(),
+    run_id: 'demo-run',
+    summary: {
+      models_total: 0,
+      models_answered: 0,
+      models_failed: 0,
+      models_not_tested: 0,
+    },
+    keys_saved: keys.length,
+    keys_active: active,
+    keys_answered: 0,
+    keyless_routes_total: 0,
+    keyless_routes_answered: 0,
+    models_unknown: keys.length,
+    providers: [],
+    keys,
+    models: [],
+    job: null,
+  }
+}
+
 function routerStats(): RouterStats {
   const activeKeys = state.keys.filter((key) => key.status === 'active')
   const lastProvider = 'groq'
@@ -817,6 +855,7 @@ function routerStats(): RouterStats {
       providers: new Set(openrouterFree.map((model) => model.provider)).size || 5,
     },
     grab: clone(state.grab),
+    model_check: demoModelCheck(),
   }
 }
 
@@ -7589,6 +7628,12 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
     }
     if (id === 'stats' && method === 'GET') {
       return routerStats()
+    }
+    if (id === 'model-check' && !sub && method === 'GET') {
+      return demoModelCheck()
+    }
+    if (id === 'model-check' && sub === 'run' && method === 'POST') {
+      return demoModelCheck()
     }
     if (id === 'models' && method === 'GET') {
       return routerModelLists()

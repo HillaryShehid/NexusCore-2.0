@@ -44,8 +44,7 @@ import RouterRequestsPanel from '../components/RouterRequestsPanel'
 import RouterSyncPanel from '../components/RouterSyncPanel'
 import RouterTaskCombos from '../components/RouterTaskCombos'
 import { prefersReducedMotion } from '../lib/motion'
-import { MODEL_CHECK_REPORT } from '../lib/modelCheckReport'
-import { SHIPPED_MODEL_SCOREBOARD } from '../lib/modelScoreboard'
+import { SHIPPED_MODEL_SCOREBOARD, formatCheckedAt } from '../lib/modelScoreboard'
 import { litePollMs, useLiteMode } from '../lib/liteMode'
 import {
   FREE_PROVIDERS,
@@ -593,7 +592,11 @@ export default function RouterPage() {
     try {
       const next = await runModelCheck(providerId)
       setStats((current) => (current ? { ...current, model_check: next } : current))
-      if (!next.job?.running) {
+      if (next.job?.blocked) {
+        setModelCheckError(
+          `Cooldown is active. Try again in ${next.job.cooldown_remaining ?? 0}s.`,
+        )
+      } else if (!next.job?.running) {
         await refresh()
       }
     } catch {
@@ -621,43 +624,81 @@ export default function RouterPage() {
 
   const keys = stats?.keys ?? []
   const keylessRows = stats?.keyless ?? []
-  const totalModels = stats?.total_models ?? 0
-  const unknownModelKeys = stats?.unknown_model_keys ?? 0
   const liveScoreboard = stats?.model_check ?? null
   const usingFallback = liveScoreboard === null
+  const hasRealRun = Boolean(liveScoreboard?.run_id)
   const liveCheck = liveScoreboard?.summary
-  const modelCheck = liveCheck
-    ? {
-        ...MODEL_CHECK_REPORT.summary,
-        models_total: liveCheck.models_total,
-        models_answered: liveCheck.models_answered,
-        models_failed: liveCheck.models_failed,
-        models_not_tested: liveCheck.models_not_tested,
-      }
-    : MODEL_CHECK_REPORT.summary
+  const reportKeys = liveScoreboard?.keys ?? []
+  const reportKeyRows = reportKeys.filter((row) => row.key_kind === 'key')
+  const reportKeylessRows = reportKeys.filter((row) => row.key_kind === 'keyless')
+  const reportByKey = new Map(reportKeys.map((row) => [row.key_id, row]))
+  const reportKeylessByProvider = new Map(
+    reportKeylessRows.map((row) => [row.provider, row]),
+  )
+  const reportKnownModels = reportKeyRows.reduce(
+    (total, row) => total + (row.models_unknown ? 0 : row.models_listed.length),
+    0,
+  )
+  const reportUnknownKeys = reportKeyRows.filter((row) => row.models_unknown).length
+  const totalModels = hasRealRun ? reportKnownModels : (stats?.total_models ?? 0)
+  const unknownModelKeys = hasRealRun
+    ? reportUnknownKeys
+    : (stats?.unknown_model_keys ?? 0)
+  const keysSaved = hasRealRun
+    ? (liveScoreboard?.keys_saved ?? reportKeyRows.length)
+    : keys.length
+  const keysActive = hasRealRun
+    ? (liveScoreboard?.keys_active ?? 0)
+    : (stats?.active_keys ?? 0)
+  const modelCheck = {
+    models_total: liveCheck?.models_total ?? 0,
+    models_answered: liveCheck?.models_answered ?? 0,
+    models_failed: liveCheck?.models_failed ?? 0,
+    models_not_tested: liveCheck?.models_not_tested ?? 0,
+    keys_saved: keysSaved,
+    keys_active: keysActive,
+    keys_answered: liveScoreboard?.keys_answered ?? 0,
+    models_unknown: hasRealRun
+      ? (liveScoreboard?.models_unknown ?? 0)
+      : unknownModelKeys,
+  }
   const totalModelsLabel =
     totalModels === 0 && unknownModelKeys > 0
       ? 'Models unknown'
       : modelCountLabel(totalModels, true)
   const poolBreakdown = [
-    ...keys.map((key) => ({
-      id: `key-${key.id}`,
-      provider: key.provider,
-      providerName: key.provider_name,
-      keyHint: key.masked_key,
-      status: key.status === 'active' ? 'active' : statusLabel(key).toLowerCase(),
-      models: modelCountLabel(key.model_count, key.models_known),
-      keyless: false,
-    })),
-    ...keylessRows.map((row) => ({
-      id: `keyless-${row.provider}`,
-      provider: row.provider,
-      providerName: row.name,
-      keyHint: 'No key needed',
-      status: 'active',
-      models: modelCountLabel(row.model_count, row.models_known),
-      keyless: true,
-    })),
+    ...keys.map((key) => {
+      const reportRow = reportByKey.get(key.id)
+      return {
+        id: `key-${key.id}`,
+        provider: key.provider,
+        providerName: key.provider_name,
+        keyHint: key.masked_key,
+        status: key.status === 'active' ? 'active' : statusLabel(key).toLowerCase(),
+        models: reportRow
+          ? reportRow.models_unknown
+            ? 'models unknown'
+            : modelCountLabel(reportRow.models_listed.length, true)
+          : modelCountLabel(key.model_count, key.models_known),
+        keyless: false,
+      }
+    }),
+    ...keylessRows.map((row) => {
+      const reportRow = reportKeylessByProvider.get(row.provider)
+      return {
+        id: `keyless-${row.provider}`,
+        provider: row.provider,
+        providerName: row.name,
+        keyHint: 'No key needed',
+        status: 'active',
+        models: reportRow
+          ? reportRow.models_unknown
+            ? 'models unknown'
+            : modelCountLabel(reportRow.models_listed.length, true)
+          : modelCountLabel(row.model_count, row.models_known),
+        keyless: true,
+      }
+    }),
   ]
   const providers = stats?.providers?.length ? stats.providers : FALLBACK_PROVIDERS
   const customProviders = stats?.custom_providers?.length
@@ -784,8 +825,8 @@ export default function RouterPage() {
               </article>
               <article>
                 <span>Keys in pool</span>
-                <strong>{stats ? `${keys.length} ${keys.length === 1 ? 'key' : 'keys'}` : '—'}</strong>
-                <small>{stats ? `${stats.active_keys} active` : 'Loading'}</small>
+                <strong>{stats ? `${keysSaved} ${keysSaved === 1 ? 'key' : 'keys'}` : '—'}</strong>
+                <small>{stats ? `${keysActive} active` : 'Loading'}</small>
               </article>
               <article>
                 <span>Models these keys give</span>
@@ -865,8 +906,8 @@ export default function RouterPage() {
             <div className="router-key-pool-top">
             <div className="router-pool-counts" data-testid="pool-counts">
               <div className="router-pool-count">
-                <span>Keys in pool</span>
-                <strong>{keys.length} {keys.length === 1 ? 'key' : 'keys'}</strong>
+                <span>Keys saved</span>
+                <strong>{keysSaved} {keysSaved === 1 ? 'key' : 'keys'}</strong>
               </div>
               <div className="router-pool-count">
                 <span>Models these keys give</span>
@@ -874,27 +915,36 @@ export default function RouterPage() {
               </div>
               <div className="router-pool-count">
                 <span>Active keys</span>
-                <strong>{stats ? `${stats.active_keys} active` : '—'}</strong>
-              </div>
-              <div className="router-pool-count">
-                <span>Keys answered</span>
-                <strong>{modelCheck.keys_answered} answered</strong>
+                <strong>{stats ? `${keysActive} active` : '—'}</strong>
               </div>
               <div className="router-pool-count">
                 <span>Models answered</span>
                 <strong>{modelCheck.models_answered} answered</strong>
               </div>
-              {unknownModelKeys > 0 && totalModels > 0 && (
-                <p className="router-pool-unknown">
+              <div className="router-pool-count">
+                <span>Models failed</span>
+                <strong>{modelCheck.models_failed} failed</strong>
+              </div>
+              <div className="router-pool-count">
+                <span>Models unknown</span>
+                <strong>{modelCheck.models_unknown} unknown</strong>
+              </div>
+              {unknownModelKeys > 0 && (
+                <p className="router-pool-unknown" data-testid="models-unknown-note">
                   Models unknown for {unknownModelKeys}{' '}
                   {unknownModelKeys === 1 ? 'entry' : 'entries'}.
                 </p>
               )}
+              {stats && keysActive === 0 && (
+                <p className="router-pool-unknown" data-testid="no-active-keys">
+                  No active keys saved. Only keyless routes can answer.
+                </p>
+              )}
               <p className="router-pool-note">One key can give many models.</p>
               <p className="router-pool-note" data-testid="model-check-summary">
-                Last real model check: {modelCheck.keys_answered} keys answered,{' '}
-                {modelCheck.models_answered} models answered. {modelCheck.models_failed}{' '}
-                failed, {modelCheck.models_not_tested} not tested.
+                {liveScoreboard?.generated_at
+                  ? `Last real model check: ${formatCheckedAt(liveScoreboard.generated_at)}. ${modelCheck.keys_saved} saved, ${modelCheck.keys_active} active; ${modelCheck.models_answered} answered, ${modelCheck.models_failed} failed, ${modelCheck.models_unknown} unknown.`
+                  : 'No real model check saved yet. Run Check models now.'}
               </p>
             </div>
             <ModelScoreboard

@@ -1,7 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import RouterPage from './RouterPage'
-import { MODEL_CHECK_REPORT } from '../lib/modelCheckReport'
 import type {
   RouterCatalogProvider,
   RouterKey,
@@ -140,12 +139,63 @@ function statsPayload(state: State): RouterStats {
 function scoreboardFixture(): NonNullable<RouterStats['model_check']> {
   return {
     generated_at: '2026-12-22T09:57:31+00:00',
+    run_id: 'run_honest_fixture',
+    keys_saved: 3,
+    keys_active: 2,
+    keys_answered: 2,
+    keyless_routes_total: 0,
+    keyless_routes_answered: 0,
+    models_unknown: 1,
     summary: {
       models_total: 3,
       models_answered: 1,
       models_failed: 1,
       models_not_tested: 1,
     },
+    keys: [
+      {
+        key_id: 'key_groq',
+        key_label: 'Hilal — Groq 1',
+        provider: 'groq',
+        provider_name: 'Groq',
+        key_kind: 'key',
+        status: 'active',
+        models_unknown: false,
+        models_error: null,
+        models_listed: ['slow-model'],
+        answered: ['slow-model'],
+        failed: [],
+        skipped: [],
+      },
+      {
+        key_id: 'key_ovh',
+        key_label: 'OVH key',
+        provider: 'ovh',
+        provider_name: 'OVHcloud AI Endpoints',
+        key_kind: 'key',
+        status: 'active',
+        models_unknown: false,
+        models_error: null,
+        models_listed: ['fast-model'],
+        answered: ['fast-model'],
+        failed: [],
+        skipped: [],
+      },
+      {
+        key_id: 'key_mistral',
+        key_label: 'Mistral key',
+        provider: 'mistral',
+        provider_name: 'Mistral',
+        key_kind: 'key',
+        status: 'cooldown',
+        models_unknown: true,
+        models_error: null,
+        models_listed: [],
+        answered: [],
+        failed: [],
+        skipped: [],
+      },
+    ],
     providers: [
       { id: 'groq', name: 'Groq' },
       { id: 'ovh', name: 'OVHcloud AI Endpoints' },
@@ -983,11 +1033,10 @@ describe('Router page', () => {
     expect(within(counts).getByText('One key can give many models.')).toBeInTheDocument()
     expect(within(counts).getByText('Models unknown for 1 entry.')).toBeInTheDocument()
     const modelCheck = within(counts).getByTestId('model-check-summary')
-    const summary = MODEL_CHECK_REPORT.summary
-    expect(modelCheck).toHaveTextContent(`${summary.keys_answered} keys answered`)
-    expect(modelCheck).toHaveTextContent(`${summary.models_answered} models answered`)
-    expect(modelCheck).toHaveTextContent(`${summary.models_failed} failed`)
-    expect(modelCheck).toHaveTextContent(`${summary.models_not_tested} not tested`)
+    expect(modelCheck).toHaveTextContent('No real model check saved yet')
+    expect(modelCheck).not.toHaveTextContent('23')
+    expect(modelCheck).not.toHaveTextContent('74')
+    expect(within(counts).getByText('1 unknown')).toBeInTheDocument()
 
     const breakdown = await screen.findByTestId('pool-key-breakdown')
     const groqRow = within(breakdown).getByText('Groq').closest('li') as HTMLElement
@@ -1021,6 +1070,29 @@ describe('Router page', () => {
     expect(within(board).getByTestId('model-scoreboard-totals')).toHaveTextContent(
       '1 not tested',
     )
+    expect(within(board).getByTestId('model-scoreboard-totals')).toHaveTextContent(
+      '3 keys saved',
+    )
+    expect(within(board).getByTestId('model-scoreboard-totals')).toHaveTextContent(
+      '2 keys active',
+    )
+    expect(within(board).getByTestId('model-scoreboard-totals')).toHaveTextContent(
+      '1 models unknown',
+    )
+    expect(within(board).getByTestId('model-scoreboard-date')).toHaveTextContent(
+      '2026-12-22 09:57 UTC',
+    )
+    expect(within(board).getByTestId('model-scoreboard-answered')).toHaveTextContent(
+      'slow-model',
+    )
+    expect(within(board).getByTestId('model-scoreboard-answered')).toHaveTextContent(
+      'fast-model',
+    )
+    const keyTable = within(board).getByTestId('model-check-key-table')
+    expect(keyTable).toHaveTextContent('Hilal — Groq 1')
+    expect(keyTable).toHaveTextContent('slow-model')
+    expect(keyTable).toHaveTextContent('Mistral key')
+    expect(keyTable).toHaveTextContent('models unknown')
     const list = within(board).getByTestId('model-scoreboard-list')
     const rowModels = () =>
       within(list)
@@ -1046,23 +1118,24 @@ describe('Router page', () => {
     expect(await within(board).findByRole('status')).toHaveTextContent(/Checking all tested providers/)
   })
 
-  it('shows the shipped snapshot totals and disables checks when live data is missing', async () => {
+  it('shows no stale snapshot and disables checks when live data is missing', async () => {
     const requests = installFetch(state)
     render(<RouterPage />)
 
     const board = await screen.findByTestId('model-scoreboard')
     expect(within(board).getByTestId('model-scoreboard-totals')).toHaveTextContent(
-      '23 answered',
+      '0 answered',
     )
-    expect(within(board).getByTestId('model-scoreboard-totals')).toHaveTextContent('26 failed')
+    expect(within(board).getByTestId('model-scoreboard-totals')).toHaveTextContent('0 failed')
     expect(within(board).getByTestId('model-scoreboard-totals')).toHaveTextContent(
-      '25 not tested',
+      '0 not tested',
     )
     expect(within(board).getByTestId('model-scoreboard-fallback')).toHaveTextContent(
-      'Showing the last saved check. Live re-checks need the backend update.',
+      'No live model check yet. Live re-checks need the backend update.',
     )
-    const list = within(board).getByTestId('model-scoreboard-list')
-    expect(within(list).getAllByRole('listitem')).toHaveLength(74)
+    expect(within(board).getByTestId('model-scoreboard-date')).toHaveTextContent('no run yet')
+    expect(within(board).queryByTestId('model-scoreboard-list')).not.toBeInTheDocument()
+    expect(board.textContent).not.toMatch(/23 answered|26 failed|25 not tested|Qwen3\.5-397B-A17B/)
 
     const button = within(board).getByRole('button', { name: 'Check models now' })
     expect(button).toBeDisabled()
@@ -1084,7 +1157,7 @@ describe('Router page', () => {
     render(<RouterPage />)
 
     const board = await screen.findByTestId('model-scoreboard')
-    expect(await within(board).findByText('slow-model')).toBeInTheDocument()
+    expect((await within(board).findAllByText('slow-model')).length).toBeGreaterThan(0)
     expect(within(board).getByTestId('model-scoreboard-totals')).toHaveTextContent(
       '1 answered',
     )
@@ -1097,6 +1170,48 @@ describe('Router page', () => {
     expect(within(board).queryByText('Qwen3.5-397B-A17B')).not.toBeInTheDocument()
     expect(within(board).getByTestId('model-scoreboard-totals')).not.toHaveTextContent(
       '23 answered',
+    )
+  })
+
+  it('uses the live check key table for model counts and says when no key is active', async () => {
+    state.keys = [
+      key({ id: 'key_groq', model_count: 0, models_known: false, status: 'cooldown' }),
+    ]
+    state.keyless = []
+    state.model_check = {
+      ...scoreboardFixture(),
+      keys_saved: 1,
+      keys_active: 0,
+      models_unknown: 0,
+      keys: [
+        {
+          key_id: 'key_groq',
+          key_label: 'Hilal — Groq 1',
+          provider: 'groq',
+          provider_name: 'Groq',
+          key_kind: 'key',
+          status: 'cooldown',
+          models_unknown: false,
+          models_error: null,
+          models_listed: ['slow-model', 'fast-model'],
+          answered: ['slow-model'],
+          failed: [],
+          skipped: [],
+        },
+      ],
+    }
+    installFetch(state)
+    render(<RouterPage />)
+
+    const counts = await screen.findByTestId('pool-counts')
+    expect(within(counts).getByText('1 key')).toBeInTheDocument()
+    expect(within(counts).getByText('2 models')).toBeInTheDocument()
+    expect(within(counts).getByText('0 active')).toBeInTheDocument()
+    expect(within(counts).getByTestId('no-active-keys')).toHaveTextContent(
+      'No active keys saved.',
+    )
+    expect(within(counts).getByTestId('model-check-summary')).toHaveTextContent(
+      '1 saved, 0 active',
     )
   })
 

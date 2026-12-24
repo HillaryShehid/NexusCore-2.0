@@ -68,22 +68,17 @@ describe('model scoreboard helpers', () => {
     ])
   })
 
-  it('ships the real measured snapshot without inventing answers', () => {
+  it('ships no stale snapshot when live data is missing', () => {
+    expect(SHIPPED_MODEL_SCOREBOARD.generated_at).toBeNull()
     expect(SHIPPED_MODEL_SCOREBOARD.summary).toEqual({
-      models_total: 74,
-      models_answered: 23,
-      models_failed: 26,
-      models_not_tested: 25,
+      models_total: 0,
+      models_answered: 0,
+      models_failed: 0,
+      models_not_tested: 0,
     })
-    expect(SHIPPED_MODEL_SCOREBOARD.models).toHaveLength(74)
-    expect(
-      SHIPPED_MODEL_SCOREBOARD.models.filter((item) => item.status === 'answered'),
-    ).toHaveLength(23)
-    expect(
-      SHIPPED_MODEL_SCOREBOARD.models.every((item) =>
-        item.status === 'answered' ? item.answered_count === 1 : item.answered_count === 0,
-      ),
-    ).toBe(true)
+    expect(SHIPPED_MODEL_SCOREBOARD.models).toHaveLength(0)
+    expect(SHIPPED_MODEL_SCOREBOARD.keys).toHaveLength(0)
+    expect(SHIPPED_MODEL_SCOREBOARD.keys_saved).toBe(0)
   })
 
   it('formats a checked time in UTC', () => {

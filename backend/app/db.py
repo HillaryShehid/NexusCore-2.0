@@ -279,6 +279,19 @@ CREATE TABLE IF NOT EXISTS model_check_history (
 CREATE INDEX IF NOT EXISTS idx_model_check_history_user_model
     ON model_check_history (user_id, provider, model, id DESC);
 
+-- One row per real check run: the key table and honest totals. Never a key.
+CREATE TABLE IF NOT EXISTS model_check_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL,
+    run_id TEXT NOT NULL,
+    checked_at TEXT NOT NULL,
+    summary_json TEXT NOT NULL DEFAULT '{}',
+    report_json TEXT NOT NULL DEFAULT '{}'
+);
+
+CREATE INDEX IF NOT EXISTS idx_model_check_runs_user
+    ON model_check_runs (user_id, id DESC);
+
 -- The nine workspace sections keep user-entered data, not placeholders.
 CREATE TABLE IF NOT EXISTS ledger_entries (
     id TEXT PRIMARY KEY,

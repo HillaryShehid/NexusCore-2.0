@@ -1,35 +1,27 @@
 import type { ModelScoreboard, ModelScoreboardModel } from './api'
-import { MODEL_CHECK_REPORT } from './modelCheckReport'
 
 export type ModelSortMode = 'provider' | 'fastest' | 'reliable'
 
-// The scoreboard still works before the backend has the live model-check route.
-// These are real measured results shipped with the page, never invented rows.
+// Before a live check answers, show nothing. The old seed report is stale and
+// must never look like a current result on the key pool or scoreboard.
 export const SHIPPED_MODEL_SCOREBOARD: ModelScoreboard = {
-  generated_at: MODEL_CHECK_REPORT.generated_at,
+  generated_at: null,
+  run_id: null,
   summary: {
-    models_total: MODEL_CHECK_REPORT.summary.models_total,
-    models_answered: MODEL_CHECK_REPORT.summary.models_answered,
-    models_failed: MODEL_CHECK_REPORT.summary.models_failed,
-    models_not_tested: MODEL_CHECK_REPORT.summary.models_not_tested,
+    models_total: 0,
+    models_answered: 0,
+    models_failed: 0,
+    models_not_tested: 0,
   },
-  providers: MODEL_CHECK_REPORT.providers.map((provider) => ({
-    id: provider.id,
-    name: provider.name,
-  })),
-  models: MODEL_CHECK_REPORT.models.map((item) => ({
-    provider: item.provider,
-    provider_name: item.provider_name,
-    model: item.model,
-    status: item.status,
-    reason: item.reason,
-    latency_ms: item.latency_ms,
-    checked_at: item.checked_at,
-    answered_count: item.answered_count,
-    checks_count: item.checks_count,
-    recent: item.recent.map((status) => status),
-    trend: item.trend,
-  })),
+  keys_saved: 0,
+  keys_active: 0,
+  keys_answered: 0,
+  keyless_routes_total: 0,
+  keyless_routes_answered: 0,
+  models_unknown: 0,
+  providers: [],
+  keys: [],
+  models: [],
   job: null,
 }
 
