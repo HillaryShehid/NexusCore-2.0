@@ -42,6 +42,8 @@ import type {
   FinderItem,
   FinderResult,
   Goal,
+  ImprovementProposal,
+  ImprovementTrial,
   LeaderboardData,
   LeaderboardPeriod,
   LeaderboardRow,
@@ -130,6 +132,8 @@ let demoCloneWorkersCap = 3
 let demoClones: CloneWorker[] = seedDemoClones()
 let demoRuns: RunRecord[] = seedDemoRuns()
 let demoRunLessons: RunLesson[] = seedDemoRunLessons()
+let demoImprovements: ImprovementProposal[] = seedDemoImprovements()
+let demoImprovementLoopEnabled = true
 
 export function resetDemoState(): void {
   state = createDemoState()
@@ -158,6 +162,8 @@ export function resetDemoState(): void {
   demoClones = seedDemoClones()
   demoRuns = seedDemoRuns()
   demoRunLessons = seedDemoRunLessons()
+  demoImprovements = seedDemoImprovements()
+  demoImprovementLoopEnabled = true
 }
 
 function seedDemoApiKeys(): RouterApiKey[] {
@@ -3229,6 +3235,390 @@ function seedDemoRunLessons(): RunLesson[] {
   ]
 }
 
+function seedDemoImprovements(): ImprovementProposal[] {
+  const now = Date.now()
+  const iso = (daysAgo: number) => new Date(now - daysAgo * 86_400_000).toISOString()
+  const guideTrial: ImprovementTrial = {
+    id: 'tr-demo-guide',
+    proposal_id: 'imp-demo-guide',
+    status: 'running',
+    approved: false,
+    minimum_sample: 3,
+    target_value: 2 / 3,
+    observed_sample: 2,
+    observed_successes: 2,
+    observed_failures: 0,
+    observed_metric: 1,
+    baseline: { sample: 4, successes: 1, failures: 3, success_rate: 0.25 },
+    before: { hint: '', active: false },
+    after: { hint: 'Run the guide check before saving and fix every missing point first.' },
+    result: {},
+    progress: '2 of 3 runs checked',
+    proven: false,
+    complete: false,
+    created_at: iso(1),
+    updated_at: iso(0.1),
+    evaluated_at: null,
+    kept_at: null,
+    reverted_at: null,
+  }
+  const keptTrial: ImprovementTrial = {
+    id: 'tr-demo-keys',
+    proposal_id: 'imp-demo-keys',
+    status: 'kept',
+    approved: false,
+    minimum_sample: 3,
+    target_value: 2 / 3,
+    observed_sample: 3,
+    observed_successes: 3,
+    observed_failures: 0,
+    observed_metric: 1,
+    baseline: { sample: 3, successes: 1, failures: 2, success_rate: 0.33 },
+    before: { hint: '', active: false },
+    after: { hint: 'Check the sending account and keys before starting an outreach batch.' },
+    result: {
+      verdict: 'kept',
+      target_met: true,
+      reason: 'Proven on 3 real runs: 3 worked, beating the 33% baseline.',
+    },
+    progress: '3 of 3 runs checked',
+    proven: true,
+    complete: true,
+    created_at: iso(5),
+    updated_at: iso(0.2),
+    evaluated_at: iso(0.2),
+    kept_at: iso(0.2),
+    reverted_at: null,
+  }
+  const revertedTrial: ImprovementTrial = {
+    id: 'tr-demo-research',
+    proposal_id: 'imp-demo-research',
+    status: 'reverted',
+    approved: false,
+    minimum_sample: 3,
+    target_value: 2 / 3,
+    observed_sample: 3,
+    observed_successes: 1,
+    observed_failures: 2,
+    observed_metric: 0.33,
+    baseline: { sample: 3, successes: 2, failures: 1, success_rate: 0.67 },
+    before: { hint: '', active: false },
+    after: { hint: 'Use a smaller, more specific search area.' },
+    result: {
+      verdict: 'reverted',
+      target_met: false,
+      reason: 'Not proven: 1 of 3 runs worked, below the target of 67%. The change was reverted.',
+    },
+    progress: '3 of 3 runs checked',
+    proven: false,
+    complete: true,
+    created_at: iso(8),
+    updated_at: iso(0.5),
+    evaluated_at: iso(0.5),
+    kept_at: null,
+    reverted_at: iso(0.5),
+  }
+  return [
+    {
+      id: 'imp-demo-limit',
+      user_id: 'user-maya',
+      account: 'Maya Chen',
+      account_label: 'Maya Chen',
+      job_kind: 'email',
+      kind_label: 'Outreach email',
+      title: 'Raise the job spending limit to $2.50',
+      what_changes:
+        'Change the job spending limit from $1.00 to $2.50 so an outreach job can finish all its steps.',
+      why: 'Outreach stopped at the budget limit twice in the last 7 days. Linked run run-demo-email-blocked and one lesson show the limit hit in the middle of a batch.',
+      evidence: {
+        pattern: 'budget_stop',
+        count: 2,
+        run_ids: ['run-demo-email-blocked'],
+        lessons: ['Check the sending account and keys before starting an outreach batch.'],
+      },
+      change_type: 'core_setting',
+      change_key: 'money_guard_job_limit_cents',
+      before: { setting: 'money_guard_job_limit_cents', exists: true, value: '100' },
+      after: { setting: 'money_guard_job_limit_cents', value: '250' },
+      target: {
+        metric: 'success_rate',
+        value: 2 / 3,
+        description: 'At least 2 of the next 3 Outreach email runs must succeed.',
+        minimum_sample: 3,
+      },
+      baseline: { sample: 2, successes: 0, failures: 2, success_rate: 0 },
+      trials: [],
+      trial: null,
+      status: 'awaiting_owner',
+      status_label: 'Waiting for your OK',
+      core_change: true,
+      risk_level: 'high',
+      waiting_for_owner: true,
+      can_approve: true,
+      can_reject: true,
+      can_revert: false,
+      open: true,
+      created_at: iso(0.2),
+      updated_at: iso(0.2),
+      decided_at: null,
+      kept_at: null,
+      reverted_at: null,
+    },
+    {
+      id: 'imp-demo-guide',
+      user_id: 'user-maya',
+      account: 'Maya Chen',
+      account_label: 'Maya Chen',
+      job_kind: 'site_build',
+      kind_label: 'Site build',
+      title: 'Add a guide-check reminder to Site build runs',
+      what_changes:
+        'Add a short prompt hint that asks the builder to run the guide check and fix every missing point before saving.',
+      why: 'The guide check failed in 4 of the last 6 Site build runs. Linked runs run-demo-site-fail and run-demo-site-ok share the same missing legal page.',
+      evidence: {
+        pattern: 'guide_missing',
+        count: 4,
+        run_ids: ['run-demo-site-fail', 'run-demo-site-ok'],
+        lessons: ['Run the guide check before saving and fix every missing point first.'],
+      },
+      change_type: 'prompt_hint',
+      change_key: 'hint:guide',
+      before: { hint: '', active: false },
+      after: { hint: 'Run the guide check before saving and fix every missing point first.' },
+      target: {
+        metric: 'success_rate',
+        value: 2 / 3,
+        description: 'At least 2 of the next 3 Site build runs must succeed.',
+        minimum_sample: 3,
+      },
+      baseline: { sample: 4, successes: 1, failures: 3, success_rate: 0.25 },
+      trials: [guideTrial],
+      trial: guideTrial,
+      status: 'trialling',
+      status_label: 'On trial',
+      core_change: false,
+      risk_level: 'low',
+      waiting_for_owner: false,
+      can_approve: false,
+      can_reject: false,
+      can_revert: true,
+      open: true,
+      created_at: iso(1),
+      updated_at: iso(0.1),
+      decided_at: null,
+      kept_at: null,
+      reverted_at: null,
+    },
+    {
+      id: 'imp-demo-keys',
+      user_id: 'user-maya',
+      account: 'Maya Chen',
+      account_label: 'Maya Chen',
+      job_kind: 'email',
+      kind_label: 'Outreach email',
+      title: 'Remind Outreach email to check keys first',
+      what_changes:
+        'Keep a short prompt hint that tells outreach to check the sending account and keys before starting.',
+      why: 'Three outreach runs failed at the first step with the same missing-key error.',
+      evidence: {
+        pattern: 'step_failure',
+        count: 3,
+        run_ids: ['run-demo-email-blocked'],
+        lessons: ['Check the sending account and keys before starting an outreach batch.'],
+      },
+      change_type: 'prompt_hint',
+      change_key: 'hint:step:outreach',
+      before: { hint: '', active: false },
+      after: { hint: 'Check the sending account and keys before starting an outreach batch.' },
+      target: {
+        metric: 'success_rate',
+        value: 2 / 3,
+        description: 'At least 2 of the next 3 Outreach email runs must succeed.',
+        minimum_sample: 3,
+      },
+      baseline: { sample: 3, successes: 1, failures: 2, success_rate: 0.33 },
+      trials: [keptTrial],
+      trial: keptTrial,
+      status: 'kept',
+      status_label: 'Kept',
+      core_change: false,
+      risk_level: 'low',
+      waiting_for_owner: false,
+      can_approve: false,
+      can_reject: false,
+      can_revert: true,
+      open: false,
+      created_at: iso(5),
+      updated_at: iso(0.2),
+      decided_at: null,
+      kept_at: iso(0.2),
+      reverted_at: null,
+    },
+    {
+      id: 'imp-demo-research',
+      user_id: 'user-maya',
+      account: 'Maya Chen',
+      account_label: 'Maya Chen',
+      job_kind: 'research',
+      kind_label: 'Research',
+      title: 'Use a narrower search area for Research runs',
+      what_changes: 'Add a prompt hint that asks research to use a smaller, more specific search area.',
+      why: 'Research timed out with the same broad-query error twice in the last 10 days.',
+      evidence: {
+        pattern: 'step_failure',
+        count: 2,
+        run_ids: ['run-demo-research-old'],
+        lessons: ['A small, specific search area gives cleaner research leads.'],
+      },
+      change_type: 'prompt_hint',
+      change_key: 'hint:step:research',
+      before: { hint: '', active: false },
+      after: { hint: 'Use a smaller, more specific search area.' },
+      target: {
+        metric: 'success_rate',
+        value: 2 / 3,
+        description: 'At least 2 of the next 3 Research runs must succeed.',
+        minimum_sample: 3,
+      },
+      baseline: { sample: 3, successes: 2, failures: 1, success_rate: 0.67 },
+      trials: [revertedTrial],
+      trial: revertedTrial,
+      status: 'reverted',
+      status_label: 'Reverted',
+      core_change: false,
+      risk_level: 'low',
+      waiting_for_owner: false,
+      can_approve: false,
+      can_reject: false,
+      can_revert: false,
+      open: false,
+      created_at: iso(8),
+      updated_at: iso(0.5),
+      decided_at: null,
+      kept_at: null,
+      reverted_at: iso(0.5),
+    },
+  ]
+}
+
+function handleDemoImprovements(
+  method: string,
+  id: string | undefined,
+  sub: string | undefined,
+  query: URLSearchParams,
+  payload: Payload,
+): unknown {
+  if (id === 'settings') {
+    if (method === 'GET') return { enabled: demoImprovementLoopEnabled }
+    if (method === 'PUT') {
+      demoImprovementLoopEnabled = payload.enabled !== false
+      return { enabled: demoImprovementLoopEnabled }
+    }
+  }
+  if (!id && method === 'GET') {
+    const status = query.get('status')
+    const limit = Math.max(1, Math.min(200, Number(query.get('limit') || 100)))
+    const filtered = demoImprovements
+      .filter((item) => !status || status === 'all' || item.status === status)
+      .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+    const items = filtered.slice(0, limit).map((item) => ({ ...item }))
+    return {
+      items,
+      count: items.length,
+      total: filtered.length,
+      all: true,
+      waiting_for_owner: items.filter((item) => item.waiting_for_owner).length,
+      settings: { enabled: demoImprovementLoopEnabled },
+    }
+  }
+  const proposal = id ? demoImprovements.find((item) => item.id === id) : undefined
+  if (id && !sub && method === 'GET') {
+    if (!proposal) notFound('proposal')
+    return { ...proposal }
+  }
+  if (proposal && sub && method === 'POST') {
+    const stamp = nowIso()
+    if (sub === 'approve') {
+      if (!proposal.can_approve) fail('This proposal is not waiting for approval.')
+      const trial: ImprovementTrial = {
+        id: `tr-demo-${Date.now()}`,
+        proposal_id: proposal.id,
+        status: 'running',
+        approved: true,
+        minimum_sample: proposal.target.minimum_sample,
+        target_value: proposal.target.value,
+        observed_sample: 0,
+        observed_successes: 0,
+        observed_failures: 0,
+        observed_metric: null,
+        baseline: { ...proposal.baseline },
+        before: { ...proposal.before },
+        after: { ...proposal.after },
+        result: {},
+        progress: `0 of ${proposal.target.minimum_sample} runs checked`,
+        proven: false,
+        complete: false,
+        created_at: stamp,
+        updated_at: stamp,
+        evaluated_at: null,
+        kept_at: null,
+        reverted_at: null,
+      }
+      proposal.status = 'trialling'
+      proposal.status_label = 'On trial'
+      proposal.trials = [trial, ...proposal.trials]
+      proposal.trial = trial
+      proposal.waiting_for_owner = false
+      proposal.can_approve = false
+      proposal.can_reject = false
+      proposal.can_revert = true
+      proposal.open = true
+      proposal.decided_at = stamp
+      proposal.updated_at = stamp
+      return { ...proposal }
+    }
+    if (sub === 'reject') {
+      if (!proposal.can_reject) fail('This proposal cannot be rejected now.')
+      proposal.status = 'rejected'
+      proposal.status_label = 'Rejected'
+      proposal.waiting_for_owner = false
+      proposal.can_approve = false
+      proposal.can_reject = false
+      proposal.can_revert = false
+      proposal.open = false
+      proposal.decided_at = stamp
+      proposal.updated_at = stamp
+      return { ...proposal }
+    }
+    if (sub === 'revert') {
+      if (!proposal.can_revert) fail('Only a kept or trialling change can be reverted.')
+      proposal.status = 'reverted'
+      proposal.status_label = 'Reverted'
+      proposal.waiting_for_owner = false
+      proposal.can_approve = false
+      proposal.can_reject = false
+      proposal.can_revert = false
+      proposal.open = false
+      proposal.reverted_at = stamp
+      proposal.updated_at = stamp
+      if (proposal.trial) {
+        proposal.trial.status = 'reverted'
+        proposal.trial.reverted_at = stamp
+        proposal.trial.updated_at = stamp
+        proposal.trial.result = {
+          verdict: 'reverted',
+          target_met: false,
+          reason: 'Reverted by the owner. The exact earlier state is back and the revert is in the run log.',
+        }
+      }
+      return { ...proposal }
+    }
+  }
+  fail(
+    `Demo mode does not include ${method} /improvements. Nothing was sent to a server.`,
+  )
+}
+
 function handleDemoRuns(
   method: string,
   id: string | undefined,
@@ -4697,6 +5087,10 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
       state.businesses = recomputeBusinesses(state.businesses, state.calls)
       return undefined
     }
+  }
+
+  if (resource === 'improvements') {
+    return handleDemoImprovements(method, id, sub, query, payload)
   }
 
   if (resource === 'runs') {

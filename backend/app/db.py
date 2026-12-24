@@ -594,6 +594,83 @@ CREATE TABLE IF NOT EXISTS run_lessons (
 CREATE INDEX IF NOT EXISTS idx_run_lessons_user_kind
     ON run_lessons (user_id, job_kind, muted, updated_at DESC, id DESC);
 
+-- Self-improvement proposals. A small change is trialled on next runs and
+-- kept only when real recorded results prove the target. Core changes wait for
+-- the owner and are never auto-applied.
+CREATE TABLE IF NOT EXISTS improvements (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    job_kind TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL,
+    what_changes TEXT NOT NULL,
+    why TEXT NOT NULL DEFAULT '',
+    evidence_json TEXT NOT NULL DEFAULT '{}',
+    change_type TEXT NOT NULL DEFAULT 'prompt_hint',
+    change_key TEXT NOT NULL DEFAULT '',
+    before_json TEXT NOT NULL DEFAULT '{}',
+    after_json TEXT NOT NULL DEFAULT '{}',
+    target_metric TEXT NOT NULL DEFAULT 'success_rate',
+    target_value REAL NOT NULL DEFAULT 0.6666666666666666,
+    target_description TEXT NOT NULL DEFAULT '',
+    minimum_sample INTEGER NOT NULL DEFAULT 3,
+    baseline_json TEXT NOT NULL DEFAULT '{}',
+    risk_level TEXT NOT NULL DEFAULT 'low'
+        CHECK (risk_level IN ('low', 'medium', 'high')),
+    core_change INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'proposed'
+        CHECK (status IN ('proposed', 'trialling', 'kept', 'reverted',
+                          'awaiting_owner', 'rejected')),
+    dedupe_key TEXT NOT NULL DEFAULT '',
+    active_trial_id TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    decided_at TEXT,
+    decided_by TEXT,
+    kept_at TEXT,
+    reverted_at TEXT,
+    UNIQUE (user_id, dedupe_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_improvements_user_status
+    ON improvements (user_id, status, updated_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_improvements_status_updated
+    ON improvements (status, updated_at DESC);
+
+-- One trial row for each approved or auto-started proposal. It stores the
+-- baseline, exact before/after values and the recorded run results.
+CREATE TABLE IF NOT EXISTS improvement_trials (
+    id TEXT PRIMARY KEY,
+    proposal_id TEXT NOT NULL REFERENCES improvements(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL,
+    job_kind TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'running'
+        CHECK (status IN ('running', 'kept', 'reverted', 'rejected')),
+    minimum_sample INTEGER NOT NULL DEFAULT 3,
+    target_metric TEXT NOT NULL DEFAULT 'success_rate',
+    target_value REAL NOT NULL DEFAULT 0.6666666666666666,
+    target_description TEXT NOT NULL DEFAULT '',
+    baseline_json TEXT NOT NULL DEFAULT '{}',
+    before_json TEXT NOT NULL DEFAULT '{}',
+    after_json TEXT NOT NULL DEFAULT '{}',
+    started_at TEXT NOT NULL,
+    ended_at TEXT,
+    observed_sample INTEGER NOT NULL DEFAULT 0,
+    observed_successes INTEGER NOT NULL DEFAULT 0,
+    observed_failures INTEGER NOT NULL DEFAULT 0,
+    observed_metric REAL,
+    outcome TEXT NOT NULL DEFAULT '',
+    result_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_improvement_trials_proposal
+    ON improvement_trials (proposal_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_improvement_trials_status
+    ON improvement_trials (status, updated_at ASC);
+
 -- Products a built site watches for price drops and sales. The checker stores
 -- the last applied price and keeps a short change history per site.
 CREATE TABLE IF NOT EXISTS built_site_watches (

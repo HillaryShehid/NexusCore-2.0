@@ -1352,6 +1352,46 @@ def _run_pass(
 
     guard("errors", "errors", check_errors)
 
+    # ------------------------------------------------------- self-improvement
+    def check_improvements() -> None:
+        from app.services.improvement_store import run_improvement_pass
+
+        result = run_improvement_pass(path, now=moment)
+        generated = list(result.get("generated") or [])
+        evaluated = list(result.get("evaluated") or [])
+        if not generated and not evaluated:
+            return
+        checked["improvement_proposals"] = len(generated)
+        checked["improvement_trials"] = len(evaluated)
+        for proposal in generated:
+            if proposal.get("status") == "awaiting_owner":
+                need(
+                    f"improvement:{proposal.get('id')}:owner",
+                    kind="improvement",
+                    priority="normal",
+                    title=f"Change needs your OK: {proposal.get('title')}",
+                    body=_short(
+                        f"{proposal.get('what_changes')} It changes a core or risky area, "
+                        "so it will not run until you approve it.",
+                        220,
+                    ),
+                    action_url="/builder",
+                    action_label="Review Self-improvement",
+                )
+            else:
+                did.append(f"Started a small trial for: {proposal.get('title')}.")
+        for item in evaluated:
+            verdict = str(item.get("verdict") or "")
+            if verdict == "kept":
+                did.append(f"Kept a proven self-improvement after {item.get('sample', 0)} runs.")
+            elif verdict == "reverted":
+                did.append(
+                    f"Reverted a self-improvement that missed its target after "
+                    f"{item.get('sample', 0)} runs and saved the lesson."
+                )
+
+    guard("improvement", "self-improvement", check_improvements)
+
     if not did and not needs and not new_notices:
         summary = "Quiet pass. Nothing needed you."
     else:

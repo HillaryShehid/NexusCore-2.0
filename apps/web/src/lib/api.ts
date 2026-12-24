@@ -4686,6 +4686,153 @@ export function deleteRunLesson(lessonId: number): Promise<void> {
   return request<void>(`/api/runs/lessons/${lessonId}`, { method: 'DELETE' })
 }
 
+export type ImprovementTrialResult = {
+  verdict?: string
+  target_met?: boolean
+  reason?: string
+  [key: string]: unknown
+}
+
+export type ImprovementTrial = {
+  id: string
+  proposal_id: string
+  status: string
+  approved?: boolean
+  minimum_sample: number
+  target_value: number
+  observed_sample: number
+  observed_successes: number
+  observed_failures: number
+  observed_metric: number | null
+  baseline: {
+    sample?: number
+    successes?: number
+    failures?: number
+    success_rate?: number
+    [key: string]: unknown
+  }
+  before: Record<string, unknown>
+  after: Record<string, unknown>
+  result: ImprovementTrialResult
+  progress: string
+  proven: boolean
+  complete: boolean
+  created_at: string
+  updated_at: string
+  evaluated_at?: string | null
+  kept_at?: string | null
+  reverted_at?: string | null
+}
+
+export type ImprovementProposal = {
+  id: string
+  user_id: string
+  account: string
+  account_label: string
+  job_kind: string
+  kind_label: string
+  title: string
+  what_changes: string
+  why: string
+  evidence: {
+    pattern?: string
+    run_ids?: string[]
+    lessons?: string[]
+    count?: number
+    [key: string]: unknown
+  }
+  change_type: string
+  change_key: string
+  before: Record<string, unknown>
+  after: Record<string, unknown>
+  target: {
+    metric: string
+    value: number
+    description: string
+    minimum_sample: number
+  }
+  baseline: Record<string, unknown>
+  trials: ImprovementTrial[]
+  trial: ImprovementTrial | null
+  status: string
+  status_label: string
+  core_change: boolean
+  risk_level: string
+  waiting_for_owner: boolean
+  can_approve: boolean
+  can_reject: boolean
+  can_revert: boolean
+  open: boolean
+  created_at: string
+  updated_at: string
+  decided_at?: string | null
+  kept_at?: string | null
+  reverted_at?: string | null
+}
+
+export type ImprovementSettings = {
+  enabled: boolean
+}
+
+export type ImprovementList = {
+  items: ImprovementProposal[]
+  count: number
+  total: number
+  all: boolean
+  waiting_for_owner: number
+  settings: ImprovementSettings
+}
+
+export function listImprovementProposals(params: {
+  status?: string
+  limit?: number
+} = {}): Promise<ImprovementList> {
+  const query = new URLSearchParams()
+  if (params.status && params.status !== 'all') query.set('status', params.status)
+  if (params.limit) query.set('limit', String(params.limit))
+  const suffix = query.toString() ? `?${query.toString()}` : ''
+  return request<ImprovementList>(`/api/improvements${suffix}`)
+}
+
+export function getImprovementProposal(id: string): Promise<ImprovementProposal> {
+  return request<ImprovementProposal>(`/api/improvements/${encodeURIComponent(id)}`)
+}
+
+export function approveImprovementProposal(id: string): Promise<ImprovementProposal> {
+  return request<ImprovementProposal>(
+    `/api/improvements/${encodeURIComponent(id)}/approve`,
+    { method: 'POST' },
+  )
+}
+
+export function rejectImprovementProposal(id: string): Promise<ImprovementProposal> {
+  return request<ImprovementProposal>(
+    `/api/improvements/${encodeURIComponent(id)}/reject`,
+    { method: 'POST' },
+  )
+}
+
+export function revertImprovementProposal(id: string): Promise<ImprovementProposal> {
+  return request<ImprovementProposal>(
+    `/api/improvements/${encodeURIComponent(id)}/revert`,
+    { method: 'POST' },
+  )
+}
+
+export function getImprovementSettings(): Promise<ImprovementSettings> {
+  return request<ImprovementSettings>('/api/improvements/settings')
+}
+
+export function saveImprovementSettings(
+  enabled: boolean,
+): Promise<ImprovementSettings> {
+  return request<ImprovementSettings>('/api/improvements/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled }),
+  })
+}
+
 export function markNexusActivitySeen(): Promise<{ ok: boolean; seen: number }> {
   return request<{ ok: boolean; seen: number }>('/api/autonomy/activity/seen', {
     method: 'POST',

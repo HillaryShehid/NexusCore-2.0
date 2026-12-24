@@ -269,7 +269,7 @@ def fallback_title(
 
 def _lesson_block(lessons: list[dict[str, Any]] | None) -> str:
     lines: list[str] = []
-    for row in (lessons or [])[:6]:
+    for row in (lessons or [])[:8]:
         text = " ".join(str(row.get("lesson") or "").split())
         if text:
             lines.append(f"- {text[:240]}")

@@ -135,7 +135,7 @@ def build_site_review(
 def lesson_prompt_block(lessons: list[dict[str, Any]]) -> str:
     """Turn up to six lessons into short instructions for the model."""
     lines: list[str] = []
-    for row in (lessons or [])[: LESSON_LIMIT * 2]:
+    for row in (lessons or [])[:8]:
         text = _one_line(row.get("lesson"), LESSON_PROMPT_LIMIT)
         if text:
             lines.append(f"- {text}")
@@ -278,7 +278,8 @@ class SiteLessonStore:
                     tuple(params),
                 ).fetchall()
             site_rows = [_lesson_row(row) for row in rows]
-        # Reuse the same lesson path for run-review lessons from past builds.
+        # Reuse the same lesson path for run-review lessons from past builds
+        # and any active self-improvement prompt hint for this account.
         try:
             from app.services.run_log import RunLessonStore
 
@@ -287,9 +288,17 @@ class SiteLessonStore:
             )
         except Exception:  # noqa: BLE001 - an old database still gets site lessons
             run_rows = []
+        try:
+            from app.services.improvement_store import ImprovementStore
+
+            hint_rows = ImprovementStore(self.path).prompt_hints(
+                user_id, "site_build"
+            )
+        except Exception:  # noqa: BLE001 - improvement hints are optional
+            hint_rows = []
         combined: list[dict[str, Any]] = []
         seen: set[str] = set()
-        for row in [*site_rows, *run_rows]:
+        for row in [*site_rows, *run_rows, *hint_rows]:
             text = " ".join(str(row.get("lesson") or "").split()).lower()
             if not text or text in seen:
                 continue

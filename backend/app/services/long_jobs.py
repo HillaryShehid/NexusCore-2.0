@@ -1343,6 +1343,17 @@ def run_job(
                 run_lessons = RunLessonStore(database_path).relevant_lessons(
                     user_id, base_kind, limit=3, mark_used=True
                 )
+                try:
+                    from app.services.improvement_store import ImprovementStore
+
+                    run_lessons = [
+                        *run_lessons,
+                        *ImprovementStore(database_path).prompt_hints(
+                            user_id, base_kind
+                        ),
+                    ]
+                except Exception:  # noqa: BLE001 - hints are optional
+                    pass
         while True:
             job = store.get_job(job_id, user_id)
             if job is None:

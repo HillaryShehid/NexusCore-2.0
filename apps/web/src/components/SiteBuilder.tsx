@@ -8,6 +8,7 @@ import {
 } from 'react'
 import CloneWorkersPanel from './CloneWorkersPanel'
 import RunsLessonsPanel from './RunsLessonsPanel'
+import SelfImprovementPanel from './SelfImprovementPanel'
 import CostGuardPrompt from './CostGuardPrompt'
 import JobsPanel from './JobsPanel'
 import SiteLessonsList from './SiteLessonsList'
@@ -1825,6 +1826,7 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
 
       {isBuilder && isOwner && <CloneWorkersPanel />}
       {isBuilder && isOwner && <RunsLessonsPanel />}
+      {isBuilder && isOwner && <SelfImprovementPanel />}
 
       {isBuilder && isOwner && <SiteLessonsList refreshKey={lessonsVersion} />}
 

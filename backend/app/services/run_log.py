@@ -707,6 +707,14 @@ class RunLogStore:
                 source_run_id=run_id,
                 now=stamp,
             )
+        # A finished real run moves any matching improvement trial forward.
+        if normalize_kind(kind) != "improvement":
+            try:
+                from app.services.improvement_store import ImprovementStore
+
+                ImprovementStore(self.path).evaluate_trials()
+            except Exception:  # noqa: BLE001 - learning must not undo a run
+                pass
         return self.get_run(run_id, include_all=True, include_steps=True)
 
     def record_run(
