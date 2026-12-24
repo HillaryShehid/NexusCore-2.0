@@ -28,6 +28,9 @@ keys.json
 .keys-*.tmp
 backend/data/keys/
 backend/data/secret_key
+backend/data/local_ai/
+*.gguf
+*.safetensors
 
 # Generated free model catalog and OmniRoute sync review state (no secrets)
 free_catalog.json

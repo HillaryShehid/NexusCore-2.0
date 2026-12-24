@@ -65,6 +65,10 @@ class ModelSlot(ABC):
     def embed(self, text: str) -> list[float] | None:
         """Return a vector when the slot can, otherwise None."""
 
+    def run_task(self, task: str, prompt: str) -> SlotReply:
+        """Answer one small local task prompt. Slots that do not do tasks refuse."""
+        raise SlotError(f"This model slot does not handle the small task: {task}")
+
 
 def _normalize_tool_calls(raw: Any) -> list[dict[str, Any]]:
     if not isinstance(raw, list):
@@ -236,33 +240,116 @@ class NexusRouteSlot(ModelSlot):
     def embed(self, text: str) -> list[float] | None:
         return None
 
+    def run_task(self, task: str, prompt: str) -> SlotReply:
+        """Run one small task prompt through the borrowed NexusRoute path."""
+        from app.services.local_ai.tasks import TASK_INSTRUCTIONS, TASKS
+
+        key = str(task or "").strip().lower()
+        if key not in TASKS:
+            raise SlotError(f"Unknown local task: {task}")
+        gateway = self._resolve_gateway()
+        instruction = TASK_INSTRUCTIONS[key]
+        try:
+            reply = gateway.reply(
+                [{"role": "user", "content": str(prompt or "")}],
+                context=instruction,
+                max_tokens=24,
+            )
+        except Exception as exc:  # noqa: BLE001 - keep a plain slot error
+            raise SlotError(str(exc) or "The borrowed model route could not answer.") from exc
+        return SlotReply(
+            text=str(getattr(reply, "text", "") or ""),
+            source=str(getattr(reply, "source", "") or "model"),
+            routing=dict(getattr(reply, "routing", None) or {}) or None,
+            usage=list(getattr(reply, "usage", None) or []),
+        )
+
 
 class LocalSlot(ModelSlot):
-    """Stub slot for a trained local model at a configured path."""
+    """Local model slot for the four small tasks only.
+
+    It loads a promoted GGUF file through ``llama-cpp-python`` when the runtime
+    is installed and a model path is set. It never answers open chat. A runtime
+    error falls back to NexusRoute when a fallback slot is supplied, and writes
+    one plain run-log row.
+    """
 
     key = SLOT_LOCAL
 
-    def __init__(self, model_path: str | Path | None = None, *, runner: Callable[..., Any] | None = None) -> None:
+    def __init__(
+        self,
+        model_path: str | Path | None = None,
+        *,
+        runner: Callable[..., Any] | None = None,
+        task_runner: Callable[..., Any] | None = None,
+        fallback: "ModelSlot | None" = None,
+        database_path: str | Path | None = None,
+        user_id: str = "local-owner",
+        n_ctx: int = 2048,
+    ) -> None:
         self.model_path = str(model_path or "").strip()
         self.runner = runner
+        self.task_runner = task_runner
+        self.fallback = fallback
+        self.database_path = Path(database_path) if database_path else None
+        self.user_id = user_id or "local-owner"
+        self.n_ctx = max(256, int(n_ctx or 2048))
+        self._llama: Any = None
 
     @property
     def name(self) -> str:
         return "local model"
 
-    @property
-    def installed(self) -> bool:
+    def _gguf_file(self) -> Path | None:
         if not self.model_path:
-            return False
+            return None
         path = Path(self.model_path).expanduser()
         try:
             if path.is_file():
-                return True
+                return path
             if path.is_dir():
-                return any(path.iterdir())
+                files = sorted(item for item in path.iterdir() if item.is_file())
+                ggufs = [item for item in files if item.suffix.lower() == ".gguf"]
+                if ggufs:
+                    return ggufs[0]
+                return files[0] if files else None
         except OSError:
+            return None
+        return None
+
+    @property
+    def runtime_available(self) -> bool:
+        try:
+            import llama_cpp  # noqa: F401
+        except Exception:  # noqa: BLE001 - missing runtime is a plain state
             return False
-        return False
+        return True
+
+    @property
+    def installed(self) -> bool:
+        if self._gguf_file() is None:
+            return False
+        if callable(self.task_runner) or callable(self.runner):
+            return True
+        return self.runtime_available
+
+    def _load_llama(self) -> Any:
+        if self._llama is not None:
+            return self._llama
+        target = self._gguf_file()
+        if target is None:
+            raise SlotError(NO_LOCAL_MODEL)
+        try:
+            import llama_cpp
+
+            self._llama = llama_cpp.Llama(
+                model_path=str(target),
+                n_ctx=self.n_ctx,
+                verbose=False,
+            )
+        except Exception as exc:  # noqa: BLE001 - runtime failure is plain
+            raise SlotError(str(exc) or "The local model runtime could not load the model.") from exc
+        return self._llama
 
     def chat(
         self,
@@ -271,21 +358,132 @@ class LocalSlot(ModelSlot):
     ) -> SlotReply:
         if not self.installed:
             return SlotReply(text=NO_LOCAL_MODEL, source="local")
-        if callable(self.runner):
-            try:
-                answer = self.runner(messages, tools)
-            except Exception as exc:  # noqa: BLE001 - a local runtime error is plain
-                raise SlotError(str(exc) or "The local model could not answer.") from exc
-            if isinstance(answer, SlotReply):
-                return answer
-            return _parse_reply(str(answer or ""), source="local")
+        # The local model is trained for small tasks only. It never answers
+        # open chat; NexusRoute keeps that job.
         return SlotReply(
             text=(
-                "A local model folder is set, but this stub cannot run inference yet. "
-                "Connect the trained model runtime to the Local slot, or switch to NexusRoute."
+                "The local model only handles the four small tasks. "
+                "Switch to NexusRoute for open chat."
             ),
             source="local",
         )
+
+    def _log_fallback(self, task: str, error: str, *, fallback_ok: bool) -> None:
+        if self.database_path is None:
+            return
+        try:
+            from app.services.run_log import RunLogStore, sanitize
+
+            clean_error = sanitize(error, 240) or "The local model failed."
+            clean_task = sanitize(task, 40)
+            steps = [
+                {
+                    "index": 0,
+                    "key": "local",
+                    "title": f"Local model: {clean_task}",
+                    "status": "failed",
+                    "summary": "Local model failed; NexusRoute fallback was used.",
+                    "error": clean_error,
+                },
+                {
+                    "index": 1,
+                    "key": "fallback",
+                    "title": "NexusRoute fallback",
+                    "status": "done" if fallback_ok else "failed",
+                    "summary": "NexusRoute answered the task." if fallback_ok else "NexusRoute fallback also failed.",
+                    "error": "" if fallback_ok else clean_error,
+                },
+            ]
+            RunLogStore(self.database_path).record_run(
+                self.user_id,
+                "local_ai",
+                outcome="succeeded" if fallback_ok else "failed",
+                job_ref=clean_task,
+                title=f"Local model fallback: {clean_task}",
+                steps=steps,
+                error=clean_error,
+                summary=(
+                    f"Local model failed for {clean_task}; NexusRoute answered."
+                    if fallback_ok
+                    else f"Local model and NexusRoute fallback both failed for {clean_task}."
+                ),
+                lesson="",
+            )
+        except Exception:  # noqa: BLE001 - logging must not block the fallback
+            pass
+
+    def _run_task_once(self, task: str, prompt: str) -> SlotReply:
+        from app.services.local_ai.tasks import TASK_INSTRUCTIONS
+
+        if callable(self.task_runner):
+            answer = self.task_runner(task, prompt)
+            if isinstance(answer, SlotReply):
+                return answer
+            return SlotReply(text=str(answer or ""), source="local")
+        if callable(self.runner):
+            messages = [
+                {"role": "system", "content": TASK_INSTRUCTIONS[task]},
+                {"role": "user", "content": str(prompt or "")},
+            ]
+            answer = self.runner(messages, None)
+            if isinstance(answer, SlotReply):
+                return answer
+            return _parse_reply(str(answer or ""), source="local")
+        model = self._load_llama()
+        messages = [
+            {"role": "system", "content": TASK_INSTRUCTIONS[task]},
+            {"role": "user", "content": str(prompt or "")},
+        ]
+        if hasattr(model, "create_chat_completion"):
+            response = model.create_chat_completion(
+                messages=messages,
+                max_tokens=8,
+                temperature=0.0,
+            )
+            choices = response.get("choices") if isinstance(response, dict) else None
+            first = choices[0] if isinstance(choices, list) and choices else {}
+            message = first.get("message") if isinstance(first, dict) else None
+            text = str((message or {}).get("content") or "") if isinstance(message, dict) else ""
+        else:
+            text = str(
+                model(
+                    f"{TASK_INSTRUCTIONS[task]}\n\n{prompt}",
+                    max_tokens=8,
+                    temperature=0.0,
+                )
+                or ""
+            )
+        return SlotReply(
+            text=text,
+            source="local",
+            routing={"provider": "local", "model": self._gguf_file().name if self._gguf_file() else "local"},
+        )
+
+    def run_task(self, task: str, prompt: str) -> SlotReply:
+        from app.services.local_ai.tasks import TASKS
+
+        key = str(task or "").strip().lower()
+        if key not in TASKS:
+            raise SlotError(
+                "The local model only handles route_pick, lesson_pick, judge_fail and paste_sort."
+            )
+        if not self.installed:
+            return SlotReply(text=NO_LOCAL_MODEL, source="local")
+        try:
+            return self._run_task_once(key, prompt)
+        except Exception as exc:  # noqa: BLE001 - fallback keeps work moving
+            clean = str(exc) or "The local model could not answer."
+            if self.fallback is None:
+                if isinstance(exc, SlotError):
+                    raise
+                raise SlotError(clean) from exc
+            try:
+                reply = self.fallback.run_task(key, prompt)
+            except Exception:
+                self._log_fallback(key, clean, fallback_ok=False)
+                raise
+            self._log_fallback(key, clean, fallback_ok=True)
+            return reply
 
     def embed(self, text: str) -> list[float] | None:
         return None
@@ -435,6 +633,36 @@ def _default_gateway_factory(
     )
 
 
+def build_local_ai_task_slot(
+    path: str | Path,
+    user_id: str,
+    *,
+    app: Any = None,
+    account: Mapping[str, Any] | None = None,
+    gateway: Any = None,
+) -> LocalSlot:
+    """Build the task-only LocalSlot with NexusRoute as its quiet fallback."""
+    from app.services.local_ai.store import read_config
+
+    settings = read_assistant_settings(path)
+    config = read_config(path)
+    local_path = str(config.get("model_path") or settings.get("local_model_path") or "").strip()
+    if gateway is not None:
+        fallback = NexusRouteSlot(gateway)
+    else:
+        fallback = NexusRouteSlot(
+            gateway_factory=lambda: _default_gateway_factory(
+                user_id, app=app, account=account
+            )
+        )
+    return LocalSlot(
+        local_path,
+        fallback=fallback,
+        database_path=path,
+        user_id=user_id,
+    )
+
+
 def build_slot_for_user(
     path: str | Path,
     user_id: str,
@@ -467,6 +695,7 @@ __all__ = [
     "SLOT_VALUES",
     "SlotError",
     "SlotReply",
+    "build_local_ai_task_slot",
     "build_slot_for_user",
     "read_assistant_settings",
     "slot_info",

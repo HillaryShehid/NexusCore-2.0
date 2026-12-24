@@ -49,6 +49,7 @@ RUN_KIND_LABELS = {
     "custom_domain": "Custom domain",
     "web": "Web task",
     "assistant": "Nexus assistant",
+    "local_ai": "Local AI",
 }
 
 _JOB_KIND_MAP = {

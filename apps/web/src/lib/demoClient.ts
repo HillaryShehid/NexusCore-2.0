@@ -42,6 +42,12 @@ import type {
   AssistantSettings,
   AssistantSlotInfo,
   AssistantToolLine,
+  LocalAiDatasetStats,
+  LocalAiEvalTask,
+  LocalAiEvalRun,
+  LocalAiSettings,
+  LocalAiTask,
+  LocalAiTaskCounts,
   BrowserActionJob,
   BrowserActionScreenshot,
   BrowserActionSettings,
@@ -155,6 +161,12 @@ let demoBrowserSettings: BrowserActionSettings = {
 let demoAssistantConversations: AssistantConversation[] = seedDemoAssistantConversations()
 let demoAssistantKeys: AssistantKey[] = seedDemoAssistantKeys()
 let demoAssistantSettings: AssistantSettings = seedDemoAssistantSettings()
+let demoLocalAiTasks: Record<string, boolean> = demoLocalAiDefaultTasks()
+let demoLocalAiModelPath = '/demo/models/nexus-small-demo.gguf'
+let demoLocalAiPromotedEvalId = ''
+let demoLocalAiPromotedAt = ''
+let demoLocalAiDataset: LocalAiDatasetStats = seedDemoLocalAiDataset()
+let demoLocalAiEvals: LocalAiEvalRun[] = seedDemoLocalAiEvals()
 
 export function resetDemoState(): void {
   state = createDemoState()
@@ -190,6 +202,12 @@ export function resetDemoState(): void {
   demoAssistantConversations = seedDemoAssistantConversations()
   demoAssistantKeys = seedDemoAssistantKeys()
   demoAssistantSettings = seedDemoAssistantSettings()
+  demoLocalAiTasks = demoLocalAiDefaultTasks()
+  demoLocalAiModelPath = '/demo/models/nexus-small-demo.gguf'
+  demoLocalAiPromotedEvalId = ''
+  demoLocalAiPromotedAt = ''
+  demoLocalAiDataset = seedDemoLocalAiDataset()
+  demoLocalAiEvals = seedDemoLocalAiEvals()
 }
 
 function seedDemoApiKeys(): RouterApiKey[] {
@@ -3645,6 +3663,271 @@ function handleDemoImprovements(
   )
 }
 
+function demoLocalAiDefaultTasks(): Record<string, boolean> {
+  return { route_pick: false, lesson_pick: false, judge_fail: false, paste_sort: false }
+}
+
+function seedDemoLocalAiDataset(): LocalAiDatasetStats {
+  const now = new Date().toISOString()
+  const counts: Record<string, LocalAiTaskCounts> = {
+    route_pick: { train: 126, val: 27, test: 27, total: 180 },
+    lesson_pick: { train: 70, val: 15, test: 15, total: 100 },
+    judge_fail: { train: 56, val: 12, test: 12, total: 80 },
+    paste_sort: { train: 42, val: 9, test: 9, total: 60 },
+  }
+  const titles: Record<string, string> = {
+    route_pick: 'Route pick',
+    lesson_pick: 'Lesson pick',
+    judge_fail: 'Judge failure',
+    paste_sort: 'Paste sort',
+  }
+  const tasks: Record<string, { task: string; title: string; counts: LocalAiTaskCounts; total: number }> = {}
+  for (const key of Object.keys(counts)) {
+    tasks[key] = { task: key, title: titles[key], counts: counts[key], total: counts[key].total }
+  }
+  return {
+    built: true,
+    built_at: now,
+    data_dir: '/demo/data/local_ai',
+    total_rows: 420,
+    tasks,
+    counts,
+    split: 'train / val / test by time (oldest first)',
+    message: 'Dataset is ready. Demo counts are fake.',
+  }
+}
+
+function seedDemoLocalAiEvals(): LocalAiEvalRun[] {
+  const now = Date.now()
+  const iso = (hoursAgo: number) => new Date(now - hoursAgo * 3_600_000).toISOString()
+  const rows: Array<{
+    task: string
+    title: string
+    total: number
+    local: number
+    borrowed: number
+    local_ms: number
+    borrowed_ms: number
+    borrowed_cost: number
+    passed: boolean
+    reason: string
+  }> = [
+    { task: 'route_pick', title: 'Route pick', total: 27, local: 24, borrowed: 21, local_ms: 210, borrowed_ms: 460, borrowed_cost: 27, passed: true, reason: 'Local accuracy is higher than NexusRoute.' },
+    { task: 'lesson_pick', title: 'Lesson pick', total: 15, local: 11, borrowed: 10, local_ms: 160, borrowed_ms: 340, borrowed_cost: 15, passed: true, reason: 'Local accuracy is higher than NexusRoute.' },
+    { task: 'judge_fail', title: 'Judge failure', total: 12, local: 10, borrowed: 10, local_ms: 95, borrowed_ms: 210, borrowed_cost: 12, passed: true, reason: 'Accuracy ties and local is clearly faster (at least 20% faster).' },
+    { task: 'paste_sort', title: 'Paste sort', total: 9, local: 5, borrowed: 7, local_ms: 55, borrowed_ms: 170, borrowed_cost: 9, passed: false, reason: 'Local accuracy is lower than NexusRoute.' },
+  ]
+  const makeTasks = (multiplier: number): LocalAiEvalTask[] =>
+    rows.map((row) => ({
+      task: row.task,
+      title: row.title,
+      total: row.total,
+      local_correct: Math.round(row.local * multiplier),
+      local_accuracy: Math.round((row.local * multiplier) / row.total * 10000) / 10000,
+      local_cost_cents: 0,
+      local_ms: row.local_ms,
+      borrowed_correct: row.borrowed,
+      borrowed_accuracy: Math.round(row.borrowed / row.total * 10000) / 10000,
+      borrowed_cost_cents: row.borrowed_cost,
+      borrowed_ms: row.borrowed_ms,
+      passed: multiplier === 1 ? row.passed : false,
+      reason: multiplier === 1 ? row.reason : 'Local accuracy is lower than NexusRoute. Demo numbers are fake.',
+    }))
+  const goodTasks = makeTasks(1)
+  const badTasks = makeTasks(0.5)
+  const goodLocal = goodTasks.reduce((sum, row) => sum + (row.local_correct || 0), 0)
+  const goodBorrowed = goodTasks.reduce((sum, row) => sum + (row.borrowed_correct || 0), 0)
+  const total = goodTasks.reduce((sum, row) => sum + row.total, 0)
+  return [
+    {
+      id: 'la-eval-demo-good',
+      user_id: 'user-maya',
+      created_at: iso(1),
+      artifact_path: '/demo/models/nexus-small-demo.gguf',
+      dataset_built_at: iso(2),
+      data_dir: '/demo/data/local_ai',
+      local_label: 'local model (demo)',
+      borrowed_label: 'NexusRoute',
+      local_accuracy: Math.round((goodLocal / total) * 10000) / 10000,
+      borrowed_accuracy: Math.round((goodBorrowed / total) * 10000) / 10000,
+      local_ms: 520,
+      borrowed_ms: 1180,
+      local_cost_cents: 0,
+      borrowed_cost_cents: 63,
+      eligible: true,
+      eligible_tasks: ['route_pick', 'lesson_pick', 'judge_fail'],
+      promoted_at: null,
+      overall: {
+        total,
+        local_correct: goodLocal,
+        borrowed_correct: goodBorrowed,
+        cost_note: 'Demo numbers are fake. Local cost is always $0.00.',
+        rule: 'Promote only when local beats NexusRoute on accuracy, or ties it and is at least 20% faster.',
+      },
+      tasks: goodTasks,
+    },
+    {
+      id: 'la-eval-demo-old',
+      user_id: 'user-maya',
+      created_at: iso(26),
+      artifact_path: '/demo/models/nexus-small-demo.gguf',
+      dataset_built_at: iso(30),
+      data_dir: '/demo/data/local_ai',
+      local_label: 'local model (demo)',
+      borrowed_label: 'NexusRoute',
+      local_accuracy: 0.4,
+      borrowed_accuracy: 0.76,
+      local_ms: 640,
+      borrowed_ms: 1210,
+      local_cost_cents: 0,
+      borrowed_cost_cents: 64,
+      eligible: false,
+      eligible_tasks: [],
+      promoted_at: null,
+      overall: {
+        total,
+        cost_note: 'Demo numbers are fake. Local cost is always $0.00.',
+        rule: 'Promote only when local beats NexusRoute on accuracy, or ties it and is at least 20% faster.',
+      },
+      tasks: badTasks,
+    },
+  ]
+}
+
+function demoLocalAiTaskList(): LocalAiTask[] {
+  const meta: Array<{ task: string; title: string; description: string }> = [
+    { task: 'route_pick', title: 'Route pick', description: 'Pick which route or task kind a request belongs to.' },
+    { task: 'lesson_pick', title: 'Lesson pick', description: 'Pick which past lesson fits a new build or job.' },
+    { task: 'judge_fail', title: 'Judge failure', description: 'Sort a failed run into guide miss, step failure, budget stop or generic failure.' },
+    { task: 'paste_sort', title: 'Paste sort', description: 'Sort pasted text into contact, invoice, link, task or note.' },
+  ]
+  return meta.map((row) => ({
+    ...row,
+    enabled: Boolean(demoLocalAiTasks[row.task]),
+    active_slot: demoLocalAiTasks[row.task] ? 'local' : 'nexusroute',
+    active_label: demoLocalAiTasks[row.task] ? 'local model' : 'NexusRoute',
+    default_off: true,
+  }))
+}
+
+function demoLocalAiSettingsPayload(): LocalAiSettings {
+  const taskList = demoLocalAiTaskList()
+  const enabled = taskList.some((row) => row.enabled)
+  const hasModel = Boolean(demoLocalAiModelPath)
+  return {
+    tasks: { ...demoLocalAiTasks },
+    switches: { ...demoLocalAiTasks },
+    task_list: taskList,
+    model_path: demoLocalAiModelPath,
+    artifact_path: demoLocalAiModelPath,
+    promoted_eval_id: demoLocalAiPromotedEvalId,
+    promoted_at: demoLocalAiPromotedAt,
+    updated_at: new Date().toISOString(),
+    default_off: true,
+    has_artifact: hasModel,
+    local_ready: hasModel,
+    active_slot: enabled ? 'local' : 'nexusroute',
+    latest_eval: demoLocalAiEvals[0] || null,
+    dataset: demoLocalAiDataset,
+  }
+}
+
+function handleDemoLocalAi(method: string, id: string | undefined, sub: string | undefined, payload: Payload): unknown {
+  if (id === 'tasks' && !sub && method === 'GET') {
+    const list = demoLocalAiTaskList()
+    return {
+      tasks: list,
+      default_off: true,
+      enabled_count: list.filter((row) => row.enabled).length,
+      enabled_tasks: list.filter((row) => row.enabled).map((row) => row.task),
+      promoted_eval_id: demoLocalAiPromotedEvalId,
+      promoted_at: demoLocalAiPromotedAt,
+      has_local_model: Boolean(demoLocalAiModelPath),
+      local_ready: Boolean(demoLocalAiModelPath),
+      dataset_built: demoLocalAiDataset.built,
+      dataset_total: demoLocalAiDataset.total_rows,
+      latest_eval: demoLocalAiEvals[0]
+        ? {
+            id: demoLocalAiEvals[0].id,
+            created_at: demoLocalAiEvals[0].created_at,
+            local_accuracy: demoLocalAiEvals[0].local_accuracy,
+            borrowed_accuracy: demoLocalAiEvals[0].borrowed_accuracy,
+            eligible: demoLocalAiEvals[0].eligible,
+          }
+        : null,
+      viewer_is_owner: true,
+    }
+  }
+  if (id === 'dataset' && !sub && method === 'GET') {
+    return demoLocalAiDataset
+  }
+  if (id === 'dataset' && sub === 'build' && method === 'POST') {
+    demoLocalAiDataset = { ...seedDemoLocalAiDataset(), built_at: nowIso() }
+    return {
+      ok: true,
+      message: `Built ${demoLocalAiDataset.total_rows} clean training rows across 4 tasks. Saved as JSONL under ${demoLocalAiDataset.data_dir}. Demo counts are fake.`,
+      manifest: { tasks: demoLocalAiDataset.tasks, total_rows: demoLocalAiDataset.total_rows },
+      stats: demoLocalAiDataset,
+    }
+  }
+  if (id === 'settings' && !sub) {
+    if (method === 'GET') return demoLocalAiSettingsPayload()
+    if (method === 'PUT') {
+      const tasks = payload.tasks
+      if (tasks !== null && typeof tasks === 'object' && !Array.isArray(tasks)) {
+        for (const [key, value] of Object.entries(tasks as Record<string, unknown>)) {
+          if (key in demoLocalAiTasks) demoLocalAiTasks[key] = Boolean(value)
+        }
+      }
+      if (typeof payload.model_path === 'string') demoLocalAiModelPath = payload.model_path.trim()
+      return { ...demoLocalAiSettingsPayload(), ok: true, message: 'Local AI switches saved.' }
+    }
+  }
+  if (id === 'evals' && !sub && method === 'GET') {
+    return { items: demoLocalAiEvals, count: demoLocalAiEvals.length }
+  }
+  if (id === 'evals' && sub && method === 'GET') {
+    const run = demoLocalAiEvals.find((row) => row.id === sub)
+    if (!run) notFound('eval run')
+    return run
+  }
+  if (id === 'promote' && !sub && method === 'POST') {
+    const wanted = typeof payload.eval_id === 'string' ? payload.eval_id : ''
+    const run = wanted ? demoLocalAiEvals.find((row) => row.id === wanted) : demoLocalAiEvals[0]
+    if (!run) fail('No eval run found. Train a model, run the eval, then promote it.')
+    if (!run.eligible || !run.eligible_tasks.length) {
+      fail('This model did not beat NexusRoute on accuracy or tie it while clearly faster, so it was not promoted.')
+    }
+    if (!demoLocalAiModelPath) fail('No model artifact found. Set the model path first.')
+    for (const task of run.eligible_tasks) demoLocalAiTasks[task] = true
+    demoLocalAiPromotedEvalId = run.id
+    demoLocalAiPromotedAt = nowIso()
+    const updated = { ...run, promoted_at: demoLocalAiPromotedAt }
+    demoLocalAiEvals = demoLocalAiEvals.map((row) => (row.id === run.id ? updated : row))
+    return {
+      ok: true,
+      message: `Promoted local model. Local model now handles ${run.eligible_tasks.length} tasks in this demo.`,
+      promoted_tasks: run.eligible_tasks,
+      eval: updated,
+      settings: demoLocalAiSettingsPayload(),
+      run: { id: 'demo-run', title: 'Promote local model (demo)' },
+    }
+  }
+  if (id === 'revert' && !sub && method === 'POST') {
+    demoLocalAiTasks = demoLocalAiDefaultTasks()
+    demoLocalAiPromotedEvalId = ''
+    demoLocalAiPromotedAt = ''
+    return {
+      ok: true,
+      changed: true,
+      message: 'Reverted Local AI to NexusRoute. Every task uses NexusRoute now. Eval history is kept. Demo mode.',
+      settings: demoLocalAiSettingsPayload(),
+      run: { id: 'demo-run', title: 'Revert Local AI to NexusRoute (demo)' },
+    }
+  }
+  fail(`Demo mode does not include ${method} /local-ai/${id || ''}. Nothing was sent to a server.`)
+}
+
 function seedDemoAssistantSettings(): AssistantSettings {
   return {
     active: 'nexusroute',
@@ -6033,6 +6316,10 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
 
   if (resource === 'assistant') {
     return handleDemoAssistant(method, id, sub, subId, payload)
+  }
+
+  if (resource === 'local-ai') {
+    return handleDemoLocalAi(method, id, sub, payload)
   }
 
   if (resource === 'browser-actions') {

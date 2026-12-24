@@ -9,6 +9,7 @@ import {
 import BrowserActionsPanel from './BrowserActionsPanel'
 import CloneWorkersPanel from './CloneWorkersPanel'
 import RunsLessonsPanel from './RunsLessonsPanel'
+import LocalAiPanel from './LocalAiPanel'
 import SelfImprovementPanel from './SelfImprovementPanel'
 import CostGuardPrompt from './CostGuardPrompt'
 import JobsPanel from './JobsPanel'
@@ -1828,6 +1829,7 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
 
       {isBuilder && isOwner && <CloneWorkersPanel />}
       {isBuilder && isOwner && <RunsLessonsPanel />}
+      {isBuilder && isOwner && <LocalAiPanel />}
       {isBuilder && isOwner && <SelfImprovementPanel />}
 
       {isBuilder && isOwner && <SiteLessonsList refreshKey={lessonsVersion} />}

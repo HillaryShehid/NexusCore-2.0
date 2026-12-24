@@ -5192,6 +5192,201 @@ export function getAssistantKeyUsage(keyId: string): Promise<AssistantKeyUsage> 
   )
 }
 
+export type LocalAiTask = {
+  task: string
+  title: string
+  description: string
+  enabled: boolean
+  active_slot: 'local' | 'nexusroute' | string
+  active_label: string
+  default_off: boolean
+}
+
+export type LocalAiTaskCounts = {
+  train: number
+  val: number
+  test: number
+  total: number
+}
+
+export type LocalAiDatasetTask = {
+  task: string
+  title: string
+  counts: LocalAiTaskCounts
+  total: number
+  train?: number
+  val?: number
+  test?: number
+}
+
+export type LocalAiDatasetStats = {
+  built: boolean
+  built_at: string
+  data_dir: string
+  total_rows: number
+  tasks: Record<string, LocalAiDatasetTask>
+  counts: Record<string, LocalAiTaskCounts>
+  split?: string
+  message: string
+}
+
+export type LocalAiEvalTask = {
+  task: string
+  title: string
+  total: number
+  local_correct?: number
+  local_accuracy: number
+  local_cost_cents: number
+  local_ms: number
+  local_average_ms?: number
+  borrowed_correct?: number
+  borrowed_accuracy: number
+  borrowed_cost_cents: number
+  borrowed_ms: number
+  borrowed_average_ms?: number
+  passed: boolean
+  reason: string
+}
+
+export type LocalAiEvalRun = {
+  id: string
+  user_id?: string
+  created_at: string
+  artifact_path: string
+  dataset_built_at?: string
+  data_dir?: string
+  local_label: string
+  borrowed_label: string
+  local_accuracy: number
+  borrowed_accuracy: number
+  local_ms: number
+  borrowed_ms: number
+  local_cost_cents: number
+  borrowed_cost_cents: number
+  eligible: boolean
+  eligible_tasks: string[]
+  promoted_at?: string | null
+  overall?: {
+    total?: number
+    cost_note?: string
+    rule?: string
+    [key: string]: unknown
+  }
+  tasks: LocalAiEvalTask[]
+}
+
+export type LocalAiSettings = {
+  tasks: Record<string, boolean>
+  switches: Record<string, boolean>
+  task_list: LocalAiTask[]
+  model_path: string
+  artifact_path: string
+  promoted_eval_id: string
+  promoted_at: string
+  updated_at?: string
+  default_off: boolean
+  has_artifact: boolean
+  local_ready: boolean
+  active_slot: string
+  ok?: boolean
+  message?: string
+  latest_eval: LocalAiEvalRun | null
+  dataset?: LocalAiDatasetStats
+}
+
+export type LocalAiTasksStatus = {
+  tasks: LocalAiTask[]
+  default_off: boolean
+  enabled_count: number
+  enabled_tasks: string[]
+  promoted_eval_id: string
+  promoted_at: string
+  has_local_model: boolean
+  local_ready: boolean
+  dataset_built?: boolean
+  dataset_total?: number
+  latest_eval?: {
+    id: string
+    created_at: string
+    local_accuracy: number
+    borrowed_accuracy: number
+    eligible: boolean
+  } | null
+  viewer_is_owner?: boolean
+}
+
+export type LocalAiPromoteResult = {
+  ok: boolean
+  message: string
+  promoted_tasks: string[]
+  eval: LocalAiEvalRun
+  settings: LocalAiSettings
+  run?: { id?: string; title?: string }
+}
+
+export type LocalAiRevertResult = {
+  ok: boolean
+  changed?: boolean
+  message: string
+  settings: LocalAiSettings
+  run?: { id?: string; title?: string }
+}
+
+export function getLocalAiTasks(): Promise<LocalAiTasksStatus> {
+  return request<LocalAiTasksStatus>('/api/local-ai/tasks')
+}
+
+export function getLocalAiDataset(): Promise<LocalAiDatasetStats> {
+  return request<LocalAiDatasetStats>('/api/local-ai/dataset')
+}
+
+export function buildLocalAiDataset(): Promise<{
+  ok: boolean
+  message: string
+  manifest: Record<string, unknown>
+  stats: LocalAiDatasetStats
+}> {
+  return request('/api/local-ai/dataset/build', { method: 'POST' })
+}
+
+export function listLocalAiEvals(limit = 20): Promise<{
+  items: LocalAiEvalRun[]
+  count: number
+}> {
+  return request(`/api/local-ai/evals?limit=${encodeURIComponent(String(limit))}`)
+}
+
+export function getLocalAiEval(evalId: string): Promise<LocalAiEvalRun> {
+  return request<LocalAiEvalRun>(`/api/local-ai/evals/${encodeURIComponent(evalId)}`)
+}
+
+export function getLocalAiSettings(): Promise<LocalAiSettings> {
+  return request<LocalAiSettings>('/api/local-ai/settings')
+}
+
+export function saveLocalAiSettings(input: {
+  tasks?: Record<string, boolean>
+  model_path?: string
+}): Promise<LocalAiSettings> {
+  return request<LocalAiSettings>('/api/local-ai/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+}
+
+export function promoteLocalAi(evalId?: string | null): Promise<LocalAiPromoteResult> {
+  return request<LocalAiPromoteResult>('/api/local-ai/promote', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(evalId ? { eval_id: evalId } : {}),
+  })
+}
+
+export function revertLocalAi(): Promise<LocalAiRevertResult> {
+  return request<LocalAiRevertResult>('/api/local-ai/revert', { method: 'POST' })
+}
+
 export function markNexusActivitySeen(): Promise<{ ok: boolean; seen: number }> {
   return request<{ ok: boolean; seen: number }>('/api/autonomy/activity/seen', {
     method: 'POST',

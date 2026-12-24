@@ -1411,6 +1411,34 @@ CREATE TABLE IF NOT EXISTS assistant_messages (
 
 CREATE INDEX IF NOT EXISTS idx_assistant_messages_conversation
     ON assistant_messages (conversation_id, id);
+
+-- Local AI eval history. Every eval run keeps local vs borrowed accuracy,
+-- cost and speed so the owner can see why a model was or was not promoted.
+CREATE TABLE IF NOT EXISTS local_ai_evals (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    artifact_path TEXT NOT NULL DEFAULT '',
+    dataset_built_at TEXT NOT NULL DEFAULT '',
+    data_dir TEXT NOT NULL DEFAULT '',
+    local_label TEXT NOT NULL DEFAULT 'local model',
+    borrowed_label TEXT NOT NULL DEFAULT 'NexusRoute',
+    overall_json TEXT NOT NULL DEFAULT '{}',
+    tasks_json TEXT NOT NULL DEFAULT '[]',
+    local_accuracy REAL NOT NULL DEFAULT 0,
+    borrowed_accuracy REAL NOT NULL DEFAULT 0,
+    local_ms REAL NOT NULL DEFAULT 0,
+    borrowed_ms REAL NOT NULL DEFAULT 0,
+    local_cost_cents INTEGER NOT NULL DEFAULT 0,
+    borrowed_cost_cents INTEGER NOT NULL DEFAULT 0,
+    eligible INTEGER NOT NULL DEFAULT 0,
+    eligible_tasks_json TEXT NOT NULL DEFAULT '[]',
+    promoted_at TEXT,
+    promoted_by TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS idx_local_ai_evals_created
+    ON local_ai_evals (created_at DESC, id DESC);
 """
 
 
