@@ -33,6 +33,15 @@ import type {
   BusinessWebsiteStatus,
   CallRecord,
   ChatMessage,
+  AssistantConversation,
+  AssistantConversationSummary,
+  AssistantKey,
+  AssistantKeyUsage,
+  AssistantMessage,
+  AssistantReply,
+  AssistantSettings,
+  AssistantSlotInfo,
+  AssistantToolLine,
   BrowserActionJob,
   BrowserActionScreenshot,
   BrowserActionSettings,
@@ -143,6 +152,9 @@ let demoBrowserSettings: BrowserActionSettings = {
   max_browsers: 1,
   allowed_sites: [],
 }
+let demoAssistantConversations: AssistantConversation[] = seedDemoAssistantConversations()
+let demoAssistantKeys: AssistantKey[] = seedDemoAssistantKeys()
+let demoAssistantSettings: AssistantSettings = seedDemoAssistantSettings()
 
 export function resetDemoState(): void {
   state = createDemoState()
@@ -175,6 +187,9 @@ export function resetDemoState(): void {
   demoImprovementLoopEnabled = true
   demoBrowserActions = seedDemoBrowserActions()
   demoBrowserSettings = { enabled: true, max_browsers: 1, allowed_sites: [] }
+  demoAssistantConversations = seedDemoAssistantConversations()
+  demoAssistantKeys = seedDemoAssistantKeys()
+  demoAssistantSettings = seedDemoAssistantSettings()
 }
 
 function seedDemoApiKeys(): RouterApiKey[] {
@@ -3630,6 +3645,436 @@ function handleDemoImprovements(
   )
 }
 
+function seedDemoAssistantSettings(): AssistantSettings {
+  return {
+    active: 'nexusroute',
+    slot: 'nexusroute',
+    label: 'NexusRoute',
+    indicator: 'Thinking with NexusRoute',
+    local_model_path: '',
+    local_available: false,
+    local_model_installed: false,
+    slots: [
+      { value: 'nexusroute', label: 'NexusRoute', ready: true },
+      { value: 'local', label: 'local model', ready: false },
+    ],
+    allow_member_keys: false,
+  }
+}
+
+function seedDemoAssistantConversations(): AssistantConversation[] {
+  const now = Date.now()
+  const iso = (minutesAgo: number) => new Date(now - minutesAgo * 60_000).toISOString()
+  return [
+    {
+      id: 'aconv-demo-maple',
+      user_id: 'user-maya',
+      title: 'Build a site for Maple Bean',
+      created_at: iso(42),
+      updated_at: iso(40),
+      messages: [
+        {
+          id: 1,
+          conversation_id: 'aconv-demo-maple',
+          user_id: 'user-maya',
+          role: 'user',
+          content: 'Build a site for Maple Bean, a small bakery on Queen Street.',
+          source: '',
+          tool_lines: [],
+          tools_used: [],
+          created_at: iso(42),
+        },
+        {
+          id: 2,
+          conversation_id: 'aconv-demo-maple',
+          user_id: 'user-maya',
+          role: 'assistant',
+          content:
+            'Started a site build for Maple Bean. I will tell you when the first draft is ready.',
+          source: 'model',
+          tool_lines: [
+            {
+              tool: 'start_site_build',
+              ok: true,
+              status: 'ok',
+              scope: 'sites',
+              line: 'Started a site build for Maple Bean.',
+            },
+          ],
+          tools_used: ['start_site_build'],
+          created_at: iso(40),
+        },
+      ],
+    },
+    {
+      id: 'aconv-demo-today',
+      user_id: 'user-maya',
+      title: 'What ran today?',
+      created_at: iso(120),
+      updated_at: iso(118),
+      messages: [
+        {
+          id: 3,
+          conversation_id: 'aconv-demo-today',
+          user_id: 'user-maya',
+          role: 'user',
+          content: 'What ran today, and what is left in the Money guard?',
+          source: '',
+          tool_lines: [],
+          tools_used: [],
+          created_at: iso(120),
+        },
+        {
+          id: 4,
+          conversation_id: 'aconv-demo-today',
+          user_id: 'user-maya',
+          role: 'assistant',
+          content:
+            'Read the last 2 runs. The Maple Bean build is running, and one email draft waited for approval.',
+          source: 'model',
+          tool_lines: [
+            {
+              tool: 'read_run_log',
+              ok: true,
+              status: 'ok',
+              scope: 'read',
+              line: 'Read the last 2 runs from the run log.',
+            },
+            {
+              tool: 'check_money_guard',
+              ok: true,
+              status: 'ok',
+              scope: 'read',
+              line: 'Money guard: $0.02 spent this month, $4.98 left. Job limit $1.00.',
+            },
+          ],
+          tools_used: ['read_run_log', 'check_money_guard'],
+          created_at: iso(118),
+        },
+      ],
+    },
+  ]
+}
+
+function seedDemoAssistantKeys(): AssistantKey[] {
+  const now = Date.now()
+  const iso = (daysAgo: number) => new Date(now - daysAgo * 86_400_000).toISOString()
+  return [
+    {
+      id: 'nak_demo_old',
+      user_id: 'user-maya',
+      account_label: 'Maya Chen',
+      name: 'Old booking app (fake demo key)',
+      prefix: 'nxk_demo_fake_old',
+      masked_key: 'nxk_demo_fake_old…',
+      scopes: ['chat', 'jobs'],
+      requests_per_minute: 30,
+      requests_per_day: 500,
+      created_at: iso(9),
+      last_used_at: iso(4),
+      revoked_at: iso(2),
+      revoked: true,
+      active: false,
+      usage: { total: 3, last_minute: 0, last_day: 0 },
+    },
+    {
+      id: 'nak_demo_script',
+      user_id: 'user-maya',
+      account_label: 'Maya Chen',
+      name: 'Test script (fake demo key)',
+      prefix: 'nxk_demo_fake_test',
+      masked_key: 'nxk_demo_fake_test…',
+      scopes: ['chat', 'read'],
+      requests_per_minute: 10,
+      requests_per_day: 100,
+      created_at: iso(14),
+      last_used_at: iso(11),
+      revoked_at: iso(10),
+      revoked: true,
+      active: false,
+      usage: { total: 1, last_minute: 0, last_day: 0 },
+    },
+  ]
+}
+
+function demoAssistantUsage(key: AssistantKey): AssistantKeyUsage {
+  return {
+    key,
+    total: key.usage?.total ?? 0,
+    last_minute: key.usage?.last_minute ?? 0,
+    last_day: key.usage?.last_day ?? 0,
+    recent: [],
+  }
+}
+
+function demoAssistantReply(message: string, conversationId: string): {
+  reply: string
+  toolLines: AssistantToolLine[]
+} {
+  const lower = message.toLowerCase()
+  if (lower.includes('site') || lower.includes('build')) {
+    return {
+      reply: 'Started a site build for Maple Bean. I will tell you when the first draft is ready.',
+      toolLines: [
+        {
+          tool: 'start_site_build',
+          ok: true,
+          status: 'ok',
+          scope: 'sites',
+          line: 'Started a site build for Maple Bean.',
+        },
+      ],
+    }
+  }
+  if (lower.includes('email') || lower.includes('draft') || lower.includes('send')) {
+    return {
+      reply:
+        'Saved an email draft to sam@example.com. It waits for your approval before sending.',
+      toolLines: [
+        {
+          tool: 'send_email',
+          ok: true,
+          status: 'waiting_owner',
+          scope: 'email',
+          line: 'Saved an email draft to sam@example.com. It waits for your approval before sending.',
+        },
+      ],
+    }
+  }
+  if (lower.includes('browser') || lower.includes('form')) {
+    return {
+      reply:
+        'Started a browser action for the renewal form and stopped before Submit for your OK.',
+      toolLines: [
+        {
+          tool: 'run_browser_action',
+          ok: true,
+          status: 'ok',
+          scope: 'jobs',
+          line: 'Started a browser action for the renewal form and stopped for your OK.',
+        },
+      ],
+    }
+  }
+  if (lower.includes('job') || lower.includes('run') || lower.includes('today') || lower.includes('status')) {
+    return {
+      reply:
+        'Checked your latest jobs: the Maple Bean site build is running and the form waits for your OK.',
+      toolLines: [
+        {
+          tool: 'check_job_status',
+          ok: true,
+          status: 'ok',
+          scope: 'jobs',
+          line: 'Checked job status: Maple Bean site build is running.',
+        },
+      ],
+    }
+  }
+  if (lower.includes('money') || lower.includes('spend') || lower.includes('cost')) {
+    return {
+      reply: 'Money guard: $0.02 spent this month, $4.98 left. Job limit $1.00.',
+      toolLines: [
+        {
+          tool: 'check_money_guard',
+          ok: true,
+          status: 'ok',
+          scope: 'read',
+          line: 'Money guard: $0.02 spent this month, $4.98 left. Job limit $1.00.',
+        },
+      ],
+    }
+  }
+  return {
+    reply: `I hear you. Nothing was started for that one in this demo talk (${conversationId.slice(0, 8)}).`,
+    toolLines: [],
+  }
+}
+
+function handleDemoAssistant(
+  method: string,
+  id: string | undefined,
+  sub: string | undefined,
+  subId: string | undefined,
+  payload: Payload,
+): unknown {
+  const slotInfo = (): AssistantSlotInfo => ({ ...demoAssistantSettings, slots: demoAssistantSettings.slots.map((row) => ({ ...row })) })
+  if (id === 'models' && !sub && method === 'GET') {
+    return slotInfo()
+  }
+  if (id === 'settings' && !sub) {
+    if (method === 'GET') return { ...demoAssistantSettings }
+    if (method === 'PUT') {
+      const nextSlot = payload.slot === 'local' ? 'local' : payload.slot === 'nexusroute' ? 'nexusroute' : demoAssistantSettings.slot
+      const nextPath = payload.local_model_path !== undefined ? String(payload.local_model_path || '') : demoAssistantSettings.local_model_path
+      const allow = payload.allow_member_keys !== undefined ? Boolean(payload.allow_member_keys) : demoAssistantSettings.allow_member_keys
+      const localInstalled = Boolean(nextPath.trim())
+      demoAssistantSettings = {
+        ...demoAssistantSettings,
+        active: nextSlot,
+        slot: nextSlot,
+        label: nextSlot === 'local' ? 'local model' : 'NexusRoute',
+        indicator: nextSlot === 'local' ? 'Thinking with local model' : 'Thinking with NexusRoute',
+        local_model_path: nextPath,
+        local_available: nextSlot === 'local' ? localInstalled : false,
+        local_model_installed: localInstalled,
+        allow_member_keys: allow,
+        slots: [
+          { value: 'nexusroute', label: 'NexusRoute', ready: true },
+          { value: 'local', label: 'local model', ready: localInstalled },
+        ],
+      }
+      return { ...demoAssistantSettings }
+    }
+  }
+  if (id === 'conversations' && !sub && method === 'GET') {
+    const items: AssistantConversationSummary[] = demoAssistantConversations.map((conversation) => ({
+      id: conversation.id,
+      user_id: conversation.user_id,
+      title: conversation.title,
+      message_count: conversation.messages.length,
+      last_line: conversation.messages[conversation.messages.length - 1]?.content || '',
+      created_at: conversation.created_at,
+      updated_at: conversation.updated_at,
+    }))
+    return { items, count: items.length }
+  }
+  if (id === 'conversations' && sub && !subId && method === 'GET') {
+    const conversation = demoAssistantConversations.find((row) => row.id === sub)
+    if (!conversation) notFound('conversation')
+    return conversation
+  }
+  if (id === 'conversations' && sub && subId === 'messages' && method === 'POST') {
+    const conversation = demoAssistantConversations.find((row) => row.id === sub)
+    if (!conversation) notFound('conversation')
+    return demoAssistantAnswer(conversation.id, String(payload.message || ''))
+  }
+  if (id === 'message' && sub && subId === 'assistant') {
+    // not a real path; handled below
+  }
+  if (id === 'message' && method === 'POST') {
+    const message = String(payload.message || '')
+    const requested = payload.conversation_id ? String(payload.conversation_id) : ''
+    const existing = demoAssistantConversations.find((row) => row.id === requested)
+    const conversation = existing || {
+      id: `aconv-demo-${Date.now()}`,
+      user_id: 'user-maya',
+      title: message.trim().slice(0, 60) || 'New talk',
+      created_at: nowIso(),
+      updated_at: nowIso(),
+      messages: [],
+    }
+    if (!existing) demoAssistantConversations = [conversation, ...demoAssistantConversations]
+    return demoAssistantAnswer(conversation.id, message)
+  }
+  if (id === 'keys' && !sub) {
+    if (method === 'GET') {
+      return {
+        items: demoAssistantKeys.map((key) => ({ ...key, usage: { ...(key.usage || { total: 0, last_minute: 0, last_day: 0 }) } })),
+        count: demoAssistantKeys.length,
+        all: true,
+        allow_member_keys: demoAssistantSettings.allow_member_keys,
+      }
+    }
+    if (method === 'POST') {
+      const name = String(payload.name || '').trim() || 'Demo key'
+      const scopes = Array.isArray(payload.scopes) ? payload.scopes.map((item) => String(item)) : ['chat', 'read']
+      const stamp = nowIso()
+      const fakeSecret = `nxk_demo_fake_secret_${Math.random().toString(36).slice(2, 10)}`
+      const key: AssistantKey = {
+        id: `nak_demo_${Date.now()}`,
+        user_id: 'user-maya',
+        account_label: 'Maya Chen',
+        name: `${name} (fake demo key)`,
+        prefix: fakeSecret.slice(0, 18),
+        masked_key: `${fakeSecret.slice(0, 18)}…`,
+        scopes,
+        requests_per_minute: Number(payload.requests_per_minute || 30),
+        requests_per_day: Number(payload.requests_per_day || 500),
+        created_at: stamp,
+        last_used_at: null,
+        revoked_at: stamp,
+        revoked: true,
+        active: false,
+        usage: { total: 0, last_minute: 0, last_day: 0 },
+        secret: fakeSecret,
+      }
+      demoAssistantKeys = [key, ...demoAssistantKeys]
+      return { ...key, secret: fakeSecret }
+    }
+  }
+  if (id === 'keys' && sub && subId === 'usage' && method === 'GET') {
+    const key = demoAssistantKeys.find((row) => row.id === sub)
+    if (!key) notFound('API key')
+    return demoAssistantUsage(key)
+  }
+  if (id === 'keys' && sub && !subId && (method === 'DELETE' || method === 'POST')) {
+    const key = demoAssistantKeys.find((row) => row.id === sub)
+    if (!key) notFound('API key')
+    if (method === 'POST') {
+      // POST /keys/{id}/revoke arrives with subId === 'revoke'.
+    }
+    key.revoked = true
+    key.active = false
+    key.revoked_at = key.revoked_at || nowIso()
+    return { ...key }
+  }
+  if (id === 'keys' && sub && subId === 'revoke' && method === 'POST') {
+    const key = demoAssistantKeys.find((row) => row.id === sub)
+    if (!key) notFound('API key')
+    key.revoked = true
+    key.active = false
+    key.revoked_at = key.revoked_at || nowIso()
+    return { ...key }
+  }
+  fail(`Demo mode does not include ${method} /assistant. Nothing was sent to a server.`)
+}
+
+function demoAssistantAnswer(conversationId: string, message: string): AssistantReply {
+  const conversation = demoAssistantConversations.find((row) => row.id === conversationId)
+  if (!conversation) notFound('conversation')
+  const stamp = nowIso()
+  const userMessage: AssistantMessage = {
+    id: Date.now(),
+    conversation_id: conversationId,
+    user_id: 'user-maya',
+    role: 'user',
+    content: message,
+    source: '',
+    tool_lines: [],
+    tools_used: [],
+    created_at: stamp,
+  }
+  const decided = demoAssistantReply(message, conversationId)
+  const assistantMessage: AssistantMessage = {
+    id: Date.now() + 1,
+    conversation_id: conversationId,
+    user_id: 'user-maya',
+    role: 'assistant',
+    content: decided.reply,
+    source: 'model',
+    tool_lines: decided.toolLines,
+    tools_used: decided.toolLines.map((line) => line.tool),
+    created_at: stamp,
+  }
+  conversation.messages = [...conversation.messages, userMessage, assistantMessage]
+  conversation.updated_at = stamp
+  if (conversation.title === 'New talk' && message.trim()) {
+    conversation.title = message.trim().slice(0, 60)
+  }
+  return {
+    conversation_id: conversationId,
+    reply: decided.reply,
+    message: assistantMessage,
+    tool_lines: decided.toolLines,
+    tools_used: assistantMessage.tools_used || [],
+    slot: demoAssistantSettings.slot,
+    slot_label: demoAssistantSettings.label,
+    source: 'model',
+    created_at: stamp,
+  }
+}
+
 function seedDemoBrowserActions(): BrowserActionJob[] {
   const now = Date.now()
   const iso = (daysAgo: number) => new Date(now - daysAgo * 86_400_000).toISOString()
@@ -5584,6 +6029,10 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
       state.businesses = recomputeBusinesses(state.businesses, state.calls)
       return undefined
     }
+  }
+
+  if (resource === 'assistant') {
+    return handleDemoAssistant(method, id, sub, subId, payload)
   }
 
   if (resource === 'browser-actions') {

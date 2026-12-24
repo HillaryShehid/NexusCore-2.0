@@ -48,6 +48,7 @@ RUN_KIND_LABELS = {
     "site_deploy": "Site publish",
     "custom_domain": "Custom domain",
     "web": "Web task",
+    "assistant": "Nexus assistant",
 }
 
 _JOB_KIND_MAP = {

@@ -38,6 +38,7 @@ from app.api.quotes import router as quotes_router
 from app.api.websites import router as websites_router
 from app.api.chat import router as chat_router
 from app.api.browser_actions import router as browser_actions_router
+from app.api.assistant import router as assistant_router
 from app.api.health import router as health_router
 from app.api.improvements import router as improvements_router
 from app.api.knowledge import router as knowledge_router
@@ -474,6 +475,7 @@ def create_app(
     app.include_router(runs_router, prefix="/api")
     app.include_router(improvements_router, prefix="/api")
     app.include_router(browser_actions_router, prefix="/api")
+    app.include_router(assistant_router, prefix="/api")
     app.include_router(websites_router, prefix="/api")
     app.include_router(finder_router, prefix="/api")
     app.include_router(built_sites_public_router)

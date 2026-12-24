@@ -20,6 +20,7 @@ import RouteFallback from './components/RouteFallback'
 
 // Every non-chat page is its own chunk. The chat home stays eager so its
 // first load never waits for another page's code.
+const AssistantPage = lazy(() => import('./pages/AssistantPage'))
 const OverviewPage = lazy(() => import('./pages/OverviewPage'))
 const RouterPage = lazy(() => import('./pages/RouterPage'))
 const CallsPage = lazy(() => import('./pages/CallsPage'))
@@ -273,6 +274,7 @@ export function AppLayout({
 /** The 19 workspace destinations plus the chat home, shared by real and /demo. */
 export const workspaceRoutes: RouteObject[] = [
   { index: true, element: <ChatHomePage /> },
+  { path: 'assistant', element: <AssistantPage /> },
   { path: 'overview', element: <OverviewPage /> },
   { path: 'router', element: <RouterPage /> },
   { path: 'calls', element: <CallsPage /> },

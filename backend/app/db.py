@@ -1351,6 +1351,66 @@ CREATE TABLE IF NOT EXISTS watch_items (
 
 CREATE INDEX IF NOT EXISTS idx_watch_items_user
     ON watch_items (user_id, id DESC);
+
+-- Nexus assistant API keys for other apps. The raw secret is shown once and
+-- only its SHA-256 hash and a short prefix are stored.
+CREATE TABLE IF NOT EXISTS nexus_api_keys (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    prefix TEXT NOT NULL,
+    key_hash TEXT NOT NULL UNIQUE,
+    scopes TEXT NOT NULL DEFAULT 'chat,read',
+    requests_per_minute INTEGER NOT NULL DEFAULT 30,
+    requests_per_day INTEGER NOT NULL DEFAULT 500,
+    created_at TEXT NOT NULL,
+    last_used_at TEXT,
+    revoked_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_nexus_api_keys_user
+    ON nexus_api_keys (user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS nexus_api_key_usage (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    key_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    scope TEXT NOT NULL DEFAULT '',
+    outcome TEXT NOT NULL DEFAULT 'ok',
+    detail TEXT NOT NULL DEFAULT '',
+    is_request INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_nexus_api_key_usage_key
+    ON nexus_api_key_usage (key_id, created_at DESC);
+
+-- Saved Nexus assistant conversations and their lines, including the plain
+-- tool lines shown under each answer.
+CREATE TABLE IF NOT EXISTS assistant_conversations (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_assistant_conversations_user
+    ON assistant_conversations (user_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS assistant_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    conversation_id TEXT NOT NULL REFERENCES assistant_conversations(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+    content TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT '',
+    tool_lines TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_assistant_messages_conversation
+    ON assistant_messages (conversation_id, id);
 """
 
 

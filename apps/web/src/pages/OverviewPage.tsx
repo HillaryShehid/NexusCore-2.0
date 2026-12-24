@@ -630,6 +630,24 @@ function OverviewPage() {
           </div>
         </article>
 
+        <article className="nx-tile nx-tile-assistant nx-tile-span-12">
+          <div className="nx-tile-top">
+            <div>
+              <p className="nx-tile-label">Nexus assistant</p>
+              <h2 className="nx-tile-title">Talk, remember, and start real work</h2>
+            </div>
+            <span className="nx-tile-tag">Own key for other apps</span>
+          </div>
+          <p className="nx-tile-foot">
+            Nexus remembers you, speaks in your Nexus voice and shows what it did
+            under each answer. Risky steps stop for your OK.
+          </p>
+          <Link className="nx-tile-link" to="/assistant" viewTransition={vt}>
+            Open Nexus assistant
+            <Icon name="arrow-right" size={15} />
+          </Link>
+        </article>
+
         <NexusActivityPanel />
       </section>
     </div>

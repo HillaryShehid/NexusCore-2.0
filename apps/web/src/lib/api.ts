@@ -4992,6 +4992,206 @@ export function saveBrowserActionSettings(
   })
 }
 
+export type AssistantToolLine = {
+  tool: string
+  ok: boolean
+  status: string
+  line: string
+  scope?: string
+}
+
+export type AssistantSlotOption = {
+  value: string
+  label: string
+  ready: boolean
+}
+
+export type AssistantSlotInfo = {
+  active: string
+  slot: string
+  label: string
+  indicator: string
+  local_model_path: string
+  local_available: boolean
+  local_model_installed: boolean
+  slots: AssistantSlotOption[]
+  allow_member_keys?: boolean
+}
+
+export type AssistantSettings = AssistantSlotInfo & {
+  slot: string
+  local_model_path: string
+  allow_member_keys: boolean
+}
+
+export type AssistantMessage = {
+  id: number
+  conversation_id?: string
+  user_id?: string
+  role: 'user' | 'assistant'
+  content: string
+  source?: string
+  tool_lines?: AssistantToolLine[]
+  tools_used?: string[]
+  created_at: string
+}
+
+export type AssistantConversationSummary = {
+  id: string
+  user_id?: string
+  title: string
+  message_count: number
+  last_line: string
+  created_at: string
+  updated_at: string
+}
+
+export type AssistantConversation = {
+  id: string
+  user_id?: string
+  title: string
+  created_at: string
+  updated_at: string
+  messages: AssistantMessage[]
+}
+
+export type AssistantReply = {
+  conversation_id: string
+  reply: string
+  message: AssistantMessage
+  tool_lines: AssistantToolLine[]
+  tools_used: string[]
+  slot: string
+  slot_label: string
+  source: string
+  created_at: string
+  key_id?: string
+  key_name?: string
+}
+
+export type AssistantKey = {
+  id: string
+  user_id: string
+  account_label?: string
+  name: string
+  prefix: string
+  masked_key: string
+  scopes: string[]
+  requests_per_minute: number
+  requests_per_day: number
+  created_at: string
+  last_used_at: string | null
+  revoked_at: string | null
+  revoked: boolean
+  active: boolean
+  secret?: string
+  usage?: {
+    total: number
+    last_minute: number
+    last_day: number
+  }
+}
+
+export type AssistantKeyList = {
+  items: AssistantKey[]
+  count: number
+  all: boolean
+  allow_member_keys: boolean
+}
+
+export type AssistantKeyUsage = {
+  key: AssistantKey
+  total: number
+  last_minute: number
+  last_day: number
+  recent: Array<{
+    id: number
+    key_id: string
+    user_id: string
+    scope: string
+    outcome: string
+    detail: string
+    is_request: number
+    created_at: string
+  }>
+}
+
+export function getAssistantModels(): Promise<AssistantSlotInfo> {
+  return request<AssistantSlotInfo>('/api/assistant/models')
+}
+
+export function listAssistantConversations(): Promise<{
+  items: AssistantConversationSummary[]
+  count: number
+}> {
+  return request('/api/assistant/conversations')
+}
+
+export function getAssistantConversation(
+  conversationId: string,
+): Promise<AssistantConversation> {
+  return request(`/api/assistant/conversations/${encodeURIComponent(conversationId)}`)
+}
+
+export function sendAssistantMessage(
+  message: string,
+  conversationId?: string | null,
+): Promise<AssistantReply> {
+  const body = JSON.stringify({ message })
+  const path = conversationId
+    ? `/api/assistant/conversations/${encodeURIComponent(conversationId)}/messages`
+    : '/api/assistant/message'
+  return request<AssistantReply>(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body,
+  })
+}
+
+export function getAssistantSettings(): Promise<AssistantSettings> {
+  return request<AssistantSettings>('/api/assistant/settings')
+}
+
+export function saveAssistantSettings(
+  input: Partial<Pick<AssistantSettings, 'slot' | 'local_model_path' | 'allow_member_keys'>>,
+): Promise<AssistantSettings> {
+  return request<AssistantSettings>('/api/assistant/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+}
+
+export function listAssistantKeys(): Promise<AssistantKeyList> {
+  return request<AssistantKeyList>('/api/assistant/keys')
+}
+
+export function createAssistantKey(input: {
+  name: string
+  scopes: string[]
+  requests_per_minute?: number
+  requests_per_day?: number
+}): Promise<AssistantKey> {
+  return request<AssistantKey>('/api/assistant/keys', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+}
+
+export function revokeAssistantKey(keyId: string): Promise<AssistantKey> {
+  return request<AssistantKey>(
+    `/api/assistant/keys/${encodeURIComponent(keyId)}/revoke`,
+    { method: 'POST' },
+  )
+}
+
+export function getAssistantKeyUsage(keyId: string): Promise<AssistantKeyUsage> {
+  return request<AssistantKeyUsage>(
+    `/api/assistant/keys/${encodeURIComponent(keyId)}/usage`,
+  )
+}
+
 export function markNexusActivitySeen(): Promise<{ ok: boolean; seen: number }> {
   return request<{ ok: boolean; seen: number }>('/api/autonomy/activity/seen', {
     method: 'POST',

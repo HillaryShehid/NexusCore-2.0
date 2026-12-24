@@ -15,6 +15,13 @@ export const chatPage: PageDef = {
   description: 'Talk to Nexus full width. The conversation is the home screen.',
 }
 
+export const assistantPage: PageDef = {
+  label: 'Nexus assistant',
+  path: '/assistant',
+  icon: 'nexus',
+  description: 'Talk with Nexus, see what it did, and manage keys for other apps.',
+}
+
 export const overviewPage: PageDef = {
   label: 'Overview',
   path: '/overview',
@@ -156,7 +163,7 @@ export const helpPage: PageDef = {
 }
 
 /** Overview and NexusRoute sit in the rail's Workspace group. */
-export const workspacePages: PageDef[] = [overviewPage, routerPage]
+export const workspacePages: PageDef[] = [assistantPage, overviewPage, routerPage]
 
 /** Rail groups below Workspace. */
 export const railGroups: { label: string; items: PageDef[] }[] = [
@@ -172,6 +179,7 @@ export const railGroups: { label: string; items: PageDef[] }[] = [
 
 /** Every workspace page. Chat is the home screen, not a rail group page. */
 export const livePages: PageDef[] = [
+  assistantPage,
   overviewPage,
   routerPage,
   callsPage,
@@ -205,7 +213,7 @@ export const mobilePages: PageDef[] = [
 
 /** Groups shown in the phone More sheet, without repeating the tab pages. */
 export const moreGroups: { label: string; items: PageDef[] }[] = [
-  { label: 'Workspace', items: [routerPage] },
+  { label: 'Workspace', items: [assistantPage, routerPage] },
   { label: 'Operations', items: [teamChatPage, teamPage, leaderboardPage] },
   { label: 'Build', items: [pipelinePage, builderPage, researchPage, websitesPage, businessPage] },
   { label: 'Money', items: [paymentsPage, partnersPage] },
