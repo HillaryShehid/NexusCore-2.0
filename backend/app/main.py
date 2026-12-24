@@ -293,13 +293,23 @@ async def lifespan(app: FastAPI):
     stop_long_jobs = threading.Event()
     if database_ready and os.environ.get("NEXUS_LONG_JOB_WORKER", "1") != "0":
         try:
+            from app.services.clone_workers import CloneWorkerStore
             from app.services.long_job_worker import run_long_job_worker
             from app.services.long_jobs import LongJobStore
 
-            recovered = LongJobStore(settings.database_path).recover_on_startup()
+            job_store = LongJobStore(settings.database_path)
+            recovered = job_store.recover_on_startup()
             if recovered:
                 logger.info(
                     "Recovered %s long job(s) as paused after startup.", recovered
+                )
+            cleaned_clones = CloneWorkerStore(
+                settings.database_path
+            ).recover_on_startup(job_store=job_store)
+            if cleaned_clones:
+                logger.info(
+                    "Cleaned %s clone worker(s) left by the previous run.",
+                    cleaned_clones,
                 )
             threading.Thread(
                 target=run_long_job_worker,

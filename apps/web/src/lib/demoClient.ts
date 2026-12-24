@@ -46,6 +46,9 @@ import type {
   LeaderboardPeriod,
   LeaderboardRow,
   LedgerEntry,
+  CloneWorker,
+  CloneWorkerList,
+  CloneWorkerSettings,
   LongJob,
   LongJobList,
   LongJobSettings,
@@ -118,6 +121,9 @@ let demoWatchSeq = 1
 let demoLessons: SiteLesson[] = []
 let demoLessonSeq = 1
 let demoJobs: LongJob[] = seedDemoJobs()
+let demoCloneWorkersEnabled = true
+let demoCloneWorkersCap = 3
+let demoClones: CloneWorker[] = seedDemoClones()
 
 export function resetDemoState(): void {
   state = createDemoState()
@@ -141,6 +147,9 @@ export function resetDemoState(): void {
   demoLessons = []
   demoLessonSeq = 1
   demoJobs = seedDemoJobs()
+  demoCloneWorkersEnabled = true
+  demoCloneWorkersCap = 3
+  demoClones = seedDemoClones()
 }
 
 function seedDemoApiKeys(): RouterApiKey[] {
@@ -2894,6 +2903,94 @@ function seedDemoJobs(): LongJob[] {
   ]
 }
 
+function seedDemoClones(): CloneWorker[] {
+  const now = Date.now()
+  const iso = (secondsAgo: number) => new Date(now - secondsAgo * 1000).toISOString()
+  const finishLine =
+    'Finish when this one job finishes or fails, the budget runs out, or the lease expires.'
+  const activeAt = iso(125)
+  return [
+    {
+      id: 'clone-demo-active',
+      user_id: 'user-maya',
+      owner_id: 'user-maya',
+      account_label: 'Maya Chen',
+      job_id: 'job-demo-running',
+      job_name: 'Willow & Stone homepage refresh',
+      scope: 'site_build:job-demo-running',
+      status: 'running',
+      outcome: '',
+      state_label: 'Running',
+      active: true,
+      finish_line: finishLine,
+      budget_cents: 100,
+      budget_used_cents: 3,
+      budget_line: '$0.03 of $1.00',
+      result_line: '',
+      worker_id: 'demo-clone-active',
+      lease_expires_at: new Date(now + 90_000).toISOString(),
+      created_at: activeAt,
+      started_at: activeAt,
+      finished_at: null,
+      deleted_at: null,
+      updated_at: iso(5),
+      elapsed_seconds: 125,
+    },
+    {
+      id: 'clone-demo-finished',
+      user_id: 'user-maya',
+      owner_id: 'user-maya',
+      account_label: 'Maya Chen',
+      job_id: 'job-demo-outreach',
+      job_name: 'Outreach batch (3 businesses)',
+      scope: 'site_build:job-demo-outreach',
+      status: 'deleted',
+      outcome: 'finished',
+      state_label: 'Finished',
+      active: false,
+      finish_line: finishLine,
+      budget_cents: 100,
+      budget_used_cents: 2,
+      budget_line: '$0.02 of $1.00',
+      result_line: 'Finished 3 of 3 steps.',
+      worker_id: 'demo-clone-2',
+      lease_expires_at: null,
+      created_at: iso(400),
+      started_at: iso(400),
+      finished_at: iso(320),
+      deleted_at: iso(320),
+      updated_at: iso(320),
+      elapsed_seconds: 80,
+    },
+    {
+      id: 'clone-demo-budget',
+      user_id: 'user-maya',
+      owner_id: 'user-maya',
+      account_label: 'Maya Chen',
+      job_id: 'job-demo-site',
+      job_name: 'Cedar House Bakery site',
+      scope: 'site_build:job-demo-site',
+      status: 'deleted',
+      outcome: 'budget',
+      state_label: 'Budget reached',
+      active: false,
+      finish_line: finishLine,
+      budget_cents: 100,
+      budget_used_cents: 100,
+      budget_line: '$1.00 of $1.00',
+      result_line: 'Budget ran out after 2 of 5 steps. The job is paused.',
+      worker_id: 'demo-clone-3',
+      lease_expires_at: null,
+      created_at: iso(900),
+      started_at: iso(900),
+      finished_at: iso(840),
+      deleted_at: iso(840),
+      updated_at: iso(840),
+      elapsed_seconds: 60,
+    },
+  ]
+}
+
 function refreshDemoJobLabels(job: LongJob): void {
   if (job.status === 'finished') {
     job.state_label = 'Finished'
@@ -2935,6 +3032,68 @@ function handleDemoJobs(
   query: URLSearchParams,
   payload: Payload,
 ): unknown {
+  if (id === 'clones') {
+    const cloneSettings = (): CloneWorkerSettings => ({
+      enabled: demoCloneWorkersEnabled,
+      cap: demoCloneWorkersCap,
+    })
+    if (!sub && method === 'GET') {
+      const active = demoClones
+        .filter((item) => item.status === 'running' || item.status === 'created')
+        .map((item) => clone(item))
+      const recent = demoClones
+        .filter((item) => item.status !== 'running' && item.status !== 'created')
+        .map((item) => clone(item))
+      const list: CloneWorkerList = {
+        items: [...active, ...recent],
+        active,
+        recent,
+        count: active.length,
+        active_count: active.length,
+        recent_count: recent.length,
+        total: active.length + recent.length,
+        all: false,
+        settings: cloneSettings(),
+      }
+      return list
+    }
+    if (sub === 'settings' && !subId) {
+      if (method === 'GET') return cloneSettings()
+      if (method === 'PUT') {
+        demoCloneWorkersEnabled = payload.enabled !== false
+        const cap = Number(payload.cap)
+        demoCloneWorkersCap = Number.isFinite(cap)
+          ? Math.max(1, Math.min(6, Math.round(cap)))
+          : demoCloneWorkersCap
+        return cloneSettings()
+      }
+    }
+    const found = sub ? demoClones.find((item) => item.id === sub) : undefined
+    if (!found) notFound('clone')
+    if (!subId && method === 'GET') return clone(found)
+    if (subId === 'kill' && method === 'POST') {
+      if (found.status === 'running' || found.status === 'created') {
+        const stamp = nowIso()
+        found.status = 'deleted'
+        found.outcome = 'killed'
+        found.state_label = 'Killed'
+        found.active = false
+        found.result_line = 'Killed by owner. The job is paused and can be resumed.'
+        found.finished_at = stamp
+        found.deleted_at = stamp
+        found.updated_at = stamp
+        found.lease_expires_at = null
+        const job = demoJobs.find((item) => item.id === found.job_id)
+        if (job) {
+          job.status = 'paused'
+          job.stop_requested = true
+          job.next_attempt_at = null
+          refreshDemoJobLabels(job)
+        }
+      }
+      return clone(found)
+    }
+  }
   if (id === 'settings' && !sub) {
     const setting = (): LongJobSettings => ({
       run_in_background: demoBackgroundJobsEnabled,

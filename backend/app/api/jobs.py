@@ -15,6 +15,12 @@ from pydantic import BaseModel, Field
 
 from app.api.auth import AuthUser, get_current_user
 from app.core.config import settings
+from app.services.clone_workers import (
+    DEFAULT_CAP,
+    MAX_CAP,
+    MIN_CAP,
+    CloneWorkerStore,
+)
 from app.services.long_jobs import KINDS, LongJobStore, active_job_ids
 from app.services.long_job_runners import start_job_runner
 from app.services.researcher_store import ResearcherStore
@@ -27,8 +33,17 @@ def _store_for(path: str) -> LongJobStore:
     return LongJobStore(path)
 
 
+@lru_cache(maxsize=4)
+def _clone_store_for(path: str) -> CloneWorkerStore:
+    return CloneWorkerStore(path)
+
+
 def get_long_job_store() -> LongJobStore:
     return _store_for(settings.database_path)
+
+
+def get_clone_worker_store() -> CloneWorkerStore:
+    return _clone_store_for(settings.database_path)
 
 
 class CreateJobIn(BaseModel):
@@ -47,6 +62,16 @@ class BackgroundSettingIn(BaseModel):
 
 class BackgroundSettingOut(BaseModel):
     run_in_background: bool
+
+
+class CloneSettingsIn(BaseModel):
+    enabled: bool = True
+    cap: int = Field(default=DEFAULT_CAP, ge=MIN_CAP, le=MAX_CAP)
+
+
+class CloneSettingsOut(BaseModel):
+    enabled: bool
+    cap: int
 
 
 def _serialize_list(
@@ -134,6 +159,81 @@ def create_job(
         app=request.app,
     )
     return store.get_job(job["id"], user.id) or job
+
+
+@router.get("/clones/settings", response_model=CloneSettingsOut)
+def get_clone_settings(
+    store: CloneWorkerStore = Depends(get_clone_worker_store),
+    user: AuthUser = Depends(get_current_user),
+) -> CloneSettingsOut:
+    return CloneSettingsOut(**store.settings())
+
+
+@router.put("/clones/settings", response_model=CloneSettingsOut)
+def save_clone_settings(
+    payload: CloneSettingsIn,
+    store: CloneWorkerStore = Depends(get_clone_worker_store),
+    user: AuthUser = Depends(get_current_user),
+) -> CloneSettingsOut:
+    if not user.is_admin:
+        raise HTTPException(
+            status_code=403, detail="Only the owner can change clone worker settings."
+        )
+    return CloneSettingsOut(
+        **store.set_settings(enabled=payload.enabled, cap=payload.cap)
+    )
+
+
+@router.get("/clones")
+def list_clone_workers(
+    store: CloneWorkerStore = Depends(get_clone_worker_store),
+    job_store: LongJobStore = Depends(get_long_job_store),
+    user: AuthUser = Depends(get_current_user),
+) -> dict[str, Any]:
+    store.recover_stale(job_store=job_store, active_ids=active_job_ids())
+    return store.list_clones(user.id, include_all=bool(user.is_admin))
+
+
+@router.get("/clones/{clone_id}")
+def get_clone_worker(
+    clone_id: str,
+    store: CloneWorkerStore = Depends(get_clone_worker_store),
+    job_store: LongJobStore = Depends(get_long_job_store),
+    user: AuthUser = Depends(get_current_user),
+) -> dict[str, Any]:
+    store.recover_stale(job_store=job_store, active_ids=active_job_ids())
+    clone = store.get_clone(
+        clone_id,
+        user_id=user.id,
+        include_all=bool(user.is_admin),
+        include_steps=True,
+    )
+    if clone is None:
+        raise HTTPException(status_code=404, detail="That clone is not in your account.")
+    return clone
+
+
+@router.post("/clones/{clone_id}/kill")
+def kill_clone_worker(
+    clone_id: str,
+    store: CloneWorkerStore = Depends(get_clone_worker_store),
+    job_store: LongJobStore = Depends(get_long_job_store),
+    user: AuthUser = Depends(get_current_user),
+) -> dict[str, Any]:
+    clone = store.kill_clone(
+        clone_id,
+        user_id=user.id,
+        include_all=bool(user.is_admin),
+        job_store=job_store,
+    )
+    if clone is None:
+        raise HTTPException(status_code=404, detail="That clone is not in your account.")
+    job = (
+        job_store.get_job(str(clone.get("job_id") or ""), include_all=True)
+        if clone.get("job_id")
+        else None
+    )
+    return {**clone, "job": job}
 
 
 @router.get("/settings", response_model=BackgroundSettingOut)
@@ -241,4 +341,4 @@ def delete_job(
     return Response(status_code=204)
 
 
-__all__ = ["get_long_job_store", "router"]
+__all__ = ["get_clone_worker_store", "get_long_job_store", "router"]

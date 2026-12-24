@@ -4463,6 +4463,90 @@ export function saveLongJobSettings(
   })
 }
 
+export type CloneWorkerSettings = {
+  enabled: boolean
+  cap: number
+}
+
+export type CloneWorkerStep = {
+  index: number
+  key: string
+  status: string
+  summary: string
+  started_at: string | null
+  finished_at: string | null
+}
+
+export type CloneWorker = {
+  id: string
+  user_id: string
+  owner_id: string
+  account_label: string
+  job_id: string
+  job_name: string
+  scope: string
+  status: 'created' | 'running' | 'finished' | 'failed' | 'deleted'
+  outcome: string
+  state_label: string
+  active: boolean
+  finish_line: string
+  budget_cents: number
+  budget_used_cents: number
+  budget_line: string
+  result_line: string
+  worker_id: string
+  lease_expires_at: string | null
+  created_at: string | null
+  started_at: string | null
+  finished_at: string | null
+  deleted_at: string | null
+  updated_at: string | null
+  elapsed_seconds: number
+  steps?: CloneWorkerStep[]
+}
+
+export type CloneWorkerList = {
+  items: CloneWorker[]
+  active: CloneWorker[]
+  recent: CloneWorker[]
+  count: number
+  active_count: number
+  recent_count: number
+  total: number
+  all: boolean
+  settings: CloneWorkerSettings
+}
+
+export function listCloneWorkers(): Promise<CloneWorkerList> {
+  return request<CloneWorkerList>('/api/jobs/clones')
+}
+
+export function getCloneWorker(cloneId: string): Promise<CloneWorker> {
+  return request<CloneWorker>(`/api/jobs/clones/${encodeURIComponent(cloneId)}`)
+}
+
+export function killCloneWorker(cloneId: string): Promise<CloneWorker> {
+  return request<CloneWorker>(
+    `/api/jobs/clones/${encodeURIComponent(cloneId)}/kill`,
+    { method: 'POST' },
+  )
+}
+
+export function getCloneWorkerSettings(): Promise<CloneWorkerSettings> {
+  return request<CloneWorkerSettings>('/api/jobs/clones/settings')
+}
+
+export function saveCloneWorkerSettings(
+  enabled: boolean,
+  cap: number,
+): Promise<CloneWorkerSettings> {
+  return request<CloneWorkerSettings>('/api/jobs/clones/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled, cap }),
+  })
+}
+
 export function markNexusActivitySeen(): Promise<{ ok: boolean; seen: number }> {
   return request<{ ok: boolean; seen: number }>('/api/autonomy/activity/seen', {
     method: 'POST',

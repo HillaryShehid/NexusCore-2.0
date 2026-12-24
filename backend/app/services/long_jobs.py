@@ -90,6 +90,10 @@ class TemporaryStepError(RuntimeError):
     """A failure a later retry can recover from, such as a timeout."""
 
 
+class StepPausedError(RuntimeError):
+    """Stop the job as Paused without failing its next step, such as a budget stop."""
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -494,9 +498,16 @@ class LongJobStore:
         worker_id: str,
         lease_seconds: float = LEASE_SECONDS,
         now: str | datetime | None = None,
+        kinds: tuple[str, ...] | None = None,
     ) -> dict[str, Any] | None:
         """Atomically claim one ready job. Never two jobs for one account."""
         timestamp = _iso(now) if isinstance(now, datetime) else (now or _now())
+        kind_clause = ""
+        params: list[Any] = [timestamp]
+        if kinds:
+            placeholders = ", ".join("?" for _ in kinds)
+            kind_clause = f" AND kind IN ({placeholders})"
+            params.extend(kinds)
         with closing(connect(self.path)) as connection:
             rows = connection.execute(
                 "SELECT id, user_id FROM long_jobs"
@@ -504,8 +515,9 @@ class LongJobStore:
                 " AND (status IN ('running', 'paused'))"
                 " AND (worker_id IS NULL OR worker_id = ''"
                 " OR lease_expires_at IS NULL OR lease_expires_at < ?)"
-                " ORDER BY updated_at ASC, created_at ASC, id ASC LIMIT 25",
-                (timestamp,),
+                + kind_clause
+                + " ORDER BY updated_at ASC, created_at ASC, id ASC LIMIT 25",
+                tuple(params),
             ).fetchall()
         for row in rows:
             job_id = str(row["id"])
@@ -516,6 +528,8 @@ class LongJobStore:
             # (paused with no retry time) are never picked up in a loop.
             job = self.get_job(job_id)
             if job is None or job["status"] not in {"running", "paused"}:
+                continue
+            if kinds and job["kind"] not in kinds:
                 continue
             if job["stop_requested"]:
                 continue
@@ -1199,11 +1213,13 @@ class _LeaseKeeper:
         *,
         lease_seconds: float,
         renew_interval: float | None = None,
+        lease_hook: Callable[[], bool] | None = None,
     ) -> None:
         self.store = store
         self.job_id = job_id
         self.token = token
         self.lease_seconds = lease_seconds
+        self.lease_hook = lease_hook
         self.interval = max(
             0.1,
             float(renew_interval)
@@ -1223,6 +1239,8 @@ class _LeaseKeeper:
                     if not self.store.renew_lease(
                         self.job_id, self.token, lease_seconds=self.lease_seconds
                     ):
+                        return
+                    if self.lease_hook is not None and not self.lease_hook():
                         return
                 except Exception:  # noqa: BLE001 - a short DB hiccup gets another try
                     continue
@@ -1255,6 +1273,7 @@ def run_job(
     retry_base_seconds: float = RETRY_BASE_SECONDS,
     retry_max_seconds: float = RETRY_MAX_SECONDS,
     require_background: bool = True,
+    lease_hook: Callable[[], bool] | None = None,
 ) -> dict[str, Any] | None:
     """Run unfinished steps in order under a claim and a renewed lease.
 
@@ -1311,6 +1330,7 @@ def run_job(
                 token,
                 lease_seconds=lease_seconds,
                 renew_interval=renew_interval,
+                lease_hook=lease_hook,
             )
             keeper.start()
             try:
@@ -1322,6 +1342,12 @@ def run_job(
                     # Stop was requested during this step. Keep it paused.
                     store.release_lease(job_id, token)
                     return fresh
+                if isinstance(exc, StepPausedError):
+                    # A budget or scope stop keeps the next step pending so a
+                    # later resume can try it again.
+                    store.pause_job(job_id, user_id, error=plain_error(exc))
+                    store.release_lease(job_id, token)
+                    return store.get_job(job_id, user_id)
                 temporary = is_temporary_error(exc)
                 used = int(row.get("attempts") or 0) + 1
                 plain = plain_error(exc)
@@ -1448,6 +1474,7 @@ __all__ = [
     "MAX_TEMPORARY_ATTEMPTS",
     "RETRY_BASE_SECONDS",
     "RETRY_MAX_SECONDS",
+    "StepPausedError",
     "TemporaryStepError",
     "active_job_ids",
     "has_active_thread",

@@ -107,11 +107,25 @@ def run_long_job_worker(
     """Poll for ready jobs until the app shuts down. No browser is needed."""
     name = worker_id or f"worker-{uuid4().hex[:8]}"
     store: LongJobStore | None = None
+    clone_store = None
     while not stop.is_set():
         try:
             # Create the store once so an idle check does not rerun schema DDL.
             if store is None:
                 store = LongJobStore(database_path)
+            from app.services.clone_workers import spawn_clone_workers
+
+            if clone_store is None:
+                from app.services.clone_workers import CloneWorkerStore
+
+                clone_store = CloneWorkerStore(database_path)
+            spawn_clone_workers(
+                database_path,
+                app=app,
+                lease_seconds=lease_seconds,
+                worker_id=name,
+                store=clone_store,
+            )
             process_long_jobs_once(
                 database_path,
                 app=app,

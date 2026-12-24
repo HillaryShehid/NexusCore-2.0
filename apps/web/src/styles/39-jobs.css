@@ -333,3 +333,146 @@
 .lite-mode .jobs-background-dot {
   box-shadow: none;
 }
+
+/* Owner-only clone workers panel beside the Builder jobs list. */
+.clone-workers-panel {
+  border-color: rgba(15, 118, 110, 0.2);
+}
+
+.clone-workers-settings {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin-top: 10px;
+}
+
+.clone-workers-toggle {
+  margin: 0;
+}
+
+.clone-workers-cap-label {
+  color: #365656;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.clone-workers-cap {
+  background: #ffffff;
+  border: 1px solid rgba(15, 118, 110, 0.3);
+  border-radius: 10px;
+  color: #0f5f58;
+  font: inherit;
+  font-size: 0.86rem;
+  min-height: 38px;
+  padding: 6px 10px;
+}
+
+.clone-workers-subtitle {
+  color: var(--text, #102a2a);
+  font-size: 0.9rem;
+  font-weight: 700;
+  margin: 16px 0 6px;
+}
+
+.clone-workers-list {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.clone-worker-row {
+  background: rgba(15, 118, 110, 0.04);
+  border: 1px solid rgba(15, 118, 110, 0.18);
+  border-radius: 12px;
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 10px 12px;
+}
+
+.clone-worker-line {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.clone-worker-job {
+  color: var(--text, #102a2a);
+  flex: 1 1 160px;
+  font-weight: 650;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.clone-worker-state {
+  background: rgba(15, 118, 110, 0.12);
+  border-radius: 999px;
+  color: #0f5f58;
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  width: fit-content;
+}
+
+.clone-worker-meta {
+  color: #365656;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+  gap: 3px 12px;
+  line-height: 1.4;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.clone-worker-finish,
+.clone-worker-result {
+  color: #5a7472;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.clone-worker-result {
+  color: #0b5f58;
+  font-weight: 600;
+}
+
+.clone-worker-row .jobs-action {
+  justify-self: start;
+  margin-top: 3px;
+}
+
+@media (max-width: 480px) {
+  .clone-workers-settings {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .clone-worker-row {
+    padding: 10px;
+  }
+
+  .clone-worker-row .jobs-action {
+    justify-self: stretch;
+    min-height: 44px;
+  }
+}
+
+/* Lite mode keeps clones plain: no tinted boxes or heavy pills. */
+.lite-mode .clone-worker-row,
+.lite-mode .clone-worker-state,
+.lite-mode .clone-workers-cap {
+  background: transparent;
+  border-color: #c7d5d3;
+}
+
+.lite-mode .clone-workers-panel {
+  border-color: #c7d5d3;
+}

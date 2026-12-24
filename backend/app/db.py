@@ -1050,6 +1050,60 @@ CREATE TABLE IF NOT EXISTS long_job_artifacts (
     PRIMARY KEY (job_id, artifact_key)
 );
 
+-- Short-lived clone workers. Each clone claims one Builder job with a budget
+-- and a finish line, then marks itself deleted and removes its step rows.
+CREATE TABLE IF NOT EXISTS clone_workers (
+    id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL DEFAULT '',
+    job_id TEXT NOT NULL DEFAULT '',
+    job_name TEXT NOT NULL DEFAULT '',
+    account_label TEXT NOT NULL DEFAULT '',
+    scope TEXT NOT NULL DEFAULT 'site_build',
+    status TEXT NOT NULL DEFAULT 'created'
+        CHECK (status IN ('created', 'running', 'finished', 'failed', 'deleted')),
+    outcome TEXT NOT NULL DEFAULT '',
+    finish_line TEXT NOT NULL DEFAULT '',
+    budget_cents INTEGER NOT NULL DEFAULT 0,
+    budget_used_cents INTEGER NOT NULL DEFAULT 0,
+    money_job_id INTEGER,
+    result_line TEXT NOT NULL DEFAULT '',
+    worker_id TEXT NOT NULL DEFAULT '',
+    lease_token TEXT NOT NULL DEFAULT '',
+    lease_expires_at TEXT,
+    created_at TEXT NOT NULL,
+    started_at TEXT,
+    finished_at TEXT,
+    deleted_at TEXT,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_clone_workers_status_updated
+    ON clone_workers (status, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_clone_workers_owner_updated
+    ON clone_workers (owner_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_clone_workers_job
+    ON clone_workers (job_id, status);
+
+-- Small ephemeral step records owned by one clone. The clone deletes these
+-- rows when it marks itself deleted.
+CREATE TABLE IF NOT EXISTS clone_worker_steps (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    clone_id TEXT NOT NULL REFERENCES clone_workers(id) ON DELETE CASCADE,
+    job_id TEXT NOT NULL DEFAULT '',
+    step_index INTEGER NOT NULL DEFAULT 0,
+    step_key TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'running', 'done', 'failed')),
+    summary TEXT NOT NULL DEFAULT '',
+    started_at TEXT,
+    finished_at TEXT,
+    updated_at TEXT NOT NULL,
+    UNIQUE (clone_id, step_index)
+);
+
+CREATE INDEX IF NOT EXISTS idx_clone_worker_steps_clone
+    ON clone_worker_steps (clone_id, step_index ASC);
+
 -- Autonomous 15-minute pass log. Each row is a short digest the owner can read
 -- in Nexus: what was checked, what Nexus did, and what still needs the owner.
 CREATE TABLE IF NOT EXISTS nexus_passes (
