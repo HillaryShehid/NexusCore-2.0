@@ -11,6 +11,7 @@ retried with backoff; a real failure pauses the job with a plain reason.
 from __future__ import annotations
 
 import json
+import logging
 import threading
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
@@ -1274,11 +1275,17 @@ def run_job(
     retry_max_seconds: float = RETRY_MAX_SECONDS,
     require_background: bool = True,
     lease_hook: Callable[[], bool] | None = None,
+    run_kind: str | None = None,
+    is_clone: bool = False,
+    clone_id: str = "",
+    job_ref: str | None = None,
+    run_cost_estimate_cents: int | None = None,
 ) -> dict[str, Any] | None:
     """Run unfinished steps in order under a claim and a renewed lease.
 
     Finished steps are never repeated. Stop pauses after the current step. A
     temporary failure backs off and retries; a real failure pauses the job.
+    Every run writes one bounded record to the run log.
     """
     store = LongJobStore(database_path)
     token = lease_token or ""
@@ -1295,11 +1302,57 @@ def run_job(
         token = str(claimed.get("_lease_token") or "")
     if track_active:
         mark_active(job_id)
+    run_log_id: str | None = None
+    run_log_store = None
+    run_lessons: list[dict[str, Any]] = []
     try:
+        job_for_lessons = store.get_job(job_id, user_id)
+        if job_for_lessons is not None:
+            from app.services.run_log import (
+                RunLessonStore,
+                RunLogStore,
+                estimate_for_job,
+                kind_for_job,
+                normalize_kind,
+            )
+
+            base_kind = kind_for_job(job_for_lessons.get("kind"))
+            run_log_store = RunLogStore(database_path)
+            resolved_kind = "clone" if is_clone else normalize_kind(run_kind or base_kind)
+            estimate = (
+                run_cost_estimate_cents
+                if run_cost_estimate_cents is not None
+                else estimate_for_job(resolved_kind, job_for_lessons, is_clone=is_clone)
+            )
+            run_log_id = run_log_store.start_run(
+                user_id,
+                resolved_kind,
+                job_ref=job_ref or job_id,
+                title=str(
+                    job_for_lessons.get("name")
+                    or job_for_lessons.get("customer")
+                    or resolved_kind
+                ),
+                is_clone=is_clone,
+                clone_id=clone_id,
+                cost_estimate_cents=estimate,
+            )
+            # Site builds get their lessons inside the draft prompt through the
+            # existing SiteLessonStore path. Other kinds get them before start.
+            if base_kind != "site_build":
+                run_lessons = RunLessonStore(database_path).relevant_lessons(
+                    user_id, base_kind, limit=3, mark_used=True
+                )
         while True:
             job = store.get_job(job_id, user_id)
             if job is None:
                 return None
+            if run_lessons:
+                job["run_lessons"] = run_lessons
+                job["meta"] = {
+                    **(job.get("meta") or {}),
+                    "run_lessons": run_lessons,
+                }
             if job["status"] != "running" or job.get("stop_requested"):
                 store.release_lease(job_id, token)
                 return store.get_job(job_id, user_id)
@@ -1392,6 +1445,29 @@ def run_job(
         store.release_lease(job_id, token)
         if track_active:
             unmark_active(job_id)
+        if run_log_id and run_log_store is not None:
+            try:
+                from app.services.run_log import (
+                    kind_for_job,
+                    outcome_for_job,
+                    steps_from_job,
+                )
+
+                final_job = store.get_job(job_id, user_id)
+                final_outcome, final_error = outcome_for_job(final_job)
+                run_log_store.finish_run(
+                    run_log_id,
+                    outcome=final_outcome,
+                    steps=steps_from_job(final_job),
+                    error=final_error,
+                    lesson_kind=(
+                        kind_for_job(final_job.get("kind")) if final_job else None
+                    ),
+                )
+            except Exception:  # noqa: BLE001 - a run log error must not undo a job
+                logging.getLogger("nexuscore.long_jobs").exception(
+                    "Could not finish the run log row for job %s.", job_id
+                )
 
 
 def start_job_thread(

@@ -133,9 +133,9 @@ def build_site_review(
 
 
 def lesson_prompt_block(lessons: list[dict[str, Any]]) -> str:
-    """Turn up to three lessons into short instructions for the model."""
+    """Turn up to six lessons into short instructions for the model."""
     lines: list[str] = []
-    for row in (lessons or [])[:LESSON_LIMIT]:
+    for row in (lessons or [])[: LESSON_LIMIT * 2]:
         text = _one_line(row.get("lesson"), LESSON_PROMPT_LIMIT)
         if text:
             lines.append(f"- {text}")
@@ -252,7 +252,7 @@ class SiteLessonStore:
         site_type_key: str = "",
         limit: int = LESSON_LIMIT,
     ) -> list[dict[str, Any]]:
-        """The newest lessons for this customer or this site type, capped at 3."""
+        """Newest site rejection lessons (max 3) plus run-review lessons (max 3)."""
         customer = _clean(customer_key, 160).lower()
         site_type = _clean(site_type_key, 80).lower()
         clauses: list[str] = []
@@ -263,21 +263,39 @@ class SiteLessonStore:
         if site_type:
             clauses.append("(site_type_key <> '' AND site_type_key = ?)")
             params.append(site_type)
-        if not clauses:
-            return []
         capped = max(1, min(int(limit), LESSON_LIMIT))
-        params.append(capped)
-        with closing(connect(self.path)) as connection:
-            rows = connection.execute(
-                "SELECT id, user_id, site_id, site_name, customer, customer_key,"
-                " site_type, site_type_key, guide_passed, guide_json,"
-                " guide_missing_json, lesson, day, created_at"
-                " FROM site_lessons WHERE user_id = ? AND ("
-                + " OR ".join(clauses)
-                + ") ORDER BY id DESC LIMIT ?",
-                tuple(params),
-            ).fetchall()
-        return [_lesson_row(row) for row in rows]
+        site_rows: list[dict[str, Any]] = []
+        if clauses:
+            params.append(capped)
+            with closing(connect(self.path)) as connection:
+                rows = connection.execute(
+                    "SELECT id, user_id, site_id, site_name, customer, customer_key,"
+                    " site_type, site_type_key, guide_passed, guide_json,"
+                    " guide_missing_json, lesson, day, created_at"
+                    " FROM site_lessons WHERE user_id = ? AND ("
+                    + " OR ".join(clauses)
+                    + ") ORDER BY id DESC LIMIT ?",
+                    tuple(params),
+                ).fetchall()
+            site_rows = [_lesson_row(row) for row in rows]
+        # Reuse the same lesson path for run-review lessons from past builds.
+        try:
+            from app.services.run_log import RunLessonStore
+
+            run_rows = RunLessonStore(self.path).relevant_lessons(
+                user_id, "site_build", limit=capped, mark_used=True
+            )
+        except Exception:  # noqa: BLE001 - an old database still gets site lessons
+            run_rows = []
+        combined: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for row in [*site_rows, *run_rows]:
+            text = " ".join(str(row.get("lesson") or "").split()).lower()
+            if not text or text in seen:
+                continue
+            seen.add(text)
+            combined.append(row)
+        return combined
 
     def delete_lesson(self, user_id: str, lesson_id: int) -> bool:
         with closing(connect(self.path)) as connection:

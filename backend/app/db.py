@@ -542,6 +542,58 @@ CREATE INDEX IF NOT EXISTS idx_site_lessons_user
 CREATE INDEX IF NOT EXISTS idx_site_lessons_match
     ON site_lessons (user_id, site_type_key, customer_key, id DESC);
 
+-- One short row per job run, including blocked money-guard attempts. Text is
+-- bounded and never includes secrets, keys or full page contents.
+CREATE TABLE IF NOT EXISTS run_log (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    job_ref TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL DEFAULT '',
+    started_at TEXT NOT NULL,
+    ended_at TEXT NOT NULL DEFAULT '',
+    outcome TEXT NOT NULL DEFAULT 'running',
+    summary TEXT NOT NULL DEFAULT '',
+    steps_json TEXT NOT NULL DEFAULT '[]',
+    error TEXT NOT NULL DEFAULT '',
+    review TEXT NOT NULL DEFAULT '',
+    lesson TEXT NOT NULL DEFAULT '',
+    lesson_kind TEXT NOT NULL DEFAULT '',
+    cost_estimate_cents INTEGER,
+    cost_actual_cents INTEGER,
+    is_clone INTEGER NOT NULL DEFAULT 0,
+    clone_id TEXT NOT NULL DEFAULT '',
+    review_model TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_run_log_user_started
+    ON run_log (user_id, started_at DESC, id DESC);
+
+CREATE INDEX IF NOT EXISTS idx_run_log_started
+    ON run_log (started_at DESC);
+
+-- Review lessons per account and job kind. A lesson repeats as one row with a
+-- hit counter; a small cap keeps the store short.
+CREATE TABLE IF NOT EXISTS run_lessons (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL,
+    job_kind TEXT NOT NULL,
+    lesson_key TEXT NOT NULL,
+    lesson TEXT NOT NULL,
+    source_run_id TEXT NOT NULL DEFAULT '',
+    hit_count INTEGER NOT NULL DEFAULT 1,
+    muted INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    last_used_at TEXT,
+    UNIQUE (user_id, job_kind, lesson_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_run_lessons_user_kind
+    ON run_lessons (user_id, job_kind, muted, updated_at DESC, id DESC);
+
 -- Products a built site watches for price drops and sales. The checker stores
 -- the last applied price and keeps a short change history per site.
 CREATE TABLE IF NOT EXISTS built_site_watches (

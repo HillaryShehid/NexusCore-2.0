@@ -476,3 +476,314 @@
 .lite-mode .clone-workers-panel {
   border-color: #c7d5d3;
 }
+
+/* Owner-only run log, reviews and reusable lessons panel. */
+.runs-lessons-panel {
+  border-color: rgba(15, 118, 110, 0.2);
+}
+
+.runs-stats {
+  background: rgba(15, 118, 110, 0.04);
+  border: 1px solid rgba(15, 118, 110, 0.18);
+  border-radius: 12px;
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+}
+
+.runs-stats-head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.runs-range {
+  margin: 0;
+}
+
+.runs-stats-total {
+  color: #0f5f58;
+  font-size: 0.84rem;
+  font-weight: 650;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.runs-stats-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.runs-stat-chip {
+  align-items: center;
+  background: rgba(15, 118, 110, 0.08);
+  border-radius: 999px;
+  color: #365656;
+  display: inline-flex;
+  font-size: 0.76rem;
+  gap: 5px;
+  padding: 3px 9px;
+}
+
+.runs-stat-chip strong {
+  color: #0f5f58;
+  font-variant-numeric: tabular-nums;
+}
+
+.runs-stat-chip.is-failed,
+.runs-stat-chip.is-blocked {
+  background: rgba(168, 84, 92, 0.1);
+  color: #7c3d44;
+}
+
+.runs-stats-kinds {
+  color: #5a7472;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.runs-subtitle {
+  color: var(--text, #102a2a);
+  font-size: 0.9rem;
+  font-weight: 700;
+  margin: 16px 0 6px;
+}
+
+.runs-list,
+.runs-lessons-list {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.runs-row {
+  background: rgba(15, 118, 110, 0.04);
+  border: 1px solid rgba(15, 118, 110, 0.18);
+  border-radius: 12px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.runs-row-head {
+  align-items: flex-start;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  text-align: left;
+  width: 100%;
+}
+
+.runs-row-head:focus-visible,
+.runs-lesson-row button:focus-visible {
+  outline: 2px solid rgba(15, 118, 110, 0.45);
+  outline-offset: 2px;
+}
+
+.runs-row-chevron {
+  color: #0f5f58;
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.runs-row-main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.runs-row-line {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  min-width: 0;
+}
+
+.runs-outcome {
+  background: rgba(15, 118, 110, 0.12);
+  border-radius: 999px;
+  color: #0f5f58;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  width: fit-content;
+}
+
+.runs-outcome.is-failed,
+.runs-outcome.is-blocked {
+  background: rgba(168, 84, 92, 0.14);
+  color: #7c3d44;
+}
+
+.runs-kind,
+.runs-meta {
+  color: #5a7472;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.runs-clone-tag {
+  background: rgba(139, 92, 246, 0.12);
+  border-radius: 999px;
+  color: #5b3fa8;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 7px;
+}
+
+.runs-title {
+  color: var(--text, #102a2a);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.runs-review-line {
+  color: #365656;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.runs-detail {
+  border-top: 1px solid rgba(15, 118, 110, 0.14);
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+}
+
+.runs-detail-note {
+  color: #5a7472;
+  font-size: 0.82rem;
+  margin: 0;
+}
+
+.runs-steps {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.runs-step {
+  border-left: 2px solid rgba(15, 118, 110, 0.3);
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 2px 0 2px 9px;
+}
+
+.runs-step.is-failed {
+  border-left-color: rgba(168, 84, 92, 0.55);
+}
+
+.runs-step-title {
+  color: var(--text, #102a2a);
+  font-size: 0.83rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.runs-step-body {
+  color: #365656;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.runs-step.is-failed .runs-step-body,
+.runs-error-line {
+  color: #7c3d44;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.runs-lesson-row {
+  background: rgba(15, 118, 110, 0.04);
+  border: 1px solid rgba(15, 118, 110, 0.18);
+  border-radius: 12px;
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 10px 12px;
+}
+
+.runs-lesson-row.is-muted {
+  opacity: 0.72;
+}
+
+.runs-lesson-text {
+  color: var(--text, #102a2a);
+  font-size: 0.86rem;
+  font-weight: 600;
+  line-height: 1.45;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.runs-lesson-meta {
+  color: #5a7472;
+  font-size: 0.79rem;
+  line-height: 1.4;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.runs-lesson-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 3px;
+}
+
+.runs-danger {
+  color: #7c3d44;
+}
+
+@media (max-width: 480px) {
+  .runs-row-head,
+  .runs-detail,
+  .runs-lesson-row {
+    padding: 10px;
+  }
+
+  .runs-lesson-actions button {
+    flex: 1 1 120px;
+    min-height: 44px;
+  }
+}
+
+.lite-mode .runs-stats,
+.lite-mode .runs-row,
+.lite-mode .runs-lesson-row,
+.lite-mode .runs-outcome,
+.lite-mode .runs-stat-chip {
+  background: transparent;
+  border-color: #c7d5d3;
+}
+
+.lite-mode .runs-lessons-panel {
+  border-color: #c7d5d3;
+}

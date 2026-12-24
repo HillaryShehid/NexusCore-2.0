@@ -427,6 +427,21 @@ class MoneyGuard:
                     "Run it anyway?"
                 )
             if not approve:
+                # A money-guard block is still a run attempt worth logging.
+                try:
+                    from app.services.run_log import RunLogStore
+
+                    RunLogStore(self.path).record_blocked(
+                        user_id,
+                        kind=kind,
+                        label=label,
+                        error=question or line,
+                        estimate_cents=estimate,
+                        service=service,
+                        now=now,
+                    )
+                except Exception:  # noqa: BLE001 - logging must not change the guard
+                    pass
                 return {
                     **base,
                     "run": False,

@@ -43,6 +43,7 @@ from app.api.leaderboard import router as leaderboard_router
 from app.api.push import router as push_router
 from app.api.research import router as research_router
 from app.api.researcher import router as researcher_router
+from app.api.runs import router as runs_router
 from app.api.router_api import router as router_api_router
 from app.api.status import router as status_router
 from app.api.threads import router as threads_router
@@ -468,6 +469,7 @@ def create_app(
     app.include_router(pastes_router, prefix="/api")
     app.include_router(pipeline_router, prefix="/api")
     app.include_router(jobs_router, prefix="/api")
+    app.include_router(runs_router, prefix="/api")
     app.include_router(websites_router, prefix="/api")
     app.include_router(finder_router, prefix="/api")
     app.include_router(built_sites_public_router)

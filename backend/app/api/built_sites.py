@@ -34,6 +34,7 @@ from app.services.built_site_store import BuiltSiteStore
 from app.services.image_generation import ImageGenerationError
 from app.services.image_store import ImageStore
 from app.services.long_jobs import INLINE_LEASE_SECONDS, LongJobStore
+from app.services.run_log import RunLogStore
 from app.services.money_guard import (
     CUSTOM_DOMAIN_CENTS,
     SITE_DEPLOY_CENTS,
@@ -114,6 +115,15 @@ from app.services.site_builder import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _record_built_site_run(path: str | Path, user_id: str, job_id: str) -> None:
+    """Write one short run record for an inline Builder build."""
+    try:
+        job = LongJobStore(path).get_job(job_id, user_id)
+        RunLogStore(path).record_job_run(user_id, job)
+    except Exception:  # noqa: BLE001 - a run log error must not undo a build
+        logger.exception("Could not record the run log row for job %s", job_id)
 
 MAX_SITE_IMAGES = 6
 MAX_AUTO_IMAGE_SLOTS = 4
@@ -1541,6 +1551,7 @@ async def build_site(
             error=answer.error or EMPTY_REPLY_MESSAGE,
             user_id=user.id,
         )
+        _record_built_site_run(store.path, user.id, job_id)
         return BuiltSiteOut(**failed)
 
     html = extract_html(answer.text)
@@ -1565,6 +1576,7 @@ async def build_site(
             error=_invalid_html_error(answer),
             user_id=user.id,
         )
+        _record_built_site_run(store.path, user.id, job_id)
         return BuiltSiteOut(**failed)
 
     kb = max(1, len(html) // 1024)
@@ -1637,6 +1649,7 @@ async def build_site(
                     error=guide_failure_message(guide["missing"]),
                     user_id=user.id,
                 )
+                _record_built_site_run(store.path, user.id, job_id)
                 return BuiltSiteOut(**failed)
     job_store.mark_step_done(
         job_id,
@@ -1649,6 +1662,7 @@ async def build_site(
     if current_job is not None and (
         current_job["status"] != "running" or current_job["stop_requested"]
     ):
+        _record_built_site_run(store.path, user.id, job_id)
         return JSONResponse(
             {"detail": "Paused. Resume this job from the Jobs list."},
             status_code=409,
@@ -1693,6 +1707,7 @@ async def build_site(
         summary="Site saved.",
     )
     job_store.finish_job(job_id, user.id)
+    _record_built_site_run(store.path, user.id, job_id)
     return BuiltSiteOut(**site)
 
 

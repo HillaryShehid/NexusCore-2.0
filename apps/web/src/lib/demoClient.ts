@@ -49,6 +49,10 @@ import type {
   CloneWorker,
   CloneWorkerList,
   CloneWorkerSettings,
+  RunLesson,
+  RunRecord,
+  RunStats,
+  RunStatsWindow,
   LongJob,
   LongJobList,
   LongJobSettings,
@@ -124,6 +128,8 @@ let demoJobs: LongJob[] = seedDemoJobs()
 let demoCloneWorkersEnabled = true
 let demoCloneWorkersCap = 3
 let demoClones: CloneWorker[] = seedDemoClones()
+let demoRuns: RunRecord[] = seedDemoRuns()
+let demoRunLessons: RunLesson[] = seedDemoRunLessons()
 
 export function resetDemoState(): void {
   state = createDemoState()
@@ -150,6 +156,8 @@ export function resetDemoState(): void {
   demoCloneWorkersEnabled = true
   demoCloneWorkersCap = 3
   demoClones = seedDemoClones()
+  demoRuns = seedDemoRuns()
+  demoRunLessons = seedDemoRunLessons()
 }
 
 function seedDemoApiKeys(): RouterApiKey[] {
@@ -2991,6 +2999,335 @@ function seedDemoClones(): CloneWorker[] {
   ]
 }
 
+function seedDemoRuns(): RunRecord[] {
+  const now = Date.now()
+  const iso = (daysAgo: number, minutesAgo = 0) =>
+    new Date(now - daysAgo * 86_400_000 - minutesAgo * 60_000).toISOString()
+  const step = (
+    index: number,
+    key: string,
+    title: string,
+    status: string,
+    summary = '',
+    error = '',
+  ) => ({ index, key, title, status, summary, error })
+  const base = {
+    user_id: 'user-maya',
+    account: 'Maya Chen',
+    account_label: 'Maya Chen',
+    cost_actual_cents: null,
+    clone_id: '',
+    clone: false,
+    is_clone: false,
+  }
+  return [
+    {
+      ...base,
+      id: 'run-demo-site-ok',
+      run_id: 'run-demo-site-ok',
+      kind: 'site_build',
+      kind_label: 'Site build',
+      job_ref: 'job-demo-site',
+      title: 'Cedar House Bakery site',
+      started_at: iso(0, 180),
+      ended_at: iso(0, 138),
+      duration_seconds: 42,
+      outcome: 'succeeded',
+      outcome_label: 'Succeeded',
+      summary: 'The site build finished 5 steps and the guide check passed.',
+      error: '',
+      error_line: '',
+      review:
+        'The site build finished 5 steps and the guide check passed. Lesson: A clear brief and a saved draft help the next build pass the guide check.',
+      lesson: 'A clear brief and a saved draft help the next build pass the guide check.',
+      cost_estimate_cents: 1,
+      cost_estimate: '$0.01',
+      steps: [
+        step(0, 'read', 'Read the brief', 'done', 'Brief ready.'),
+        step(1, 'draft', 'Draft the first page', 'done', 'Page draft ready (18 KB).'),
+        step(2, 'pages', 'Add contact and legal pages', 'done', 'Contact and legal pages added.'),
+        step(3, 'guide', 'Run the guide check', 'done', 'Guide check passed.'),
+        step(4, 'save', 'Save the finished site', 'done', 'Site saved.'),
+      ],
+    },
+    {
+      ...base,
+      id: 'run-demo-site-fail',
+      run_id: 'run-demo-site-fail',
+      kind: 'site_build',
+      kind_label: 'Site build',
+      job_ref: 'job-demo-harbor',
+      title: 'Harbor Coffee homepage',
+      started_at: iso(1, 60),
+      ended_at: iso(1, 57),
+      duration_seconds: 46,
+      outcome: 'failed',
+      outcome_label: 'Failed',
+      summary: 'Completed 2 of 5 steps before the guide check failed.',
+      error: 'Guide check failed: missing real 3D product.',
+      error_line: 'Guide check failed: missing real 3D product.',
+      review:
+        'Completed 2 of 5 steps. What went wrong: Guide check failed: missing real 3D product. Lesson: Run the guide check before saving and fix every missing point first.',
+      lesson: 'Run the guide check before saving and fix every missing point first.',
+      cost_estimate_cents: 1,
+      cost_estimate: '$0.01',
+      steps: [
+        step(0, 'read', 'Read the brief', 'done', 'Brief ready.'),
+        step(1, 'draft', 'Draft the first page', 'done', 'Page draft ready (16 KB).'),
+        step(2, 'pages', 'Add contact and legal pages', 'pending', ''),
+        step(3, 'guide', 'Run the guide check', 'failed', '', 'Guide check failed: missing real 3D product.'),
+        step(4, 'save', 'Save the finished site', 'pending', ''),
+      ],
+    },
+    {
+      ...base,
+      id: 'run-demo-email-blocked',
+      run_id: 'run-demo-email-blocked',
+      kind: 'email',
+      kind_label: 'Outreach email',
+      job_ref: 'AgentMail',
+      title: 'Send 9 outreach emails',
+      started_at: iso(3, 25),
+      ended_at: iso(3, 25),
+      duration_seconds: 0,
+      outcome: 'blocked',
+      outcome_label: 'Blocked',
+      summary: 'Blocked before starting: the job limit is $0.05.',
+      error: 'This job may cost about $0.09, and your limit is $0.05. Run it anyway?',
+      error_line: 'This job may cost about $0.09, and your limit is $0.05. Run it anyway?',
+      review:
+        'Blocked before starting: This job may cost about $0.09, and your limit is $0.05. Run it anyway?. Lesson: Raise the limit only if the job is worth it, or split the work into smaller steps.',
+      lesson:
+        'Raise the limit only if the job is worth it, or split the work into smaller steps.',
+      cost_estimate_cents: 9,
+      cost_estimate: '$0.09',
+      steps: [],
+    },
+    {
+      ...base,
+      id: 'run-demo-clone',
+      run_id: 'run-demo-clone',
+      kind: 'clone',
+      kind_label: 'Clone run',
+      job_ref: 'job-demo-running',
+      title: 'Willow & Stone homepage refresh',
+      started_at: iso(0, 125),
+      ended_at: iso(0, 45),
+      duration_seconds: 80,
+      outcome: 'succeeded',
+      outcome_label: 'Succeeded',
+      summary: 'Clone run finished all 5 steps for clone run.',
+      error: '',
+      error_line: '',
+      review:
+        'Clone run finished all 5 steps for clone run. Lesson: A clear brief and a saved draft help the next build pass the guide check.',
+      lesson: 'A clear brief and a saved draft help the next build pass the guide check.',
+      cost_estimate_cents: 100,
+      cost_estimate: '$1.00',
+      is_clone: true,
+      clone: true,
+      clone_id: 'clone-demo-finished',
+      steps: [
+        step(0, 'read', 'Read the brief', 'done', 'Brief ready.'),
+        step(1, 'draft', 'Draft the first page', 'done', 'Page draft ready (20 KB).'),
+        step(2, 'guide', 'Run the guide check', 'done', 'Guide check passed.'),
+        step(3, 'save', 'Save the finished site', 'done', 'Site saved.'),
+      ],
+    },
+    {
+      ...base,
+      id: 'run-demo-research-old',
+      run_id: 'run-demo-research-old',
+      kind: 'research',
+      kind_label: 'Research',
+      job_ref: 'job-demo-research',
+      title: 'Research: bakeries near Riverdale',
+      started_at: iso(20, 30),
+      ended_at: iso(20, 28),
+      duration_seconds: 74,
+      outcome: 'succeeded',
+      outcome_label: 'Succeeded',
+      summary: 'The research finished all 1 steps without a failed step.',
+      error: '',
+      error_line: '',
+      review:
+        'The research finished all 1 steps without a failed step. Lesson: A small, specific search area gives cleaner research leads.',
+      lesson: 'A small, specific search area gives cleaner research leads.',
+      cost_estimate_cents: 0,
+      cost_estimate: '$0.00',
+      steps: [
+        step(0, 'research', 'Find and save matching leads', 'done', 'Found 4 weak websites and added 3 leads.'),
+      ],
+    },
+  ]
+}
+
+function seedDemoRunLessons(): RunLesson[] {
+  const now = Date.now()
+  const iso = (daysAgo: number) => new Date(now - daysAgo * 86_400_000).toISOString()
+  return [
+    {
+      id: 1,
+      user_id: 'user-maya',
+      account: 'Maya Chen',
+      account_label: 'Maya Chen',
+      job_kind: 'site_build',
+      kind_label: 'Site build',
+      lesson: 'A clear brief and a saved draft help the next build pass the guide check.',
+      source_run_id: 'run-demo-site-ok',
+      hit_count: 3,
+      muted: false,
+      created_at: iso(1),
+      updated_at: iso(1),
+      last_used_at: iso(0),
+    },
+    {
+      id: 2,
+      user_id: 'user-maya',
+      account: 'Maya Chen',
+      account_label: 'Maya Chen',
+      job_kind: 'site_build',
+      kind_label: 'Site build',
+      lesson: 'Run the guide check before saving and fix every missing point first.',
+      source_run_id: 'run-demo-site-fail',
+      hit_count: 1,
+      muted: false,
+      created_at: iso(2),
+      updated_at: iso(2),
+      last_used_at: null,
+    },
+    {
+      id: 3,
+      user_id: 'user-maya',
+      account: 'Maya Chen',
+      account_label: 'Maya Chen',
+      job_kind: 'email',
+      kind_label: 'Outreach email',
+      lesson: 'Check the sending account and keys before starting an outreach batch.',
+      source_run_id: 'run-demo-email-blocked',
+      hit_count: 1,
+      muted: true,
+      created_at: iso(4),
+      updated_at: iso(3),
+      last_used_at: null,
+    },
+    {
+      id: 4,
+      user_id: 'user-maya',
+      account: 'Maya Chen',
+      account_label: 'Maya Chen',
+      job_kind: 'research',
+      kind_label: 'Research',
+      lesson: 'A small, specific search area gives cleaner research leads.',
+      source_run_id: 'run-demo-research-old',
+      hit_count: 1,
+      muted: false,
+      created_at: iso(20),
+      updated_at: iso(20),
+      last_used_at: null,
+    },
+  ]
+}
+
+function handleDemoRuns(
+  method: string,
+  id: string | undefined,
+  sub: string | undefined,
+  query: URLSearchParams,
+  payload: Payload,
+): unknown {
+  const statsWindow = (span: number): RunStatsWindow => {
+    const cutoff = Date.now() - (span - 1) * 86_400_000
+    const rows = demoRuns.filter((run) => {
+      const value = new Date(run.started_at).getTime()
+      return Number.isFinite(value) && value >= cutoff
+    })
+    const countsByKind: Record<string, number> = {}
+    const countsByOutcome: Record<string, number> = {}
+    for (const run of rows) {
+      countsByKind[run.kind] = (countsByKind[run.kind] ?? 0) + 1
+      countsByOutcome[run.outcome] = (countsByOutcome[run.outcome] ?? 0) + 1
+    }
+    return {
+      days: span,
+      since: new Date(cutoff).toISOString().slice(0, 10),
+      total: rows.length,
+      by_kind: Object.entries(countsByKind).map(([kind, count]) => ({
+        kind,
+        label:
+          demoRuns.find((run) => run.kind === kind)?.kind_label ?? kind,
+        count,
+      })),
+      by_outcome: Object.entries(countsByOutcome).map(([outcome, count]) => ({
+        outcome,
+        label: outcome.slice(0, 1).toUpperCase() + outcome.slice(1),
+        count,
+      })),
+      counts_by_kind: countsByKind,
+      counts_by_outcome: countsByOutcome,
+    }
+  }
+  if (!id && method === 'GET') {
+    const kind = query.get('kind')
+    const outcome = query.get('outcome')
+    const limit = Math.max(1, Math.min(200, Number(query.get('limit') || 50)))
+    const filtered = demoRuns
+      .filter((run) => !kind || kind === 'all' || run.kind === kind)
+      .filter((run) => !outcome || outcome === 'all' || run.outcome === outcome)
+      .sort((a, b) => b.started_at.localeCompare(a.started_at))
+    const items = filtered.slice(0, limit).map((run) => ({ ...run, steps: [] }))
+    return {
+      items,
+      count: items.length,
+      total: filtered.length,
+      all: true,
+      limit,
+      offset: 0,
+    }
+  }
+  if (id === 'stats' && !sub && method === 'GET') {
+    const requested = Math.max(1, Math.min(90, Number(query.get('days') || 7)))
+    const windows = { '7': statsWindow(7), '30': statsWindow(30) }
+    const top = requested === 30 ? windows['30'] : windows['7']
+    const stats: RunStats = {
+      generated_at: nowIso(),
+      ...top,
+      days: requested,
+      windows,
+      all: true,
+    }
+    return stats
+  }
+  if (id === 'lessons') {
+    if (!sub && method === 'GET') {
+      const includeMuted = query.get('include_muted') !== 'false'
+      const items = demoRunLessons
+        .filter((lesson) => includeMuted || !lesson.muted)
+        .map((lesson) => ({ ...lesson }))
+      return { items, count: items.length, total: items.length, all: true }
+    }
+    if (sub && method === 'PATCH') {
+      const lesson = demoRunLessons.find((item) => item.id === Number(sub))
+      if (!lesson) notFound('lesson')
+      lesson.muted = payload.muted !== false
+      lesson.updated_at = nowIso()
+      return { ...lesson }
+    }
+    if (sub && method === 'DELETE') {
+      const before = demoRunLessons.length
+      demoRunLessons = demoRunLessons.filter((item) => item.id !== Number(sub))
+      if (demoRunLessons.length === before) notFound('lesson')
+      return undefined
+    }
+  }
+  if (id && !sub && method === 'GET') {
+    const run = demoRuns.find((item) => item.id === id)
+    if (!run) notFound('run')
+    return { ...run }
+  }
+  fail(`Demo mode does not include ${method} /runs. Nothing was sent to a server.`)
+}
+
 function refreshDemoJobLabels(job: LongJob): void {
   if (job.status === 'finished') {
     job.state_label = 'Finished'
@@ -4360,6 +4697,10 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
       state.businesses = recomputeBusinesses(state.businesses, state.calls)
       return undefined
     }
+  }
+
+  if (resource === 'runs') {
+    return handleDemoRuns(method, id, sub, query, payload)
   }
 
   if (resource === 'jobs') {

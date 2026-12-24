@@ -4547,6 +4547,145 @@ export function saveCloneWorkerSettings(
   })
 }
 
+export type RunOutcome = 'succeeded' | 'failed' | 'stopped' | 'blocked' | 'running'
+
+export type RunStep = {
+  index: number
+  key: string
+  title: string
+  status: string
+  summary: string
+  error: string
+}
+
+export type RunRecord = {
+  id: string
+  run_id: string
+  user_id: string
+  account_label: string
+  account: string
+  kind: string
+  kind_label: string
+  job_ref: string
+  title: string
+  started_at: string
+  ended_at: string
+  duration_seconds: number
+  outcome: RunOutcome | string
+  outcome_label: string
+  summary: string
+  error: string
+  error_line: string
+  review: string
+  lesson: string
+  cost_estimate_cents: number | null
+  cost_actual_cents: number | null
+  cost_estimate: string
+  is_clone: boolean
+  clone: boolean
+  clone_id: string
+  steps: RunStep[]
+}
+
+export type RunList = {
+  items: RunRecord[]
+  count: number
+  total: number
+  all: boolean
+  limit?: number
+  offset?: number
+}
+
+export type RunCountRow = {
+  kind?: string
+  label?: string
+  outcome?: string
+  count: number
+}
+
+export type RunStatsWindow = {
+  days: number
+  since: string
+  total: number
+  by_kind: RunCountRow[]
+  by_outcome: RunCountRow[]
+  counts_by_kind: Record<string, number>
+  counts_by_outcome: Record<string, number>
+}
+
+export type RunStats = RunStatsWindow & {
+  generated_at: string
+  windows: Record<string, RunStatsWindow>
+  all: boolean
+}
+
+export type RunLesson = {
+  id: number
+  user_id: string
+  account: string
+  account_label?: string
+  job_kind: string
+  kind_label: string
+  lesson: string
+  source_run_id: string
+  hit_count: number
+  muted: boolean
+  created_at: string
+  updated_at: string
+  last_used_at: string | null
+}
+
+export type RunLessonList = {
+  items: RunLesson[]
+  count: number
+  total: number
+  all: boolean
+}
+
+export function listRuns(params: {
+  limit?: number
+  offset?: number
+  kind?: string
+  outcome?: string
+} = {}): Promise<RunList> {
+  const query = new URLSearchParams()
+  if (params.limit) query.set('limit', String(params.limit))
+  if (params.offset) query.set('offset', String(params.offset))
+  if (params.kind && params.kind !== 'all') query.set('kind', params.kind)
+  if (params.outcome && params.outcome !== 'all') query.set('outcome', params.outcome)
+  const suffix = query.toString() ? `?${query.toString()}` : ''
+  return request<RunList>(`/api/runs${suffix}`)
+}
+
+export function getRun(runId: string): Promise<RunRecord> {
+  return request<RunRecord>(`/api/runs/${encodeURIComponent(runId)}`)
+}
+
+export function getRunStats(days = 7): Promise<RunStats> {
+  return request<RunStats>(`/api/runs/stats?days=${encodeURIComponent(String(days))}`)
+}
+
+export function listRunLessons(includeMuted = true): Promise<RunLessonList> {
+  return request<RunLessonList>(
+    `/api/runs/lessons?include_muted=${includeMuted ? 'true' : 'false'}`,
+  )
+}
+
+export function setRunLessonMuted(
+  lessonId: number,
+  muted: boolean,
+): Promise<RunLesson> {
+  return request<RunLesson>(`/api/runs/lessons/${lessonId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ muted }),
+  })
+}
+
+export function deleteRunLesson(lessonId: number): Promise<void> {
+  return request<void>(`/api/runs/lessons/${lessonId}`, { method: 'DELETE' })
+}
+
 export function markNexusActivitySeen(): Promise<{ ok: boolean; seen: number }> {
   return request<{ ok: boolean; seen: number }>('/api/autonomy/activity/seen', {
     method: 'POST',

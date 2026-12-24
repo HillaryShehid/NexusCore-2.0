@@ -29,6 +29,7 @@ from app.services.money_guard import (
 )
 from app.services.long_job_runners import build_handlers
 from app.services.long_jobs import INLINE_LEASE_SECONDS, LongJobStore, run_job
+from app.services.run_log import RunLogStore
 from app.services.overpass import OverpassError
 from app.services.researcher_outreach import (
     OutreachError,
@@ -45,6 +46,15 @@ _EMAIL_PATTERN = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")
 
 def _no_store(response: Response) -> None:
     response.headers["Cache-Control"] = "no-store"
+
+
+def _record_inline_run(path: str, user_id: str, job_id: str) -> None:
+    """Write one short run record for an inline Researcher job."""
+    try:
+        job = LongJobStore(path).get_job(job_id, user_id)
+        RunLogStore(path).record_job_run(user_id, job)
+    except Exception:  # noqa: BLE001 - a run log error must not undo the job
+        pass
 
 
 router = APIRouter(
@@ -156,6 +166,8 @@ def start_research_run(
     except Exception as exc:  # noqa: BLE001 - leave a plain reason on the job
         job_store.mark_step_failed(job_id, user.id, index=0, error=str(exc))
         raise
+    finally:
+        _record_inline_run(store.path, user.id, job_id)
 
 
 @router.post("/leads/approve-all")
@@ -273,9 +285,11 @@ def refresh_lead_contact_details(
         )
     except LookupError as exc:
         job_store.mark_step_failed(job_id, user.id, index=0, error=str(exc))
+        _record_inline_run(store.path, user.id, job_id)
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except Exception as exc:  # noqa: BLE001 - leave a plain reason on the job
         job_store.mark_step_failed(job_id, user.id, index=0, error=str(exc))
+        _record_inline_run(store.path, user.id, job_id)
         raise
     emails = result.get("emails") or (
         [result.get("email")] if result.get("email") else []
@@ -296,6 +310,7 @@ def refresh_lead_contact_details(
         summary=summary,
     )
     job_store.finish_job(job_id, user.id)
+    _record_inline_run(store.path, user.id, job_id)
     return result
 
 
@@ -408,6 +423,11 @@ def start_outreach(
         if not decision["run"]:
             raise HTTPException(status_code=409, detail=cost_guard_detail(decision))
     if not candidates:
+        estimate = (
+            int(decision.get("estimate_cents") or 0)
+            if decision is not None
+            else estimate_job("outbound_email", email_count)
+        )
         try:
             result = send_outreach(
                 user.id,
@@ -417,7 +437,46 @@ def start_outreach(
                 business_store=business_store,
             )
         except OutreachError as exc:
+            RunLogStore(store.path).record_run(
+                user.id,
+                "email",
+                outcome="failed",
+                job_ref="outreach",
+                title="Outreach email",
+                error=str(exc),
+                cost_estimate_cents=estimate,
+            )
             raise HTTPException(status_code=503, detail=str(exc)) from exc
+        sent = int(result.get("sent") or 0)
+        failed_count = int(result.get("failed") or 0)
+        queued = int(result.get("queued") or 0)
+        skipped = int(result.get("skipped") or 0)
+        note = str(result.get("note") or "")
+        failed_run = bool(failed_count and not sent and not queued)
+        summary = (
+            note
+            or f"Sent {sent}, queued {queued}, skipped {skipped}, failed {failed_count}."
+        )
+        RunLogStore(store.path).record_run(
+            user.id,
+            "email",
+            outcome="failed" if failed_run else "succeeded",
+            job_ref="outreach",
+            title="Outreach email",
+            error=note if failed_run else "",
+            steps=[
+                {
+                    "index": 0,
+                    "key": "outreach",
+                    "title": "Send approved outreach emails",
+                    "status": "failed" if failed_run else "done",
+                    "summary": summary,
+                    "error": note if failed_run else "",
+                }
+            ],
+            cost_estimate_cents=estimate,
+            cost_actual_cents=sent,
+        )
         if decision is not None:
             result["cost"] = public_cost(
                 {**decision, "status": "succeeded"},

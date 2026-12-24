@@ -856,6 +856,14 @@ def run_clone_job(
             lease_seconds=lease_seconds,
             renew_interval=renew_interval,
             lease_hook=renew_clone,
+            run_kind="clone",
+            is_clone=True,
+            clone_id=clone_id,
+            run_cost_estimate_cents=(
+                int(current.get("budget_cents") or 0)
+                if current is not None
+                else None
+            ),
         )
     except Exception as exc:  # noqa: BLE001 - keep the job paused, never loop
         logger.exception("Clone %s failed outside a step.", clone_id)
