@@ -4833,6 +4833,165 @@ export function saveImprovementSettings(
   })
 }
 
+export type BrowserActionScreenshot = {
+  id: string
+  label: string
+  url: string
+  taken_at: string
+}
+
+export type BrowserActionFilledField = {
+  index: number
+  selector: string
+  label: string
+  value: string
+  secret: boolean
+  secret_name?: string
+}
+
+export type BrowserActionStep = {
+  index: number
+  key: string
+  title: string
+  status: string
+  result: unknown
+  summary: string
+  error: string
+  attempts: number
+  started_at: string | null
+  finished_at: string | null
+}
+
+export type BrowserActionPlanStep = {
+  action: string
+  title?: string
+  label?: string
+  url?: string
+  selector?: string
+  text?: string
+  value?: string
+  secret_name?: string
+  [key: string]: unknown
+}
+
+export type BrowserActionJob = {
+  id: string
+  user_id: string
+  account_label?: string
+  kind: string
+  kind_label: string
+  scope: string
+  name: string
+  status: string
+  state_label: string
+  progress_label: string
+  steps_done: number
+  total_steps: number
+  error: string
+  stop_requested?: boolean
+  url: string
+  page_title?: string
+  plain_summary?: string
+  plan: BrowserActionPlanStep[]
+  filled_fields: BrowserActionFilledField[]
+  final_step_index: number | null
+  final_button: string
+  awaiting_kind: string
+  awaiting_summary: string
+  screenshots: BrowserActionScreenshot[]
+  before_screenshot: BrowserActionScreenshot | null
+  after_screenshot: BrowserActionScreenshot | null
+  can_approve: boolean
+  can_reject: boolean
+  can_stop: boolean
+  can_resume: boolean
+  secret_used?: boolean
+  steps: BrowserActionStep[]
+  created_at: string | null
+  updated_at: string | null
+  finished_at: string | null
+  meta?: Record<string, unknown>
+}
+
+export type BrowserActionSettings = {
+  enabled: boolean
+  max_browsers: number
+  allowed_sites: string[]
+}
+
+export type BrowserActionList = {
+  items: BrowserActionJob[]
+  count: number
+  total: number
+  all: boolean
+  active_count: number
+  settings?: BrowserActionSettings
+}
+
+export function listBrowserActions(): Promise<BrowserActionList> {
+  return request<BrowserActionList>('/api/browser-actions')
+}
+
+export function getBrowserAction(jobId: string): Promise<BrowserActionJob> {
+  return request<BrowserActionJob>(
+    `/api/browser-actions/${encodeURIComponent(jobId)}`,
+  )
+}
+
+export function startBrowserAction(payload: {
+  name?: string
+  url?: string
+  actions: Record<string, unknown>[]
+}): Promise<BrowserActionJob> {
+  return request<BrowserActionJob>('/api/browser-actions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+}
+
+export function stopBrowserAction(jobId: string): Promise<BrowserActionJob> {
+  return request<BrowserActionJob>(
+    `/api/browser-actions/${encodeURIComponent(jobId)}/stop`,
+    { method: 'POST' },
+  )
+}
+
+export function resumeBrowserAction(jobId: string): Promise<BrowserActionJob> {
+  return request<BrowserActionJob>(
+    `/api/browser-actions/${encodeURIComponent(jobId)}/resume`,
+    { method: 'POST' },
+  )
+}
+
+export function approveBrowserAction(jobId: string): Promise<BrowserActionJob> {
+  return request<BrowserActionJob>(
+    `/api/browser-actions/${encodeURIComponent(jobId)}/approve`,
+    { method: 'POST' },
+  )
+}
+
+export function rejectBrowserAction(jobId: string): Promise<BrowserActionJob> {
+  return request<BrowserActionJob>(
+    `/api/browser-actions/${encodeURIComponent(jobId)}/reject`,
+    { method: 'POST' },
+  )
+}
+
+export function getBrowserActionSettings(): Promise<BrowserActionSettings> {
+  return request<BrowserActionSettings>('/api/browser-actions/settings')
+}
+
+export function saveBrowserActionSettings(
+  settings: BrowserActionSettings,
+): Promise<BrowserActionSettings> {
+  return request<BrowserActionSettings>('/api/browser-actions/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(settings),
+  })
+}
+
 export function markNexusActivitySeen(): Promise<{ ok: boolean; seen: number }> {
   return request<{ ok: boolean; seen: number }>('/api/autonomy/activity/seen', {
     method: 'POST',

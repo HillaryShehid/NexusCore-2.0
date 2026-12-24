@@ -72,6 +72,18 @@ def process_long_jobs_once(
         else:
             handlers = handlers_factory(claimed)
         try:
+            if str(claimed.get("kind") or "") == "hosted_action":
+                from app.services.browser_actions import run_browser_job
+
+                result = run_browser_job(
+                    job_id,
+                    user_id,
+                    database_path,
+                    worker_id=worker_id,
+                    lease_token=token,
+                )
+                results.append(result)
+                continue
             result = run_job(
                 job_id,
                 user_id,

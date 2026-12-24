@@ -33,6 +33,9 @@ import type {
   BusinessWebsiteStatus,
   CallRecord,
   ChatMessage,
+  BrowserActionJob,
+  BrowserActionScreenshot,
+  BrowserActionSettings,
   ChatReply,
   ChatSource,
   ClockInfo,
@@ -134,6 +137,12 @@ let demoRuns: RunRecord[] = seedDemoRuns()
 let demoRunLessons: RunLesson[] = seedDemoRunLessons()
 let demoImprovements: ImprovementProposal[] = seedDemoImprovements()
 let demoImprovementLoopEnabled = true
+let demoBrowserActions: BrowserActionJob[] = seedDemoBrowserActions()
+let demoBrowserSettings: BrowserActionSettings = {
+  enabled: true,
+  max_browsers: 1,
+  allowed_sites: [],
+}
 
 export function resetDemoState(): void {
   state = createDemoState()
@@ -164,6 +173,8 @@ export function resetDemoState(): void {
   demoRunLessons = seedDemoRunLessons()
   demoImprovements = seedDemoImprovements()
   demoImprovementLoopEnabled = true
+  demoBrowserActions = seedDemoBrowserActions()
+  demoBrowserSettings = { enabled: true, max_browsers: 1, allowed_sites: [] }
 }
 
 function seedDemoApiKeys(): RouterApiKey[] {
@@ -3619,6 +3630,492 @@ function handleDemoImprovements(
   )
 }
 
+function seedDemoBrowserActions(): BrowserActionJob[] {
+  const now = Date.now()
+  const iso = (daysAgo: number) => new Date(now - daysAgo * 86_400_000).toISOString()
+  const shot = (id: string, label: string, tone: string, daysAgo: number): BrowserActionScreenshot => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360"><rect width="640" height="360" rx="18" fill="#062b29"/><circle cx="540" cy="60" r="120" fill="${tone}" opacity=".22"/><rect x="36" y="34" width="568" height="42" rx="12" fill="#0f3d3a"/><circle cx="62" cy="55" r="7" fill="#5ff0d3"/><rect x="36" y="98" width="330" height="18" rx="9" fill="#d9fffa" opacity=".85"/><rect x="36" y="132" width="250" height="12" rx="6" fill="#9bd8d1" opacity=".55"/><rect x="36" y="178" width="180" height="48" rx="12" fill="#0f3d3a" stroke="#5ff0d3" stroke-opacity=".45"/><rect x="52" y="194" width="148" height="16" rx="8" fill="#d9fffa" opacity=".65"/><rect x="36" y="242" width="180" height="48" rx="12" fill="#0f3d3a" stroke="#5ff0d3" stroke-opacity=".45"/><rect x="52" y="258" width="112" height="16" rx="8" fill="#d9fffa" opacity=".65"/><rect x="430" y="210" width="174" height="52" rx="14" fill="${tone}"/><text x="517" y="242" text-anchor="middle" font-family="system-ui,sans-serif" font-size="16" fill="#062b29">${label}</text></svg>`
+    return {
+      id,
+      label,
+      url: `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`,
+      taken_at: iso(daysAgo),
+    }
+  }
+  const step = (
+    index: number,
+    key: string,
+    title: string,
+    status: string,
+    summary = '',
+    error = '',
+  ) => ({
+    index,
+    key,
+    title,
+    status,
+    result: null,
+    summary,
+    error,
+    attempts: status === 'pending' ? 0 : 1,
+    started_at: status === 'pending' ? null : iso(0.2),
+    finished_at: status === 'done' ? iso(0.2) : null,
+  })
+  const field = (
+    index: number,
+    selector: string,
+    label: string,
+    value: string,
+  ) => ({
+    index,
+    selector,
+    label,
+    value,
+    secret: false,
+    secret_name: '',
+  })
+  const base = {
+    user_id: 'user-maya',
+    account_label: 'Maya Chen',
+    kind: 'hosted_action',
+    kind_label: 'Browser action',
+    scope: 'builder',
+    error: '',
+    page_title: '',
+    meta: {},
+  }
+  const beforeSubmit = shot('ba-shot-before', 'Submit application', '#5ff0d3', 0.1)
+  const blockedShot = shot('ba-shot-blocked', 'Sign in needed', '#b99cff', 0.4)
+  const listingBefore = shot('ba-shot-list-before', 'Publish listing', '#5ff0d3', 2.1)
+  const listingAfter = shot('ba-shot-list-after', 'Published', '#8fe9d8', 2.0)
+  const boothShot = shot('ba-shot-booth', 'Confirm booking', '#b99cff', 3.2)
+  return [
+    {
+      ...base,
+      id: 'ba-demo-submit',
+      name: 'Renew business licence form',
+      status: 'awaiting_owner',
+      state_label: 'Waiting for your OK',
+      progress_label: 'Waiting for your OK at step 4 of 4',
+      steps_done: 3,
+      total_steps: 4,
+      stop_requested: false,
+      url: 'https://business.example.gov/renew',
+      page_title: 'Business licence renewal',
+      plain_summary:
+        'Waiting for your OK on business.example.gov. Filled 3 fields. The next button says: Submit application.',
+      plan: [
+        { action: 'open', url: 'https://business.example.gov/renew', title: 'Open business.example.gov' },
+        { action: 'type', selector: '#business', label: 'Business name', value: 'TZHHMsites' },
+        { action: 'type', selector: '#email', label: 'Email', value: 'owner@tzhhmsites.ca' },
+        { action: 'click', text: 'Submit application', label: 'Submit application', title: 'Click Submit application' },
+      ],
+      filled_fields: [
+        field(0, '#business', 'Business name', 'TZHHMsites'),
+        field(1, '#email', 'Email', 'owner@tzhhmsites.ca'),
+        field(2, '#phone', 'Phone', '416-555-0142'),
+      ],
+      final_step_index: 3,
+      final_button: 'Submit application',
+      awaiting_kind: 'final_step',
+      awaiting_summary:
+        'Waiting for your OK on business.example.gov. Filled 3 fields. The next button says: Submit application.',
+      screenshots: [beforeSubmit],
+      before_screenshot: beforeSubmit,
+      after_screenshot: null,
+      can_approve: true,
+      can_reject: true,
+      can_stop: true,
+      can_resume: false,
+      secret_used: false,
+      steps: [
+        step(0, 'step_0:open', 'Open business.example.gov', 'done', 'Opened Business licence renewal.'),
+        step(1, 'step_1:type', 'Fill Business name', 'done', 'Filled Business name.'),
+        step(2, 'step_2:type', 'Fill Email', 'done', 'Filled Email.'),
+        step(3, 'step_3:click', 'Click Submit application', 'pending'),
+      ],
+      created_at: iso(0.2),
+      updated_at: iso(0.1),
+      finished_at: null,
+    },
+    {
+      ...base,
+      id: 'ba-demo-signin',
+      name: 'Check supplier invoice portal',
+      status: 'awaiting_owner',
+      state_label: 'Waiting for your OK',
+      progress_label: 'Waiting for your OK at step 1 of 3',
+      steps_done: 0,
+      total_steps: 3,
+      stop_requested: false,
+      url: 'https://portal.example.com/login',
+      page_title: 'Sign in to supplier portal',
+      plain_summary:
+        'Sign in needed. Nexus stopped on a login page and did not type a password.',
+      plan: [
+        { action: 'open', url: 'https://portal.example.com/login', title: 'Open portal.example.com' },
+        { action: 'type', selector: '#invoice', label: 'Invoice number', value: 'INV-2048' },
+        { action: 'click', text: 'Submit', label: 'Submit', title: 'Click Submit' },
+      ],
+      filled_fields: [],
+      final_step_index: 2,
+      final_button: 'Submit',
+      awaiting_kind: 'sign_in_needed',
+      awaiting_summary:
+        'Sign in needed. Nexus stopped on a login page and did not type a password.',
+      screenshots: [blockedShot],
+      before_screenshot: blockedShot,
+      after_screenshot: null,
+      can_approve: false,
+      can_reject: true,
+      can_stop: true,
+      can_resume: false,
+      secret_used: false,
+      steps: [
+        step(0, 'step_0:open', 'Open portal.example.com', 'pending', '', 'Sign in needed.'),
+        step(1, 'step_1:type', 'Fill Invoice number', 'pending'),
+        step(2, 'step_2:click', 'Click Submit', 'pending'),
+      ],
+      created_at: iso(0.5),
+      updated_at: iso(0.4),
+      finished_at: null,
+    },
+    {
+      ...base,
+      id: 'ba-demo-finished',
+      name: 'Update business directory listing',
+      status: 'finished',
+      state_label: 'Finished',
+      progress_label: 'Finished 4 of 4',
+      steps_done: 4,
+      total_steps: 4,
+      stop_requested: false,
+      url: 'https://directory.example.com/edit',
+      page_title: 'Directory listing editor',
+      plain_summary:
+        'Approved. The Publish listing button ran and the updated listing was saved.',
+      plan: [
+        { action: 'open', url: 'https://directory.example.com/edit', title: 'Open directory.example.com' },
+        { action: 'type', selector: '#name', label: 'Name', value: 'TZHHMsites' },
+        { action: 'type', selector: '#category', label: 'Category', value: 'Digital services' },
+        { action: 'click', text: 'Publish listing', label: 'Publish listing', title: 'Click Publish listing' },
+      ],
+      filled_fields: [
+        field(0, '#name', 'Name', 'TZHHMsites'),
+        field(1, '#category', 'Category', 'Digital services'),
+      ],
+      final_step_index: 3,
+      final_button: 'Publish listing',
+      awaiting_kind: '',
+      awaiting_summary: '',
+      screenshots: [listingBefore, listingAfter],
+      before_screenshot: listingBefore,
+      after_screenshot: listingAfter,
+      can_approve: false,
+      can_reject: false,
+      can_stop: false,
+      can_resume: false,
+      secret_used: false,
+      steps: [
+        step(0, 'step_0:open', 'Open directory.example.com', 'done', 'Opened Directory listing editor.'),
+        step(1, 'step_1:type', 'Fill Name', 'done', 'Filled Name.'),
+        step(2, 'step_2:type', 'Fill Category', 'done', 'Filled Category.'),
+        step(3, 'step_3:click', 'Click Publish listing', 'done', 'Clicked Publish listing.'),
+      ],
+      created_at: iso(2.2),
+      updated_at: iso(2.0),
+      finished_at: iso(2.0),
+    },
+    {
+      ...base,
+      id: 'ba-demo-rejected',
+      name: 'Book a trade show booth',
+      status: 'failed',
+      state_label: 'Failed',
+      progress_label: 'Failed at step 3 of 3',
+      steps_done: 2,
+      total_steps: 3,
+      stop_requested: false,
+      url: 'https://events.example.com/booth',
+      page_title: 'Trade show booth booking',
+      plain_summary:
+        'Owner rejected the final step. The job ended and a lesson was saved for the next try.',
+      error: 'Owner rejected the final step: Confirm booking on events.example.com.',
+      plan: [
+        { action: 'open', url: 'https://events.example.com/booth', title: 'Open events.example.com' },
+        { action: 'type', selector: '#company', label: 'Company', value: 'TZHHMsites' },
+        { action: 'click', text: 'Confirm booking', label: 'Confirm booking', title: 'Click Confirm booking' },
+      ],
+      filled_fields: [field(0, '#company', 'Company', 'TZHHMsites')],
+      final_step_index: 2,
+      final_button: 'Confirm booking',
+      awaiting_kind: '',
+      awaiting_summary: '',
+      screenshots: [boothShot],
+      before_screenshot: boothShot,
+      after_screenshot: null,
+      can_approve: false,
+      can_reject: false,
+      can_stop: false,
+      can_resume: false,
+      secret_used: false,
+      steps: [
+        step(0, 'step_0:open', 'Open events.example.com', 'done', 'Opened Trade show booth booking.'),
+        step(1, 'step_1:type', 'Fill Company', 'done', 'Filled Company.'),
+        step(2, 'step_2:click', 'Click Confirm booking', 'failed', '', 'Owner rejected the final step.'),
+      ],
+      created_at: iso(3.3),
+      updated_at: iso(3.2),
+      finished_at: iso(3.2),
+    },
+    {
+      ...base,
+      id: 'ba-demo-running',
+      name: 'Collect event details from listing',
+      status: 'running',
+      state_label: 'Running',
+      progress_label: 'Running step 2 of 3',
+      steps_done: 1,
+      total_steps: 3,
+      stop_requested: false,
+      url: 'https://events.example.com',
+      page_title: 'Events listing',
+      plain_summary: 'Reading the event page and collecting the dates.',
+      plan: [
+        { action: 'open', url: 'https://events.example.com', title: 'Open events.example.com' },
+        { action: 'read', title: 'Read page text' },
+        { action: 'find', selector: '#dates', title: 'Find dates' },
+      ],
+      filled_fields: [],
+      final_step_index: null,
+      final_button: '',
+      awaiting_kind: '',
+      awaiting_summary: '',
+      screenshots: [],
+      before_screenshot: null,
+      after_screenshot: null,
+      can_approve: false,
+      can_reject: false,
+      can_stop: true,
+      can_resume: false,
+      secret_used: false,
+      steps: [
+        step(0, 'step_0:open', 'Open events.example.com', 'done', 'Opened Events listing.'),
+        step(1, 'step_1:read', 'Read page text', 'pending'),
+        step(2, 'step_2:find', 'Find dates', 'pending'),
+      ],
+      created_at: iso(0.05),
+      updated_at: iso(0.02),
+      finished_at: null,
+    },
+  ]
+}
+
+function handleDemoBrowserActions(
+  method: string,
+  id: string | undefined,
+  sub: string | undefined,
+  _query: URLSearchParams,
+  payload: Payload,
+): unknown {
+  const settings = (): BrowserActionSettings => ({ ...demoBrowserSettings })
+  if (id === 'settings') {
+    if (method === 'GET') return settings()
+    if (method === 'PUT') {
+      demoBrowserSettings = {
+        enabled: payload.enabled !== false,
+        max_browsers: Math.max(1, Math.min(3, Number(payload.max_browsers || 1))),
+        allowed_sites: Array.isArray(payload.allowed_sites)
+          ? payload.allowed_sites.map((item) => String(item).trim()).filter(Boolean)
+          : [],
+      }
+      return settings()
+    }
+  }
+  if (!id && method === 'GET') {
+    const items = demoBrowserActions.map((job) => ({ ...job }))
+    return {
+      items,
+      count: items.length,
+      total: items.length,
+      all: true,
+      active_count: items.filter((job) => job.status === 'running').length,
+      settings: settings(),
+    }
+  }
+  if (!id && method === 'POST') {
+    if (!demoBrowserSettings.enabled) {
+      fail('Browser actions are off. Ask the owner to turn them on first.')
+    }
+    const actions = Array.isArray(payload.actions) ? payload.actions : []
+    if (!actions.length) fail('Add at least one browser step.')
+    if (demoBrowserActions.filter((job) => job.status === 'running').length >= demoBrowserSettings.max_browsers) {
+      fail('This account already has the most browser actions running.')
+    }
+    const now = nowIso()
+    const last = (actions[actions.length - 1] || {}) as Record<string, unknown>
+    const finalText = String(last.text || last.selector || last.label || '')
+    const isFinal = /(submit|send|pay|buy|place order|confirm|book|delete|subscribe|publish)/i.test(finalText)
+    const steps = actions.map((raw, index) => {
+      const item = raw as Record<string, unknown>
+      return {
+        index,
+        key: `step_${index}:${String(item.action || 'step')}`,
+        title: String(item.title || item.label || item.action || `Step ${index + 1}`),
+        status: isFinal && index === actions.length - 1 ? 'pending' : 'done',
+        result: null,
+        summary: '',
+        error: '',
+        attempts: isFinal && index === actions.length - 1 ? 0 : 1,
+        started_at: now,
+        finished_at: isFinal && index === actions.length - 1 ? null : now,
+      }
+    })
+    const url = String(payload.url || actions.find((raw) => (raw as Record<string, unknown>).url)?.url || '')
+    const filled = actions
+      .filter((raw) => (raw as Record<string, unknown>).action === 'type')
+      .map((raw, index) => {
+        const item = raw as Record<string, unknown>
+        return {
+          index,
+          selector: String(item.selector || ''),
+          label: String(item.label || item.name || item.selector || 'Field'),
+          value: item.secret ? '[hidden secret]' : String(item.value || ''),
+          secret: Boolean(item.secret),
+          secret_name: String(item.secret_name || ''),
+        }
+      })
+    const job: BrowserActionJob = {
+      id: `ba-demo-${Date.now()}`,
+      user_id: 'user-maya',
+      account_label: 'Maya Chen',
+      kind: 'hosted_action',
+      kind_label: 'Browser action',
+      scope: 'builder',
+      name: String(payload.name || 'Browser action'),
+      status: isFinal ? 'awaiting_owner' : 'finished',
+      state_label: isFinal ? 'Waiting for your OK' : 'Finished',
+      progress_label: isFinal ? `Waiting for your OK at step ${actions.length} of ${actions.length}` : `Finished ${actions.length} of ${actions.length}`,
+      steps_done: steps.filter((row) => row.status === 'done').length,
+      total_steps: steps.length,
+      error: '',
+      stop_requested: false,
+      url,
+      page_title: '',
+      plain_summary: isFinal ? `Waiting for your OK on ${url}. The next button says: ${finalText}.` : 'Browser action finished.',
+      plan: actions as BrowserActionJob['plan'],
+      filled_fields: filled,
+      final_step_index: isFinal ? actions.length - 1 : null,
+      final_button: isFinal ? finalText : '',
+      awaiting_kind: isFinal ? 'final_step' : '',
+      awaiting_summary: isFinal ? `Waiting for your OK on ${url}. The next button says: ${finalText}.` : '',
+      screenshots: [],
+      before_screenshot: null,
+      after_screenshot: null,
+      can_approve: isFinal,
+      can_reject: isFinal,
+      can_stop: isFinal,
+      can_resume: false,
+      secret_used: filled.some((row) => row.secret),
+      steps,
+      created_at: now,
+      updated_at: now,
+      finished_at: isFinal ? null : now,
+      meta: {},
+    }
+    demoBrowserActions = [job, ...demoBrowserActions]
+    return { ...job }
+  }
+  const job = id ? demoBrowserActions.find((item) => item.id === id) : undefined
+  if (id && !sub && method === 'GET') {
+    if (!job) notFound('browser action')
+    return { ...job }
+  }
+  if (job && sub && method === 'POST') {
+    const stamp = nowIso()
+    if (sub === 'stop') {
+      if (job.status === 'finished' || job.status === 'failed') fail('This browser action already ended.')
+      job.status = 'paused'
+      job.state_label = 'Paused'
+      job.stop_requested = true
+      job.awaiting_kind = ''
+      job.can_approve = false
+      job.can_reject = false
+      job.can_stop = false
+      job.can_resume = true
+      job.updated_at = stamp
+      return { ...job }
+    }
+    if (sub === 'resume') {
+      if (job.status !== 'paused') fail('Only a paused browser action can resume.')
+      job.status = 'running'
+      job.state_label = 'Running'
+      job.stop_requested = false
+      job.can_resume = false
+      job.can_stop = true
+      job.updated_at = stamp
+      return { ...job }
+    }
+    if (sub === 'approve') {
+      if (!job.can_approve) fail('This browser action is not waiting for approval.')
+      const finalStep = job.steps.find((row) => row.status === 'pending')
+      if (finalStep) {
+        finalStep.status = 'done'
+        finalStep.summary = `Clicked ${job.final_button || 'the final button'}.`
+        finalStep.finished_at = stamp
+      }
+      job.steps_done = job.steps.filter((row) => row.status === 'done').length
+      job.status = 'finished'
+      job.state_label = 'Finished'
+      job.progress_label = `Finished ${job.steps_done} of ${job.total_steps}`
+      job.awaiting_kind = ''
+      job.awaiting_summary = ''
+      job.plain_summary = `Approved. The ${job.final_button || 'final'} button ran and the form was sent.`
+      job.can_approve = false
+      job.can_reject = false
+      job.can_stop = false
+      job.can_resume = false
+      const after: BrowserActionScreenshot = {
+        id: `ba-shot-after-${Date.now()}`,
+        label: 'After final step',
+        url: job.before_screenshot?.url || '',
+        taken_at: stamp,
+      }
+      job.after_screenshot = after
+      job.screenshots = [...job.screenshots, after]
+      job.updated_at = stamp
+      job.finished_at = stamp
+      return { ...job }
+    }
+    if (sub === 'reject') {
+      if (!job.can_reject) fail('This browser action cannot be rejected now.')
+      const next = job.steps.find((row) => row.status !== 'done')
+      job.error = job.awaiting_kind === 'sign_in_needed'
+        ? 'Owner rejected the job: sign in is needed on the page.'
+        : 'Owner rejected the final step.'
+      if (next) {
+        next.status = 'failed'
+        next.error = job.error
+        next.finished_at = stamp
+      }
+      job.status = 'failed'
+      job.state_label = 'Failed'
+      job.progress_label = `Failed at step ${(next?.index ?? 0) + 1} of ${job.total_steps}`
+      job.plain_summary = 'Owner rejected the final step. The job ended and a lesson was saved for the next try.'
+      job.awaiting_kind = ''
+      job.awaiting_summary = ''
+      job.can_approve = false
+      job.can_reject = false
+      job.can_stop = false
+      job.can_resume = false
+      job.updated_at = stamp
+      job.finished_at = stamp
+      return { ...job }
+    }
+  }
+  fail(`Demo mode does not include ${method} /browser-actions. Nothing was sent to a server.`)
+}
+
 function handleDemoRuns(
   method: string,
   id: string | undefined,
@@ -5087,6 +5584,10 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
       state.businesses = recomputeBusinesses(state.businesses, state.calls)
       return undefined
     }
+  }
+
+  if (resource === 'browser-actions') {
+    return handleDemoBrowserActions(method, id, sub, query, payload)
   }
 
   if (resource === 'improvements') {

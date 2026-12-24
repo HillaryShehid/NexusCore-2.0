@@ -27,8 +27,9 @@ KINDS: dict[str, dict[str, str]] = {
     "research_sweep": {"scope": "researcher", "label": "Research sweep"},
     "contact_sweep": {"scope": "researcher", "label": "Contact sweep"},
     "outreach_batch": {"scope": "researcher", "label": "Outreach batch"},
+    "hosted_action": {"scope": "builder", "label": "Browser action"},
 }
-STATUSES = ("running", "paused", "finished", "failed")
+STATUSES = ("running", "paused", "finished", "failed", "awaiting_owner")
 LEASE_SECONDS = 90.0
 INLINE_LEASE_SECONDS = 600.0
 MAX_TEMPORARY_ATTEMPTS = 3
@@ -267,12 +268,19 @@ class LongJobStore:
         timestamp = _now()
         job_id = uuid4().hex
         cleaned_steps = [step for step in steps if isinstance(step, dict)]
+        # awaiting_owner is stored as a paused row with an awaiting_kind tag so
+        # older databases keep their status CHECK constraint.
+        db_status = "paused" if status == "awaiting_owner" else (
+            status if status in STATUSES else "running"
+        )
+        awaiting_kind = "owner" if status == "awaiting_owner" else ""
         with closing(connect(self.path)) as connection:
             connection.execute(
                 "INSERT INTO long_jobs"
                 " (id, user_id, kind, scope, name, prompt, customer, status,"
-                " stop_requested, total_steps, error, meta_json, created_at, updated_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, '', ?, ?, ?)",
+                " stop_requested, awaiting_kind, total_steps, error, meta_json,"
+                " created_at, updated_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, '', ?, ?, ?)",
                 (
                     job_id,
                     user_id,
@@ -281,7 +289,8 @@ class LongJobStore:
                     _clean_text(name, 140) or kind_label(kind),
                     str(prompt or "")[:4000],
                     _clean_text(customer, 140),
-                    status if status in STATUSES else "running",
+                    db_status,
+                    awaiting_kind,
                     len(cleaned_steps),
                     json.dumps(meta or {}, ensure_ascii=False)[:4000],
                     timestamp,
@@ -431,9 +440,10 @@ class LongJobStore:
         )
         params: list[Any] = [worker_id, token, expiry, timestamp, job_id, timestamp]
         sql = (
-            "UPDATE long_jobs SET status = 'running', worker_id = ?, lease_token = ?,"
-            " lease_expires_at = ?, next_attempt_at = NULL, error = '', updated_at = ?"
-            " WHERE id = ? AND stop_requested = 0"
+            "UPDATE long_jobs SET status = 'running', awaiting_kind = '',"
+            " worker_id = ?, lease_token = ?, lease_expires_at = ?,"
+            " next_attempt_at = NULL, error = '', updated_at = ?"
+            " WHERE id = ? AND stop_requested = 0 AND awaiting_kind = ''"
             " AND (worker_id IS NULL OR worker_id = '' OR lease_expires_at IS NULL"
             " OR lease_expires_at < ?)"
         )
@@ -512,7 +522,7 @@ class LongJobStore:
         with closing(connect(self.path)) as connection:
             rows = connection.execute(
                 "SELECT id, user_id FROM long_jobs"
-                " WHERE stop_requested = 0"
+                " WHERE stop_requested = 0 AND awaiting_kind = ''"
                 " AND (status IN ('running', 'paused'))"
                 " AND (worker_id IS NULL OR worker_id = ''"
                 " OR lease_expires_at IS NULL OR lease_expires_at < ?)"
@@ -707,10 +717,15 @@ class LongJobStore:
         total = len(steps) or int(row.get("total_steps") or 0)
         done = sum(1 for step in steps if step.get("status") == "done")
         failed = next((step for step in steps if step.get("status") == "failed"), None)
+        awaiting_kind = str(row.get("awaiting_kind") or "")
         status = str(row.get("status") or "paused")
+        if status == "paused" and awaiting_kind:
+            status = "awaiting_owner"
         if status not in STATUSES:
             status = "paused"
-        if status == "paused":
+        if status == "awaiting_owner":
+            progress = f"Waiting for your OK at step {min(done + 1, total) if total else 0} of {total}"
+        elif status == "paused":
             progress = f"Paused after step {done} of {total}"
         elif status == "finished":
             progress = f"Finished {done} of {total}"
@@ -764,7 +779,14 @@ class LongJobStore:
             "prompt": str(row.get("prompt") or ""),
             "customer": str(row.get("customer") or ""),
             "status": status,
-            "state_label": status.capitalize(),
+            "state_label": (
+                "Waiting for your OK"
+                if status == "awaiting_owner"
+                else status.capitalize()
+            ),
+            "awaiting_kind": awaiting_kind,
+            "can_approve": status == "awaiting_owner" and awaiting_kind == "final_step",
+            "can_reject": status == "awaiting_owner",
             "progress_label": progress,
             "steps_done": done,
             "total_steps": total,
@@ -1064,8 +1086,8 @@ class LongJobStore:
                 return self._job_from_connection(connection, job_id)
             connection.execute(
                 "UPDATE long_jobs SET status = 'paused', stop_requested = 1,"
-                " next_attempt_at = NULL, worker_id = '', lease_token = '',"
-                " lease_expires_at = NULL, updated_at = ?"
+                " awaiting_kind = '', next_attempt_at = NULL, worker_id = '',"
+                " lease_token = '', lease_expires_at = NULL, updated_at = ?"
                 " WHERE id = ?",
                 (timestamp, job_id),
             )
@@ -1089,8 +1111,8 @@ class LongJobStore:
             )
             connection.execute(
                 "UPDATE long_jobs SET status = 'running', stop_requested = 0, error = '',"
-                " next_attempt_at = NULL, worker_id = '', lease_token = '',"
-                " lease_expires_at = NULL, updated_at = ? WHERE id = ?",
+                " awaiting_kind = '', next_attempt_at = NULL, worker_id = '',"
+                " lease_token = '', lease_expires_at = NULL, updated_at = ? WHERE id = ?",
                 (timestamp, job_id),
             )
             connection.commit()
@@ -1125,12 +1147,80 @@ class LongJobStore:
             )
             connection.execute(
                 "UPDATE long_jobs SET status = 'running', stop_requested = 0, error = '',"
-                " next_attempt_at = NULL, worker_id = '', lease_token = '',"
-                " lease_expires_at = NULL, updated_at = ? WHERE id = ?",
+                " awaiting_kind = '', next_attempt_at = NULL, worker_id = '',"
+                " lease_token = '', lease_expires_at = NULL, updated_at = ? WHERE id = ?",
                 (timestamp, job_id),
             )
             connection.commit()
             return self._job_from_connection(connection, job_id)
+
+    def mark_awaiting_owner(
+        self,
+        job_id: str,
+        user_id: str,
+        *,
+        kind: str,
+        error: str = "",
+    ) -> dict[str, Any] | None:
+        """Pause a job for the owner with a durable reason (never auto-claimed)."""
+        timestamp = _now()
+        reason = plain_error(error) if error else ""
+        with closing(connect(self.path)) as connection:
+            connection.execute(
+                "UPDATE long_jobs SET status = 'paused', awaiting_kind = ?,"
+                " stop_requested = 0, error = ?, next_attempt_at = NULL,"
+                " worker_id = '', lease_token = '', lease_expires_at = NULL,"
+                " last_step_at = ?, updated_at = ?"
+                " WHERE id = ? AND user_id = ? AND status NOT IN ('finished', 'failed')",
+                (plain_error(kind), reason, timestamp, timestamp, job_id, user_id),
+            )
+            connection.commit()
+            return self._job_from_connection(connection, job_id)
+
+    def set_job_outcome(
+        self,
+        job_id: str,
+        user_id: str,
+        *,
+        status: str = "failed",
+        error: str = "",
+        include_all: bool = False,
+    ) -> dict[str, Any] | None:
+        """End a job as finished or failed, such as an owner reject."""
+        clean = "finished" if status == "finished" else "failed"
+        timestamp = _now()
+        with closing(connect(self.path)) as connection:
+            row = self._owned(connection, job_id, user_id, include_all=include_all)
+            if row is None:
+                return None
+            connection.execute(
+                "UPDATE long_jobs SET status = ?, awaiting_kind = '', stop_requested = 0,"
+                " error = ?, next_attempt_at = NULL, worker_id = '', lease_token = '',"
+                " lease_expires_at = NULL, finished_at = ?, updated_at = ? WHERE id = ?",
+                (clean, plain_error(error) if error else "", timestamp, timestamp, job_id),
+            )
+            connection.commit()
+            return self._job_from_connection(connection, job_id)
+
+    def count_active_jobs(
+        self,
+        user_id: str,
+        *,
+        kind: str,
+        include_all: bool = False,
+    ) -> int:
+        """Count jobs of one kind that are running now for the browser cap."""
+        clauses = ["kind = ?", "status = 'running'", "awaiting_kind = ''"]
+        params: list[Any] = [kind]
+        if not include_all:
+            clauses.append("user_id = ?")
+            params.append(user_id)
+        with closing(connect(self.path)) as connection:
+            row = connection.execute(
+                "SELECT COUNT(*) AS total FROM long_jobs WHERE " + " AND ".join(clauses),
+                tuple(params),
+            ).fetchone()
+        return int(row["total"] or 0) if row is not None else 0
 
     def _job_from_connection(self, connection: Any, job_id: str) -> dict[str, Any] | None:
         row = connection.execute(

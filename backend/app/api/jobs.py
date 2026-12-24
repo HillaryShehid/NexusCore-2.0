@@ -108,7 +108,7 @@ def create_job(
     kind = payload.kind.strip()
     if kind not in KINDS:
         raise HTTPException(status_code=422, detail="Choose a supported job kind.")
-    if kind in {"site_build", "research_sweep", "outreach_batch"}:
+    if kind in {"site_build", "research_sweep", "outreach_batch", "hosted_action"}:
         raise HTTPException(
             status_code=422,
             detail="Start this job from its own area so its checks and costs still apply.",

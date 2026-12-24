@@ -62,6 +62,7 @@ _JOB_KIND_MAP = {
     "paid_model_call": "chat",
     "model_call": "chat",
     "chat": "chat",
+    "hosted_action": "web",
     "hosted_browser": "web",
     "browser": "web",
     "hosted_crawl": "web",

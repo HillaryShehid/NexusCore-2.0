@@ -1126,6 +1126,7 @@ CREATE TABLE IF NOT EXISTS long_jobs (
     status TEXT NOT NULL DEFAULT 'running'
         CHECK (status IN ('running', 'paused', 'finished', 'failed')),
     stop_requested INTEGER NOT NULL DEFAULT 0,
+    awaiting_kind TEXT NOT NULL DEFAULT '',
     total_steps INTEGER NOT NULL DEFAULT 0,
     error TEXT NOT NULL DEFAULT '',
     worker_id TEXT NOT NULL DEFAULT '',
@@ -1797,6 +1798,7 @@ def _initialize(path: str | Path) -> None:
             ("lease_expires_at", "TEXT"),
             ("last_step_at", "TEXT"),
             ("next_attempt_at", "TEXT"),
+            ("awaiting_kind", "TEXT NOT NULL DEFAULT ''"),
         ):
             if name not in long_job_columns:
                 connection.execute(

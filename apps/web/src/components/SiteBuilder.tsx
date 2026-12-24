@@ -6,6 +6,7 @@ import {
   useState,
   type FormEvent,
 } from 'react'
+import BrowserActionsPanel from './BrowserActionsPanel'
 import CloneWorkersPanel from './CloneWorkersPanel'
 import RunsLessonsPanel from './RunsLessonsPanel'
 import SelfImprovementPanel from './SelfImprovementPanel'
@@ -1823,6 +1824,7 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
       </section>
 
       {isBuilder && <JobsPanel scope="builder" />}
+      {isBuilder && <BrowserActionsPanel isOwner={isOwner} />}
 
       {isBuilder && isOwner && <CloneWorkersPanel />}
       {isBuilder && isOwner && <RunsLessonsPanel />}
