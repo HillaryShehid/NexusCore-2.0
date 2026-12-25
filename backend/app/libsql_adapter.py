@@ -14,6 +14,7 @@ few times with a short backoff on a fresh connection before it is reported.
 
 from __future__ import annotations
 
+import re
 import threading
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -109,7 +110,8 @@ def _failure(cause: BaseException, token: str) -> DatabaseUnavailable:
 
 def _statements(script: str) -> Iterator[str]:
     """Split a schema script. The project's schema contains no semicolons in values."""
-    for statement in script.split(";"):
+    # Drop line comments first: they may contain semicolons.
+    for statement in re.sub(r"--[^\n]*", "", script).split(";"):
         if statement.strip():
             yield statement
 
