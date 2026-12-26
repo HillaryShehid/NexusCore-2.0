@@ -26,6 +26,7 @@ export type IconName =
   | 'settings'
   | 'help'
   | 'arrow-right'
+  | 'bell'
   | 'server'
   | 'trend-up'
   | 'trend-down'
@@ -177,6 +178,12 @@ const ICONS: Record<IconName, ReactNode> = {
     </>
   ),
   'trend-steady': <path d="M4 12h16" />,
+  bell: (
+    <>
+      <path d="M18 8.5a6 6 0 0 0-12 0c0 4-1.5 5.2-2.2 6.2-.3.4 0 1 .5 1h15.4c.5 0 .8-.6.5-1-.7-1-2.2-2.2-2.2-6.2Z" />
+      <path d="M9.8 19a2.4 2.4 0 0 0 4.4 0" />
+    </>
+  ),
   addons: (
     <>
       <rect x="4" y="4" width="16" height="6" rx="2" />

@@ -173,19 +173,40 @@ export const helpPage: PageDef = {
 /** Overview and NexusRoute sit in the rail's Workspace group. */
 export const workspacePages: PageDef[] = [assistantPage, overviewPage, routerPage]
 
-/** Rail groups below Workspace. */
+/** Three plain rail sections. Every destination stays reachable. */
 export const railGroups: { label: string; items: PageDef[] }[] = [
   {
-    label: 'Operations',
-    items: [callsPage, messagesPage, emailPage, teamChatPage, teamPage, leaderboardPage],
+    label: 'Daily',
+    items: [overviewPage, callsPage, messagesPage, emailPage],
   },
   {
-    label: 'Build',
-    items: [pipelinePage, builderPage, researchPage, websitesPage, clientAddonsPage, businessPage],
+    label: 'Business',
+    items: [
+      businessPage,
+      clientAddonsPage,
+      paymentsPage,
+      partnersPage,
+      builderPage,
+      websitesPage,
+      researchPage,
+      pipelinePage,
+      teamChatPage,
+      teamPage,
+      leaderboardPage,
+    ],
   },
-  { label: 'Money', items: [paymentsPage, partnersPage] },
-  { label: 'Personal', items: [personalPage, pasteBinPage, finderPage] },
-  { label: 'System', items: [settingsPage, helpPage] },
+  {
+    label: 'Tools',
+    items: [
+      assistantPage,
+      routerPage,
+      personalPage,
+      pasteBinPage,
+      finderPage,
+      settingsPage,
+      helpPage,
+    ],
+  },
 ]
 
 /** Every workspace page. Chat is the home screen, not a rail group page. */
@@ -225,13 +246,32 @@ export const mobilePages: PageDef[] = [
 
 /** Groups shown in the phone More sheet, without repeating the tab pages. */
 export const moreGroups: { label: string; items: PageDef[] }[] = [
-  { label: 'Workspace', items: [assistantPage, routerPage] },
-  { label: 'Operations', items: [teamChatPage, teamPage, leaderboardPage] },
   {
-    label: 'Build',
-    items: [pipelinePage, builderPage, researchPage, websitesPage, clientAddonsPage, businessPage],
+    label: 'Business',
+    items: [
+      businessPage,
+      clientAddonsPage,
+      paymentsPage,
+      partnersPage,
+      builderPage,
+      websitesPage,
+      researchPage,
+      pipelinePage,
+      teamChatPage,
+      teamPage,
+      leaderboardPage,
+    ],
   },
-  { label: 'Money', items: [paymentsPage, partnersPage] },
-  { label: 'Personal', items: [personalPage, pasteBinPage, finderPage] },
-  { label: 'System', items: [settingsPage, helpPage] },
+  {
+    label: 'Tools',
+    items: [
+      assistantPage,
+      routerPage,
+      personalPage,
+      pasteBinPage,
+      finderPage,
+      settingsPage,
+      helpPage,
+    ],
+  },
 ]

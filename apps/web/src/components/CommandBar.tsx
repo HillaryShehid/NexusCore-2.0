@@ -32,25 +32,31 @@ export default function CommandBar({
 }: Props) {
   const orb = useOrbState()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [noticesOpen, setNoticesOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
+  const noticeRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const displayName = session.user?.display_name?.trim() || 'Local owner'
   const initial = displayName.charAt(0).toUpperCase() || 'N'
   const hasAccount = Boolean(session.auth_required && session.user)
 
   useEffect(() => {
-    if (!menuOpen) {
+    if (!menuOpen && !noticesOpen) {
       return
     }
     const onPointer = (event: MouseEvent) => {
       if (!(event.target instanceof Node)) return
-      if (!menuRef.current?.contains(event.target)) {
+      if (menuOpen && !menuRef.current?.contains(event.target)) {
         setMenuOpen(false)
+      }
+      if (noticesOpen && !noticeRef.current?.contains(event.target)) {
+        setNoticesOpen(false)
       }
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setMenuOpen(false)
+        setNoticesOpen(false)
         buttonRef.current?.focus()
       }
     }
@@ -60,7 +66,7 @@ export default function CommandBar({
       document.removeEventListener('mousedown', onPointer)
       window.removeEventListener('keydown', onKey)
     }
-  }, [menuOpen])
+  }, [menuOpen, noticesOpen])
 
   return (
     <header className="nx-command" data-tour="command">
@@ -132,6 +138,38 @@ export default function CommandBar({
             </span>
           </span>
         )}
+        <div className="nx-notice-wrap" ref={noticeRef}>
+          <button
+            aria-expanded={noticesOpen}
+            aria-haspopup="dialog"
+            aria-label="Notices"
+            className="nx-icon-tile nx-notice-trigger"
+            onClick={() => setNoticesOpen((value) => !value)}
+            title="Notices"
+            type="button"
+          >
+            <Icon name="bell" size={17} />
+            {!model.live && <span aria-hidden="true" className="nx-notice-dot" />}
+          </button>
+          {noticesOpen && (
+            <div aria-label="Notices" className="nx-notice-pop" role="dialog">
+              <p className="nx-notice-title">Notices</p>
+              <p className="nx-notice-line">
+                <span className={`dot ${model.live ? 'dot-live' : 'dot-idle'}`} />
+                {model.label}
+              </p>
+              <p className="nx-notice-detail">{model.detail}</p>
+              <Link
+                className="nx-account-item"
+                onClick={() => setNoticesOpen(false)}
+                to={withBase('/help', basePath)}
+              >
+                System status in Help
+              </Link>
+            </div>
+          )}
+        </div>
+
         <span
           className="nx-status-pill"
           title={model.detail}

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useDisplayName } from '../lib/auth'
 import {
   ApiError,
@@ -25,6 +25,7 @@ import {
 import { describeModel, useModelStatus } from '../lib/useModelStatus'
 import { useOrbState } from '../lib/orbState'
 import { supportsViewTransition } from '../lib/paths'
+import { askNexus } from '../lib/nexusBus'
 import { useTour } from '../components/AppTour'
 import Icon from '../components/Icon'
 import { chatPage, livePages } from './destinations'
@@ -74,8 +75,17 @@ function formatMoney(cents: number, currency: string): string {
   }
 }
 
+const QUICK_STARTS = [
+  { label: 'Build a website', to: '/builder', icon: 'blocks' as const },
+  { label: 'Answer a question', to: '/research', icon: 'book-open' as const },
+  { label: 'Check calls', to: '/calls', icon: 'phone' as const },
+  { label: 'Client add-ons', to: '/client-addons', icon: 'addons' as const },
+]
+
 function OverviewPage() {
   const { startTour } = useTour()
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
   const vt = supportsViewTransition()
   const { status, failed } = useModelStatus()
   const model = describeModel(status, failed)
@@ -102,7 +112,22 @@ function OverviewPage() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const pageRef = useRef<HTMLDivElement | null>(null)
   const coreSlotRef = useRef<HTMLDivElement | null>(null)
+  const askInputRef = useRef<HTMLInputElement | null>(null)
   const [orbReset, setOrbReset] = useState(0)
+  const [ask, setAsk] = useState('')
+
+  function submitAsk(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const text = ask.trim()
+    if (!text) {
+      askInputRef.current?.focus()
+      return
+    }
+    askNexus(text)
+    setAsk('')
+    // Keep the public demo inside /demo when the ask box opens chat.
+    navigate(pathname.startsWith('/demo') ? '/demo' : '/')
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -225,31 +250,8 @@ function OverviewPage() {
 
   return (
     <div className="dashboard nx-bento-page" ref={pageRef}>
-      <header className="nx-bento-head">
-        <div className="nx-bento-intro">
-          <p className="eyebrow">01 — Overview</p>
-          <h1 className="nx-page-title">
-            {currentGreeting()}, <em className="nx-page-name">{name}.</em>
-          </h1>
-          <p className="nx-page-lede">
-            Money, calls, follow-ups, models and builds in one uneven grid. Chat stays home;
-            this is the wide view around it.
-          </p>
-          <p className="nx-page-note">
-            Every number below is counted from records in the database. A failed read shows a
-            dash, never an invented figure.
-          </p>
-          <div className="nx-bento-actions">
-            <Link className="nx-btn nx-btn-primary" to="/" viewTransition>
-              <Icon name="nexus" size={16} />
-              Open chat
-            </Link>
-            <button className="nx-btn nx-btn-ghost" onClick={startTour} type="button">
-              Replay the tour
-            </button>
-          </div>
-        </div>
-        <div className="nx-bento-side">
+      <header className="nx-bento-head nx-hero">
+        <div className="nx-bento-side nx-hero-visual">
           <div className="nx-overview-core-stage">
             <div className="nx-core-stage-head">
               <span className="nx-core-stage-title">
@@ -276,11 +278,65 @@ function OverviewPage() {
             </div>
           </div>
         </div>
+        <div className="nx-bento-intro nx-hero-intro">
+          <p className="eyebrow">Overview</p>
+          <h1 className="nx-page-title">
+            {currentGreeting()}, <em className="nx-page-name">{name}.</em>
+          </h1>
+          <p className="nx-page-lede">
+            What would you like to do today? Ask Nexus, or start with one of these.
+          </p>
+          <form className="nx-ask" onSubmit={submitAsk}>
+            <label className="visually-hidden" htmlFor="overview-ask">
+              Ask Nexus
+            </label>
+            <span aria-hidden="true" className="nx-ask-icon">
+              <Icon name="nexus" size={18} />
+            </span>
+            <input
+              autoComplete="off"
+              id="overview-ask"
+              onChange={(event) => setAsk(event.target.value)}
+              placeholder="Ask Nexus anything, or tell it what to do…"
+              ref={askInputRef}
+              value={ask}
+            />
+            <button className="button button-primary nx-ask-send" type="submit">
+              Ask
+              <Icon name="arrow-right" size={15} />
+            </button>
+          </form>
+          <div aria-label="Quick starts" className="nx-mode-chips" role="group">
+            <button
+              className="nx-mode-chip"
+              onClick={() => askInputRef.current?.focus()}
+              type="button"
+            >
+              <Icon name="nexus" size={14} />
+              Ask Nexus
+            </button>
+            {QUICK_STARTS.map((item) => (
+              <Link className="nx-mode-chip" key={item.to} to={item.to} viewTransition={vt}>
+                <Icon name={item.icon} size={14} />
+                {item.label}
+              </Link>
+            ))}
+          </div>
+          <p className="nx-page-note">
+            Every number below is counted from records in the database. A failed read shows a
+            dash, never an invented figure.
+          </p>
+          <div className="nx-bento-actions">
+            <Link className="nx-btn nx-btn-primary" to="/" viewTransition>
+              <Icon name="nexus" size={16} />
+              Open chat
+            </Link>
+            <button className="nx-btn nx-btn-ghost" onClick={startTour} type="button">
+              Replay the tour
+            </button>
+          </div>
+        </div>
       </header>
-
-      <MorningBrief />
-
-      <OverviewJobsStatus />
 
       <OverviewOrb pageRef={pageRef} resetTick={orbReset} slotRef={coreSlotRef} />
 
@@ -290,6 +346,42 @@ function OverviewPage() {
         </p>
       )}
 
+      <section aria-labelledby="overview-recent-title" className="nx-recent-panel">
+        <div className="nx-recent-head">
+          <h2 className="nx-recent-title" id="overview-recent-title">Recent</h2>
+          <Link className="nx-recent-more" to="/calls" viewTransition={vt}>
+            All calls
+            <Icon name="arrow-right" size={14} />
+          </Link>
+        </div>
+        {recentCalls.length === 0 ? (
+          <p className="nx-recent-empty">
+            No calls are recorded yet.{' '}
+            <Link className="inline-link" to="/calls">
+              Add a business and log a call.
+            </Link>
+          </p>
+        ) : (
+          <ul className="nx-recent-list">
+            {recentCalls.map((call) => (
+              <li key={call.id}>
+                <span className="nx-call-main">
+                  <strong>{call.business_name}</strong>
+                  <span>
+                    {call.caller} · {OUTCOME_LABELS[call.outcome] ?? call.outcome}
+                  </span>
+                </span>
+                <time dateTime={call.created_at}>{when(call.created_at)}</time>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <details className="nx-more-panels">
+        <summary>More details and tools</summary>
+        <MorningBrief />
+        <OverviewJobsStatus />
       <section aria-label="Workspace overview" className="nx-bento" data-tour="bento">
         <article className="nx-tile nx-tile-money nx-tile-span-6">
           <div className="nx-tile-top">
@@ -512,39 +604,6 @@ function OverviewPage() {
           </div>
         </article>
 
-        <article className="nx-tile nx-tile-calls nx-tile-span-4">
-          <div className="nx-tile-top">
-            <p className="nx-tile-label">Recent calls</p>
-            <span className="nx-tile-tag">Stored records</span>
-          </div>
-          {recentCalls.length === 0 ? (
-            <p className="nx-tile-empty">
-              No calls are recorded yet.{' '}
-              <Link className="inline-link" to="/calls">
-                Add a business and log a call.
-              </Link>
-            </p>
-          ) : (
-            <ul className="nx-call-list">
-              {recentCalls.map((call) => (
-                <li key={call.id}>
-                  <span className="nx-call-main">
-                    <strong>{call.business_name}</strong>
-                    <span>
-                      {call.caller} · {OUTCOME_LABELS[call.outcome] ?? call.outcome}
-                    </span>
-                  </span>
-                  <time dateTime={call.created_at}>{when(call.created_at)}</time>
-                </li>
-              ))}
-            </ul>
-          )}
-          <Link className="nx-tile-link" to="/calls" viewTransition={vt}>
-            All calls
-            <Icon name="arrow-right" size={15} />
-          </Link>
-        </article>
-
         <article className="nx-tile nx-tile-team nx-tile-span-3">
           <div className="nx-tile-top">
             <p className="nx-tile-label">Team activity</p>
@@ -650,6 +709,7 @@ function OverviewPage() {
 
         <NexusActivityPanel />
       </section>
+      </details>
     </div>
   )
 }

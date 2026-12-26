@@ -275,6 +275,7 @@ export default function OverviewOrb({ pageRef, slotRef, resetTick }: Props) {
       style={{ transform: `translate3d(${position.x}px, ${position.y}px, 0)` }}
       tabIndex={0}
     >
+      <span aria-hidden="true" className="nx-orb-companion" />
       <ChatCore className="nx-overview-core" testId="overview-orb-core" />
     </div>
   )

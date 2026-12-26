@@ -48,20 +48,8 @@ import {
   chatPage,
   livePages,
   railGroups,
-  workspacePages,
   type PageDef,
 } from './pages/destinations'
-
-const railPageOrder = [
-  chatPage,
-  ...workspacePages,
-  ...railGroups.flatMap((group) => group.items),
-]
-
-function pageIndex(path: string): string {
-  const index = railPageOrder.findIndex((page) => page.path === path)
-  return String(Math.max(index, 0)).padStart(2, '0')
-}
 
 function Logo({ basePath = '' }: { basePath?: string }) {
   return (
@@ -91,14 +79,12 @@ function RailLink({ item, basePath }: { item: PageDef; basePath: string }) {
         `nx-rail-link${isActive ? ' nx-rail-link-active' : ''}`
       }
       end={item.path === '/'}
+      title={item.label}
       to={withBase(item.path, basePath)}
       viewTransition={supportsViewTransition()}
     >
-      <span aria-hidden="true" className="nav-index">
-        {pageIndex(item.path)}
-      </span>
       <span aria-hidden="true" className="nav-icon">
-        <Icon name={item.icon} size={20} />
+        <Icon name={item.icon} size={19} />
       </span>
       <span className="nav-label">{item.label}</span>
     </NavLink>
@@ -191,8 +177,7 @@ export function AppLayout({
             </div>
 
             <nav aria-label="Primary navigation" className="nx-rail-nav">
-              <RailGroup basePath={basePath} items={[chatPage]} />
-              <RailGroup basePath={basePath} items={workspacePages} label="Workspace" />
+              <RailGroup basePath={basePath} items={[chatPage]} label="Home" />
               {railGroups.map((group) => (
                 <RailGroup
                   basePath={basePath}
@@ -206,8 +191,7 @@ export function AppLayout({
             <div className="nx-rail-foot">
               <span className={`dot ${model.live ? 'dot-live' : 'dot-idle'}`} />
               <span className="nx-rail-foot-copy">
-                <span>BUILD 0.1 · {session.auth_required ? 'HOSTED' : 'LOCAL'}</span>
-                <span>{model.label.toUpperCase()}</span>
+                <span>{session.auth_required ? 'Hosted' : 'Local'}</span>
               </span>
             </div>
           </div>
