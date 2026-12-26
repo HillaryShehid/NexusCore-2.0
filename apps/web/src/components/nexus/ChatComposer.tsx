@@ -97,7 +97,7 @@ export default function ChatComposer({
             )}
 
             {document && (
-              <div className="flex items-center gap-2 border-t border-line px-3 py-2">
+              <div className="nx-doc-row flex items-center gap-2 border-t border-line px-3 py-2">
                 <span className="nx-doc-chip">
                   <svg aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8">
                     <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />

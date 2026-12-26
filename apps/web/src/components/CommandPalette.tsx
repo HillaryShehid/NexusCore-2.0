@@ -262,7 +262,7 @@ export default function CommandPalette({ open, onClose, basePath = '' }: Props) 
             aria-label="Search pages, actions or ask Nexus"
             className="nx-palette-input"
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Jump to a page, run an action, or ask Nexus…"
+            placeholder="Search or ask Nexus…"
             ref={inputRef}
             role="combobox"
             aria-expanded="true"

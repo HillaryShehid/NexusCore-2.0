@@ -297,7 +297,7 @@ function OverviewPage() {
               autoComplete="off"
               id="overview-ask"
               onChange={(event) => setAsk(event.target.value)}
-              placeholder="Ask Nexus anything, or tell it what to do…"
+              placeholder="Ask Nexus…"
               ref={askInputRef}
               value={ask}
             />

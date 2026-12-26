@@ -104,7 +104,7 @@ export default function CommandBar({
         <span aria-hidden="true" className="nx-command-icon">
           <Icon name="search" size={17} />
         </span>
-        <span className="nx-command-text">Search, jump or ask Nexus…</span>
+        <span className="nx-command-text">Search…</span>
         <kbd className="nx-kbd">⌘K</kbd>
       </button>
 

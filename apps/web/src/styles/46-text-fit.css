@@ -1,0 +1,164 @@
+/* ==========================================================================
+   46 - Text fit fixes
+   The liquid glass shell keeps one look, but text must never be cut off:
+   action rows wrap, labels wrap inside cards and chips, the phone composer
+   puts its input on its own row, and placeholders fit their fields.
+   ========================================================================== */
+
+/* Action rows wrap instead of squeezing buttons until their words clip. */
+.nx-app .form-actions,
+.nx-app .nx-bento-actions,
+.nx-app .wb-conflict-actions,
+.nx-app .reel-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.nx-app .form-actions > .button,
+.nx-app .form-actions > .wb-btn,
+.nx-app .wb-conflict-actions > .wb-btn,
+.nx-app .reel-inline > .button,
+.nx-app .reel-inline > .reel-file {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+
+/* Buttons keep their pill look and let a long label wrap when the row is narrow. */
+.nx-app .button,
+.nx-app .wb-btn,
+.nx-btn {
+  max-width: 100%;
+  height: auto;
+  text-align: center;
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.nx-app .section-page .button {
+  height: auto;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  line-height: 1.3;
+  white-space: normal;
+}
+
+/* Narrow composer (phone, tablet and the 1024 two-column chat): the input
+   gets its own full row, and the buttons sit neatly under it. */
+@media (max-width: 1100px) {
+  .nx-composer {
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .nx-composer .nx-composer-input {
+    order: -1;
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .nx-composer > button[type='submit'] {
+    margin-left: auto;
+  }
+}
+
+/* Document row beside the composer: the chip grows and wraps, Remove stays visible. */
+.nx-doc-row {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.nx-doc-row .nx-doc-chip {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.nx-doc-row > button {
+  flex: none;
+  margin-left: auto;
+}
+
+.nx-doc-chip-name {
+  overflow-wrap: anywhere;
+}
+
+.nx-doc-chip-meta,
+.nx-doc-chip-error {
+  line-height: 1.35;
+}
+
+/* Command palette hints describe each page, so they wrap instead of ending in "...". */
+.nx-palette-item-hint {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+/* Names, reasons and dates in lists and cards wrap fully instead of using ellipsis. */
+.nx-build-name,
+.nx-call-main strong,
+.nx-leader-name,
+.nx-chat-panel-date,
+.nx-dock-detail,
+.wb-lesson-site,
+.wb-lesson-line,
+.cs-list-name,
+.cs-list-step,
+.link-all-step-copy strong,
+.router-score-reason,
+.router-pool-breakdown-key,
+.router-quota-name {
+  overflow: visible;
+  max-width: none;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.nx-call-list li,
+.nx-build-list li {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.nx-call-main,
+.nx-leader-name,
+.nx-chat-panel-date {
+  min-width: 0;
+}
+
+/* The dock and lesson rows grow with wrapped text instead of dropping it. */
+.nx-dock-detail {
+  line-height: 1.35;
+}
+
+.wb-lesson summary {
+  flex-wrap: wrap;
+  row-gap: 3px;
+}
+
+.cs-list-row {
+  flex-wrap: wrap;
+  row-gap: 3px;
+}
+
+/* Very small phones: the six tab labels stay whole inside the tab bar. */
+@media (max-width: 380px) {
+  .nx-tabbar {
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+
+  .nx-tab {
+    padding: 4px 0;
+    font-size: 9.5px;
+  }
+
+  .nx-tab-label {
+    letter-spacing: -0.01em;
+  }
+}
