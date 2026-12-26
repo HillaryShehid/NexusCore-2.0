@@ -5686,3 +5686,262 @@ export function saveReceptionistSetting(
     },
   )
 }
+
+// ------------------------------------------------------------- reel editor
+export type ReelTool = {
+  ok: boolean
+  label: string
+  step: string
+  version: string
+  path: string
+  reason: string
+  install_hint: string
+}
+
+export type ReelToolsState = {
+  tools: Record<string, ReelTool>
+  renderer: 'hyperframes' | 'builtin' | 'none'
+  render_note: string
+  ready: Record<string, boolean>
+  whisper_model: string
+  library_dir: string
+  python: string
+}
+
+export type ReelTemplate = { id: string; name: string; detail: string }
+
+export type ReelStyle = {
+  id: string
+  brand: string
+  brand_label: string
+  name: string
+  content: string
+  is_default: boolean
+  source: string
+  updated_at: string
+}
+
+export type ReelUrls = Record<string, string>
+
+export type ReelCandidate = {
+  id: string
+  start: number
+  end: number
+  duration: number
+  score: number
+  reasons: string[]
+  title: string
+  text: string
+  preview_url?: string
+}
+
+export type ReelResult = {
+  preview_video?: string
+  preview_cover?: string
+  preview_srt?: string
+  video?: string
+  cover?: string
+  srt?: string
+  html_file?: string
+  urls?: ReelUrls
+  duration?: number
+  width?: number
+  height?: number
+  fps?: number
+  size_bytes?: number
+  loudness_lufs?: number | null
+  renderer?: string
+  renderer_note?: string
+  captions_source?: string
+  warnings?: string[]
+  title?: string
+  script?: string
+  caption_count?: number
+  word_count?: number
+  source_duration?: number
+  candidate_count?: number
+  candidates?: ReelCandidate[]
+  id?: string
+  brand?: string
+  series?: string
+  template?: string
+  created_at?: string
+}
+
+export type ReelJob = {
+  id: string
+  kind: 'reel' | 'clips' | 'clip' | string
+  title: string
+  source_type: string
+  source?: string
+  brand: string
+  series: string
+  template: string
+  status: 'queued' | 'rendering' | 'candidates_ready' | 'preview_ready' | 'approved' | 'done' | 'failed' | string
+  status_label?: string
+  stage: string
+  stage_label?: string
+  progress: number
+  error: string
+  phase: string
+  parent_id?: string
+  clip_id?: string
+  clip_label?: string
+  created_at: string
+  updated_at: string
+  result: ReelResult
+  candidates?: ReelCandidate[]
+  local?: boolean
+}
+
+export type ReelLibrary = {
+  dir: string
+  exists: boolean
+  entries: ReelJob[]
+  runner: string
+  instructions: string
+}
+
+export type ReelsOverview = {
+  tools: ReelToolsState
+  templates: ReelTemplate[]
+  styles: ReelStyle[]
+  voices: { id: string; name: string }[]
+  jobs: ReelJob[]
+  library: ReelLibrary
+  notes: string[]
+  job_count: number
+}
+
+export type ReelUpload = {
+  id: string
+  kind: string
+  filename: string
+  size_bytes: number
+  duration: number | null
+  note: string
+}
+
+export type ReelJobInput = {
+  client_id?: string | null
+  brand?: string
+  series?: 'client_reel' | 'stream_clip'
+  mode: 'reel' | 'clips'
+  source_type?: 'topic' | 'script' | 'recording' | 'voice'
+  topic?: string
+  script?: string
+  title?: string
+  style_id?: string
+  template?: string
+  voice_name?: string
+  upload_id?: string
+  voice_upload_id?: string
+  reference_ids?: string[]
+}
+
+export type ReelStyleInput = {
+  brand: string
+  name?: string
+  content: string
+  style_id?: string
+}
+
+export type ReelStyleDraft = {
+  style: ReelStyle
+  analyses: Record<string, unknown>[]
+  notes: string[]
+}
+
+export function getReelsOverview(): Promise<ReelsOverview> {
+  return request<ReelsOverview>('/api/client-addons/reels')
+}
+
+export function saveReelStyle(input: ReelStyleInput): Promise<ReelStyle> {
+  return request<ReelStyle>('/api/client-addons/reels/styles', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+}
+
+export function draftReelStyle(input: {
+  brand: string
+  name?: string
+  client_name?: string
+  reference_ids: string[]
+}): Promise<ReelStyleDraft> {
+  return request<ReelStyleDraft>('/api/client-addons/reels/styles/draft', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+}
+
+export function uploadReelFile(file: File, kind: 'recording' | 'voice' | 'reference'): Promise<ReelUpload> {
+  const form = new FormData()
+  form.append('kind', kind)
+  form.append('file', file, file.name)
+  return request<ReelUpload>('/api/client-addons/reels/uploads', {
+    method: 'POST',
+    body: form,
+  })
+}
+
+export function createReelJob(input: ReelJobInput): Promise<ReelJob> {
+  return request<ReelJob>('/api/client-addons/reels/jobs', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+}
+
+export function getReelJob(jobId: string): Promise<ReelJob> {
+  return request<ReelJob>(`/api/client-addons/reels/jobs/${encodeURIComponent(jobId)}`)
+}
+
+export function approveReelPreview(jobId: string): Promise<ReelJob> {
+  return request<ReelJob>(`/api/client-addons/reels/jobs/${encodeURIComponent(jobId)}/approve`, {
+    method: 'POST',
+  })
+}
+
+export function previewReelClip(jobId: string, clipId: string): Promise<ReelJob> {
+  return request<ReelJob>(
+    `/api/client-addons/reels/jobs/${encodeURIComponent(jobId)}/clips/${encodeURIComponent(clipId)}/preview`,
+    { method: 'POST' },
+  )
+}
+
+export function deleteReelJob(jobId: string): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>(`/api/client-addons/reels/jobs/${encodeURIComponent(jobId)}`, {
+    method: 'DELETE',
+  })
+}
+
+export function getReelRunnerSpec(jobId: string): Promise<Record<string, unknown>> {
+  return request<Record<string, unknown>>(
+    `/api/client-addons/reels/jobs/${encodeURIComponent(jobId)}/runner-spec`,
+  )
+}
+
+/** Fetch a rendered reel file with the owner session (video needs the auth header). */
+export async function fetchReelFile(url: string): Promise<Blob> {
+  if (isDemoMode()) {
+    throw new ApiError('Demo mode has no rendered file. The real render runs on the owner backend.')
+  }
+  const headers = new Headers()
+  const token = readAuthToken()
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+  const response = await fetch(apiUrl(url), { credentials: 'include', headers })
+  if (!response.ok) {
+    let detail = 'The rendered file could not be loaded.'
+    try {
+      const body = (await response.json()) as { detail?: string }
+      if (body?.detail) detail = body.detail
+    } catch {
+      // Keep the plain fallback message.
+    }
+    throw new ApiError(detail)
+  }
+  return response.blob()
+}

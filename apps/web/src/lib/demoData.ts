@@ -20,6 +20,7 @@ import type {
   CallOutcome,
   CallRecord,
   ClientAddonsOverview,
+  ReelsOverview,
   CallSummary,
   ChatMessage,
   Conversation,
@@ -133,6 +134,7 @@ export type DemoState = {
   fixProposals: FixProposal[]
   clientAddons: ClientAddonsOverview
   clientAddonsVoice: VoiceReceptionistOverview
+  clientReels: ReelsOverview
 }
 
 const MAYA: ThreadMember = {
@@ -2577,6 +2579,139 @@ function seedClientAddonsVoice(now: Date): VoiceReceptionistOverview {
   }
 }
 
+function seedClientReels(): ReelsOverview {
+  const unavailable = (label: string, step: string) => ({
+    ok: false,
+    label,
+    step,
+    version: '',
+    path: '',
+    reason: 'Demo mode does not run server tools. The live owner page checks the real server.',
+    install_hint: '',
+  })
+  const hilalStyle = [
+    '# style.md — Hilal reels',
+    '',
+    'brand: Hilal',
+    '',
+    'fonts:',
+    '  caption: Anton',
+    '  ui: Inter',
+    '  mono: JetBrains Mono',
+    '',
+    'colors:',
+    '  primary: #5ff0d3',
+    '  accent: #ffe14d',
+    '  background: #04080a',
+    '  panel: #10191c',
+    '  caption: #ffffff',
+    '',
+    'caption:',
+    '  size: 96',
+    '  position: center',
+    '  words_per_caption: 3',
+    '  uppercase: true',
+    '',
+    'pacing:',
+    '  cut_every: 2.40',
+    '  zoom: 1.04',
+    '',
+    'hook:',
+    '  max_seconds: 3',
+    '  label_style: TOOL #3',
+    '  rules:',
+    '    - Open with the sharpest claim in the first two seconds.',
+    '    - Keep one idea per sentence and cut every 2 to 3 seconds.',
+  ].join('\n')
+  const tzhhmStyle = hilalStyle
+    .replace('# style.md — Hilal reels', '# style.md — TZHHM clients')
+    .replace('brand: Hilal', 'brand: TZHHM clients')
+    .replace('  accent: #ffe14d', '  accent: #5ff0d3')
+    .replace('  primary: #5ff0d3', '  primary: #ffffff')
+    .replace('  label_style: TOOL #3', '  label_style: TIP #1')
+  return {
+    tools: {
+      tools: {
+        ffmpeg: unavailable('FFmpeg', 'Cut, join, mix and loudness'),
+        ffprobe: unavailable('ffprobe', 'Measure video and audio'),
+        node: unavailable('Node.js', 'HyperFrames runtime (Node 22+)'),
+        edge_tts: unavailable('edge-tts', 'Free voice from the script'),
+        whisper: unavailable('Whisper', 'Word-by-word captions from speech'),
+        hyperframes: unavailable('HyperFrames', 'HTML animation render'),
+      },
+      renderer: 'none',
+      render_note:
+        'Demo mode does not render video. The live owner page checks the real server tools and renders real files.',
+      ready: {
+        reel_from_text: false,
+        reel_from_voice: false,
+        long_recording: false,
+        style_from_references: false,
+        render: false,
+      },
+      whisper_model: 'tiny.en',
+      library_dir: 'Demo mode has no server folder.',
+      python: 'python3',
+    },
+    templates: [
+      {
+        id: 'clipper',
+        name: 'Clipper',
+        detail:
+          'Default. Avatar at the bottom, big word-by-word captions, yellow active word, top chip label, mock dashboard proof card and timer.',
+      },
+      {
+        id: 'clean',
+        name: 'Clean',
+        detail: 'Same layout with a calmer zoom and a smaller chip.',
+      },
+    ],
+    styles: [
+      {
+        id: 'default-hilal',
+        brand: 'hilal',
+        brand_label: 'Hilal',
+        name: 'Hilal reels',
+        content: hilalStyle,
+        is_default: true,
+        source: 'default',
+        updated_at: isoDay(new Date(), -5, 10, 0),
+      },
+      {
+        id: 'default-tzhhm',
+        brand: 'tzhhm',
+        brand_label: 'TZHHM clients',
+        name: 'TZHHM clients',
+        content: tzhhmStyle,
+        is_default: true,
+        source: 'default',
+        updated_at: isoDay(new Date(), -5, 10, 0),
+      },
+    ],
+    voices: [
+      { id: 'en-US-GuyNeural', name: 'Guy (US, male)' },
+      { id: 'en-US-AriaNeural', name: 'Aria (US, female)' },
+      { id: 'en-US-JennyNeural', name: 'Jenny (US, female)' },
+      { id: 'en-GB-RyanNeural', name: 'Ryan (UK, male)' },
+      { id: 'en-AU-NatashaNeural', name: 'Natasha (AU, female)' },
+    ],
+    jobs: [],
+    library: {
+      dir: 'Demo mode has no server folder.',
+      exists: false,
+      entries: [],
+      runner: 'scripts/reel_runner.py',
+      instructions:
+        'On a machine with FFmpeg, Node 22+, edge-tts and faster-whisper: python scripts/reel_runner.py --spec runner-spec.json --out <library folder>.',
+    },
+    notes: [
+      'Nothing is posted to Instagram or any social network from this page.',
+      'A preview is rendered first. Only an approved preview starts the final 1080x1920 render.',
+    ],
+    job_count: 0,
+  }
+}
+
 export function createDemoState(now: Date = new Date()): DemoState {
   const calls = seedCalls(now)
   const businesses = recomputeBusinesses(seedBusinesses(now), calls)
@@ -2637,6 +2772,7 @@ export function createDemoState(now: Date = new Date()): DemoState {
     fixProposals: seedFixProposals(now),
     clientAddons: seedClientAddons(now),
     clientAddonsVoice: seedClientAddonsVoice(now),
+    clientReels: seedClientReels(),
   }
 }
 

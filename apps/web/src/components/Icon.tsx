@@ -32,6 +32,14 @@ export type IconName =
   | 'trend-down'
   | 'trend-steady'
   | 'addons'
+  | 'film'
+  | 'check'
+  | 'x'
+  | 'upload'
+  | 'download'
+  | 'clock'
+  | 'trash'
+  | 'refresh'
 
 const ICONS: Record<IconName, ReactNode> = {
   overview: (
@@ -189,6 +197,48 @@ const ICONS: Record<IconName, ReactNode> = {
       <rect x="4" y="4" width="16" height="6" rx="2" />
       <rect x="4" y="14" width="10" height="6" rx="2" />
       <path d="M17.5 14v6M14.5 17h6" />
+    </>
+  ),
+  film: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="3" />
+      <path d="M10 9.5l5 2.5-5 2.5v-5Z" />
+    </>
+  ),
+  check: <path d="M5 12.5l4.2 4L19 7" />,
+  x: <path d="M6 6l12 12M18 6L6 18" />,
+  upload: (
+    <>
+      <path d="M12 16V4" />
+      <path d="M7 9l5-5 5 5" />
+      <path d="M4 20h16" />
+    </>
+  ),
+  download: (
+    <>
+      <path d="M12 4v12" />
+      <path d="M7 11l5 5 5-5" />
+      <path d="M4 20h16" />
+    </>
+  ),
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M12 7.5V12l3 2" />
+    </>
+  ),
+  trash: (
+    <>
+      <path d="M4 7h16" />
+      <path d="M9 7V5h6v2" />
+      <path d="M6.5 7l.8 12h9.4l.8-12" />
+      <path d="M10 11v5M14 11v5" />
+    </>
+  ),
+  refresh: (
+    <>
+      <path d="M20 11a8 8 0 1 0-2.3 6.1" />
+      <path d="M20 5v6h-6" />
     </>
   ),
 }

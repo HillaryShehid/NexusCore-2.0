@@ -85,6 +85,8 @@ import type {
   PartnerInteraction,
   PaymentEntry,
   Reminder,
+  ReelJob,
+  ReelStyle,
   ResearchNote,
   RouterApiKey,
   RouterComboStep,
@@ -5674,6 +5676,114 @@ function handleDemoBusiness(
 
 // ---------------------------------------------------------------- request router
 
+function handleDemoReels(method: string, rest: string[], payload: Payload): unknown {
+  const reels = state.clientReels
+  const head = rest[0] ?? ''
+  if (!head && method === 'GET') return reels
+  if (head === 'uploads' && method === 'POST') {
+    return {
+      id: nextStringId('demo-upload'),
+      kind: String(payload.kind || 'recording'),
+      filename: String(payload.filename || 'upload'),
+      size_bytes: Number(payload.size_bytes || 0),
+      duration: null,
+      note: 'Demo mode does not read uploaded files. The live owner page measures real media.',
+    }
+  }
+  if (head === 'styles') {
+    if (rest[1] === 'draft' && method === 'POST') {
+      fail('Demo mode does not measure reference reels. Use the live owner page to draft style.md from real reels.')
+    }
+    if (method === 'POST') {
+      const brand = String(payload.brand || 'hilal')
+      const styleId = String(payload.style_id || '')
+      const existing = styleId ? reels.styles.find((item) => item.id === styleId) : undefined
+      if (existing && !existing.is_default) {
+        existing.brand = brand
+        existing.brand_label = brand === 'tzhhm' ? 'TZHHM clients' : 'Hilal'
+        existing.name = String(payload.name || existing.name)
+        existing.content = String(payload.content || existing.content)
+        existing.source = 'edited'
+        existing.updated_at = nowIso()
+        return existing
+      }
+      const style: ReelStyle = {
+        id: nextStringId('demo-style'),
+        brand,
+        brand_label: brand === 'tzhhm' ? 'TZHHM clients' : 'Hilal',
+        name: String(payload.name || 'Style draft'),
+        content: String(payload.content || ''),
+        is_default: false,
+        source: 'manual',
+        updated_at: nowIso(),
+      }
+      reels.styles.push(style)
+      return style
+    }
+  }
+  if (head === 'jobs') {
+    if (!rest[1] && method === 'POST') {
+      const stamp = nowIso()
+      const mode = String(payload.mode || 'reel')
+      const job: ReelJob = {
+        id: nextStringId('demo-reel'),
+        kind: mode === 'clips' ? 'clips' : 'reel',
+        title: String(payload.title || payload.topic || payload.script || 'Demo reel').slice(0, 70),
+        source_type: String(payload.source_type || 'topic'),
+        brand: String(payload.brand || 'hilal'),
+        series: String(payload.series || 'client_reel'),
+        template: String(payload.template || 'clipper'),
+        status: 'failed',
+        status_label: 'Failed',
+        stage: 'failed',
+        stage_label: 'Failed',
+        progress: 0,
+        error:
+          'Demo mode does not render video. Open the owner page on the live site to run the real renderer.',
+        phase: mode === 'clips' ? 'candidates' : 'preview',
+        created_at: stamp,
+        updated_at: stamp,
+        result: {},
+        candidates: [],
+      }
+      reels.jobs.unshift(job)
+      reels.job_count = reels.jobs.length + reels.library.entries.length
+      return job
+    }
+    const jobId = rest[1]
+    if (jobId && rest[2] === 'approve' && method === 'POST') {
+      fail('Demo mode does not render video. Open the live owner page to approve and render a real preview.')
+    }
+    if (jobId && rest[2] === 'clips' && rest[4] === 'preview' && method === 'POST') {
+      fail('Demo mode does not cut or preview recordings.')
+    }
+    if (jobId && rest[2] === 'runner-spec' && method === 'GET') {
+      const job = reels.jobs.find((item) => item.id === jobId)
+      return {
+        spec_version: 1,
+        job_id: jobId,
+        title: job?.title || 'Demo reel',
+        kind: job?.kind || 'reel',
+        source_type: job?.source_type || 'topic',
+        series: job?.series || 'client_reel',
+        brand: job?.brand || 'hilal',
+        topic: '',
+        script: '',
+        style_md: reels.styles[0]?.content || '',
+        template: job?.template || 'clipper',
+        voice_name: 'en-US-GuyNeural',
+        source_note: 'Demo mode sample spec. Download from the live owner page for a real job.',
+      }
+    }
+    if (jobId && method === 'DELETE') {
+      reels.jobs = reels.jobs.filter((item) => item.id !== jobId)
+      reels.job_count = reels.jobs.length + reels.library.entries.length
+      return { ok: true }
+    }
+  }
+  fail(`Demo mode does not include ${method} /client-addons/reels/${rest.join('/')}. Nothing was sent to a server.`)
+}
+
 function handle(method: string, parts: string[], query: URLSearchParams, payload: Payload): unknown {
   if (parts[0] !== 'api') {
     fail(`Demo mode does not handle ${method} /${parts.join('/')}. Nothing was sent to a server.`)
@@ -8117,6 +8227,9 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
   if (resource === 'client-addons') {
     const addons = state.clientAddons
     const voice = state.clientAddonsVoice
+    if (id === 'reels') {
+      return handleDemoReels(method, parts.slice(3), payload)
+    }
     if ((!id || id === 'overview') && method === 'GET') {
       return addons
     }
@@ -8391,10 +8504,20 @@ async function demoRequest<T>(path: string, init?: RequestInit): Promise<T> {
     })
   let payload: Payload = {}
   if (init?.body !== undefined && init?.body !== null) {
-    try {
-      payload = asRecord(JSON.parse(String(init.body)))
-    } catch {
-      fail('The demo received a request it could not read.')
+    if (typeof FormData !== 'undefined' && init.body instanceof FormData) {
+      const file = init.body.get('file')
+      const fileLike = file && typeof file === 'object' ? (file as File) : null
+      payload = {
+        kind: String(init.body.get('kind') ?? ''),
+        filename: fileLike?.name ?? 'upload',
+        size_bytes: fileLike?.size ?? 0,
+      }
+    } else {
+      try {
+        payload = asRecord(JSON.parse(String(init.body)))
+      } catch {
+        fail('The demo received a request it could not read.')
+      }
     }
   }
   const result = handle(method, parts, url.searchParams, payload)

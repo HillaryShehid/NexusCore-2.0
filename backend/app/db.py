@@ -1597,6 +1597,78 @@ CREATE INDEX IF NOT EXISTS idx_addon_calls_user
 
 CREATE INDEX IF NOT EXISTS idx_addon_calls_client
     ON addon_calls (client_id, started_at DESC);
+
+-- Reel editor. A style.md belongs to one brand (Hilal or TZHHM clients).
+-- A reel job runs in the background: queued, rendering, candidates_ready,
+-- preview_ready, done or failed. Nothing here posts to any social network.
+CREATE TABLE IF NOT EXISTS reel_styles (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    brand TEXT NOT NULL,
+    name TEXT NOT NULL,
+    content TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'manual',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_reel_styles_user
+    ON reel_styles (user_id, brand, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS reel_uploads (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    kind TEXT NOT NULL DEFAULT 'recording',
+    filename TEXT NOT NULL DEFAULT '',
+    stored_name TEXT NOT NULL DEFAULT '',
+    content_type TEXT NOT NULL DEFAULT '',
+    size_bytes INTEGER NOT NULL DEFAULT 0,
+    duration REAL,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_reel_uploads_user
+    ON reel_uploads (user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS reel_jobs (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    client_id TEXT,
+    brand TEXT NOT NULL DEFAULT 'hilal',
+    series TEXT NOT NULL DEFAULT 'client_reel',
+    kind TEXT NOT NULL DEFAULT 'reel',
+    title TEXT NOT NULL DEFAULT '',
+    source_type TEXT NOT NULL DEFAULT 'topic',
+    topic TEXT NOT NULL DEFAULT '',
+    script TEXT NOT NULL DEFAULT '',
+    upload_id TEXT NOT NULL DEFAULT '',
+    voice_upload_id TEXT NOT NULL DEFAULT '',
+    voice_name TEXT NOT NULL DEFAULT 'en-US-GuyNeural',
+    style_id TEXT NOT NULL DEFAULT '',
+    style_md TEXT NOT NULL DEFAULT '',
+    template TEXT NOT NULL DEFAULT 'clipper',
+    reference_ids_json TEXT NOT NULL DEFAULT '[]',
+    parent_id TEXT NOT NULL DEFAULT '',
+    clip_id TEXT NOT NULL DEFAULT '',
+    clip_start REAL,
+    clip_end REAL,
+    clip_label TEXT NOT NULL DEFAULT '',
+    phase TEXT NOT NULL DEFAULT 'preview',
+    status TEXT NOT NULL DEFAULT 'queued',
+    stage TEXT NOT NULL DEFAULT 'queued',
+    progress INTEGER NOT NULL DEFAULT 0,
+    error TEXT NOT NULL DEFAULT '',
+    result_json TEXT NOT NULL DEFAULT '{}',
+    candidates_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_reel_jobs_user
+    ON reel_jobs (user_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_reel_jobs_status
+    ON reel_jobs (status, updated_at ASC);
 """
 
 

@@ -28,6 +28,7 @@ import {
   type VoiceReceptionistOverview,
 } from '../lib/api'
 import PageHeaderIcon from '../components/PageHeaderIcon'
+import ReelEditorPanel from '../components/ReelEditorPanel'
 import { clientAddonsPage } from './destinations'
 
 const STATUS_LABELS: Record<string, string> = {
@@ -1145,6 +1146,8 @@ export default function ClientAddonsPage() {
                       </>
                     )}
                   </section>
+
+                  <ReelEditorPanel clientId={selectedClient.id} clientName={selectedClient.name} />
                 </>
               )}
             </>

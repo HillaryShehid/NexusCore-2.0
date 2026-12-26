@@ -33,6 +33,7 @@ from app.api.voice_receptionist import (
     public_router as voice_public_router,
     router as voice_router,
 )
+from app.api.reels import router as reels_router
 from app.api.email import router as email_router
 from app.api.fix_proposals import router as fix_proposals_router
 from app.api.finder import router as finder_router
@@ -488,6 +489,7 @@ def create_app(
     app.include_router(calls_router, prefix="/api")
     app.include_router(client_addons_router, prefix="/api")
     app.include_router(voice_router, prefix="/api")
+    app.include_router(reels_router, prefix="/api")
     app.include_router(ledger_router, prefix="/api")
     app.include_router(business_router, prefix="/api")
     app.include_router(autonomy_router, prefix="/api")
