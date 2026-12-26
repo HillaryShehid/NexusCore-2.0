@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import ClientAddonsPage from './ClientAddonsPage'
-import type { ClientAddonsOverview } from '../lib/api'
+import type { ClientAddonsOverview, VoiceReceptionistOverview } from '../lib/api'
 
 function jsonResponse(body: unknown, status = 200): Response {
   return {
@@ -28,8 +28,55 @@ function emptyOverview(): ClientAddonsOverview {
   }
 }
 
-function installFetch(initial: ClientAddonsOverview) {
-  const state = { overview: JSON.parse(JSON.stringify(initial)) as ClientAddonsOverview }
+function emptyVoice(): VoiceReceptionistOverview {
+  return {
+    telephony: {
+      connected: false,
+      provider: '',
+      label: 'Not connected yet',
+      message:
+        'Voice calls are not connected yet. Set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER and NEXUS_PUBLIC_BACKEND_URL on the server to connect Twilio Voice.',
+      required_env: [
+        'TWILIO_ACCOUNT_SID',
+        'TWILIO_AUTH_TOKEN',
+        'TWILIO_FROM_NUMBER',
+        'NEXUS_PUBLIC_BACKEND_URL',
+      ],
+      missing: [
+        'TWILIO_ACCOUNT_SID',
+        'TWILIO_AUTH_TOKEN',
+        'TWILIO_FROM_NUMBER',
+        'NEXUS_PUBLIC_BACKEND_URL',
+      ],
+      alternate: {
+        provider: 'telnyx',
+        required_env: [
+          'TELNYX_API_KEY',
+          'TELNYX_CONNECTION_ID',
+          'TELNYX_FROM_NUMBER',
+          'NEXUS_PUBLIC_BACKEND_URL',
+        ],
+      },
+    },
+    voice: {
+      provider: 'edge',
+      label: 'edge-tts (free)',
+      available: false,
+      env: [],
+      message: 'The free edge-tts voice is the default, but the edge-tts package is not installed on this server yet.',
+      fallback: "The phone provider's built-in voice speaks replies on a call.",
+    },
+    public_backend_url: '',
+    settings: [],
+    calls: [],
+  }
+}
+
+function installFetch(initial: ClientAddonsOverview, initialVoice = emptyVoice()) {
+  const state = {
+    overview: JSON.parse(JSON.stringify(initial)) as ClientAddonsOverview,
+    voice: JSON.parse(JSON.stringify(initialVoice)) as VoiceReceptionistOverview,
+  }
   const requests: { url: string; method: string; body?: Record<string, unknown> }[] = []
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
@@ -39,6 +86,35 @@ function installFetch(initial: ClientAddonsOverview) {
 
     if (url === '/api/client-addons/overview' && method === 'GET') {
       return jsonResponse(JSON.parse(JSON.stringify(state.overview)))
+    }
+    if (url === '/api/client-addons/voice' && method === 'GET') {
+      return jsonResponse(JSON.parse(JSON.stringify(state.voice)))
+    }
+    if (url.startsWith('/api/client-addons/voice/clients/') && method === 'PUT') {
+      const id = url.split('/')[5]
+      const client = state.overview.clients.find((item) => item.id === id)
+      let setting = state.voice.settings.find((item) => item.client_id === id)
+      if (!setting) {
+        setting = {
+          client_id: id,
+          client_name: client?.name ?? '',
+          enabled: false,
+          greeting: '',
+          booking_rules: '',
+          voice_provider: '',
+          updated_at: null,
+        }
+        state.voice.settings.push(setting)
+      }
+      setting.enabled = Boolean(body?.enabled)
+      if (Object.prototype.hasOwnProperty.call(body ?? {}, 'greeting')) {
+        setting.greeting = String(body?.greeting ?? '')
+      }
+      if (Object.prototype.hasOwnProperty.call(body ?? {}, 'booking_rules')) {
+        setting.booking_rules = String(body?.booking_rules ?? '')
+      }
+      setting.updated_at = '2026-12-26T10:05:00+00:00'
+      return jsonResponse(setting)
     }
     if (url === '/api/client-addons/clients' && method === 'POST') {
       const created = {
@@ -56,6 +132,15 @@ function installFetch(initial: ClientAddonsOverview) {
         updated_at: '2026-12-26T10:00:00+00:00',
       }
       state.overview.clients = [created, ...state.overview.clients]
+      state.voice.settings.push({
+        client_id: created.id,
+        client_name: created.name,
+        enabled: false,
+        greeting: `Thank you for calling ${created.name}. How can I help you today?`,
+        booking_rules: 'Hand off urgent calls to a person.',
+        voice_provider: '',
+        updated_at: null,
+      })
       return jsonResponse(created, 201)
     }
     if (url.startsWith('/api/client-addons/clients/') && url.endsWith('/jobs-done')) {
@@ -204,5 +289,97 @@ describe('Client add-ons page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Approve and schedule' }))
     expect(await screen.findByText('Post added to the scheduled list.')).toBeInTheDocument()
     expect(screen.getByText('Fresh roast is ready.')).toBeInTheDocument()
+    expect(
+      screen.getByText(/No calls yet\. Calls appear here only after the phone provider/),
+    ).toBeInTheDocument()
+  })
+
+  it('shows the fifth card with not-connected voice state, saves the receptionist and shows the call log', async () => {
+    const overview = emptyOverview()
+    overview.clients = [
+      {
+        id: 'client-1',
+        user_id: 'local-owner',
+        name: 'Willow Cafe',
+        site_id: null,
+        phone: '+1 902 555 0100',
+        google_review_url: '',
+        missed_call_template: 'Hi, this is {business}.',
+        booking_slots: ['Mon 10:00'],
+        site_info: 'Willow Cafe serves coffee.',
+        widget_key: 'cx_test_key',
+        created_at: '2026-12-26T10:00:00+00:00',
+        updated_at: '2026-12-26T10:00:00+00:00',
+      },
+    ]
+    const voice = emptyVoice()
+    voice.settings = [
+      {
+        client_id: 'client-1',
+        client_name: 'Willow Cafe',
+        enabled: false,
+        greeting: 'Thank you for calling Willow Cafe.',
+        booking_rules: 'Hand off urgent calls to a person.',
+        voice_provider: '',
+        updated_at: null,
+      },
+    ]
+    voice.calls = [
+      {
+        id: 'call-1',
+        client_id: 'client-1',
+        client_name: 'Willow Cafe',
+        user_id: 'local-owner',
+        provider: 'twilio',
+        call_sid: 'CA-1',
+        caller_number: '+1 902 555 0111',
+        to_number: '+1 902 555 0100',
+        started_at: '2026-12-26T09:00:00+00:00',
+        ended_at: '2026-12-26T09:02:00+00:00',
+        outcome: 'booked',
+        status: 'completed',
+        action_text: 'Booked Mon 10:00 for Sam Rivera at +1 902 555 0111.',
+        transcript: [
+          { role: 'receptionist', text: 'Thank you for calling Willow Cafe.' },
+          { role: 'caller', text: 'I would like to book Monday at 10:00.' },
+        ],
+        error: '',
+        created_at: '2026-12-26T09:00:00+00:00',
+        updated_at: '2026-12-26T09:02:00+00:00',
+      },
+    ]
+    const { requests } = installFetch(overview, voice)
+    render(<ClientAddonsPage />)
+
+    expect(await screen.findByRole('heading', { name: '5. AI voice receptionist' })).toBeInTheDocument()
+    expect(screen.getByText('Voice receptionist line')).toBeInTheDocument()
+    expect(screen.getAllByText(/Voice calls are not connected yet/).length).toBeGreaterThan(0)
+    expect(screen.getByText(/TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER, NEXUS_PUBLIC_BACKEND_URL/)).toBeInTheDocument()
+    expect(screen.getByText(/addons\/voice\/cx_test_key\/incoming/)).toBeInTheDocument()
+    expect(screen.getAllByText(/edge-tts \(free\)/).length).toBeGreaterThan(0)
+    expect(screen.getByText('Business phone: +1 902 555 0100')).toBeInTheDocument()
+
+    const table = screen.getByRole('table', { name: 'Voice receptionist call log' })
+    expect(within(table).getByText('+1 902 555 0111')).toBeInTheDocument()
+    expect(within(table).getByText('Saved')).toBeInTheDocument()
+    expect(within(table).getByText(/Booked Mon 10:00 for Sam Rivera/)).toBeInTheDocument()
+    expect(within(table).getByText('I would like to book Monday at 10:00.')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByLabelText("Answer this client's calls with the receptionist"))
+    fireEvent.change(screen.getByLabelText('Greeting script'), {
+      target: { value: 'Thank you for calling Willow Cafe. How can I help?' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save receptionist' }))
+
+    expect(
+      await screen.findByText('Receptionist saved and on for Willow Cafe.'),
+    ).toBeInTheDocument()
+    const save = requests.find((item) => item.url === '/api/client-addons/voice/clients/client-1')
+    expect(save?.method).toBe('PUT')
+    expect(save?.body).toMatchObject({
+      enabled: true,
+      greeting: 'Thank you for calling Willow Cafe. How can I help?',
+      booking_rules: 'Hand off urgent calls to a person.',
+    })
   })
 })

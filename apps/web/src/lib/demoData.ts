@@ -4,8 +4,10 @@
 
 import type {
   AddonBooking,
+  AddonCall,
   AddonClient,
   AddonMissedCall,
+  AddonReceptionistSetting,
   AddonReviewRequest,
   AddonSocialPost,
   AdminAccount,
@@ -46,6 +48,7 @@ import type {
   ThreadDetail,
   ThreadMember,
   ThreadMessage,
+  VoiceReceptionistOverview,
   Website,
 } from './api'
 import { DEMO_BUILT_SITE_HTML, demoBuiltSiteHtml } from './demoBuiltSite'
@@ -129,6 +132,7 @@ export type DemoState = {
   adminExtras: DemoAdminExtras[]
   fixProposals: FixProposal[]
   clientAddons: ClientAddonsOverview
+  clientAddonsVoice: VoiceReceptionistOverview
 }
 
 const MAYA: ThreadMember = {
@@ -2400,6 +2404,179 @@ function seedClientAddons(now: Date): ClientAddonsOverview {
   }
 }
 
+function seedClientAddonsVoice(now: Date): VoiceReceptionistOverview {
+  const rules =
+    'Book only the open slots from the bookings list. Hand off urgent calls, complaints and anything off-script to a person.'
+  const settings: AddonReceptionistSetting[] = [
+    {
+      client_id: 'addon-client-1',
+      client_name: 'Willow & Stone Coffee',
+      enabled: true,
+      greeting:
+        'Thank you for calling Willow & Stone Coffee. How can I help you today? You can ask a question or book an appointment.',
+      booking_rules: rules,
+      voice_provider: '',
+      updated_at: isoDay(now, -2, 9, 5),
+    },
+    {
+      client_id: 'addon-client-2',
+      client_name: 'Harbor Light Dental',
+      enabled: true,
+      greeting:
+        'Thank you for calling Harbor Light Dental. How can I help you today? You can ask a question or book an appointment.',
+      booking_rules: rules,
+      voice_provider: '',
+      updated_at: isoDay(now, -3, 11, 5),
+    },
+    {
+      client_id: 'addon-client-3',
+      client_name: 'Elm Street Bakery',
+      enabled: false,
+      greeting:
+        'Thank you for calling Elm Street Bakery. How can I help you today? You can ask a question or book an appointment.',
+      booking_rules: rules,
+      voice_provider: '',
+      updated_at: null,
+    },
+  ]
+  const calls: AddonCall[] = [
+    {
+      id: 'addon-call-1',
+      client_id: 'addon-client-1',
+      client_name: 'Willow & Stone Coffee',
+      user_id: 'user-maya',
+      provider: 'twilio',
+      call_sid: 'CA-demo-1',
+      caller_number: '+1 503-555-0119',
+      to_number: '+1 503-555-0142',
+      started_at: isoDay(now, -1, 15, 40),
+      ended_at: isoDay(now, -1, 15, 42),
+      outcome: 'booked',
+      status: 'completed',
+      action_text: 'Booked Mon 10:00 for Sam Rivera at +1 503-555-0119.',
+      transcript: [
+        {
+          role: 'receptionist',
+          text: 'Thank you for calling Willow & Stone Coffee. How can I help you today? You can ask a question or book an appointment.',
+        },
+        { role: 'caller', text: 'I would like to book Monday at 10:00.' },
+        {
+          role: 'receptionist',
+          text: 'I can book Mon 10:00 with Willow & Stone Coffee. What name should I put on the booking?',
+        },
+        { role: 'caller', text: 'Sam Rivera' },
+        {
+          role: 'receptionist',
+          text: 'Thank you, Sam Rivera. Your appointment is booked for Mon 10:00. You are all set. Goodbye.',
+        },
+      ],
+      error: '',
+      created_at: isoDay(now, -1, 15, 40),
+      updated_at: isoDay(now, -1, 15, 42),
+    },
+    {
+      id: 'addon-call-2',
+      client_id: 'addon-client-2',
+      client_name: 'Harbor Light Dental',
+      user_id: 'user-maya',
+      provider: 'twilio',
+      call_sid: 'CA-demo-2',
+      caller_number: '+1 503-555-0128',
+      to_number: '+1 503-555-0187',
+      started_at: isoDay(now, -2, 11, 12),
+      ended_at: isoDay(now, -2, 11, 13),
+      outcome: 'asked_for_human',
+      status: 'completed',
+      action_text: 'Handed off an urgent call to a person.',
+      transcript: [
+        {
+          role: 'receptionist',
+          text: 'Thank you for calling Harbor Light Dental. How can I help you today? You can ask a question or book an appointment.',
+        },
+        { role: 'caller', text: 'I have a bad tooth ache and it is an emergency.' },
+        {
+          role: 'receptionist',
+          text: 'This sounds urgent. I am handing this call to a person from Harbor Light Dental. They will call you back. Goodbye.',
+        },
+      ],
+      error: '',
+      created_at: isoDay(now, -2, 11, 12),
+      updated_at: isoDay(now, -2, 11, 13),
+    },
+    {
+      id: 'addon-call-3',
+      client_id: 'addon-client-3',
+      client_name: 'Elm Street Bakery',
+      user_id: 'user-maya',
+      provider: 'twilio',
+      call_sid: 'CA-demo-3',
+      caller_number: '+1 503-555-0133',
+      to_number: '+1 503-555-0175',
+      started_at: isoDay(now, -3, 9, 20),
+      ended_at: isoDay(now, -3, 9, 22),
+      outcome: 'info_given',
+      status: 'completed',
+      action_text: 'Answered from saved business info.',
+      transcript: [
+        {
+          role: 'receptionist',
+          text: 'Thank you for calling Elm Street Bakery. How can I help you today? You can ask a question or book an appointment.',
+        },
+        { role: 'caller', text: 'What do you bake?' },
+        {
+          role: 'receptionist',
+          text: 'Here is what Elm Street Bakery says: Elm Street Bakery bakes bread and cakes on Elm Street.',
+        },
+      ],
+      error: '',
+      created_at: isoDay(now, -3, 9, 20),
+      updated_at: isoDay(now, -3, 9, 22),
+    },
+  ]
+  return {
+    telephony: {
+      connected: false,
+      provider: '',
+      label: 'Not connected yet',
+      message:
+        'Voice calls are not connected yet. Set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER and NEXUS_PUBLIC_BACKEND_URL on the server to connect Twilio Voice.',
+      required_env: [
+        'TWILIO_ACCOUNT_SID',
+        'TWILIO_AUTH_TOKEN',
+        'TWILIO_FROM_NUMBER',
+        'NEXUS_PUBLIC_BACKEND_URL',
+      ],
+      missing: [
+        'TWILIO_ACCOUNT_SID',
+        'TWILIO_AUTH_TOKEN',
+        'TWILIO_FROM_NUMBER',
+        'NEXUS_PUBLIC_BACKEND_URL',
+      ],
+      alternate: {
+        provider: 'telnyx',
+        required_env: [
+          'TELNYX_API_KEY',
+          'TELNYX_CONNECTION_ID',
+          'TELNYX_FROM_NUMBER',
+          'NEXUS_PUBLIC_BACKEND_URL',
+        ],
+      },
+    },
+    voice: {
+      provider: 'edge',
+      label: 'edge-tts (free)',
+      available: false,
+      env: [],
+      message:
+        'The free edge-tts voice is the default, but the edge-tts package is not installed on this server yet. Calls use the phone provider\'s built-in voice until it is installed.',
+      fallback: "The phone provider's built-in voice speaks replies on a call.",
+    },
+    public_backend_url: '',
+    settings,
+    calls,
+  }
+}
+
 export function createDemoState(now: Date = new Date()): DemoState {
   const calls = seedCalls(now)
   const businesses = recomputeBusinesses(seedBusinesses(now), calls)
@@ -2459,6 +2636,7 @@ export function createDemoState(now: Date = new Date()): DemoState {
     adminExtras: seedAdminExtras(now),
     fixProposals: seedFixProposals(now),
     clientAddons: seedClientAddons(now),
+    clientAddonsVoice: seedClientAddonsVoice(now),
   }
 }
 

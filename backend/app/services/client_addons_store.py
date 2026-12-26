@@ -26,6 +26,13 @@ DEFAULT_MISSED_TEMPLATE = (
 REVIEW_STATUSES = ("queued", "sent", "skipped", "failed")
 TEXT_STATUSES = ("queued", "sent", "skipped", "failed")
 SOCIAL_STATUSES = ("draft", "scheduled", "skipped")
+CALL_OUTCOMES = ("in_progress", "booked", "info_given", "asked_for_human", "missed", "failed")
+CALL_STATUSES = ("in_progress", "completed")
+RECEPTIONIST_VOICES = ("", "edge", "omnivoice", "elevenlabs", "provider")
+DEFAULT_BOOKING_RULES = (
+    "Book only the open slots from the bookings list. "
+    "Hand off urgent calls, complaints and anything off-script to a person."
+)
 MAX_SLOTS = 40
 MAX_POSTS_PER_MONTH = 31
 _URL_PATTERN = re.compile(r"^https?://[^\s]+$", re.IGNORECASE)
@@ -247,6 +254,15 @@ class ClientAddonsStore:
             )
             connection.execute(
                 "DELETE FROM addon_social_posts WHERE client_id = ? AND user_id = ?",
+                (client_id, user_id),
+            )
+            connection.execute(
+                "DELETE FROM addon_calls WHERE client_id = ? AND user_id = ?",
+                (client_id, user_id),
+            )
+            connection.execute(
+                "DELETE FROM addon_receptionist_settings"
+                " WHERE client_id = ? AND user_id = ?",
                 (client_id, user_id),
             )
             connection.execute(
@@ -570,3 +586,237 @@ class ClientAddonsStore:
             )
             connection.commit()
         return self.get_social_post(post_id, user_id)  # type: ignore[return-value]
+
+    # ------------------------------------------------- voice receptionist
+    def get_receptionist(
+        self, client_id: str, user_id: str = LOCAL_USER_ID
+    ) -> dict[str, Any] | None:
+        with closing(connect(self.path)) as connection:
+            row = connection.execute(
+                "SELECT * FROM addon_receptionist_settings"
+                " WHERE client_id = ? AND user_id = ?",
+                (client_id, user_id),
+            ).fetchone()
+        return _row(row) if row is not None else None
+
+    def list_receptionists(
+        self, user_id: str = LOCAL_USER_ID
+    ) -> list[dict[str, Any]]:
+        with closing(connect(self.path)) as connection:
+            rows = connection.execute(
+                "SELECT * FROM addon_receptionist_settings"
+                " WHERE user_id = ? ORDER BY updated_at DESC",
+                (user_id,),
+            ).fetchall()
+        return [_row(row) for row in rows]
+
+    def upsert_receptionist(
+        self,
+        client: dict[str, Any],
+        *,
+        enabled: bool,
+        greeting: str | None = None,
+        booking_rules: str | None = None,
+        voice_provider: str | None = None,
+    ) -> dict[str, Any]:
+        user_id = str(client.get("user_id") or LOCAL_USER_ID)
+        client_id = str(client["id"])
+        current = self.get_receptionist(client_id, user_id) or {}
+        name = str(client.get("name") or "the business")
+        default_greeting = (
+            f"Thank you for calling {name}. How can I help you today? "
+            "You can ask a question or book an appointment."
+        )
+        next_greeting = (
+            _clean(greeting, 600) if greeting is not None else str(current.get("greeting") or "")
+        ) or default_greeting
+        next_rules = (
+            _clean(booking_rules, 1000)
+            if booking_rules is not None
+            else str(current.get("booking_rules") or DEFAULT_BOOKING_RULES)
+        ) or DEFAULT_BOOKING_RULES
+        next_voice = (
+            (voice_provider or "").strip().lower()
+            if voice_provider is not None
+            else str(current.get("voice_provider") or "")
+        )
+        if next_voice not in RECEPTIONIST_VOICES:
+            raise ValueError("That voice provider is not allowed.")
+        timestamp = _now()
+        with closing(connect(self.path)) as connection:
+            connection.execute(
+                "INSERT INTO addon_receptionist_settings (client_id, user_id,"
+                " enabled, greeting, booking_rules, voice_provider, created_at,"
+                " updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+                " ON CONFLICT(client_id) DO UPDATE SET enabled = excluded.enabled,"
+                " greeting = excluded.greeting, booking_rules = excluded.booking_rules,"
+                " voice_provider = excluded.voice_provider,"
+                " updated_at = excluded.updated_at",
+                (
+                    client_id,
+                    user_id,
+                    1 if enabled else 0,
+                    next_greeting,
+                    next_rules,
+                    next_voice,
+                    timestamp,
+                    timestamp,
+                ),
+            )
+            connection.commit()
+        return self.get_receptionist(client_id, user_id) or {}
+
+    # --------------------------------------------------------- call log
+    def _decode_call(self, row: Any) -> dict[str, Any]:
+        item = _row(row)
+        try:
+            transcript = json.loads(str(item.get("transcript_json") or "[]"))
+        except json.JSONDecodeError:
+            transcript = []
+        try:
+            state = json.loads(str(item.get("state_json") or "{}"))
+        except json.JSONDecodeError:
+            state = {}
+        item["transcript"] = transcript if isinstance(transcript, list) else []
+        item["state"] = state if isinstance(state, dict) else {}
+        return item
+
+    def create_call(
+        self,
+        client: dict[str, Any],
+        *,
+        provider: str,
+        call_sid: str = "",
+        caller_number: str = "",
+        to_number: str = "",
+        outcome: str = "in_progress",
+        status: str = "in_progress",
+        action_text: str = "",
+        transcript: list[dict[str, str]] | None = None,
+        state: dict[str, Any] | None = None,
+        ended_at: str | None = None,
+        error: str = "",
+    ) -> dict[str, Any]:
+        if outcome not in CALL_OUTCOMES:
+            raise ValueError("That call outcome is not allowed.")
+        if status not in CALL_STATUSES:
+            raise ValueError("That call status is not allowed.")
+        call_id = uuid4().hex
+        timestamp = _now()
+        with closing(connect(self.path)) as connection:
+            connection.execute(
+                "INSERT INTO addon_calls (id, client_id, user_id, provider, call_sid,"
+                " caller_number, to_number, started_at, ended_at, outcome, status,"
+                " action_text, transcript_json, state_json, error, created_at,"
+                " updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    call_id,
+                    client["id"],
+                    str(client.get("user_id") or LOCAL_USER_ID),
+                    _clean(provider, 20),
+                    (call_sid or "").strip()[:120],
+                    _clean(caller_number, 40),
+                    _clean(to_number, 40),
+                    timestamp,
+                    ended_at,
+                    outcome,
+                    status,
+                    _clean(action_text, 400),
+                    json.dumps(transcript or [], ensure_ascii=False),
+                    json.dumps(state or {}, ensure_ascii=False),
+                    _clean(error, 400),
+                    timestamp,
+                    timestamp,
+                ),
+            )
+            connection.commit()
+            row = connection.execute(
+                "SELECT * FROM addon_calls WHERE id = ?", (call_id,)
+            ).fetchone()
+        return self._decode_call(row) if row is not None else {}
+
+    def get_call_by_sid(self, call_sid: str) -> dict[str, Any] | None:
+        sid = (call_sid or "").strip()
+        if not sid:
+            return None
+        with closing(connect(self.path)) as connection:
+            row = connection.execute(
+                "SELECT * FROM addon_calls WHERE call_sid = ?", (sid,)
+            ).fetchone()
+        return self._decode_call(row) if row is not None else None
+
+    def get_call(
+        self, call_id: str, user_id: str = LOCAL_USER_ID
+    ) -> dict[str, Any] | None:
+        with closing(connect(self.path)) as connection:
+            row = connection.execute(
+                "SELECT * FROM addon_calls WHERE id = ? AND user_id = ?",
+                (call_id, user_id),
+            ).fetchone()
+        return self._decode_call(row) if row is not None else None
+
+    def list_calls(
+        self, user_id: str = LOCAL_USER_ID, client_id: str | None = None
+    ) -> list[dict[str, Any]]:
+        query = "SELECT * FROM addon_calls WHERE user_id = ?"
+        params: list[Any] = [user_id]
+        if client_id:
+            query += " AND client_id = ?"
+            params.append(client_id)
+        query += " ORDER BY started_at DESC, rowid DESC LIMIT 200"
+        with closing(connect(self.path)) as connection:
+            rows = connection.execute(query, tuple(params)).fetchall()
+        return [self._decode_call(row) for row in rows]
+
+    def update_call(
+        self, call_id: str, user_id: str = LOCAL_USER_ID, **fields: Any
+    ) -> dict[str, Any]:
+        current = self.get_call(call_id, user_id)
+        if current is None:
+            raise LookupError("That call is not in your account.")
+        sets: list[str] = []
+        values: list[Any] = []
+        if "outcome" in fields and fields["outcome"] is not None:
+            outcome = str(fields["outcome"])
+            if outcome not in CALL_OUTCOMES:
+                raise ValueError("That call outcome is not allowed.")
+            sets.append("outcome = ?")
+            values.append(outcome)
+        if "status" in fields and fields["status"] is not None:
+            status = str(fields["status"])
+            if status not in CALL_STATUSES:
+                raise ValueError("That call status is not allowed.")
+            sets.append("status = ?")
+            values.append(status)
+        if "caller_number" in fields and fields["caller_number"] is not None:
+            sets.append("caller_number = ?")
+            values.append(_clean(fields["caller_number"], 40))
+        if "ended_at" in fields and fields["ended_at"] is not None:
+            sets.append("ended_at = ?")
+            values.append(str(fields["ended_at"])[:40])
+        if "action_text" in fields and fields["action_text"] is not None:
+            sets.append("action_text = ?")
+            values.append(_clean(fields["action_text"], 400))
+        if "error" in fields and fields["error"] is not None:
+            sets.append("error = ?")
+            values.append(_clean(fields["error"], 400))
+        if "transcript" in fields and fields["transcript"] is not None:
+            sets.append("transcript_json = ?")
+            values.append(json.dumps(fields["transcript"], ensure_ascii=False))
+        if "state" in fields and fields["state"] is not None:
+            sets.append("state_json = ?")
+            values.append(json.dumps(fields["state"], ensure_ascii=False))
+        if not sets:
+            return current
+        timestamp = _now()
+        sets.append("updated_at = ?")
+        values.append(timestamp)
+        values.extend([call_id, user_id])
+        with closing(connect(self.path)) as connection:
+            connection.execute(
+                f"UPDATE addon_calls SET {', '.join(sets)}"
+                " WHERE id = ? AND user_id = ?",
+                tuple(values),
+            )
+            connection.commit()
+        return self.get_call(call_id, user_id)  # type: ignore[return-value]

@@ -16,13 +16,16 @@ import {
   generateSocialMonth,
   generateSocialPostImage,
   getClientAddonsOverview,
+  getVoiceReceptionistOverview,
   markAddonJobDone,
+  saveReceptionistSetting,
   skipSocialPost,
   updateAddonClient,
   updateSocialPost,
   type AddonClient,
   type AddonSocialPost,
   type ClientAddonsOverview,
+  type VoiceReceptionistOverview,
 } from '../lib/api'
 import PageHeaderIcon from '../components/PageHeaderIcon'
 import { clientAddonsPage } from './destinations'
@@ -35,6 +38,10 @@ const STATUS_LABELS: Record<string, string> = {
   draft: 'Draft',
   scheduled: 'Scheduled',
   booked: 'Saved',
+  in_progress: 'In progress',
+  info_given: 'Info given',
+  asked_for_human: 'Asked for human',
+  missed: 'Missed',
 }
 
 function statusLabel(status: string): string {
@@ -64,6 +71,7 @@ export default function ClientAddonsPage() {
   const blocked = Boolean(user && !user.is_admin && !user.local)
 
   const [overview, setOverview] = useState<ClientAddonsOverview | null>(null)
+  const [voiceOverview, setVoiceOverview] = useState<VoiceReceptionistOverview | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -97,10 +105,19 @@ export default function ClientAddonsPage() {
   const [focus, setFocus] = useState('')
   const [postEdits, setPostEdits] = useState<Record<string, PostDraft>>({})
 
+  // Voice receptionist form for the selected client.
+  const [recEnabled, setRecEnabled] = useState(false)
+  const [recGreeting, setRecGreeting] = useState('')
+  const [recRules, setRecRules] = useState('')
+
   const refresh = useCallback(async () => {
     try {
-      const next = await getClientAddonsOverview()
+      const [next, voice] = await Promise.all([
+        getClientAddonsOverview(),
+        getVoiceReceptionistOverview(),
+      ])
       setOverview(next)
+      setVoiceOverview(voice)
       setLoadError(null)
       setSelectedId((current) => {
         if (current && next.clients.some((client) => client.id === current)) {
@@ -126,6 +143,28 @@ export default function ClientAddonsPage() {
   const selectedClient = useMemo<AddonClient | null>(
     () => overview?.clients.find((client) => client.id === selectedId) ?? null,
     [overview, selectedId],
+  )
+
+  const receptionist = useMemo(
+    () => voiceOverview?.settings.find((item) => item.client_id === selectedId) ?? null,
+    [voiceOverview, selectedId],
+  )
+
+  useEffect(() => {
+    if (!receptionist) {
+      setRecEnabled(false)
+      setRecGreeting('')
+      setRecRules('')
+      return
+    }
+    setRecEnabled(receptionist.enabled)
+    setRecGreeting(receptionist.greeting)
+    setRecRules(receptionist.booking_rules)
+  }, [receptionist?.client_id, receptionist?.updated_at])
+
+  const clientVoiceCalls = useMemo(
+    () => (voiceOverview?.calls ?? []).filter((item) => item.client_id === selectedId),
+    [voiceOverview, selectedId],
   )
 
   useEffect(() => {
@@ -228,6 +267,22 @@ export default function ClientAddonsPage() {
       await deleteAddonClient(selectedClient.id)
       setSelectedId('')
       return `Removed ${name}.`
+    })
+  }
+
+  async function saveReceptionist(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!selectedClient) return
+    await run('save-receptionist', 'Could not save the receptionist', async () => {
+      await saveReceptionistSetting(selectedClient.id, {
+        enabled: recEnabled,
+        greeting: recGreeting.trim(),
+        booking_rules: recRules.trim(),
+        voice_provider: receptionist?.voice_provider ?? '',
+      })
+      return recEnabled
+        ? `Receptionist saved and on for ${selectedClient.name}.`
+        : `Receptionist saved and off for ${selectedClient.name}.`
     })
   }
 
@@ -452,6 +507,35 @@ export default function ClientAddonsPage() {
                 </div>
                 <p className="panel-note">{overview.provider.message}</p>
               </section>
+
+              {voiceOverview && (
+                <section className="panel" aria-labelledby="voice-line-state">
+                  <div className="panel-head">
+                    <h2 className="panel-title" id="voice-line-state">
+                      Voice receptionist line
+                    </h2>
+                    <span className="panel-tag">
+                      {voiceOverview.telephony.connected ? 'Connected' : 'Not connected yet'}
+                    </span>
+                  </div>
+                  <p className="panel-note">{voiceOverview.telephony.message}</p>
+                  {!voiceOverview.telephony.connected && (
+                    <p className="panel-note">
+                      Server settings needed:{' '}
+                      <code>{voiceOverview.telephony.required_env.join(', ')}</code>
+                    </p>
+                  )}
+                  {!voiceOverview.telephony.connected && voiceOverview.telephony.alternate && (
+                    <p className="panel-note">
+                      Second option ({voiceOverview.telephony.alternate.provider}):{' '}
+                      <code>{voiceOverview.telephony.alternate.required_env.join(', ')}</code>
+                    </p>
+                  )}
+                  <p className="panel-note">
+                    Voice slot: {voiceOverview.voice.label}. {voiceOverview.voice.message}
+                  </p>
+                </section>
+              )}
 
               <section className="panel" aria-labelledby="add-client">
                 <div className="panel-head">
@@ -924,6 +1008,141 @@ export default function ClientAddonsPage() {
                       <div className="addon-post-list">
                         {otherPosts.map((post) => renderPost(post))}
                       </div>
+                    )}
+                  </section>
+
+                  <section className="panel" aria-labelledby="voice-addon">
+                    <div className="panel-head">
+                      <h2 className="panel-title" id="voice-addon">
+                        5. AI voice receptionist
+                      </h2>
+                      <span className="panel-tag">
+                        {!voiceOverview
+                          ? 'Loading'
+                          : !voiceOverview.telephony.connected
+                            ? 'Not connected yet'
+                            : receptionist?.enabled
+                              ? `On · ${voiceOverview.telephony.label}`
+                              : `Off · ${voiceOverview.telephony.label}`}
+                      </span>
+                    </div>
+                    {voiceOverview && (
+                      <>
+                        {!voiceOverview.telephony.connected && (
+                          <p className="panel-note" role="status">
+                            {voiceOverview.telephony.message} No call is answered until this is
+                            connected.
+                          </p>
+                        )}
+                        <p className="panel-note">
+                          Business phone: {selectedClient.phone ||
+                            'No business phone saved yet. Add it in the client settings above.'}
+                        </p>
+                        <p className="panel-note">
+                          Provider webhook URLs for this client. Incoming:{' '}
+                          <code>{`${voiceOverview.public_backend_url || apiBaseUrl()}/addons/voice/${selectedClient.widget_key}/incoming`}</code>{' '}
+                          Speech:{' '}
+                          <code>{`${voiceOverview.public_backend_url || apiBaseUrl()}/addons/voice/${selectedClient.widget_key}/speech`}</code>{' '}
+                          Status:{' '}
+                          <code>{`${voiceOverview.public_backend_url || apiBaseUrl()}/addons/voice/${selectedClient.widget_key}/status`}</code>
+                        </p>
+                        <form className="form-grid" onSubmit={saveReceptionist}>
+                          <label className="field field-wide" htmlFor="addon-voice-enabled">
+                            <span>Answer this client&apos;s calls with the receptionist</span>
+                            <input
+                              checked={recEnabled}
+                              id="addon-voice-enabled"
+                              onChange={(event) => setRecEnabled(event.target.checked)}
+                              type="checkbox"
+                            />
+                          </label>
+                          <label className="field field-wide" htmlFor="addon-voice-greeting">
+                            <span>Greeting script</span>
+                            <textarea
+                              id="addon-voice-greeting"
+                              onChange={(event) => setRecGreeting(event.target.value)}
+                              rows={3}
+                              value={recGreeting}
+                            />
+                          </label>
+                          <label className="field field-wide" htmlFor="addon-voice-rules">
+                            <span>Booking rules</span>
+                            <textarea
+                              id="addon-voice-rules"
+                              onChange={(event) => setRecRules(event.target.value)}
+                              rows={3}
+                              value={recRules}
+                            />
+                          </label>
+                          <div className="form-actions">
+                            <button
+                              className="button button-primary"
+                              disabled={busy !== null}
+                              type="submit"
+                            >
+                              {busy === 'save-receptionist' ? 'Saving…' : 'Save receptionist'}
+                            </button>
+                          </div>
+                        </form>
+                        <p className="panel-note">
+                          The receptionist answers only from the saved site info and open booking
+                          slots above. It hands urgent calls, requests for a person and anything
+                          off-script to a person. A booking is called booked only after it is saved
+                          to the bookings list.
+                        </p>
+                        <p className="panel-note">
+                          Voice slot: {voiceOverview.voice.label}. {voiceOverview.voice.message}
+                        </p>
+                        <h3 className="panel-title">Call log</h3>
+                        {clientVoiceCalls.length === 0 ? (
+                          <p className="empty-state">
+                            No calls yet. Calls appear here only after the phone provider sends a
+                            real call to the webhook.
+                          </p>
+                        ) : (
+                          <table className="data-table">
+                            <caption className="visually-hidden">
+                              Voice receptionist call log
+                            </caption>
+                            <thead>
+                              <tr>
+                                <th scope="col">Caller</th>
+                                <th scope="col">Started</th>
+                                <th scope="col">Ended</th>
+                                <th scope="col">Outcome</th>
+                                <th scope="col">What the receptionist did</th>
+                                <th scope="col">Transcript</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {clientVoiceCalls.map((call) => (
+                                <tr key={call.id}>
+                                  <th scope="row">{call.caller_number || 'Unknown caller'}</th>
+                                  <td>{when(call.started_at)}</td>
+                                  <td>{when(call.ended_at)}</td>
+                                  <td>{statusLabel(call.outcome)}</td>
+                                  <td>
+                                    {call.action_text || '—'}
+                                    {call.error ? ` (${call.error})` : ''}
+                                  </td>
+                                  <td>
+                                    {call.transcript.length === 0
+                                      ? '—'
+                                      : call.transcript.map((line, index) => (
+                                          <p key={`${call.id}-${index}`}>
+                                            <strong>
+                                              {line.role === 'caller' ? 'Caller' : 'Receptionist'}:
+                                            </strong>{' '}
+                                            {line.text}
+                                          </p>
+                                        ))}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        )}
+                      </>
                     )}
                   </section>
                 </>

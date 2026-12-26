@@ -6,6 +6,7 @@
 import { ApiError, isDemoMode, setDemoTransport } from './api'
 import type {
   AddonClient,
+  AddonReceptionistSetting,
   AddonReviewRequest,
   AddonSocialPost,
   AdminAccount,
@@ -8115,8 +8116,50 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
 
   if (resource === 'client-addons') {
     const addons = state.clientAddons
+    const voice = state.clientAddonsVoice
     if ((!id || id === 'overview') && method === 'GET') {
       return addons
+    }
+    if (id === 'voice') {
+      if (!sub && method === 'GET') {
+        return voice
+      }
+      if (sub === 'clients' && subId && method === 'PUT') {
+        const client = addons.clients.find((item) => item.id === subId)
+        if (!client) {
+          notFound('client')
+        }
+        let setting = voice.settings.find((item) => item.client_id === client.id)
+        if (!setting) {
+          setting = {
+            client_id: client.id,
+            client_name: client.name,
+            enabled: false,
+            greeting: `Thank you for calling ${client.name}. How can I help you today? You can ask a question or book an appointment.`,
+            booking_rules:
+              'Book only the open slots from the bookings list. Hand off urgent calls, complaints and anything off-script to a person.',
+            voice_provider: '',
+            updated_at: null,
+          }
+          voice.settings.push(setting)
+        }
+        setting.enabled = Boolean(payload.enabled)
+        if (Object.prototype.hasOwnProperty.call(payload, 'greeting')) {
+          setting.greeting =
+            text(payload.greeting).trim() ||
+            `Thank you for calling ${client.name}. How can I help you today? You can ask a question or book an appointment.`
+        }
+        if (Object.prototype.hasOwnProperty.call(payload, 'booking_rules')) {
+          setting.booking_rules =
+            text(payload.booking_rules).trim() ||
+            'Book only the open slots from the bookings list. Hand off urgent calls, complaints and anything off-script to a person.'
+        }
+        if (Object.prototype.hasOwnProperty.call(payload, 'voice_provider')) {
+          setting.voice_provider = text(payload.voice_provider).trim()
+        }
+        setting.updated_at = nowIso()
+        return setting
+      }
     }
     if (id === 'clients') {
       const client = addons.clients.find((item) => item.id === sub)
@@ -8150,6 +8193,17 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
           updated_at: stamp,
         }
         addons.clients.unshift(created)
+        const voiceSetting: AddonReceptionistSetting = {
+          client_id: created.id,
+          client_name: created.name,
+          enabled: false,
+          greeting: `Thank you for calling ${created.name}. How can I help you today? You can ask a question or book an appointment.`,
+          booking_rules:
+            'Book only the open slots from the bookings list. Hand off urgent calls, complaints and anything off-script to a person.',
+          voice_provider: '',
+          updated_at: null,
+        }
+        voice.settings.push(voiceSetting)
         return created
       }
       if (sub && client && !subId && method === 'PATCH') {
@@ -8191,6 +8245,8 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
         addons.social_posts = addons.social_posts.filter(
           (item) => item.client_id !== client.id,
         )
+        voice.settings = voice.settings.filter((item) => item.client_id !== client.id)
+        voice.calls = voice.calls.filter((item) => item.client_id !== client.id)
         return undefined
       }
       if (sub && client && subId === 'jobs-done' && method === 'POST') {

@@ -29,6 +29,10 @@ from app.api.client_addons import (
     public_router as client_addons_public_router,
     router as client_addons_router,
 )
+from app.api.voice_receptionist import (
+    public_router as voice_public_router,
+    router as voice_router,
+)
 from app.api.email import router as email_router
 from app.api.fix_proposals import router as fix_proposals_router
 from app.api.finder import router as finder_router
@@ -483,6 +487,7 @@ def create_app(
     app.include_router(status_router, prefix="/api")
     app.include_router(calls_router, prefix="/api")
     app.include_router(client_addons_router, prefix="/api")
+    app.include_router(voice_router, prefix="/api")
     app.include_router(ledger_router, prefix="/api")
     app.include_router(business_router, prefix="/api")
     app.include_router(autonomy_router, prefix="/api")
@@ -505,6 +510,7 @@ def create_app(
     app.include_router(finder_router, prefix="/api")
     app.include_router(built_sites_public_router)
     app.include_router(client_addons_public_router)
+    app.include_router(voice_public_router)
     # Record the same unique path count the version route reports.
     app.state.route_count = len(app.openapi().get("paths", {}))
     return app

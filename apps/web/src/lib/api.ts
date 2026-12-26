@@ -5599,3 +5599,90 @@ export function generateSocialPostImage(postId: string): Promise<AddonSocialPost
     { method: 'POST' },
   )
 }
+
+export type AddonVoiceState = {
+  connected: boolean
+  provider: string
+  label: string
+  message: string
+  required_env: string[]
+  missing: string[]
+  alternate?: { provider: string; required_env: string[] }
+}
+
+export type AddonVoiceSlotState = {
+  provider: string
+  label: string
+  available: boolean
+  env: string[]
+  message: string
+  fallback: string
+}
+
+export type AddonReceptionistSetting = {
+  client_id: string
+  client_name: string
+  enabled: boolean
+  greeting: string
+  booking_rules: string
+  voice_provider: string
+  updated_at: string | null
+}
+
+export type AddonCallTranscriptLine = {
+  role: 'caller' | 'receptionist' | string
+  text: string
+}
+
+export type AddonCall = {
+  id: string
+  client_id: string
+  client_name: string
+  user_id: string
+  provider: string
+  call_sid: string
+  caller_number: string
+  to_number: string
+  started_at: string
+  ended_at: string | null
+  outcome: 'in_progress' | 'booked' | 'info_given' | 'asked_for_human' | 'missed' | 'failed'
+  status: 'in_progress' | 'completed'
+  action_text: string
+  transcript: AddonCallTranscriptLine[]
+  error: string
+  created_at: string
+  updated_at: string
+}
+
+export type VoiceReceptionistOverview = {
+  telephony: AddonVoiceState
+  voice: AddonVoiceSlotState
+  public_backend_url: string
+  settings: AddonReceptionistSetting[]
+  calls: AddonCall[]
+}
+
+export type AddonReceptionistInput = {
+  enabled: boolean
+  greeting?: string
+  booking_rules?: string
+  voice_provider?: string
+}
+
+export function getVoiceReceptionistOverview(): Promise<VoiceReceptionistOverview> {
+  return request<VoiceReceptionistOverview>('/api/client-addons/voice')
+}
+
+export function saveReceptionistSetting(
+  clientId: string,
+  input: AddonReceptionistInput,
+): Promise<AddonReceptionistSetting> {
+  return request<AddonReceptionistSetting>(
+    `/api/client-addons/voice/clients/${encodeURIComponent(clientId)}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+  )
+}

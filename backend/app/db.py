@@ -1552,6 +1552,51 @@ CREATE TABLE IF NOT EXISTS addon_social_posts (
 
 CREATE INDEX IF NOT EXISTS idx_addon_social_posts_client
     ON addon_social_posts (client_id, post_date ASC);
+
+CREATE TABLE IF NOT EXISTS addon_receptionist_settings (
+    client_id TEXT PRIMARY KEY REFERENCES addon_clients(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    enabled INTEGER NOT NULL DEFAULT 0,
+    greeting TEXT NOT NULL DEFAULT '',
+    booking_rules TEXT NOT NULL DEFAULT '',
+    voice_provider TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_addon_receptionist_settings_user
+    ON addon_receptionist_settings (user_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS addon_calls (
+    id TEXT PRIMARY KEY,
+    client_id TEXT NOT NULL REFERENCES addon_clients(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    provider TEXT NOT NULL DEFAULT '',
+    call_sid TEXT NOT NULL DEFAULT '',
+    caller_number TEXT NOT NULL DEFAULT '',
+    to_number TEXT NOT NULL DEFAULT '',
+    started_at TEXT NOT NULL,
+    ended_at TEXT,
+    outcome TEXT NOT NULL DEFAULT 'in_progress'
+        CHECK (outcome IN ('in_progress', 'booked', 'info_given',
+            'asked_for_human', 'missed', 'failed')),
+    status TEXT NOT NULL DEFAULT 'in_progress',
+    action_text TEXT NOT NULL DEFAULT '',
+    transcript_json TEXT NOT NULL DEFAULT '[]',
+    state_json TEXT NOT NULL DEFAULT '{}',
+    error TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_addon_calls_sid
+    ON addon_calls (call_sid) WHERE call_sid != '';
+
+CREATE INDEX IF NOT EXISTS idx_addon_calls_user
+    ON addon_calls (user_id, started_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_addon_calls_client
+    ON addon_calls (client_id, started_at DESC);
 """
 
 
