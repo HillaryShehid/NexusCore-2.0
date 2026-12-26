@@ -63,7 +63,9 @@ import RemindersView from './nexus/RemindersView'
 import usePushNotifications from './nexus/usePushNotifications'
 import {
   CONVERSATION_STORAGE_KEY,
+  DOCUMENT_EXTENSIONS,
   IMAGE_ONLY_PROMPT,
+  MAX_DOCUMENT_BYTES,
   MAX_IMAGE_BYTES,
   POLL_MS,
   REMINDER_VOICE_STORAGE_KEY,
@@ -128,12 +130,17 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
   const [image, setImage] = useState<string | null>(null)
   const [imageName, setImageName] = useState<string | null>(null)
   const [imageError, setImageError] = useState<string | null>(null)
+  const [documentData, setDocumentData] = useState<string | null>(null)
+  const [documentName, setDocumentName] = useState<string | null>(null)
+  const [documentMime, setDocumentMime] = useState<string | null>(null)
+  const [documentError, setDocumentError] = useState<string | null>(null)
   const [retryAt, setRetryAt] = useState<number | null>(null)
   const [retryLeft, setRetryLeft] = useState(0)
   const [costQuestion, setCostQuestion] = useState<{
     message: string
     text: string
     attached: string | null
+    document: { data: string; name: string; mime: string | null } | null
     speak: boolean
   } | null>(null)
 
@@ -178,6 +185,7 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
   const conversationId = useRef<string | null>(readStored(CONVERSATION_STORAGE_KEY))
   const scroller = useRef<HTMLDivElement | null>(null)
   const filePicker = useRef<HTMLInputElement | null>(null)
+  const documentPicker = useRef<HTMLInputElement | null>(null)
 
   // The shared orb store mirrors the live chat state on every screen.
   useEffect(() => {
@@ -626,6 +634,44 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
     setImageError(null)
   }
 
+  function pickDocument(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) {
+      return
+    }
+    const extension = file.name.split('.').pop()?.toLowerCase() ?? ''
+    if (!DOCUMENT_EXTENSIONS.includes(extension)) {
+      setDocumentError('Choose a PDF, DOCX, TXT, MD, CSV or JSON file.')
+      return
+    }
+    if (file.size > MAX_DOCUMENT_BYTES) {
+      setDocumentError('That file is larger than 5 MB.')
+      return
+    }
+    if (file.size === 0) {
+      setDocumentError('That file is empty.')
+      return
+    }
+
+    const reader = new FileReader()
+    reader.onload = () => {
+      setDocumentData(String(reader.result))
+      setDocumentName(file.name)
+      setDocumentMime(file.type || null)
+      setDocumentError(null)
+    }
+    reader.onerror = () => setDocumentError('Could not read that file.')
+    reader.readAsDataURL(file)
+  }
+
+  function removeDocument() {
+    setDocumentData(null)
+    setDocumentName(null)
+    setDocumentMime(null)
+    setDocumentError(null)
+  }
+
   function stopSpeaking() {
     if (speech.synthesis) {
       window.speechSynthesis?.cancel()
@@ -790,7 +836,15 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
       setInput(said)
       // The transcript uses the same send path as typed chat, including the
       // saved conversation and the keyless countdown.
-      void deliver(said, image, true)
+      void deliver(
+        said,
+        image,
+        true,
+        false,
+        documentData && documentName
+          ? { data: documentData, name: documentName, mime: documentMime }
+          : null,
+      )
     }
     recognition.current = instance
     try {
@@ -808,8 +862,9 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
     attached: string | null,
     speak: boolean,
     approveCost: boolean = false,
+    doc: { data: string; name: string; mime: string | null } | null = null,
   ) {
-    if (!text || sending || retryLeft > 0) {
+    if ((!text && !attached && !doc) || sending || retryLeft > 0) {
       return
     }
 
@@ -820,6 +875,7 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
     setCostQuestion(null)
     setInput('')
     setImageError(null)
+    setDocumentError(null)
     // A new send clears the previous reply failure; this one is now thinking.
     reportOrbReplyResult(true)
     setSending(true)
@@ -829,7 +885,17 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
     const optimisticContent =
       text.length > 2000
         ? `Pasted text (${text.length.toLocaleString()} characters) · saving in Paste bin…`
-        : text
+        : text || (doc ? 'Read this file and tell me what matters in it.' : '')
+    const docBase64 = doc ? (doc.data.split(',')[1] ?? '') : ''
+    const optimisticDocument = doc
+      ? {
+          name: doc.name,
+          kind: doc.name.split('.').pop()?.toLowerCase() ?? '',
+          size_bytes: Math.max(0, Math.floor((docBase64.length * 3) / 4)),
+          status: 'ready',
+          error: '',
+        }
+      : undefined
     setMessages((current) => [
       ...current,
       {
@@ -837,6 +903,7 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
         role: 'user',
         content: optimisticContent,
         source: null,
+        document: optimisticDocument,
         created_at: new Date().toISOString(),
       },
     ])
@@ -848,6 +915,7 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
         attached,
         accountTimezone,
         approveCost,
+        doc,
       )
       conversationId.current = reply.conversation_id
       writeStored(CONVERSATION_STORAGE_KEY, reply.conversation_id)
@@ -855,6 +923,9 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
       // does not make the user pick the file again.
       setImage(null)
       setImageName(null)
+      setDocumentData(null)
+      setDocumentName(null)
+      setDocumentMime(null)
       const userId = reply.user_message_id ?? optimisticId
       knownMessageIds.current.add(userId)
       setMessages((current) =>
@@ -865,6 +936,7 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
                 id: userId,
                 content: reply.user_content ?? message.content,
                 paste_id: reply.user_paste_id ?? message.paste_id ?? null,
+                document: reply.document ?? message.document ?? null,
               }
             : message,
         ),
@@ -911,12 +983,16 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
         setMessages((current) => current.filter((message) => message.id !== optimisticId))
         setInput(text)
         setImage(attached)
+        setDocumentData(doc?.data ?? null)
+        setDocumentName(doc?.name ?? null)
+        setDocumentMime(doc?.mime ?? null)
         setError(null)
         setRetryAt(null)
         setCostQuestion({
           message: caught.message,
           text,
           attached,
+          document: doc,
           speak,
         })
         reportOrbReplyResult(false, caught.message)
@@ -962,11 +1038,15 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const attached = image
-    const text = input.trim() || (attached ? IMAGE_ONLY_PROMPT : '')
-    if ((!text && !attached) || sending || retryLeft > 0) {
+    const doc =
+      documentData && documentName
+        ? { data: documentData, name: documentName, mime: documentMime }
+        : null
+    const text = input.trim() || (attached && !doc ? IMAGE_ONLY_PROMPT : '')
+    if ((!text && !attached && !doc) || sending || retryLeft > 0) {
       return
     }
-    await deliver(text, attached, false)
+    await deliver(text, attached, false, false, doc)
   }
 
   async function toggleMemory(enabled: boolean) {
@@ -1160,20 +1240,36 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
               busy={sending}
               message={costQuestion.message}
               onCancel={() => {
+                const pending = costQuestion
                 setCostQuestion(null)
-                setInput(costQuestion.text)
+                setInput(pending.text)
+                if (pending.document) {
+                  setDocumentData(pending.document.data)
+                  setDocumentName(pending.document.name)
+                  setDocumentMime(pending.document.mime)
+                }
                 setError(null)
               }}
               onRunAnyway={() => {
                 const pending = costQuestion
                 setCostQuestion(null)
-                void deliver(pending.text, pending.attached, pending.speak, true)
+                void deliver(
+                  pending.text,
+                  pending.attached,
+                  pending.speak,
+                  true,
+                  pending.document,
+                )
               }}
             />
           )}
           <ChatComposer
             composerInputRef={composerInput}
             error={error}
+            document={documentData}
+            documentError={documentError}
+            documentName={documentName}
+            documentPickerRef={documentPicker}
             filePickerRef={filePicker}
             image={image}
             imageError={imageError}
@@ -1181,7 +1277,9 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
             input={input}
             listening={listening}
             onInputChange={setInput}
+            onPickDocument={pickDocument}
             onPickImage={pickImage}
+            onRemoveDocument={removeDocument}
             onRemoveImage={removeImage}
             onStopSpeaking={stopSpeaking}
             onSubmit={handleSubmit}

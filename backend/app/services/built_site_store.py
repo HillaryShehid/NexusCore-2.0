@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import secrets
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -22,6 +22,7 @@ from app.services.undo_store import (
     built_site_snapshot,
     record_undo as write_undo,
 )
+from app.services.site_merge import merge_site_html, replace_block_text
 from app.services.site_builder import (
     DEFAULT_VIBE,
     TITLE_LIMIT,
@@ -227,6 +228,8 @@ class BuiltSiteStore:
         return [_summary(row) for row in rows]
 
     def get(self, site_id: str, user_id: str = LOCAL_USER_ID) -> dict[str, Any] | None:
+        # Settle an expired lock first so an applied pending edit is visible.
+        work = self._work_state(site_id, user_id)
         with closing(connect(self.path)) as connection:
             row = connection.execute(
                 "SELECT * FROM built_sites WHERE id = ? AND user_id = ?",
@@ -235,6 +238,7 @@ class BuiltSiteStore:
         if row is None:
             return None
         site = _site(row)
+        site.update(work)
         site["watches"] = self.list_watches(site_id, user_id)
         site["watch_count"] = len(site["watches"])
         site["watch_changes"] = self.list_watch_changes(site_id, user_id)
@@ -369,6 +373,11 @@ class BuiltSiteStore:
             title, extract_title(cleaned_html, current["title"])
         )
         timestamp = _now()
+        pending = self._save_pending_if_locked(
+            site_id, user_id, cleaned_html, cleaned_title, timestamp
+        )
+        if pending:
+            return self.get(site_id, user_id)  # type: ignore[return-value]
         with closing(connect(self.path)) as connection:
             connection.execute(
                 "UPDATE built_sites SET html = ?, title = ?, status = 'ready',"
@@ -566,6 +575,10 @@ class BuiltSiteStore:
                 "DELETE FROM built_site_checklists WHERE site_id = ? AND user_id = ?",
                 (site_id, user_id),
             )
+            connection.execute(
+                "DELETE FROM built_site_work WHERE site_id = ? AND user_id = ?",
+                (site_id, user_id),
+            )
             cursor = connection.execute(
                 "DELETE FROM built_sites WHERE id = ? AND user_id = ?",
                 (site_id, user_id),
@@ -573,8 +586,394 @@ class BuiltSiteStore:
             connection.commit()
         return cursor.rowcount > 0
 
+        # --- Site work lock, pending hand edits and merge -------------------
+
+    def _work_row_raw(self, site_id: str, user_id: str) -> dict[str, Any] | None:
+        with closing(connect(self.path)) as connection:
+            row = connection.execute(
+                "SELECT * FROM built_site_work WHERE site_id = ? AND user_id = ?",
+                (site_id, user_id),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    @staticmethod
+    def _is_expired(row: dict[str, Any]) -> bool:
+        try:
+            expires = datetime.fromisoformat(str(row.get("expires_at") or ""))
+        except ValueError:
+            return True
+        if expires.tzinfo is None:
+            expires = expires.replace(tzinfo=timezone.utc)
+        return expires <= datetime.now(timezone.utc)
+
+    def _apply_pending_html(self, site_id: str, user_id: str, html: str) -> None:
+        """Write a pending hand edit as the site's current version."""
+        cleaned = extract_html(html)
+        if cleaned is None:
+            return
+        with closing(connect(self.path)) as connection:
+            row = connection.execute(
+                "SELECT title FROM built_sites WHERE id = ? AND user_id = ?",
+                (site_id, user_id),
+            ).fetchone()
+            if row is None:
+                return
+            title = extract_title(cleaned, row["title"])
+            timestamp = _now()
+            connection.execute(
+                "UPDATE built_sites SET html = ?, title = ?, owner_approved = 0,"
+                " owner_approved_at = NULL, owner_approved_by = '', updated_at = ?"
+                " WHERE id = ? AND user_id = ?",
+                (cleaned, title, timestamp, site_id, user_id),
+            )
+            checklist_row = connection.execute(
+                "SELECT kind FROM built_sites WHERE id = ? AND user_id = ?",
+                (site_id, user_id),
+            ).fetchone()
+            _store_checklist(
+                connection,
+                site_id,
+                user_id,
+                cleaned,
+                clean_kind(checklist_row["kind"] if checklist_row else "site"),
+                timestamp,
+                reset_launch_ready=True,
+            )
+            connection.commit()
+
+    def _settle_row(self, row: dict[str, Any] | None) -> dict[str, Any] | None:
+        """Expire a dead lock on its own. A pending hand edit is kept."""
+        if row is None or row.get("status") != "locked" or not self._is_expired(row):
+            return row
+        timestamp = _now()
+        site_id = str(row["site_id"])
+        user_id = str(row["user_id"])
+        pending = row.get("pending_html")
+        if pending:
+            self._apply_pending_html(site_id, user_id, str(pending))
+            with closing(connect(self.path)) as connection:
+                connection.execute(
+                    "UPDATE built_site_work SET status = 'expired', updated_at = ?"
+                    " WHERE site_id = ? AND user_id = ?",
+                    (timestamp, site_id, user_id),
+                )
+                connection.commit()
+        else:
+            with closing(connect(self.path)) as connection:
+                connection.execute(
+                    "DELETE FROM built_site_work WHERE site_id = ? AND user_id = ?",
+                    (site_id, user_id),
+                )
+                connection.commit()
+            return None
+        return self._work_row_raw(site_id, user_id)
+
+    @staticmethod
+    def _public_work(row: dict[str, Any] | None) -> dict[str, Any]:
+        result: dict[str, Any] = {"lock": None, "pending_edit": None, "merge": None}
+        if row is None:
+            return result
+        if row.get("status") == "locked":
+            result["lock"] = {
+                "active": True,
+                "kind": row.get("kind") or "revise",
+                "actor": row.get("actor") or "You",
+                "started_at": row.get("started_at"),
+                "expires_at": row.get("expires_at"),
+            }
+            if row.get("pending_html"):
+                result["pending_edit"] = {
+                    "html": row.get("pending_html"),
+                    "saved_at": row.get("pending_at") or row.get("updated_at"),
+                    "actor": row.get("actor") or "You",
+                }
+        merge_json = row.get("merge_json") or ""
+        if merge_json:
+            try:
+                merge = json.loads(merge_json)
+            except ValueError:
+                merge = None
+            if isinstance(merge, dict):
+                result["merge"] = merge
+        return result
+
+    def _work_state(self, site_id: str, user_id: str) -> dict[str, Any]:
+        row = self._settle_row(self._work_row_raw(site_id, user_id))
+        return self._public_work(row)
+
+    def _save_pending_if_locked(
+        self,
+        site_id: str,
+        user_id: str,
+        html: str,
+        _title: str,
+        timestamp: str,
+    ) -> bool:
+        row = self._work_row_raw(site_id, user_id)
+        if row is None:
+            return False
+        if row.get("status") == "locked" and not self._is_expired(row):
+            with closing(connect(self.path)) as connection:
+                connection.execute(
+                    "UPDATE built_site_work SET pending_html = ?, pending_at = ?,"
+                    " updated_at = ? WHERE site_id = ? AND user_id = ?",
+                    (html, timestamp, timestamp, site_id, user_id),
+                )
+                connection.commit()
+            return True
+        if row.get("status") == "locked":
+            self._settle_row(row)
+        return False
+
+    def acquire_lock(
+        self,
+        site_id: str,
+        user_id: str,
+        *,
+        kind: str = "revise",
+        actor: str = "",
+        ttl_seconds: int = 600,
+    ) -> dict[str, Any]:
+        """Put a lock on a site before a revise or rebuild job starts."""
+        self._work_state(site_id, user_id)
+        row = self._work_row_raw(site_id, user_id)
+        if row is not None and row.get("status") == "locked":
+            raise ValueError(
+                "A change is already running for this site. Wait until its lock ends."
+            )
+        with closing(connect(self.path)) as connection:
+            site_row = connection.execute(
+                "SELECT html FROM built_sites WHERE id = ? AND user_id = ?",
+                (site_id, user_id),
+            ).fetchone()
+        if site_row is None:
+            raise LookupError("That site is not in your account.")
+        job_id = uuid4().hex
+        started = datetime.now(timezone.utc)
+        expires = started + timedelta(seconds=max(30, ttl_seconds))
+        timestamp = started.isoformat(timespec="seconds")
+        # Keep an unresolved merge summary visible while a follow-up review
+        # pass runs, so conflicts from the revise step are not lost.
+        kept_merge = (row or {}).get("merge_json") or ""
+        with closing(connect(self.path)) as connection:
+            connection.execute(
+                "DELETE FROM built_site_work WHERE site_id = ? AND user_id = ?",
+                (site_id, user_id),
+            )
+            connection.execute(
+                "INSERT INTO built_site_work (site_id, user_id, kind, actor, job_id,"
+                " status, started_at, expires_at, base_html, merge_json, updated_at)"
+                " VALUES (?, ?, ?, ?, ?, 'locked', ?, ?, ?, ?, ?)",
+                (
+                    site_id,
+                    user_id,
+                    kind,
+                    actor or "You",
+                    job_id,
+                    timestamp,
+                    expires.isoformat(timespec="seconds"),
+                    str(site_row["html"] or ""),
+                    kept_merge,
+                    timestamp,
+                ),
+            )
+            connection.commit()
+        return {
+            "job_id": job_id,
+            "lock": {
+                "active": True,
+                "kind": kind,
+                "actor": actor or "You",
+                "started_at": timestamp,
+                "expires_at": expires.isoformat(timespec="seconds"),
+            },
+        }
+
+    def release_lock(self, site_id: str, user_id: str, job_id: str) -> None:
+        """A failed job releases its lock. Any pending hand edit is kept."""
+        row = self._work_row_raw(site_id, user_id)
+        if row is None or row.get("job_id") != job_id:
+            return
+        pending = row.get("pending_html")
+        if pending and row.get("status") in {"locked", "expired"}:
+            self._apply_pending_html(site_id, user_id, str(pending))
+        if row.get("status") in {"locked", "expired"}:
+            with closing(connect(self.path)) as connection:
+                connection.execute(
+                    "DELETE FROM built_site_work WHERE site_id = ? AND user_id = ?",
+                    (site_id, user_id),
+                )
+                connection.commit()
+
+    def save_generated(
+        self,
+        site_id: str,
+        user_id: str,
+        job_id: str,
+        *,
+        html: str,
+        provider: str = "",
+        model: str = "",
+    ) -> dict[str, Any]:
+        """Finish a locked job: three-way merge when a hand edit is pending."""
+        cleaned = extract_html(html)
+        if cleaned is None:
+            raise ValueError("The model did not return a complete HTML page.")
+        current = self.get(site_id, user_id)
+        if current is None:
+            raise LookupError("That site is not in your account.")
+        row = self._work_row_raw(site_id, user_id)
+        if row is None or row.get("job_id") != job_id:
+            return self.save_revision(
+                site_id, user_id, html=cleaned, provider=provider, model=model
+            )
+        pending = row.get("pending_html")
+        if not pending:
+            kept_merge = row.get("merge_json") or ""
+            with closing(connect(self.path)) as connection:
+                if kept_merge:
+                    connection.execute(
+                        "UPDATE built_site_work SET status = 'merge', updated_at = ?"
+                        " WHERE site_id = ? AND user_id = ? AND job_id = ?",
+                        (_now(), site_id, user_id, job_id),
+                    )
+                else:
+                    connection.execute(
+                        "DELETE FROM built_site_work WHERE site_id = ? AND user_id = ?"
+                        " AND job_id = ?",
+                        (site_id, user_id, job_id),
+                    )
+                connection.commit()
+            return self.save_revision(
+                site_id, user_id, html=cleaned, provider=provider, model=model
+            )
+
+        result = merge_site_html(
+            str(row.get("base_html") or ""), str(pending), cleaned
+        )
+        merged_items = result["merged"]
+        conflicts = result["conflicts"]
+        timestamp = _now()
+        with closing(connect(self.path)) as connection:
+            connection.execute(
+                "UPDATE built_site_work SET status = 'merging', updated_at = ?"
+                " WHERE site_id = ? AND user_id = ? AND job_id = ?",
+                (timestamp, site_id, user_id, job_id),
+            )
+            connection.commit()
+        updated = self.save_revision(
+            site_id,
+            user_id,
+            html=result["html"],
+            provider=provider,
+            model=model,
+        )
+        merge = {
+            "kind": row.get("kind") or "revise",
+            "actor": row.get("actor") or "You",
+            "created_at": timestamp,
+            "merged": merged_items,
+            "conflicts": conflicts,
+            "note": (
+                f"Merged {len(merged_items)} block(s); {len(conflicts)} conflict(s) need your pick."
+                if conflicts
+                else f"Merged {len(merged_items)} block(s); hand edits were kept."
+                if merged_items
+                else "No hand edits were pending; the generated version was applied."
+            ),
+        }
+        if not merged_items and not conflicts:
+            with closing(connect(self.path)) as connection:
+                connection.execute(
+                    "DELETE FROM built_site_work WHERE site_id = ? AND user_id = ?"
+                    " AND job_id = ?",
+                    (site_id, user_id, job_id),
+                )
+                connection.commit()
+        else:
+            with closing(connect(self.path)) as connection:
+                connection.execute(
+                    "UPDATE built_site_work SET status = 'merge', merge_json = ?,"
+                    " updated_at = ? WHERE site_id = ? AND user_id = ? AND job_id = ?",
+                    (
+                        json.dumps(merge),
+                        timestamp,
+                        site_id,
+                        user_id,
+                        job_id,
+                    ),
+                )
+                connection.commit()
+        return self.get(site_id, user_id) or updated
+
+    def choose_conflict(
+        self, site_id: str, user_id: str, block_id: str, choice: str
+    ) -> dict[str, Any]:
+        """Pick the hand or generated version for one conflicting block."""
+        if choice not in {"hand", "generated"}:
+            raise ValueError("Choose the hand edit or the generated version.")
+        current = self.get(site_id, user_id)
+        if current is None:
+            raise LookupError("That site is not in your account.")
+        row = self._work_row_raw(site_id, user_id)
+        if row is None or not row.get("merge_json"):
+            raise ValueError("There is no merge to resolve for this site.")
+        merge = json.loads(row["merge_json"])
+        target: dict[str, Any] | None = None
+        for conflict in merge.get("conflicts") or []:
+            if conflict.get("block_id") == block_id:
+                target = conflict
+                break
+        if target is None:
+            raise ValueError("That conflict is not in this merge.")
+        target["chosen"] = choice
+        text = target.get("hand" if choice == "hand" else "generated") or ""
+        html = replace_block_text(str(current.get("html") or ""), block_id, str(text))
+        for item in merge.get("merged") or []:
+            if item.get("block_id") == block_id:
+                item["text"] = str(text)
+                item["reason"] = (
+                    "conflict; hand edit chosen"
+                    if choice == "hand"
+                    else "conflict; generated version chosen"
+                )
+        merge["note"] = (
+            f"Merged {len(merge.get('merged') or [])} block(s); "
+            f"{len(merge.get('conflicts') or [])} conflict(s); your pick was saved."
+        )
+        timestamp = _now()
+        with closing(connect(self.path)) as connection:
+            connection.execute(
+                "UPDATE built_site_work SET merge_json = ?, updated_at = ?"
+                " WHERE site_id = ? AND user_id = ?",
+                (json.dumps(merge), timestamp, site_id, user_id),
+            )
+            connection.commit()
+        if html != current.get("html"):
+            self._apply_pending_html(site_id, user_id, html)
+        return self.get(site_id, user_id)  # type: ignore[return-value]
+
+    def dismiss_merge(self, site_id: str, user_id: str) -> dict[str, Any]:
+        current = self.get(site_id, user_id)
+        if current is None:
+            raise LookupError("That site is not in your account.")
+        with closing(connect(self.path)) as connection:
+            connection.execute(
+                "UPDATE built_site_work SET merge_json = ''"
+                " WHERE site_id = ? AND user_id = ?",
+                (site_id, user_id),
+            )
+            connection.execute(
+                "DELETE FROM built_site_work WHERE site_id = ? AND user_id = ?"
+                " AND status = 'merge'",
+                (site_id, user_id),
+            )
+            connection.commit()
+        return self.get(site_id, user_id)  # type: ignore[return-value]
+
     def list_watches(
-        self, site_id: str, user_id: str = LOCAL_USER_ID
+        self,
+        site_id: str, user_id: str = LOCAL_USER_ID
     ) -> list[dict[str, Any]]:
         with closing(connect(self.path)) as connection:
             rows = connection.execute(

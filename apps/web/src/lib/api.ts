@@ -17,6 +17,7 @@ export type ChatMessage = {
   source: string | null
   unread?: boolean
   paste_id?: string | null
+  document?: ChatDocumentInfo | null
   reminder_due_at?: string | null
   created_at: string
   /** NAIR routing result, when this reply came from a real model call. */
@@ -69,10 +70,24 @@ export type ChatReply = {
   user_content?: string | null
   user_paste_id?: string | null
   paste_warning?: string | null
+  document?: ChatDocumentInfo | null
   reminder?: Reminder | null
   routing?: NairRouting | null
   compression?: ChatCompression | null
   cost?: MoneyCost | null
+}
+
+export type ChatDocumentInfo = {
+  id?: string | null
+  name: string
+  kind: string
+  size_bytes: number
+  status: 'ready' | 'failed' | string
+  error: string
+  count?: number | null
+  count_unit?: string
+  pages?: number | null
+  rows?: number | null
 }
 
 export type MoneyCost = {
@@ -1994,6 +2009,7 @@ export async function sendChat(
   image?: string | null,
   timezone: string = browserTimezone(),
   approveCost: boolean = false,
+  document?: { data: string; name: string; mime?: string | null } | null,
 ): Promise<ChatReply> {
   const reply = await request<ChatReply>('/api/chat', {
     method: 'POST',
@@ -2002,6 +2018,9 @@ export async function sendChat(
       message,
       conversation_id: conversationId ?? null,
       image: image ?? null,
+      document: document?.data ?? null,
+      document_name: document?.name ?? null,
+      document_mime: document?.mime ?? null,
       timezone,
       ...(approveCost ? { approve_cost: true } : {}),
     }),
@@ -3289,12 +3308,70 @@ export type LaunchChecklistResult = {
   checked_at?: string | null
 }
 
+export type SiteLock = {
+  active: boolean
+  kind: 'revise' | 'review' | 'rebuild' | string
+  actor: string
+  started_at: string | null
+  expires_at: string | null
+}
+
+export type SitePendingEdit = {
+  html: string
+  saved_at: string | null
+  actor: string
+}
+
+export type SiteMergeItem = {
+  block_id: string
+  label: string
+  reason: string
+  text: string
+}
+
+export type SiteMergeConflict = {
+  block_id: string
+  label: string
+  hand: string
+  generated: string
+  chosen: 'hand' | 'generated'
+}
+
+export type SiteMerge = {
+  kind: string
+  actor: string
+  created_at: string | null
+  merged: SiteMergeItem[]
+  conflicts: SiteMergeConflict[]
+  note: string
+}
+
 export type BuiltSite = BuiltSiteSummary & {
   html: string
   checklist?: LaunchChecklistResult | null
   watches?: SiteWatch[]
   watch_changes?: SiteWatchChange[]
   cost?: MoneyCost | null
+  lock?: SiteLock | null
+  pending_edit?: SitePendingEdit | null
+  merge?: SiteMerge | null
+}
+
+export function chooseSiteMergeConflict(
+  siteId: string,
+  input: { block_id: string; choice: 'hand' | 'generated' },
+): Promise<BuiltSite> {
+  return jsonPost<BuiltSite>(
+    `/api/built-sites/${encodeURIComponent(siteId)}/merge/conflict`,
+    input,
+  )
+}
+
+export function dismissSiteMerge(siteId: string): Promise<BuiltSite> {
+  return jsonPost<BuiltSite>(
+    `/api/built-sites/${encodeURIComponent(siteId)}/merge/dismiss`,
+    {},
+  )
 }
 
 export async function getBuiltSiteChecklist(

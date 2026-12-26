@@ -120,6 +120,34 @@ CREATE TABLE IF NOT EXISTS pastes (
 CREATE INDEX IF NOT EXISTS idx_pastes_user_created
     ON pastes (user_id, created_at DESC);
 
+-- "Keep the file itself" for chat documents: raw bytes plus extracted text.
+CREATE TABLE IF NOT EXISTS chat_documents (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    conversation_id TEXT NOT NULL DEFAULT '',
+    message_id INTEGER,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT '',
+    mime TEXT NOT NULL DEFAULT '',
+    size_bytes INTEGER NOT NULL DEFAULT 0,
+    sha256 TEXT NOT NULL DEFAULT '',
+    payload BLOB NOT NULL DEFAULT X'',
+    extracted_text TEXT NOT NULL DEFAULT '',
+    count INTEGER,
+    count_unit TEXT NOT NULL DEFAULT '',
+    pages INTEGER,
+    rows INTEGER,
+    status TEXT NOT NULL DEFAULT 'ready',
+    error TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_chat_documents_message
+    ON chat_documents (message_id);
+
+CREATE INDEX IF NOT EXISTS idx_chat_documents_user
+    ON chat_documents (user_id, created_at DESC);
+
 CREATE TABLE IF NOT EXISTS memories (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id TEXT NOT NULL DEFAULT 'local-owner',
@@ -692,6 +720,24 @@ CREATE INDEX IF NOT EXISTS idx_improvement_trials_proposal
 
 CREATE INDEX IF NOT EXISTS idx_improvement_trials_status
     ON improvement_trials (status, updated_at ASC);
+
+-- Site work lock, pending hand edit, and merge result for one site.
+-- One row per site; a stale lock expires on its own and settles pending text.
+CREATE TABLE IF NOT EXISTS built_site_work (
+    site_id TEXT PRIMARY KEY REFERENCES built_sites(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    kind TEXT NOT NULL DEFAULT 'revise',
+    actor TEXT NOT NULL DEFAULT '',
+    job_id TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'locked',
+    started_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    base_html TEXT NOT NULL DEFAULT '',
+    pending_html TEXT,
+    pending_at TEXT,
+    merge_json TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL
+);
 
 -- Products a built site watches for price drops and sales. The checker stores
 -- the last applied price and keeps a short change history per site.

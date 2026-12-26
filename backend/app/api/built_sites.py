@@ -330,12 +330,58 @@ class CostApprovalIn(BaseModel):
     approve_cost: bool = False
 
 
+class SiteLockOut(BaseModel):
+    active: bool = True
+    kind: str = "revise"
+    actor: str = "You"
+    started_at: str | None = None
+    expires_at: str | None = None
+
+
+class SitePendingEditOut(BaseModel):
+    html: str
+    saved_at: str | None = None
+    actor: str = "You"
+
+
+class SiteMergeItemOut(BaseModel):
+    block_id: str
+    label: str = ""
+    reason: str = ""
+    text: str = ""
+
+
+class SiteMergeConflictOut(BaseModel):
+    block_id: str
+    label: str = ""
+    hand: str = ""
+    generated: str = ""
+    chosen: Literal["hand", "generated"] = "hand"
+
+
+class SiteMergeOut(BaseModel):
+    kind: str = "revise"
+    actor: str = "You"
+    created_at: str | None = None
+    merged: list[SiteMergeItemOut] = Field(default_factory=list)
+    conflicts: list[SiteMergeConflictOut] = Field(default_factory=list)
+    note: str = ""
+
+
+class SiteConflictChoiceIn(BaseModel):
+    block_id: str = Field(min_length=1, max_length=80)
+    choice: Literal["hand", "generated"] = "hand"
+
+
 class BuiltSiteOut(BuiltSiteSummaryOut):
     html: str
     checklist: LaunchChecklistOut | None = None
     watches: list[SiteWatchOut] = Field(default_factory=list)
     watch_changes: list[SiteWatchChangeOut] = Field(default_factory=list)
     cost: dict[str, Any] | None = None
+    lock: SiteLockOut | None = None
+    pending_edit: SitePendingEditOut | None = None
+    merge: SiteMergeOut | None = None
 
 
 class SiteWatchIn(BaseModel):
@@ -1761,6 +1807,36 @@ def revise_built_site(
     gateway: ModelGateway = Depends(get_gateway),
     user: AuthUser = Depends(get_current_user),
 ) -> BuiltSiteOut:
+    _owned(store, site_id, user.id)
+    actor = user.display_name or user.email or "You"
+    try:
+        lock = store.acquire_lock(
+            site_id, user.id, kind="revise", actor=actor
+        )
+    except (LookupError, ValueError) as exc:
+        if isinstance(exc, ValueError):
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        _raise(exc)
+    job_id = str(lock["job_id"])
+    try:
+        updated = _run_revise_job(
+            site_id, payload, request, store, gateway, user, job_id
+        )
+    except BaseException:
+        store.release_lock(site_id, user.id, job_id)
+        raise
+    return BuiltSiteOut(**updated)
+
+
+def _run_revise_job(
+    site_id: str,
+    payload: SiteReviseIn,
+    request: Request,
+    store: BuiltSiteStore,
+    gateway: ModelGateway,
+    user: AuthUser,
+    job_id: str,
+) -> dict[str, Any]:
     current = _owned(store, site_id, user.id)
     if current["status"] != "ready":
         raise HTTPException(
@@ -1839,16 +1915,17 @@ def revise_built_site(
                     status_code=422, detail=guide_failure_message(guide["missing"])
                 )
     try:
-        updated = store.save_revision(
+        updated = store.save_generated(
             site_id,
             user.id,
+            job_id,
             html=html,
             provider=answer.provider,
             model=answer.model,
         )
     except (LookupError, ValueError) as exc:
         _raise(exc)
-    return BuiltSiteOut(**updated)
+    return updated
 
 
 def _validate_screenshot(value: str | None) -> str | None:
@@ -1904,6 +1981,37 @@ def review_built_site(
     user: AuthUser = Depends(get_current_user),
 ) -> SiteReviewOut:
     """Render-audit and screenshot self-review before the owner sees a build."""
+    _owned(store, site_id, user.id)
+    actor = user.display_name or user.email or "You"
+    try:
+        lock = store.acquire_lock(
+            site_id, user.id, kind="review", actor=actor
+        )
+    except (LookupError, ValueError) as exc:
+        if isinstance(exc, ValueError):
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        _raise(exc)
+    job_id = str(lock["job_id"])
+    try:
+        result = _run_review_job(
+            site_id, payload, request, store, gateway, user, job_id
+        )
+    except BaseException:
+        store.release_lock(site_id, user.id, job_id)
+        raise
+    store.release_lock(site_id, user.id, job_id)
+    return result
+
+
+def _run_review_job(
+    site_id: str,
+    payload: SiteReviewIn,
+    request: Request,
+    store: BuiltSiteStore,
+    gateway: ModelGateway,
+    user: AuthUser,
+    job_id: str,
+) -> SiteReviewOut:
     current = _owned(store, site_id, user.id)
     if current["status"] != "ready":
         raise HTTPException(
@@ -2083,9 +2191,10 @@ def review_built_site(
     changed = html.strip() != current["html"].strip()
     if changed:
         try:
-            updated = store.save_revision(
+            updated = store.save_generated(
                 site_id,
                 user.id,
+                job_id,
                 html=html,
                 provider=answer.provider,
                 model=answer.model,
@@ -2137,6 +2246,37 @@ def review_built_site(
         issues=issues,
         used_vision=used_vision,
     )
+
+
+@router.post("/{site_id}/merge/conflict", response_model=BuiltSiteOut)
+def choose_site_merge_conflict(
+    site_id: str,
+    payload: SiteConflictChoiceIn,
+    store: BuiltSiteStore = Depends(get_built_site_store),
+    user: AuthUser = Depends(get_current_user),
+) -> BuiltSiteOut:
+    """Pick the hand or generated text for one conflicting block."""
+    _owned(store, site_id, user.id)
+    try:
+        site = store.choose_conflict(site_id, user.id, payload.block_id, payload.choice)
+    except (LookupError, ValueError) as exc:
+        _raise(exc)
+    return BuiltSiteOut(**site)
+
+
+@router.post("/{site_id}/merge/dismiss", response_model=BuiltSiteOut)
+def dismiss_site_merge(
+    site_id: str,
+    store: BuiltSiteStore = Depends(get_built_site_store),
+    user: AuthUser = Depends(get_current_user),
+) -> BuiltSiteOut:
+    """Close the merge summary after the owner has seen it."""
+    _owned(store, site_id, user.id)
+    try:
+        site = store.dismiss_merge(site_id, user.id)
+    except (LookupError, ValueError) as exc:
+        _raise(exc)
+    return BuiltSiteOut(**site)
 
 
 @router.post("/{site_id}/images", response_model=SiteImageOut)

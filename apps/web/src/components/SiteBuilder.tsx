@@ -22,7 +22,9 @@ import {
   buildBuiltSite,
   builtSitePublicUrl,
   checkBuiltSiteWatches,
+  chooseSiteMergeConflict,
   connectBuiltSiteDomain,
+  dismissSiteMerge,
   deleteBuiltSite,
   deleteBuiltSiteWatch,
   disconnectBuiltSiteDomain,
@@ -363,6 +365,19 @@ function draftSourceLabel(site: BuiltSiteSummary | BuiltSite): string {
   return site.source_lead_id ? 'Draft from Researcher' : 'Draft from quote'
 }
 
+function lockKindLabel(kind: string): string {
+  if (kind === 'review') return 'A review pass'
+  if (kind === 'rebuild') return 'A rebuild'
+  return 'A revise job'
+}
+
+function lockEndsAt(value: string | null | undefined): string {
+  if (!value) return 'a few minutes'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return 'a few minutes'
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+}
+
 function statusLabel(site: BuiltSiteSummary): string {
   if (site.draft) return draftSourceLabel(site)
   if (site.status === 'failed') return 'Failed'
@@ -406,6 +421,7 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
   const [editValue, setEditValue] = useState('')
   const [editOpen, setEditOpen] = useState(false)
   const [busyAction, setBusyAction] = useState<BusyAction>(null)
+  const [mergeBusy, setMergeBusy] = useState<string | null>(null)
   const [editorError, setEditorError] = useState<string | null>(null)
   const [costPrompt, setCostPrompt] = useState<{
     message: string
@@ -621,10 +637,25 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
   async function saveCurrent(silent = false): Promise<BuiltSite | null> {
     if (!selected || selected.status !== 'ready') return selected
     if (selected.html === savedHtml) return selected
+    const priorBusy = busyAction
     setBusyAction('save')
     setEditorError(null)
     try {
       const saved = await saveBuiltSite(selected.id, { html: selected.html })
+      if (saved.lock?.active) {
+        // The hand version stays in the editor. The server kept it as a
+        // pending change beside the generated version; nothing is overwritten.
+        const handHtml = selected.html
+        setSelected({ ...saved, html: handHtml })
+        setSavedHtml(saved.html)
+        upsertSummary(saved)
+        if (!silent) {
+          setNotice(
+            'Saved as a pending hand edit. It will merge when the running job ends, and your version is kept.',
+          )
+        }
+        return { ...saved, html: handHtml }
+      }
       setSelected(saved)
       setSavedHtml(saved.html)
       upsertSummary(saved)
@@ -634,7 +665,7 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
       setEditorError(message(cause, 'Could not save this site.'))
       return null
     } finally {
-      setBusyAction(null)
+      setBusyAction(priorBusy)
     }
   }
 
@@ -958,8 +989,49 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
   }
 
   async function handleSave() {
-    if (!selected || selected.status !== 'ready' || busyAction) return
+    if (!selected || selected.status !== 'ready') return
+    if (busyAction && busyAction !== 'save' && !selected.lock?.active) return
     await saveCurrent(false)
+  }
+
+  async function handleConflictChoice(blockId: string, choice: 'hand' | 'generated') {
+    if (!selected) return
+    setMergeBusy(`${blockId}-${choice}`)
+    setEditorError(null)
+    try {
+      const updated = await chooseSiteMergeConflict(selected.id, {
+        block_id: blockId,
+        choice,
+      })
+      setSelected(updated)
+      setSavedHtml(updated.html)
+      upsertSummary(updated)
+      setNotice(
+        choice === 'hand'
+          ? 'Kept your hand edit for that block.'
+          : 'Used the generated text for that block.',
+      )
+    } catch (cause) {
+      setEditorError(message(cause, 'Could not save that conflict choice.'))
+    } finally {
+      setMergeBusy(null)
+    }
+  }
+
+  async function handleDismissMerge() {
+    if (!selected) return
+    setMergeBusy('dismiss')
+    setEditorError(null)
+    try {
+      const updated = await dismissSiteMerge(selected.id)
+      setSelected(updated)
+      setSavedHtml(updated.html)
+      upsertSummary(updated)
+    } catch (cause) {
+      setEditorError(message(cause, 'Could not close the merge summary.'))
+    } finally {
+      setMergeBusy(null)
+    }
   }
 
   async function handleRevise(reviseMode: 'section' | 'different' | 'followup') {
@@ -982,6 +1054,21 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
     setBusyAction(reviseMode)
     setEditorError(null)
     setNotice(null)
+    // Show the lock right away; the server confirms it and the real expiry.
+    setSelected((current) =>
+      current && current.id === latest.id
+        ? {
+            ...current,
+            lock: current.lock ?? {
+              active: true,
+              kind: 'revise',
+              actor: 'You',
+              started_at: new Date().toISOString(),
+              expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+            },
+          }
+        : current,
+    )
     try {
       const updated = await reviseBuiltSite(
         latest.id,
@@ -1043,6 +1130,9 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
       }
       autoCheck(finalSite.html, finalSite.kind === 'app' ? 'app' : 'site')
     } catch (cause) {
+      setSelected((current) =>
+        current && current.id === latest.id ? { ...current, lock: null } : current,
+      )
       setEditorError(
         message(
           cause,
@@ -1994,6 +2084,146 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
               aria-labelledby="wb-preview-title"
               className="panel wb-preview-panel"
             >
+              {(selected.lock?.active || selected.merge) && (
+                <div
+                  className={`wb-work-lock${selected.lock?.active ? '' : ' is-merge'}`}
+                  role="status"
+                >
+                  {selected.lock?.active && (
+                    <>
+                      <div className="wb-work-lock-head">
+                        <strong>{lockKindLabel(selected.lock.kind)} is running on this site</strong>
+                        <span className="wb-work-pill">Locked</span>
+                      </div>
+                      <p>
+                        Started by {selected.lock.actor}. The lock ends on its own at{' '}
+                        {lockEndsAt(selected.lock.expires_at)} if the job dies. Hand edits are
+                        still allowed: a save is kept as a pending change and shown beside the
+                        generated version, never overwritten silently.
+                      </p>
+                      {selected.pending_edit && (
+                        <div className="wb-pending-compare">
+                          <p>
+                            Pending hand edit saved {selected.pending_edit.saved_at
+                              ? `at ${new Date(selected.pending_edit.saved_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                              : 'now'}
+                            . Your version is on the left; the generated version is on the right.
+                          </p>
+                          {(() => {
+                            const handBlocks = extractEditableText(selected.pending_edit.html)
+                            const generated = new Map(
+                              extractEditableText(selected.html).map((block) => [block.id, block]),
+                            )
+                            const changed = handBlocks.filter(
+                              (block) => block.text !== (generated.get(block.id)?.text ?? ''),
+                            )
+                            if (changed.length === 0) {
+                              return (
+                                <p>Your pending edit is saved. No block differs from the generated version yet.</p>
+                              )
+                            }
+                            return changed.slice(0, 8).map((block) => (
+                              <div className="wb-pending-row" key={block.id}>
+                                <strong>{block.label}</strong>
+                                <div className="wb-pending-pair">
+                                  <div className="wb-pending-side is-hand">
+                                    <small>Your hand edit</small>
+                                    {block.text || 'Empty'}
+                                  </div>
+                                  <div className="wb-pending-side is-generated">
+                                    <small>Generated version</small>
+                                    {generated.get(block.id)?.text || 'Empty'}
+                                  </div>
+                                </div>
+                              </div>
+                            ))
+                          })()}
+                        </div>
+                      )}
+                    </>
+                  )}
+                  {selected.merge && (
+                    <>
+                      <div className="wb-work-lock-head">
+                        <strong>The job ended and the site was merged</strong>
+                        <span className="wb-work-pill">Merge result</span>
+                      </div>
+                      <p>{selected.merge.note}</p>
+                      {selected.merge.merged.length > 0 && (
+                        <ul className="wb-merge-list">
+                          {selected.merge.merged.slice(0, 20).map((item, index) => (
+                            <li key={`${item.block_id}-${index}`}>
+                              <strong>{item.label || item.block_id}</strong>
+                              <span>{item.reason}</span>
+                              <span>{item.text.slice(0, 140)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {selected.merge.conflicts.map((conflict) => (
+                        <div className="wb-conflict-card" key={conflict.block_id}>
+                          <strong>{conflict.label || conflict.block_id} has a conflict</strong>
+                          <small>
+                            Both sides changed this block. Your hand edit is kept unless you pick
+                            the generated version.
+                          </small>
+                          <div className="wb-pending-pair">
+                            <div className="wb-pending-side is-hand">
+                              <small>
+                                Your hand edit{conflict.chosen === 'hand' ? ' · selected' : ''}
+                              </small>
+                              {conflict.hand || 'Empty'}
+                            </div>
+                            <div className="wb-pending-side is-generated">
+                              <small>
+                                Generated{conflict.chosen === 'generated' ? ' · selected' : ''}
+                              </small>
+                              {conflict.generated || 'Empty'}
+                            </div>
+                          </div>
+                          <div className="wb-conflict-actions">
+                            <button
+                              className={`wb-btn wb-btn-quiet${conflict.chosen === 'hand' ? ' is-chosen' : ''}`}
+                              disabled={mergeBusy !== null}
+                              onClick={() => void handleConflictChoice(conflict.block_id, 'hand')}
+                              type="button"
+                            >
+                              {mergeBusy === `${conflict.block_id}-hand`
+                                ? 'Saving…'
+                                : 'Keep my edit'}
+                            </button>
+                            <button
+                              className={`wb-btn wb-btn-quiet${conflict.chosen === 'generated' ? ' is-chosen' : ''}`}
+                              disabled={mergeBusy !== null}
+                              onClick={() => void handleConflictChoice(conflict.block_id, 'generated')}
+                              type="button"
+                            >
+                              {mergeBusy === `${conflict.block_id}-generated`
+                                ? 'Saving…'
+                                : 'Use generated'}
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                      <div className="wb-work-merge-foot">
+                        <span>
+                          {selected.merge.conflicts.length > 0
+                            ? 'Pick a side for each conflict above.'
+                            : 'No conflicts. Every hand edit is safe.'}
+                        </span>
+                        <button
+                          className="wb-btn wb-btn-quiet"
+                          disabled={mergeBusy !== null}
+                          onClick={() => void handleDismissMerge()}
+                          type="button"
+                        >
+                          {mergeBusy === 'dismiss' ? 'Closing…' : 'Dismiss summary'}
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
               <div className="wb-preview-head">
                 <div className="wb-preview-title-wrap">
                   <p className="eyebrow">Live preview</p>
@@ -2116,7 +2346,16 @@ export default function SiteBuilder({ mode }: SiteBuilderProps) {
                 </button>
                 <button
                   className="wb-btn wb-btn-primary wb-save-button"
-                  disabled={!dirty || busyAction !== null || building}
+                  disabled={
+                    !dirty ||
+                    building ||
+                    (busyAction !== null && busyAction !== 'save' && !selected.lock?.active)
+                  }
+                  title={
+                    selected.lock?.active
+                      ? 'Save your hand edit as a pending change while the job runs'
+                      : undefined
+                  }
                   onClick={() => void handleSave()}
                   type="button"
                 >

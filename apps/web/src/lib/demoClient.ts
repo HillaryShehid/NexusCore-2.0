@@ -1995,18 +1995,43 @@ function sendChat(payload: Payload): ChatReply {
     reply = `Done. I added a sample reminder: “${reminder.text}”. It stays in this demo — nothing will ring, speak or notify.`
   }
 
+  const documentPayload = text(payload.document)
+  const documentInfo = documentPayload
+    ? {
+        name: text(payload.document_name).trim() || 'document',
+        kind: (text(payload.document_name).split('.').pop() ?? '').toLowerCase(),
+        size_bytes: Math.max(
+          0,
+          Math.floor(((documentPayload.split(',')[1] ?? '').length * 3) / 4),
+        ),
+        status: 'failed',
+        error: 'Demo mode cannot open files.',
+      }
+    : null
+  let finalReply = reply
+  let finalSource: ChatSource = source
+  if (documentInfo) {
+    finalReply = `I could not read ${documentInfo.name}: ${documentInfo.error} The file was not read. Sign in to use the real document reader for PDF, DOCX, TXT, MD, CSV and JSON.`
+    finalSource = 'local'
+  }
+  const userContent = documentInfo
+    ? `${message || 'Read this file and tell me what matters in it.'}\n\n[document attached]`
+    : text(payload.image)
+      ? `${message}\n\n[image attached]`
+      : message
   const userMessage: ChatMessage = {
     id: userMessageId,
     role: 'user',
-    content: text(payload.image) ? `${message}\n\n[image attached]` : message,
+    content: userContent,
     source: null,
+    document: documentInfo,
     created_at: createdAt,
   }
   const assistantMessage: ChatMessage = {
     id: assistantMessageId,
     role: 'assistant',
-    content: reply,
-    source: reminder ? 'reminder' : source,
+    content: finalReply,
+    source: reminder ? 'reminder' : finalSource,
     unread: false,
     reminder_due_at: reminder?.due_at ?? null,
     created_at: new Date(Date.now() + 5).toISOString(),
@@ -2039,13 +2064,14 @@ function sendChat(payload: Payload): ChatReply {
 
   return {
     conversation_id: conversation.id,
-    reply,
+    reply: finalReply,
     source: assistantMessage.source as ChatSource,
     created_at: assistantMessage.created_at,
     user_message_id: userMessageId,
     assistant_message_id: assistantMessageId,
+    document: documentInfo,
     reminder,
-    routing,
+    routing: documentInfo ? null : routing,
   }
 }
 

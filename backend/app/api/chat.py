@@ -21,6 +21,15 @@ from app.db import LOCAL_USER_ID
 from app.personality import system_prompt
 from app.services.clock import clock_context, now_utc, plain_date_line, resolve_timezone
 from app.services.chat_store import ChatStore, title_for
+from app.services.chat_documents import (
+    DOCUMENT_MARKER,
+    DOCUMENT_ONLY_PROMPT,
+    MAX_DOCUMENT_CHARS,
+    ChatDocumentStore,
+    fmt_size,
+    prepare_document,
+    public_document,
+)
 from app.services.nexus_router import NexusRouter, get_key_pool
 from app.services.knowledge_store import knowledge_store_for
 from app.services.image_store import ImageStore
@@ -150,6 +159,10 @@ class ChatRequest(BaseModel):
     message: str = Field(default="", max_length=PASTE_BODY_MAX)
     # A data URL (data:image/png;base64,...) read by the browser.
     image: str | None = Field(default=None, max_length=MAX_IMAGE_CHARS)
+    # A data URL (data:application/pdf;base64,...) for PDF, DOCX, TXT, MD, CSV or JSON.
+    document: str | None = Field(default=None, max_length=MAX_DOCUMENT_CHARS)
+    document_name: str | None = Field(default=None, max_length=200)
+    document_mime: str | None = Field(default=None, max_length=120)
     conversation_id: str | None = None
     # Optional IANA zone override. When omitted, the account timezone is used.
     timezone: str | None = Field(default=None, max_length=64)
@@ -176,6 +189,7 @@ class ChatResponse(BaseModel):
     user_content: str | None = None
     user_paste_id: str | None = None
     paste_warning: str | None = None
+    document: dict[str, Any] | None = None
     reminder: ReminderOut | None = None
     routing: dict[str, Any] | None = None
     compression: dict[str, Any] | None = None
@@ -207,6 +221,7 @@ class MessageOut(BaseModel):
     source: str | None = None
     unread: bool = False
     paste_id: str | None = None
+    document: dict[str, Any] | None = None
     reminder_due_at: str | None = None
     created_at: str
 
@@ -332,10 +347,22 @@ def send_message(
             status_code=422,
             detail="Attach the image as a data URL, for example data:image/png;base64,...",
         )
-    if not message and image is None:
+    document_data = (payload.document or "").strip() or None
+    doc_info = (
+        prepare_document(
+            document_data or "",
+            payload.document_name or "document",
+            payload.document_mime,
+        )
+        if document_data is not None
+        else None
+    )
+    if not message and image is None and doc_info is None:
         raise HTTPException(status_code=422, detail="The message cannot be empty.")
 
-    prompt = message or IMAGE_ONLY_PROMPT
+    prompt = message or (
+        DOCUMENT_ONLY_PROMPT if doc_info is not None else IMAGE_ONLY_PROMPT
+    )
     conversation_id = payload.conversation_id
     if conversation_id:
         if not store.conversation_exists(conversation_id, user.id):
@@ -345,14 +372,18 @@ def send_message(
     is_long_paste = (
         bool(message) and len(message) > AUTO_SAVE_THRESHOLD and not secret_paste
     )
+    document_failed = doc_info is not None and doc_info.get("status") != "ready"
     reminder_like = (
-        image is None and not is_long_paste and looks_like_reminder(prompt)
+        image is None
+        and doc_info is None
+        and not is_long_paste
+        and looks_like_reminder(prompt)
     )
 
     # Money guard: stop a paid model call before anything is saved or sent.
     guard = MoneyGuard(str(store.path))
     cost_decision: dict[str, Any] | None = None
-    if not secret_paste and not reminder_like:
+    if not secret_paste and not reminder_like and not document_failed:
         estimate_cents = estimate_chat_cost(gateway, prompt, image=image is not None)
         if estimate_cents > 0:
             cost_decision = guard.start(
@@ -407,6 +438,8 @@ def send_message(
         stored_text = f"{user_content}{IMAGE_MARKER}" if image else (user_content or "")
     else:
         stored_text = f"{prompt}{IMAGE_MARKER}" if image else prompt
+    if doc_info is not None:
+        stored_text = f"{stored_text}{DOCUMENT_MARKER}"
     user_message = store.add_message(
         conversation_id,
         "user",
@@ -414,6 +447,57 @@ def send_message(
         user_id=user.id,
         paste_id=user_paste_id,
     )
+
+    document_out: dict[str, Any] | None = None
+    if doc_info is not None:
+        saved_doc = ChatDocumentStore(str(store.path)).save(
+            user_id=user.id,
+            conversation_id=conversation_id,
+            name=str(doc_info.get("name") or "document"),
+            kind=str(doc_info.get("kind") or ""),
+            mime=str(doc_info.get("mime") or ""),
+            size_bytes=int(doc_info.get("size_bytes") or 0),
+            payload=doc_info.get("payload") or b"",
+            text=str(doc_info.get("text") or ""),
+            count=doc_info.get("count"),
+            count_unit=str(doc_info.get("count_unit") or ""),
+            pages=doc_info.get("pages"),
+            rows=doc_info.get("rows"),
+            status=str(doc_info.get("status") or "failed"),
+            error=str(doc_info.get("error") or ""),
+            message_id=int(user_message["id"]),
+        )
+        document_out = public_document(saved_doc)
+
+    if doc_info is not None and document_failed:
+        size_text = (
+            f" ({fmt_size(int(doc_info.get('size_bytes') or 0))})"
+            if int(doc_info.get("size_bytes") or 0) > 0
+            else ""
+        )
+        reason = str(doc_info.get("error") or "it could not be read.")
+        reply_text = (
+            f"I could not read {doc_info.get('name')}{size_text}: {reason} "
+            "The file was not read, so I cannot answer from it."
+        )
+        stored = store.add_message(
+            conversation_id,
+            "assistant",
+            reply_text,
+            source="local",
+            user_id=user.id,
+        )
+        return ChatResponse(
+            conversation_id=conversation_id,
+            reply=stored["content"],
+            source="local",
+            created_at=stored["created_at"],
+            user_message_id=user_message["id"],
+            assistant_message_id=stored["id"],
+            user_content=user_content,
+            user_paste_id=None,
+            document=document_out,
+        )
 
     # One real clock reading powers this whole request: the reminder parser
     # and the model/agent clock note use the same local timezone.
@@ -440,6 +524,7 @@ def send_message(
             user_content=user_content,
             user_paste_id=None,
             paste_warning=paste_warning,
+            document=document_out,
         )
 
     # Reminder sentences are a fixed, local feature: no model call, no key
@@ -665,6 +750,7 @@ def send_message(
         user_content=user_content,
         user_paste_id=user_paste_id,
         paste_warning=paste_warning,
+        document=document_out,
         routing=routing,
         compression=compression_out,
         cost=cost_out,
@@ -695,6 +781,11 @@ def get_conversation(
     conversation = store.get_conversation(conversation_id, user.id)
     if conversation is None:
         raise HTTPException(status_code=404, detail="Conversation not found.")
+    documents = ChatDocumentStore(str(store.path))
+    for message in conversation.get("messages") or []:
+        doc = documents.for_message(int(message["id"]), user.id)
+        if doc is not None:
+            message["document"] = public_document(doc)
     return ConversationOut(**conversation)
 
 

@@ -3,6 +3,9 @@ import type { ChatSource } from '../../lib/api'
 export const CONVERSATION_STORAGE_KEY = 'nexuscore.conversation_id'
 export const REMINDER_VOICE_STORAGE_KEY = 'nexuscore.reminder_voice'
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024
+export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024
+export const DOCUMENT_MARKER = '[document attached]'
+export const DOCUMENT_EXTENSIONS = ['pdf', 'docx', 'txt', 'md', 'csv', 'json']
 export const POLL_MS = 5000
 // The backend stores this marker so a saved conversation is honest about the
 // image. It is rendered as a label, never as body text.

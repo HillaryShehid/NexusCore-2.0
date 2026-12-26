@@ -192,11 +192,52 @@ class ChatStore:
         return [dict(row) for row in rows]
 
     def history(self, conversation_id: str, limit: int = HISTORY_LIMIT) -> list[dict[str, str]]:
-        """Recent messages in oldest-to-newest order, shaped for a model call."""
+        """Recent messages in oldest-to-newest order, shaped for a model call.
+
+        A user message with an attached document gets the extracted text,
+        file name and page/row count in place of the marker. A failed
+        extraction stays a plain note saying the file was not read.
+        """
+        from app.services.chat_documents import (
+            DOCUMENT_MARKER,
+            document_context,
+            fmt_size,
+            public_document,
+        )
+
         with closing(connect(self.path)) as connection:
             rows = connection.execute(
-                "SELECT role, content FROM messages WHERE conversation_id = ?"
+                "SELECT id, role, content FROM messages WHERE conversation_id = ?"
                 " ORDER BY id DESC LIMIT ?",
                 (conversation_id, limit),
             ).fetchall()
-        return [{"role": row["role"], "content": row["content"]} for row in reversed(rows)]
+            doc_rows = connection.execute(
+                "SELECT * FROM chat_documents WHERE conversation_id = ?"
+                " AND message_id IS NOT NULL",
+                (conversation_id,),
+            ).fetchall()
+        docs = {int(row["message_id"]): dict(row) for row in doc_rows}
+        result: list[dict[str, str]] = []
+        for row in reversed(rows):
+            content = row["content"]
+            if row["role"] == "user" and DOCUMENT_MARKER in content:
+                doc = docs.get(int(row["id"]))
+                if doc is not None:
+                    info = public_document(doc)
+                    if info["status"] == "ready":
+                        body = {
+                            **info,
+                            "text": doc.get("extracted_text") or "",
+                        }
+                        content = content.replace(
+                            DOCUMENT_MARKER, "\n\n" + document_context(body)
+                        )
+                    else:
+                        content = content.replace(
+                            DOCUMENT_MARKER,
+                            f"\n\n[Attached document {info['name']} "
+                            f"({fmt_size(info['size_bytes'])}) was not read: "
+                            f"{info['error'] or 'extraction failed'}]",
+                        )
+            result.append({"role": row["role"], "content": content})
+        return result

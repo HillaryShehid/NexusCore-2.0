@@ -1,6 +1,6 @@
 import { createElement, useMemo, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import type { ChatMessage } from '../../lib/api'
+import type { ChatDocumentInfo, ChatMessage } from '../../lib/api'
 import {
   parseInline,
   parseMessage,
@@ -8,7 +8,38 @@ import {
   type MessageBlock,
 } from '../../lib/messageFormat'
 import NairReplyLine from '../NairReplyLine'
-import { ATTACHMENT_MARKER } from './panelModel'
+import { ATTACHMENT_MARKER, DOCUMENT_MARKER } from './panelModel'
+
+function formatBytes(size: number): string {
+  if (!Number.isFinite(size) || size <= 0) return '0 B'
+  if (size < 1024) return `${size} B`
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function documentMeta(doc: ChatDocumentInfo): string {
+  if (doc.status !== 'ready') return 'Not read'
+  const count =
+    doc.count != null && doc.count_unit
+      ? `${doc.count} ${doc.count_unit}`
+      : ''
+  return [formatBytes(doc.size_bytes), count].filter(Boolean).join(' · ')
+}
+
+function DocChip({ doc }: { doc: ChatDocumentInfo }) {
+  const failed = doc.status !== 'ready'
+  return (
+    <span className={`nx-doc-chip${failed ? ' is-failed' : ''}`}>
+      <svg aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8">
+        <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+        <path d="M14 3v5h5" />
+      </svg>
+      <span className="nx-doc-chip-name">{doc.name}</span>
+      <span className="nx-doc-chip-meta">{documentMeta(doc)}</span>
+      {failed && doc.error && <span className="nx-doc-chip-error">{doc.error}</span>}
+    </span>
+  )
+}
 
 const IMAGE_MARKDOWN =
   /(!\[([^\]]*)\]\(((?:https?:\/\/|\/s\/assets\/)[^\s)]+)\))/g
@@ -140,9 +171,22 @@ function renderUserBody(body: string) {
 
 export default function MessageBubble({ message }: { message: ChatMessage }) {
   const isUser = message.role === 'user'
+  const docSuffix = `\n\n${DOCUMENT_MARKER}`
+  const hasDocMarker = isUser && message.content.endsWith(docSuffix)
+  let body = hasDocMarker ? message.content.slice(0, -docSuffix.length) : message.content
   const suffix = `\n\n${ATTACHMENT_MARKER}`
-  const hasAttachment = isUser && message.content.endsWith(suffix)
-  const body = hasAttachment ? message.content.slice(0, -suffix.length) : message.content
+  const hasAttachment = isUser && body.endsWith(suffix)
+  if (hasAttachment) body = body.slice(0, -suffix.length)
+  const documentInfo =
+    isUser && (message.document || hasDocMarker)
+      ? message.document ?? {
+          name: 'Document',
+          kind: '',
+          size_bytes: 0,
+          status: 'ready',
+          error: '',
+        }
+      : null
   const showNair = !isUser && Boolean(message.nair) && message.source !== 'reminder'
   const pasteId = isUser ? message.paste_id ?? null : null
   const pasteShort = pasteId
@@ -179,6 +223,11 @@ export default function MessageBubble({ message }: { message: ChatMessage }) {
         )
       ) : (
         <div className="nx-message-body">{renderBlocks(blocks)}</div>
+      )}
+      {documentInfo && (
+        <div className="mt-1.5">
+          <DocChip doc={documentInfo} />
+        </div>
       )}
       {hasAttachment && (
         <p className="mt-1 text-[9px] uppercase tracking-[0.14em] text-teal/60">
