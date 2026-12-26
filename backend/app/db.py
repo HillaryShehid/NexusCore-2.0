@@ -1452,6 +1452,106 @@ CREATE TABLE IF NOT EXISTS local_ai_evals (
 
 CREATE INDEX IF NOT EXISTS idx_local_ai_evals_created
     ON local_ai_evals (created_at DESC, id DESC);
+
+-- Monthly client add-ons. One row per local-business client, then one table
+-- for each add-on. The widget_key is the public key the client site embeds
+-- and the missed-call webhook uses. Nothing here sends without a provider.
+CREATE TABLE IF NOT EXISTS addon_clients (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    name TEXT NOT NULL,
+    site_id TEXT,
+    phone TEXT NOT NULL DEFAULT '',
+    google_review_url TEXT NOT NULL DEFAULT '',
+    missed_call_template TEXT NOT NULL DEFAULT '',
+    booking_slots_json TEXT NOT NULL DEFAULT '[]',
+    site_info TEXT NOT NULL DEFAULT '',
+    widget_key TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_addon_clients_user
+    ON addon_clients (user_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS addon_missed_calls (
+    id TEXT PRIMARY KEY,
+    client_id TEXT,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    provider TEXT NOT NULL DEFAULT '',
+    from_number TEXT NOT NULL DEFAULT '',
+    to_number TEXT NOT NULL DEFAULT '',
+    call_status TEXT NOT NULL DEFAULT 'missed',
+    message TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'queued'
+        CHECK (status IN ('queued', 'sent', 'skipped', 'failed')),
+    error TEXT NOT NULL DEFAULT '',
+    provider_message_id TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_addon_missed_calls_user
+    ON addon_missed_calls (user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS addon_review_requests (
+    id TEXT PRIMARY KEY,
+    client_id TEXT NOT NULL REFERENCES addon_clients(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    customer_name TEXT NOT NULL DEFAULT '',
+    customer_phone TEXT NOT NULL DEFAULT '',
+    job_note TEXT NOT NULL DEFAULT '',
+    message TEXT NOT NULL DEFAULT '',
+    google_review_url TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'queued'
+        CHECK (status IN ('queued', 'sent', 'skipped', 'failed')),
+    error TEXT NOT NULL DEFAULT '',
+    provider_message_id TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    sent_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_addon_review_requests_user
+    ON addon_review_requests (user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS addon_bookings (
+    id TEXT PRIMARY KEY,
+    client_id TEXT NOT NULL REFERENCES addon_clients(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    customer_name TEXT NOT NULL,
+    customer_phone TEXT NOT NULL DEFAULT '',
+    customer_email TEXT NOT NULL DEFAULT '',
+    service TEXT NOT NULL DEFAULT '',
+    slot TEXT NOT NULL,
+    notes TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'booked',
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_addon_bookings_client
+    ON addon_bookings (client_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS addon_social_posts (
+    id TEXT PRIMARY KEY,
+    client_id TEXT NOT NULL REFERENCES addon_clients(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL DEFAULT 'local-owner',
+    batch_id TEXT NOT NULL,
+    post_date TEXT NOT NULL,
+    platform TEXT NOT NULL DEFAULT 'general',
+    caption TEXT NOT NULL,
+    image_prompt TEXT NOT NULL DEFAULT '',
+    image_asset_id TEXT NOT NULL DEFAULT '',
+    image_url TEXT NOT NULL DEFAULT '',
+    image_error TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'draft'
+        CHECK (status IN ('draft', 'scheduled', 'skipped')),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_addon_social_posts_client
+    ON addon_social_posts (client_id, post_date ASC);
 """
 
 

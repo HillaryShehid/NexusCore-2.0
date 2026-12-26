@@ -5418,3 +5418,184 @@ export function markNexusActivitySeen(): Promise<{ ok: boolean; seen: number }> 
     method: 'POST',
   })
 }
+
+// ------------------------------------------------------- monthly client add-ons
+export type AddonSmsProvider = {
+  connected: boolean
+  provider: string
+  message: string
+  missing: string[]
+}
+
+export type AddonClient = {
+  id: string
+  user_id: string
+  name: string
+  site_id: string | null
+  phone: string
+  google_review_url: string
+  missed_call_template: string
+  booking_slots: string[]
+  site_info: string
+  widget_key: string
+  created_at: string
+  updated_at: string
+}
+
+export type AddonBooking = {
+  id: string
+  client_id: string
+  user_id: string
+  customer_name: string
+  customer_phone: string
+  customer_email: string
+  service: string
+  slot: string
+  notes: string
+  status: string
+  created_at: string
+}
+
+export type AddonMissedCall = {
+  id: string
+  client_id: string | null
+  user_id: string
+  provider: string
+  from_number: string
+  to_number: string
+  call_status: string
+  message: string
+  status: 'queued' | 'sent' | 'skipped' | 'failed'
+  error: string
+  provider_message_id: string
+  created_at: string
+  updated_at: string
+}
+
+export type AddonReviewRequest = {
+  id: string
+  client_id: string
+  user_id: string
+  customer_name: string
+  customer_phone: string
+  job_note: string
+  message: string
+  google_review_url: string
+  status: 'queued' | 'sent' | 'skipped' | 'failed'
+  error: string
+  provider_message_id: string
+  created_at: string
+  updated_at: string
+  sent_at: string | null
+}
+
+export type AddonSocialPost = {
+  id: string
+  client_id: string
+  user_id: string
+  batch_id: string
+  post_date: string
+  platform: string
+  caption: string
+  image_prompt: string
+  image_asset_id: string
+  image_url: string
+  image_error: string
+  status: 'draft' | 'scheduled' | 'skipped'
+  created_at: string
+  updated_at: string
+}
+
+export type ClientAddonsOverview = {
+  provider: AddonSmsProvider
+  clients: AddonClient[]
+  bookings: AddonBooking[]
+  missed_calls: AddonMissedCall[]
+  review_requests: AddonReviewRequest[]
+  social_posts: AddonSocialPost[]
+}
+
+export type AddonClientInput = {
+  name?: string
+  phone?: string
+  google_review_url?: string
+  missed_call_template?: string
+  booking_slots?: string[] | string
+  site_info?: string
+  site_id?: string | null
+}
+
+export function getClientAddonsOverview(): Promise<ClientAddonsOverview> {
+  return request<ClientAddonsOverview>('/api/client-addons/overview')
+}
+
+export function createAddonClient(input: AddonClientInput): Promise<AddonClient> {
+  return jsonPost<AddonClient>('/api/client-addons/clients', input)
+}
+
+export function updateAddonClient(
+  clientId: string,
+  input: AddonClientInput,
+): Promise<AddonClient> {
+  return jsonPatch<AddonClient>(
+    `/api/client-addons/clients/${encodeURIComponent(clientId)}`,
+    input,
+  )
+}
+
+export function deleteAddonClient(clientId: string): Promise<void> {
+  return request<void>(`/api/client-addons/clients/${encodeURIComponent(clientId)}`, {
+    method: 'DELETE',
+  })
+}
+
+export function markAddonJobDone(
+  clientId: string,
+  input: { customer_name: string; customer_phone: string; job_note: string },
+): Promise<AddonReviewRequest> {
+  return jsonPost<AddonReviewRequest>(
+    `/api/client-addons/clients/${encodeURIComponent(clientId)}/jobs-done`,
+    input,
+  )
+}
+
+export function generateSocialMonth(
+  clientId: string,
+  input: { start_date?: string; post_count?: number; focus?: string },
+): Promise<{ batch_id: string; posts: AddonSocialPost[] }> {
+  return jsonPost(
+    `/api/client-addons/clients/${encodeURIComponent(clientId)}/social-posts/generate`,
+    input,
+  )
+}
+
+export function updateSocialPost(
+  postId: string,
+  input: { caption?: string; image_prompt?: string; post_date?: string },
+): Promise<AddonSocialPost> {
+  return jsonPatch<AddonSocialPost>(
+    `/api/client-addons/social-posts/${encodeURIComponent(postId)}`,
+    input,
+  )
+}
+
+export function approveSocialPost(postId: string): Promise<AddonSocialPost> {
+  return request<AddonSocialPost>(
+    `/api/client-addons/social-posts/${encodeURIComponent(postId)}/approve`,
+    { method: 'POST' },
+  )
+}
+
+export function skipSocialPost(postId: string): Promise<AddonSocialPost> {
+  return request<AddonSocialPost>(
+    `/api/client-addons/social-posts/${encodeURIComponent(postId)}/skip`,
+    { method: 'POST' },
+  )
+}
+
+export function generateSocialPostImage(postId: string): Promise<AddonSocialPost> {
+  return request<AddonSocialPost>(
+    `/api/client-addons/social-posts/${encodeURIComponent(postId)}/image`,
+    { method: 'POST' },
+  )
+}

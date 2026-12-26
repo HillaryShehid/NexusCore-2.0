@@ -5,6 +5,9 @@
 
 import { ApiError, isDemoMode, setDemoTransport } from './api'
 import type {
+  AddonClient,
+  AddonReviewRequest,
+  AddonSocialPost,
   AdminAccount,
   AdminConversation,
   AdminMessage,
@@ -8107,6 +8110,199 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
       email.revision += 1
       email.updated_at = nowIso()
       return email
+    }
+  }
+
+  if (resource === 'client-addons') {
+    const addons = state.clientAddons
+    if ((!id || id === 'overview') && method === 'GET') {
+      return addons
+    }
+    if (id === 'clients') {
+      const client = addons.clients.find((item) => item.id === sub)
+      if (!sub && method === 'POST') {
+        const name = text(payload.name).trim()
+        if (!name) {
+          fail('A client needs a business name.')
+        }
+        const stamp = nowIso()
+        const rawSlots = payload.booking_slots
+        const slots = Array.isArray(rawSlots)
+          ? rawSlots.map((item) => text(item).trim()).filter(Boolean)
+          : text(rawSlots)
+              .split('\n')
+              .map((item) => item.trim())
+              .filter(Boolean)
+        const created: AddonClient = {
+          id: nextStringId('addon-client'),
+          user_id: state.user.id,
+          name,
+          site_id: null,
+          phone: text(payload.phone).trim(),
+          google_review_url: text(payload.google_review_url).trim(),
+          missed_call_template:
+            text(payload.missed_call_template).trim() ||
+            'Hi, this is {business}. Sorry we missed your call. Reply here and we will help you book a time.',
+          booking_slots: slots,
+          site_info: text(payload.site_info).trim(),
+          widget_key: `cx_demo_${state.counter}`,
+          created_at: stamp,
+          updated_at: stamp,
+        }
+        addons.clients.unshift(created)
+        return created
+      }
+      if (sub && client && !subId && method === 'PATCH') {
+        if (Object.prototype.hasOwnProperty.call(payload, 'name')) {
+          const value = text(payload.name).trim()
+          if (value) client.name = value
+        }
+        if (Object.prototype.hasOwnProperty.call(payload, 'phone')) {
+          client.phone = text(payload.phone).trim()
+        }
+        if (Object.prototype.hasOwnProperty.call(payload, 'google_review_url')) {
+          client.google_review_url = text(payload.google_review_url).trim()
+        }
+        if (Object.prototype.hasOwnProperty.call(payload, 'missed_call_template')) {
+          client.missed_call_template =
+            text(payload.missed_call_template).trim() || client.missed_call_template
+        }
+        if (Object.prototype.hasOwnProperty.call(payload, 'booking_slots')) {
+          const raw = payload.booking_slots
+          client.booking_slots = Array.isArray(raw)
+            ? raw.map((item) => text(item).trim()).filter(Boolean)
+            : text(raw)
+                .split('\n')
+                .map((item) => item.trim())
+                .filter(Boolean)
+        }
+        if (Object.prototype.hasOwnProperty.call(payload, 'site_info')) {
+          client.site_info = text(payload.site_info).trim()
+        }
+        client.updated_at = nowIso()
+        return client
+      }
+      if (sub && client && !subId && method === 'DELETE') {
+        addons.clients = addons.clients.filter((item) => item.id !== client.id)
+        addons.bookings = addons.bookings.filter((item) => item.client_id !== client.id)
+        addons.review_requests = addons.review_requests.filter(
+          (item) => item.client_id !== client.id,
+        )
+        addons.social_posts = addons.social_posts.filter(
+          (item) => item.client_id !== client.id,
+        )
+        return undefined
+      }
+      if (sub && client && subId === 'jobs-done' && method === 'POST') {
+        const stamp = nowIso()
+        const reviewUrl = client.google_review_url.trim()
+        const phone = text(payload.customer_phone).trim()
+        const customer = text(payload.customer_name).trim()
+        const first = customer.split(' ')[0] || 'there'
+        let status: AddonReviewRequest['status'] = 'queued'
+        let error = 'SMS is not connected yet. This text waits in the queue.'
+        const message = reviewUrl
+          ? `Hi ${first}, thanks for choosing ${client.name}! Would you leave us a quick Google review? ${reviewUrl}`
+          : ''
+        if (!reviewUrl) {
+          status = 'skipped'
+          error = 'No Google review link is saved for this client.'
+        } else if (!phone) {
+          status = 'skipped'
+          error = 'No customer phone number was given.'
+        }
+        const row: AddonReviewRequest = {
+          id: nextStringId('addon-review'),
+          client_id: client.id,
+          user_id: state.user.id,
+          customer_name: customer,
+          customer_phone: phone,
+          job_note: text(payload.job_note).trim(),
+          message,
+          google_review_url: reviewUrl,
+          status,
+          error,
+          provider_message_id: '',
+          created_at: stamp,
+          updated_at: stamp,
+          sent_at: null,
+        }
+        addons.review_requests.unshift(row)
+        return row
+      }
+      if (
+        sub &&
+        client &&
+        subId === 'social-posts' &&
+        parts[5] === 'generate' &&
+        method === 'POST'
+      ) {
+        const count = Math.max(1, Math.min(31, Math.round(numberValue(payload.post_count, 4))))
+        const start = text(payload.start_date).trim() || todayKey()
+        const baseDate = new Date(`${start}T10:00:00`)
+        if (Number.isNaN(baseDate.getTime())) {
+          fail('Use YYYY-MM-DD for the start date.')
+        }
+        const stamp = nowIso()
+        const batchId = nextStringId('addon-batch')
+        const createdPosts: AddonSocialPost[] = []
+        for (let index = 0; index < count; index += 1) {
+          const day = new Date(baseDate.getTime() + index * 2 * 86_400_000)
+          const post: AddonSocialPost = {
+            id: nextStringId('addon-post'),
+            client_id: client.id,
+            user_id: state.user.id,
+            batch_id: batchId,
+            post_date: dateKeyOf(day),
+            platform: index % 2 === 0 ? 'Instagram' : 'Facebook',
+            caption: `${client.name}: sample post idea ${index + 1} for this month.`,
+            image_prompt: `Warm photo that fits ${client.name}`,
+            image_asset_id: '',
+            image_url: '',
+            image_error: '',
+            status: 'draft',
+            created_at: stamp,
+            updated_at: stamp,
+          }
+          addons.social_posts.push(post)
+          createdPosts.push(post)
+        }
+        return { batch_id: batchId, posts: createdPosts }
+      }
+    }
+    if (id === 'social-posts' && sub) {
+      const post = addons.social_posts.find((item) => item.id === sub)
+      if (!post) {
+        notFound('social post')
+      }
+      if (!subId && method === 'PATCH') {
+        if (Object.prototype.hasOwnProperty.call(payload, 'caption')) {
+          post.caption = text(payload.caption).trim() || post.caption
+        }
+        if (Object.prototype.hasOwnProperty.call(payload, 'image_prompt')) {
+          post.image_prompt = text(payload.image_prompt).trim()
+        }
+        if (Object.prototype.hasOwnProperty.call(payload, 'post_date')) {
+          post.post_date = text(payload.post_date).trim() || post.post_date
+        }
+        post.updated_at = nowIso()
+        return post
+      }
+      if (subId === 'approve' && method === 'POST') {
+        post.status = 'scheduled'
+        post.updated_at = nowIso()
+        return post
+      }
+      if (subId === 'skip' && method === 'POST') {
+        post.status = 'skipped'
+        post.updated_at = nowIso()
+        return post
+      }
+      if (subId === 'image' && method === 'POST') {
+        post.image_error = 'Demo mode does not call the real image service.'
+        post.updated_at = nowIso()
+        return post
+      }
     }
   }
 

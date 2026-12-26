@@ -3,6 +3,11 @@
 // lazy demo chunk, so the sign-in bundle never carries the sample rows.
 
 import type {
+  AddonBooking,
+  AddonClient,
+  AddonMissedCall,
+  AddonReviewRequest,
+  AddonSocialPost,
   AdminAccount,
   AdminConversation,
   AdminMessage,
@@ -12,6 +17,7 @@ import type {
   Business,
   CallOutcome,
   CallRecord,
+  ClientAddonsOverview,
   CallSummary,
   ChatMessage,
   Conversation,
@@ -122,6 +128,7 @@ export type DemoState = {
   grab: RouterGrabState
   adminExtras: DemoAdminExtras[]
   fixProposals: FixProposal[]
+  clientAddons: ClientAddonsOverview
 }
 
 const MAYA: ThreadMember = {
@@ -2208,6 +2215,191 @@ function seedFixProposals(now: Date): FixProposal[] {
   ]
 }
 
+function seedClientAddons(now: Date): ClientAddonsOverview {
+  const stamp = isoDay(now, -6, 10, 0)
+  const clients: AddonClient[] = [
+    {
+      id: 'addon-client-1',
+      user_id: 'user-maya',
+      name: 'Willow & Stone Coffee',
+      site_id: null,
+      phone: '+1 503-555-0142',
+      google_review_url: 'https://g.page/r/willow-stone/review',
+      missed_call_template:
+        'Hi, this is {business}. Sorry we missed your call. Reply here and we will help you book a time.',
+      booking_slots: ['Mon 10:00', 'Tue 14:00', 'Thu 11:00'],
+      site_info:
+        'Willow & Stone Coffee roasts small-batch coffee and serves pastries on Queen Street. Open daily 8am to 6pm.',
+      widget_key: 'cx_demo_willow',
+      created_at: stamp,
+      updated_at: isoDay(now, -2, 9, 0),
+    },
+    {
+      id: 'addon-client-2',
+      user_id: 'user-maya',
+      name: 'Harbor Light Dental',
+      site_id: null,
+      phone: '+1 503-555-0187',
+      google_review_url: 'https://g.page/r/harbor-light/review',
+      missed_call_template:
+        'Hello from {business}. We missed your call and will text you back shortly.',
+      booking_slots: ['Wed 09:30', 'Fri 15:00'],
+      site_info:
+        'Harbor Light Dental offers family check-ups and cleanings on Bayview Road. Open Monday to Friday 8am to 5pm.',
+      widget_key: 'cx_demo_harbor',
+      created_at: stamp,
+      updated_at: isoDay(now, -3, 11, 0),
+    },
+    {
+      id: 'addon-client-3',
+      user_id: 'user-maya',
+      name: 'Elm Street Bakery',
+      site_id: null,
+      phone: '+1 503-555-0175',
+      google_review_url: '',
+      missed_call_template:
+        'Hi from {business}. Sorry we missed your call. Reply here and we will help.',
+      booking_slots: [],
+      site_info: 'Elm Street Bakery bakes bread and cakes on Elm Street.',
+      widget_key: 'cx_demo_elm',
+      created_at: stamp,
+      updated_at: isoDay(now, -4, 9, 0),
+    },
+  ]
+  const bookings: AddonBooking[] = [
+    {
+      id: 'addon-booking-1',
+      client_id: 'addon-client-1',
+      user_id: 'user-maya',
+      customer_name: 'Sam Rivera',
+      customer_phone: '+1 503-555-0111',
+      customer_email: '',
+      service: '',
+      slot: 'Mon 10:00',
+      notes: 'Would like a table for the wholesale tasting.',
+      status: 'booked',
+      created_at: isoDay(now, -1, 14, 20),
+    },
+  ]
+  const missedCalls: AddonMissedCall[] = [
+    {
+      id: 'addon-missed-1',
+      client_id: 'addon-client-1',
+      user_id: 'user-maya',
+      provider: 'twilio',
+      from_number: '+1 503-555-0120',
+      to_number: '+1 503-555-0142',
+      call_status: 'no-answer',
+      message:
+        'Hi, this is Willow & Stone Coffee. Sorry we missed your call. Reply here and we will help you book a time.',
+      status: 'queued',
+      error: 'SMS is not connected yet. This text waits in the queue.',
+      provider_message_id: '',
+      created_at: isoDay(now, -1, 16, 5),
+      updated_at: isoDay(now, -1, 16, 5),
+    },
+  ]
+  const reviewRequests: AddonReviewRequest[] = [
+    {
+      id: 'addon-review-1',
+      client_id: 'addon-client-1',
+      user_id: 'user-maya',
+      customer_name: 'Ava Brooks',
+      customer_phone: '+1 503-555-0112',
+      job_note: 'Site refresh finished.',
+      message:
+        'Hi Ava, thanks for choosing Willow & Stone Coffee! Would you leave us a quick Google review? https://g.page/r/willow-stone/review',
+      google_review_url: 'https://g.page/r/willow-stone/review',
+      status: 'queued',
+      error: 'SMS is not connected yet. This text waits in the queue.',
+      provider_message_id: '',
+      created_at: isoDay(now, -1, 10, 0),
+      updated_at: isoDay(now, -1, 10, 0),
+      sent_at: null,
+    },
+    {
+      id: 'addon-review-2',
+      client_id: 'addon-client-3',
+      user_id: 'user-maya',
+      customer_name: 'Lee Park',
+      customer_phone: '+1 503-555-0113',
+      job_note: 'Menu page finished.',
+      message: '',
+      google_review_url: '',
+      status: 'skipped',
+      error: 'No Google review link is saved for this client.',
+      provider_message_id: '',
+      created_at: isoDay(now, -2, 12, 0),
+      updated_at: isoDay(now, -2, 12, 0),
+      sent_at: null,
+    },
+  ]
+  const socialPosts: AddonSocialPost[] = [
+    {
+      id: 'addon-post-1',
+      client_id: 'addon-client-1',
+      user_id: 'user-maya',
+      batch_id: 'addon-batch-1',
+      post_date: dateOffset(now, 2),
+      platform: 'Instagram',
+      caption: 'Fresh roast is ready for the weekend. Come say hello on Queen Street.',
+      image_prompt: 'Warm photo of freshly roasted coffee beans on a wooden counter',
+      image_asset_id: '',
+      image_url: '',
+      image_error: '',
+      status: 'scheduled',
+      created_at: isoDay(now, -2, 9, 0),
+      updated_at: isoDay(now, -2, 9, 10),
+    },
+    {
+      id: 'addon-post-2',
+      client_id: 'addon-client-1',
+      user_id: 'user-maya',
+      batch_id: 'addon-batch-1',
+      post_date: dateOffset(now, 5),
+      platform: 'Facebook',
+      caption: 'A tray of pastries just came out of the oven. Pair one with a flat white.',
+      image_prompt: 'Pastries on a wooden table in soft morning light',
+      image_asset_id: '',
+      image_url: '',
+      image_error: '',
+      status: 'draft',
+      created_at: isoDay(now, -2, 9, 0),
+      updated_at: isoDay(now, -2, 9, 10),
+    },
+    {
+      id: 'addon-post-3',
+      client_id: 'addon-client-1',
+      user_id: 'user-maya',
+      batch_id: 'addon-batch-1',
+      post_date: dateOffset(now, 8),
+      platform: 'Instagram',
+      caption: 'A behind-the-counter look at the morning pour-over.',
+      image_prompt: 'Barista pouring hot water over a pour-over cone',
+      image_asset_id: '',
+      image_url: '',
+      image_error: '',
+      status: 'draft',
+      created_at: isoDay(now, -2, 9, 0),
+      updated_at: isoDay(now, -2, 9, 10),
+    },
+  ]
+  return {
+    provider: {
+      connected: false,
+      provider: 'none',
+      message:
+        'SMS is not connected yet. Add TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_FROM_NUMBER on the server. Until then, text-backs and review requests are queued, not sent.',
+      missing: ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_FROM_NUMBER'],
+    },
+    clients,
+    bookings,
+    missed_calls: missedCalls,
+    review_requests: reviewRequests,
+    social_posts: socialPosts,
+  }
+}
+
 export function createDemoState(now: Date = new Date()): DemoState {
   const calls = seedCalls(now)
   const businesses = recomputeBusinesses(seedBusinesses(now), calls)
@@ -2266,6 +2458,7 @@ export function createDemoState(now: Date = new Date()): DemoState {
     grab: router.grab,
     adminExtras: seedAdminExtras(now),
     fixProposals: seedFixProposals(now),
+    clientAddons: seedClientAddons(now),
   }
 }
 

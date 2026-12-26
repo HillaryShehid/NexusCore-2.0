@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.admin import router as admin_router
@@ -25,6 +25,10 @@ from app.api.built_sites import (
     router as built_sites_router,
 )
 from app.api.calls import router as calls_router
+from app.api.client_addons import (
+    public_router as client_addons_public_router,
+    router as client_addons_router,
+)
 from app.api.email import router as email_router
 from app.api.fix_proposals import router as fix_proposals_router
 from app.api.finder import router as finder_router
@@ -414,6 +418,24 @@ def create_app(
         )
 
     @app.middleware("http")
+    async def widget_cors(request: Request, call_next):
+        """Public client widgets and webhooks may be called from a client site."""
+        if request.url.path.startswith("/addons/"):
+            headers = {
+                "Access-Control-Allow-Origin": "*",
+                "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+                "Access-Control-Allow-Headers": "Content-Type",
+                "Access-Control-Max-Age": "600",
+            }
+            if request.method == "OPTIONS":
+                return Response(status_code=204, headers=headers)
+            response = await call_next(request)
+            for name, value in headers.items():
+                response.headers.setdefault(name, value)
+            return response
+        return await call_next(request)
+
+    @app.middleware("http")
     async def origin_guard(request: Request, call_next):
         """Reject cross-site writes on a hosted install.
 
@@ -421,11 +443,11 @@ def create_app(
         enough for no-body POSTs. Browser unsafe requests carry Origin; curl and
         tests without one still work. Local mode is unchanged.
         """
-        if app.state.auth_required and request.method not in {
-            "GET",
-            "HEAD",
-            "OPTIONS",
-        }:
+        if (
+            app.state.auth_required
+            and request.method not in {"GET", "HEAD", "OPTIONS"}
+            and not request.url.path.startswith("/addons/")
+        ):
             origin = request.headers.get("origin")
             if origin and origin.rstrip("/") not in origins:
                 if request.url.path.startswith("/v1"):
@@ -460,6 +482,7 @@ def create_app(
     app.include_router(openai_compat_router)
     app.include_router(status_router, prefix="/api")
     app.include_router(calls_router, prefix="/api")
+    app.include_router(client_addons_router, prefix="/api")
     app.include_router(ledger_router, prefix="/api")
     app.include_router(business_router, prefix="/api")
     app.include_router(autonomy_router, prefix="/api")
@@ -481,6 +504,7 @@ def create_app(
     app.include_router(websites_router, prefix="/api")
     app.include_router(finder_router, prefix="/api")
     app.include_router(built_sites_public_router)
+    app.include_router(client_addons_public_router)
     # Record the same unique path count the version route reports.
     app.state.route_count = len(app.openapi().get("paths", {}))
     return app

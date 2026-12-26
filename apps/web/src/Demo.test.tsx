@@ -196,6 +196,7 @@ describe('public /demo route', () => {
     ['/demo/builder', 'Plan behind this build'],
     ['/demo/research', 'How should a small studio price wholesale coffee packaging?'],
     ['/demo/websites', /A warm landing page for Willow & Stone Coffee/],
+    ['/demo/client-addons', 'SMS not connected yet'],
     ['/demo/business', 'Wholesale ordering page'],
     ['/demo/payments', 'Atelier Nord — brand kit'],
     ['/demo/partners', 'Approved the homepage refresh scope.'],

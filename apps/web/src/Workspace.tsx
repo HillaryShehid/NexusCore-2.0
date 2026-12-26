@@ -32,6 +32,7 @@ const BuilderPage = lazy(() => import('./pages/BuilderPage'))
 const PipelinePage = lazy(() => import('./pages/PipelinePage'))
 const ResearchPage = lazy(() => import('./pages/ResearchPage'))
 const WebsitesPage = lazy(() => import('./pages/WebsitesPage'))
+const ClientAddonsPage = lazy(() => import('./pages/ClientAddonsPage'))
 const BusinessPage = lazy(() => import('./pages/BusinessPage'))
 const LedgerPage = lazy(() => import('./pages/LedgerPage'))
 const PaymentsPage = lazy(() => import('./pages/PaymentsPage'))
@@ -287,6 +288,7 @@ export const workspaceRoutes: RouteObject[] = [
   { path: 'pipeline', element: <PipelinePage /> },
   { path: 'research', element: <ResearchPage /> },
   { path: 'websites', element: <WebsitesPage /> },
+  { path: 'client-addons', element: <ClientAddonsPage /> },
   { path: 'business', element: <BusinessPage /> },
   { path: 'business/ledger', element: <LedgerPage /> },
   { path: 'payments', element: <PaymentsPage /> },

@@ -34,7 +34,7 @@ include = ["app*"]
 [tool.setuptools.package-data]
 "app.knowledge" = ["*.md"]
 "app.services" = ["*.json"]
-"app.resources" = ["*.json"]
+"app.resources" = ["*.json", "*.js"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
