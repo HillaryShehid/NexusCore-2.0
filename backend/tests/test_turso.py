@@ -727,6 +727,36 @@ def test_partial_turso_configuration_is_an_error_not_a_local_fallback(
     assert not local.exists()
 
 
+def test_schema_splitter_ignores_semicolons_in_comments_and_strings() -> None:
+    script = (
+        "-- one; comment\n"
+        "CREATE TABLE things (name TEXT DEFAULT 'a;b');\n"
+        "-- another; comment\n"
+        "CREATE INDEX idx_things ON things (name);\n"
+    )
+    statements = list(libsql_adapter._statements(script))
+    assert len(statements) == 2
+    assert statements[0].strip().startswith("CREATE TABLE things")
+    assert "'a;b'" in statements[0]
+    assert statements[1].strip().startswith("CREATE INDEX idx_things")
+
+
+def test_real_schema_survives_remote_schema_start() -> None:
+    assert (
+        "-- result, a plain reason, timing and run metadata; never a provider key."
+        in db.SCHEMA
+    )
+    connection = RemoteConnection(sqlite3.connect(":memory:"), "test-token")
+    try:
+        connection.executescript(db.SCHEMA)
+        table = connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'users'"
+        ).fetchone()
+        assert table is not None
+    finally:
+        connection.close()
+
+
 def test_libsql_driver_rows_and_schema_match_the_existing_queries(tmp_path) -> None:
     """Exercise the real driver's tuple rows through the adapter."""
     raw = libsql.connect(str(tmp_path / "driver.db"))

@@ -108,10 +108,51 @@ def _failure(cause: BaseException, token: str) -> DatabaseUnavailable:
 
 
 def _statements(script: str) -> Iterator[str]:
-    """Split a schema script. The project's schema contains no semicolons in values."""
-    for statement in script.split(";"):
-        if statement.strip():
-            yield statement
+    """Split a schema script on real semicolons only.
+
+    A semicolon inside a string value or inside a ``--`` comment must not end
+    the statement. Splitting comments breaks the schema (near "never": syntax
+    error), so the splitter skips comment text and quoted values.
+    """
+    current: list[str] = []
+    quote = ""
+    index = 0
+    length = len(script)
+    while index < length:
+        char = script[index]
+        if quote:
+            current.append(char)
+            if char == quote:
+                if index + 1 < length and script[index + 1] == quote:
+                    current.append(script[index + 1])
+                    index += 2
+                    continue
+                quote = ""
+            index += 1
+            continue
+        if char in ("'", '"', "`"):
+            quote = char
+            current.append(char)
+            index += 1
+            continue
+        if char == "-" and index + 1 < length and script[index + 1] == "-":
+            end = script.find("\n", index)
+            if end == -1:
+                break
+            index = end
+            continue
+        if char == ";":
+            statement = "".join(current).strip()
+            if statement:
+                yield statement
+            current = []
+            index += 1
+            continue
+        current.append(char)
+        index += 1
+    tail = "".join(current).strip()
+    if tail:
+        yield tail
 
 
 def _is_read_statement(sql: str) -> bool:
