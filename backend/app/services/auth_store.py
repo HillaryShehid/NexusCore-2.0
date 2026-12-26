@@ -202,6 +202,28 @@ def _now() -> str:
 def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
+RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+RECOVERY_GROUPS = 3
+RECOVERY_GROUP_SIZE = 4
+
+
+def normalize_recovery_code(value: str) -> str:
+    """Ignore spaces, dashes and case when checking a recovery code."""
+    return "".join(ch for ch in (value or "").upper() if ch.isalnum())
+
+
+def new_recovery_code() -> str:
+    groups = [
+        "".join(secrets.choice(RECOVERY_ALPHABET) for _ in range(RECOVERY_GROUP_SIZE))
+        for _ in range(RECOVERY_GROUPS)
+    ]
+    return "NEXUS-" + "-".join(groups)
+
+
+def _recovery_hash(code: str) -> str:
+    normalized = normalize_recovery_code(code)
+    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+
 
 class UserStore:
     def __init__(self, path: str | Path) -> None:
@@ -629,3 +651,72 @@ class UserStore:
                 "DELETE FROM sessions WHERE token_hash = ?", (_token_hash(token),)
             )
             connection.commit()
+
+    # ------------------------------------------------------- account recovery
+    def recovery_status(self, user_id: str) -> bool:
+        with closing(connect(self.path)) as connection:
+            row = connection.execute(
+                "SELECT 1 AS found FROM account_recovery WHERE user_id = ?",
+                (user_id,),
+            ).fetchone()
+        return row is not None
+
+    def create_recovery_code(self, user_id: str) -> str:
+        """Create or replace the one recovery code for this account."""
+        code = new_recovery_code()
+        stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        with closing(connect(self.path)) as connection:
+            row = connection.execute(
+                "SELECT id FROM users WHERE id = ?", (user_id,)
+            ).fetchone()
+            if row is None:
+                raise LookupError("That account does not exist.")
+            connection.execute(
+                "INSERT INTO account_recovery (user_id, code_hash, created_at,"
+                " updated_at) VALUES (?, ?, ?, ?)"
+                " ON CONFLICT(user_id) DO UPDATE SET"
+                " code_hash = excluded.code_hash, updated_at = excluded.updated_at",
+                (user_id, _recovery_hash(code), stamp, stamp),
+            )
+            connection.commit()
+        return code
+
+    def recover_account(self, email: str, code: str, new_password: str) -> None:
+        """Set a new password with the saved recovery code. The code works once."""
+        validate_password(new_password)
+        normalized_email = normalize_email(email)
+        candidate = normalize_recovery_code(code)
+        if not normalized_email or not candidate:
+            raise InvalidCredentialsError(
+                "The email or recovery code is incorrect."
+            )
+        with closing(connect(self.path)) as connection:
+            row = connection.execute(
+                "SELECT r.user_id, r.code_hash FROM account_recovery r"
+                " JOIN users u ON u.id = r.user_id WHERE u.email = ?",
+                (normalized_email,),
+            ).fetchone()
+            if row is None or not hmac.compare_digest(
+                _recovery_hash(code), str(row["code_hash"] or "")
+            ):
+                raise InvalidCredentialsError(
+                    "The email or recovery code is incorrect."
+                )
+            hashed = hash_password(new_password)
+            stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            try:
+                connection.execute(
+                    "UPDATE users SET password_hash = ? WHERE id = ?",
+                    (hashed, row["user_id"]),
+                )
+                connection.execute(
+                    "DELETE FROM account_recovery WHERE user_id = ?",
+                    (row["user_id"],),
+                )
+                connection.execute(
+                    "DELETE FROM sessions WHERE user_id = ?", (row["user_id"],)
+                )
+                connection.commit()
+            except BaseException:
+                connection.rollback()
+                raise

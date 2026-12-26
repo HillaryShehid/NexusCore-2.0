@@ -168,6 +168,7 @@ class AdminMoneyState(BaseModel):
     job_limit_cents: int
     spent_cents: int
     left_cents: int
+    free_only: bool = False
     jobs: list[MoneyJobOut]
 
 
@@ -176,6 +177,7 @@ class MoneyLimitsIn(BaseModel):
         default=None, ge=0, le=MAX_LIMIT_CENTS
     )
     job_limit_cents: int | None = Field(default=None, ge=0, le=MAX_LIMIT_CENTS)
+    free_only: bool | None = None
 
 
 @router.get("/money", response_model=AdminMoneyState)
@@ -195,6 +197,7 @@ def set_money_state(
     state = MoneyGuard(store.path).set_limits(
         monthly_limit_cents=payload.monthly_limit_cents,
         job_limit_cents=payload.job_limit_cents,
+        free_only=payload.free_only,
     )
     return AdminMoneyState(**state)
 

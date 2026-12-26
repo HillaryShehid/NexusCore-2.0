@@ -16,6 +16,7 @@ import {
   getAuthSession,
   googleSignInUrl,
   readAuthToken,
+  recoverAccount,
   signIn as signInRequest,
   signOut as signOutRequest,
   signUp as signUpRequest,
@@ -150,9 +151,12 @@ export function AuthPage({
   setupRequired: boolean
   onAuthenticated: (session: AuthSession) => void
 }) {
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin')
+  const [mode, setMode] = useState<'signin' | 'signup' | 'recover'>('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [recoveryCode, setRecoveryCode] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [notice, setNotice] = useState<string | null>(null)
   const [setupCode, setSetupCode] = useState('')
   const [role, setRole] = useState<AccountRole | ''>('')
   const [error, setError] = useState<string | null>(() => {
@@ -164,17 +168,32 @@ export function AuthPage({
   })
   const [busy, setBusy] = useState(false)
 
-  const title = mode === 'signin' ? 'Sign in to NexusCore' : 'Create your account'
+  const title =
+    mode === 'signin'
+      ? 'Sign in to NexusCore'
+      : mode === 'signup'
+        ? 'Create your account'
+        : 'Set a new password'
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError(null)
+    setNotice(null)
     if (mode === 'signup' && !role) {
       setError('Choose Builder, Caller, or Both.')
       return
     }
     setBusy(true)
     try {
+      if (mode === 'recover') {
+        await recoverAccount(email, recoveryCode, newPassword)
+        setPassword('')
+        setRecoveryCode('')
+        setNewPassword('')
+        setMode('signin')
+        setNotice('Password changed. Sign in with your new password.')
+        return
+      }
       const next =
         mode === 'signin'
           ? await signInRequest(email, password)
@@ -189,9 +208,10 @@ export function AuthPage({
     }
   }
 
-  function changeMode(next: 'signin' | 'signup') {
+  function changeMode(next: 'signin' | 'signup' | 'recover') {
     setMode(next)
     setError(null)
+    setNotice(null)
   }
 
   function chooseRole(next: AccountRole) {
@@ -232,9 +252,13 @@ export function AuthPage({
         <p className="auth-muted">
           {mode === 'signin'
             ? 'Your workspace is waiting. Sessions stay signed in for 30 days.'
-            : 'Use an email and a password. There is no email verification and no reset mail.'}
+            : mode === 'signup'
+              ? 'Use an email and a password. There is no email verification and no reset mail.'
+              : 'Enter the recovery code you saved in Settings and choose a new password. No email is sent.'}
         </p>
 
+        {mode !== 'recover' && (
+          <>
         <a className="auth-google" href={googleSignInUrl()}>
           <svg aria-hidden="true" className="auth-google-icon" viewBox="0 0 48 48">
             <path
@@ -259,6 +283,8 @@ export function AuthPage({
         <div className="auth-divider" aria-hidden="true">
           <span>or use email</span>
         </div>
+          </>
+        )}
 
         <form className="auth-form" onSubmit={submit}>
           <label className="auth-field">
@@ -275,17 +301,38 @@ export function AuthPage({
             />
           </label>
 
+          {mode === 'recover' && (
+            <label className="auth-field">
+              <span>Recovery code</span>
+              <input
+                autoComplete="off"
+                maxLength={64}
+                onChange={(event) => setRecoveryCode(event.target.value)}
+                placeholder="NEXUS-XXXX-XXXX-XXXX"
+                required
+                type="text"
+                value={recoveryCode}
+              />
+            </label>
+          )}
+
           <label className="auth-field">
-            <span>Password</span>
+            <span>{mode === 'recover' ? 'New password' : 'Password'}</span>
             <input
               autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
               maxLength={200}
               minLength={8}
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder={mode === 'signup' ? 'At least 8 characters' : 'Your password'}
+              onChange={(event) =>
+                mode === 'recover'
+                  ? setNewPassword(event.target.value)
+                  : setPassword(event.target.value)
+              }
+              placeholder={
+                mode === 'signin' ? 'Your password' : 'At least 8 characters'
+              }
               required
               type="password"
-              value={password}
+              value={mode === 'recover' ? newPassword : password}
             />
           </label>
 
@@ -342,16 +389,48 @@ export function AuthPage({
           )}
 
           <button className="auth-submit" disabled={busy} type="submit">
-            {busy ? 'Working…' : mode === 'signin' ? 'Sign in' : 'Create account'}
+            {busy
+              ? 'Working…'
+              : mode === 'signin'
+                ? 'Sign in'
+                : mode === 'signup'
+                  ? 'Create account'
+                  : 'Set new password'}
           </button>
         </form>
+
+        {mode === 'recover' ? (
+          <button
+            className="auth-recovery-link"
+            onClick={() => changeMode('signin')}
+            type="button"
+          >
+            Back to sign in
+          </button>
+        ) : (
+          <button
+            className="auth-recovery-link"
+            onClick={() => changeMode('recover')}
+            type="button"
+          >
+            Use a recovery code
+          </button>
+        )}
+
+        {notice && (
+          <p className="auth-notice" role="status">
+            {notice}
+          </p>
+        )}
 
         <p className="auth-note">
           {mode === 'signup'
             ? setupRequired
               ? 'The first account claims the chats and memories already here. It needs the server setup code.'
-              : 'Each account gets its own private workspace. No password reset by email.'
-            : 'No password reset by email. Keep this password somewhere safe.'}
+              : 'Each account gets its own private workspace. Save a recovery code in Settings after your first sign-in.'
+            : mode === 'recover'
+              ? 'The code works once. After the password changes, sign in with the new password.'
+              : 'No password reset by email. Use a recovery code from Settings, or keep this password safe.'}
         </p>
       </section>
     </AuthScreen>

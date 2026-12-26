@@ -48,6 +48,7 @@ from app.api.websites import router as websites_router
 from app.api.chat import router as chat_router
 from app.api.browser_actions import router as browser_actions_router
 from app.api.assistant import router as assistant_router
+from app.api.backup import router as backup_router
 from app.api.local_ai import router as local_ai_router
 from app.api.health import router as health_router
 from app.api.improvements import router as improvements_router
@@ -473,6 +474,7 @@ def create_app(
     app.include_router(version_router, prefix="/api")
     app.include_router(auth_router, prefix="/api")
     app.include_router(admin_router, prefix="/api")
+    app.include_router(backup_router, prefix="/api")
     app.include_router(backend_deploy_router, prefix="/api")
     app.include_router(fix_proposals_router, prefix="/api")
     app.include_router(push_router, prefix="/api")

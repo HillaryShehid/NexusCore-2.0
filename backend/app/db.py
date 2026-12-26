@@ -74,6 +74,15 @@ CREATE TABLE IF NOT EXISTS oauth_states (
 CREATE INDEX IF NOT EXISTS idx_sessions_user
     ON sessions (user_id);
 
+-- One recovery code per hosted account. The code is shown once and only its
+-- SHA-256 hash is stored. Using it resets the password and clears sessions.
+CREATE TABLE IF NOT EXISTS account_recovery (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    code_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS conversations (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL DEFAULT 'local-owner',

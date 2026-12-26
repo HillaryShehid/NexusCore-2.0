@@ -53,6 +53,7 @@ function mockApi(initial: {
   left_cents: number
   monthly_limit_cents: number
   job_limit_cents: number
+  free_only?: boolean
 }): Call[] {
   const calls: Call[] = []
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -66,6 +67,7 @@ function mockApi(initial: {
           left_cents: initial.left_cents,
           monthly_limit_cents: initial.monthly_limit_cents,
           job_limit_cents: initial.job_limit_cents,
+          free_only: initial.free_only === true,
           jobs,
         }),
       )
@@ -74,6 +76,7 @@ function mockApi(initial: {
       const body = JSON.parse(String(init.body)) as {
         monthly_limit_cents: number
         job_limit_cents: number
+        free_only?: boolean
       }
       return Promise.resolve(
         jsonResponse({
@@ -82,6 +85,7 @@ function mockApi(initial: {
           left_cents: body.monthly_limit_cents - initial.spent_cents,
           monthly_limit_cents: body.monthly_limit_cents,
           job_limit_cents: body.job_limit_cents,
+          free_only: body.free_only === true,
           jobs,
         }),
       )
@@ -144,6 +148,39 @@ describe('owner money card', () => {
     expect(JSON.parse(String(put?.init?.body))).toEqual({
       monthly_limit_cents: 1000,
       job_limit_cents: 200,
+      free_only: false,
     })
+  })
+
+  it('shows and saves the free-only guard', async () => {
+    const calls = mockApi({
+      spent_cents: 0,
+      left_cents: 500,
+      monthly_limit_cents: 500,
+      job_limit_cents: 100,
+      free_only: false,
+    })
+    render(<OwnerMoneyCard />)
+    await screen.findByTestId('money-spent')
+
+    const toggle = screen.getByRole('checkbox', { name: /Free-only guard/i })
+    expect(toggle).not.toBeChecked()
+    expect(
+      screen.getByText(/When on, any job estimated above \$0\.00 is stopped/),
+    ).toBeInTheDocument()
+
+    fireEvent.click(toggle)
+    fireEvent.click(screen.getByRole('button', { name: 'Save limits' }))
+
+    await waitFor(() =>
+      expect(
+        screen.getByText(
+          'Limits saved. Free-only guard is on: paid jobs are stopped before they run.',
+        ),
+      ).toBeInTheDocument(),
+    )
+    const put = calls.find((call) => call.init?.method === 'PUT')
+    expect(JSON.parse(String(put?.init?.body))).toMatchObject({ free_only: true })
+    expect(toggle).toBeChecked()
   })
 })

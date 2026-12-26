@@ -115,12 +115,25 @@ export type AdminMoneyState = {
   job_limit_cents: number
   spent_cents: number
   left_cents: number
+  free_only?: boolean
   jobs: MoneyJob[]
 }
 
 export type MoneyLimitsInput = {
   monthly_limit_cents?: number
   job_limit_cents?: number
+  free_only?: boolean
+}
+
+export type RecoveryStatus = { has_code: boolean }
+export type RecoveryCode = { code: string; message: string }
+
+export type BackupRestoreResult = {
+  account_id: string
+  restored_at: string
+  replaced_existing: boolean
+  counts: Record<string, number>
+  message: string
 }
 
 export type WatchKind = 'page' | 'repo' | 'mailbox'
@@ -1876,6 +1889,44 @@ export async function signOut(): Promise<{ ok: boolean }> {
     // A local sign-out must finish even when the network request fails.
     clearAuthToken()
   }
+}
+
+export function getRecoveryStatus(): Promise<RecoveryStatus> {
+  return request<RecoveryStatus>('/api/auth/recovery-code')
+}
+
+export function createRecoveryCode(): Promise<RecoveryCode> {
+  return request<RecoveryCode>('/api/auth/recovery-code', { method: 'POST' })
+}
+
+export function recoverAccount(
+  email: string,
+  code: string,
+  newPassword: string,
+): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>(
+    '/api/auth/recover',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, code, new_password: newPassword }),
+    },
+    { keepTokenOn401: true },
+  )
+}
+
+export function exportAccountBackup(): Promise<Record<string, unknown>> {
+  return request<Record<string, unknown>>('/api/backup/export')
+}
+
+export function restoreAccountBackup(
+  backup: Record<string, unknown>,
+): Promise<BackupRestoreResult> {
+  return request<BackupRestoreResult>('/api/backup/restore', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(backup),
+  })
 }
 
 export function updateAccountName(name: string): Promise<AuthUser> {

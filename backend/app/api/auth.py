@@ -70,6 +70,21 @@ class TourUpdate(BaseModel):
     step: int = Field(default=0, ge=0, le=100)
 
 
+class RecoveryCodeOut(BaseModel):
+    code: str
+    message: str
+
+
+class RecoveryStatusOut(BaseModel):
+    has_code: bool
+
+
+class RecoverIn(BaseModel):
+    email: str = Field(min_length=1, max_length=254)
+    code: str = Field(min_length=1, max_length=64)
+    new_password: str = Field(min_length=1, max_length=200)
+
+
 class AuthUser(BaseModel):
     id: str
     email: str | None = None
@@ -615,6 +630,74 @@ def save_tour(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     response.headers["Cache-Control"] = "no-store"
     return _as_user(updated, local=user.local)
+
+
+@router.get("/recovery-code", response_model=RecoveryStatusOut)
+def recovery_code_status(
+    request: Request,
+    response: Response,
+    store: UserStore = Depends(get_user_store),
+    user: AuthUser = Depends(get_current_user),
+) -> RecoveryStatusOut:
+    """Whether this account already has a saved recovery code."""
+    response.headers["Cache-Control"] = "no-store"
+    if not request.app.state.auth_required or user.local:
+        return RecoveryStatusOut(has_code=False)
+    return RecoveryStatusOut(has_code=store.recovery_status(user.id))
+
+
+@router.post("/recovery-code", response_model=RecoveryCodeOut)
+def create_recovery_code(
+    request: Request,
+    response: Response,
+    store: UserStore = Depends(get_user_store),
+    user: AuthUser = Depends(get_current_user),
+) -> RecoveryCodeOut:
+    """Make a new one-time code. Any earlier code stops working."""
+    response.headers["Cache-Control"] = "no-store"
+    if not request.app.state.auth_required or user.local:
+        raise HTTPException(
+            status_code=400,
+            detail="Recovery codes need a hosted account with an email and password.",
+        )
+    try:
+        code = store.create_recovery_code(user.id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return RecoveryCodeOut(
+        code=code,
+        message=(
+            "Save this code somewhere safe. It is shown once, replaces any "
+            "earlier code, and works once to set a new password."
+        ),
+    )
+
+
+@router.post("/recover")
+def recover_account(
+    payload: RecoverIn,
+    request: Request,
+    response: Response,
+    store: UserStore = Depends(get_user_store),
+) -> dict[str, bool]:
+    """Set a new password with the saved recovery code. No email is sent."""
+    response.headers["Cache-Control"] = "no-store"
+    if not request.app.state.auth_required:
+        raise HTTPException(
+            status_code=400,
+            detail="Recovery codes need a hosted account.",
+        )
+    try:
+        email = validate_email(payload.email)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    try:
+        store.recover_account(email, payload.code, payload.new_password)
+    except WeakPasswordError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except InvalidCredentialsError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+    return {"ok": True}
 
 
 @router.post("/signout")

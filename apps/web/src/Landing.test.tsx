@@ -338,6 +338,54 @@ describe('public landing, login and protected routes', () => {
     expect(router.state.location.pathname).toBe('/')
   })
 
+  it('recovers a hosted password with a recovery code from the sign-in page', async () => {
+    const requests: { url: string; method: string; body?: unknown }[] = []
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined
+      requests.push({ url, method, body })
+      if (url === '/api/auth/session') return jsonResponse(loggedOutSession)
+      if (url === '/api/auth/recover' && method === 'POST') {
+        return jsonResponse({ ok: true })
+      }
+      return jsonResponse({ detail: 'Not found' }, 404)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    renderAt('/login')
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Use a recovery code' }),
+    )
+    expect(
+      await screen.findByRole('heading', { name: 'Set a new password' }),
+    ).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Email'), {
+      target: { value: 'sam@example.com' },
+    })
+    fireEvent.change(screen.getByLabelText('Recovery code'), {
+      target: { value: 'NEXUS-ABCD-EFGH-JKLM' },
+    })
+    fireEvent.change(screen.getByLabelText('New password'), {
+      target: { value: 'a-new-password' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Set new password' }))
+
+    expect(
+      await screen.findByText('Password changed. Sign in with your new password.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Sign in to NexusCore' }),
+    ).toBeInTheDocument()
+    const recover = requests.find((item) => item.url === '/api/auth/recover')
+    expect(recover?.method).toBe('POST')
+    expect(recover?.body).toEqual({
+      email: 'sam@example.com',
+      code: 'NEXUS-ABCD-EFGH-JKLM',
+      new_password: 'a-new-password',
+    })
+  })
+
   it('redirects a logged-out deep link to /login and returns there after signing in', async () => {
     installFetch(loggedOutSession)
     const { router } = renderAt('/help')

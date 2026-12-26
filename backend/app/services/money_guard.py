@@ -25,6 +25,7 @@ DEFAULT_JOB_LIMIT_CENTS = 100
 MAX_LIMIT_CENTS = 1_000_000
 MONTHLY_SETTING = "money_guard_monthly_limit_cents"
 JOB_SETTING = "money_guard_job_limit_cents"
+FREE_ONLY_SETTING = "money_guard_free_only"
 
 # Fixed service estimates, in cents. These are planning numbers only.
 SITE_DEPLOY_CENTS = 5
@@ -312,6 +313,14 @@ class MoneyGuard:
             self._read_int(JOB_SETTING, DEFAULT_JOB_LIMIT_CENTS),
         )
 
+    def free_only(self) -> bool:
+        """When on, any job estimated above zero is stopped, even with approval."""
+        return self._read_int(FREE_ONLY_SETTING, 0) > 0
+
+    def set_free_only(self, enabled: bool) -> dict[str, Any]:
+        self._write_int(FREE_ONLY_SETTING, 1 if enabled else 0)
+        return self.state()
+
     def _spent_cents(self, month: str) -> int:
         with closing(connect(self.path)) as connection:
             row = connection.execute(
@@ -329,11 +338,14 @@ class MoneyGuard:
         *,
         monthly_limit_cents: int | None = None,
         job_limit_cents: int | None = None,
+        free_only: bool | None = None,
     ) -> dict[str, Any]:
         if monthly_limit_cents is not None:
             self._write_int(MONTHLY_SETTING, int(monthly_limit_cents))
         if job_limit_cents is not None:
             self._write_int(JOB_SETTING, int(job_limit_cents))
+        if free_only is not None:
+            self._write_int(FREE_ONLY_SETTING, 1 if free_only else 0)
         return self.state()
 
     def _job_rows(self, limit: int = 10) -> list[dict[str, Any]]:
@@ -369,6 +381,7 @@ class MoneyGuard:
             "job_limit_cents": job_limit,
             "spent_cents": spent,
             "left_cents": max(0, monthly_limit - spent),
+            "free_only": self.free_only(),
             "jobs": self._job_rows(10),
         }
 
@@ -409,6 +422,38 @@ class MoneyGuard:
                 "outcome": "free",
                 "requires_approval": False,
                 "approved": approve,
+            }
+
+        if self.free_only():
+            # The guard is a hard stop, not a question. Only the owner can turn
+            # it off in Owner view, so an approval flag cannot bypass it.
+            line = (
+                f"This job may cost about {format_usd(estimate)}. The free-only "
+                "guard is on, so Nexus stopped it before it ran. Free jobs still "
+                "run. Turn the guard off in Owner view to allow paid jobs."
+            )
+            try:
+                from app.services.run_log import RunLogStore
+
+                RunLogStore(self.path).record_blocked(
+                    user_id,
+                    kind=kind,
+                    label=label,
+                    error=line,
+                    estimate_cents=estimate,
+                    service=service,
+                    now=now,
+                )
+            except Exception:  # noqa: BLE001 - logging must not change the guard
+                pass
+            return {
+                **base,
+                "run": False,
+                "outcome": "free_only",
+                "requires_approval": False,
+                "approved": False,
+                "line": line,
+                "question": line,
             }
 
         line = f"This job may cost about {format_usd(estimate)}"

@@ -17,6 +17,7 @@ export default function OwnerMoneyCard() {
   const [error, setError] = useState<string | null>(null)
   const [monthlyInput, setMonthlyInput] = useState('')
   const [jobInput, setJobInput] = useState('')
+  const [freeOnly, setFreeOnly] = useState(false)
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
 
@@ -29,6 +30,7 @@ export default function OwnerMoneyCard() {
         setState(next)
         setMonthlyInput(dollarsInput(next.monthly_limit_cents))
         setJobInput(dollarsInput(next.job_limit_cents))
+        setFreeOnly(next.free_only === true)
         setError(null)
       })
       .catch((caught) => {
@@ -66,11 +68,17 @@ export default function OwnerMoneyCard() {
       const next = await saveAdminMoney({
         monthly_limit_cents: monthly,
         job_limit_cents: job,
+        free_only: freeOnly,
       })
       setState(next)
       setMonthlyInput(dollarsInput(next.monthly_limit_cents))
       setJobInput(dollarsInput(next.job_limit_cents))
-      setNotice('Limits saved.')
+      setFreeOnly(next.free_only === true)
+      setNotice(
+        next.free_only
+          ? 'Limits saved. Free-only guard is on: paid jobs are stopped before they run.'
+          : 'Limits saved.',
+      )
     } catch (caught) {
       setError(
         caught instanceof ApiError ? caught.message : 'Could not save the limits.',
@@ -147,6 +155,25 @@ export default function OwnerMoneyCard() {
               {saving ? 'Saving…' : 'Save limits'}
             </button>
           </form>
+
+          <label className="owner-money-free-only">
+            <input
+              checked={freeOnly}
+              onChange={(event) => {
+                setFreeOnly(event.target.checked)
+                setNotice(null)
+              }}
+              type="checkbox"
+            />
+            <span>
+              <strong>Free-only guard</strong>
+              <span>
+                When on, any job estimated above $0.00 is stopped before it runs,
+                even if approved. Free jobs still run. Turn this off to allow paid
+                jobs with the limits above. Press Save limits to change it.
+              </span>
+            </span>
+          </label>
 
           <div className="owner-money-section">
             <div className="owner-money-section-head">

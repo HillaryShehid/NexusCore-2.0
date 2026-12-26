@@ -146,6 +146,7 @@ let demoPersonalMemoryEnabled = true
 let demoBackgroundJobsEnabled = true
 let demoMoneyMonthlyLimitCents = 500
 let demoMoneyJobLimitCents = 100
+let demoMoneyFreeOnly = false
 let demoWatches: WatchItem[] = []
 let demoWatchSeq = 1
 let demoLessons: SiteLesson[] = []
@@ -191,6 +192,7 @@ export function resetDemoState(): void {
   demoBackgroundJobsEnabled = true
   demoMoneyMonthlyLimitCents = 500
   demoMoneyJobLimitCents = 100
+  demoMoneyFreeOnly = false
   demoWatches = []
   demoWatchSeq = 1
   demoLessons = []
@@ -5812,6 +5814,21 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
     if (id === 'tour' && method === 'POST') {
       return updateTour(payload)
     }
+    if (id === 'recovery-code' && method === 'GET') {
+      return { has_code: false }
+    }
+    if (id === 'recovery-code' && method === 'POST') {
+      fail('Demo mode does not create recovery codes or change passwords.')
+    }
+    if (id === 'recover' && method === 'POST') {
+      fail('Demo mode has no real account to recover. Use the hosted sign-in page.')
+    }
+  }
+
+  if (resource === 'backup') {
+    fail(
+      'Demo mode does not read or restore a real account backup. Sign in on the hosted app to use backup and restore.',
+    )
   }
 
   if (resource === 'health' && method === 'GET') {
@@ -6157,6 +6174,7 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
         job_limit_cents: demoMoneyJobLimitCents,
         spent_cents: 0,
         left_cents: demoMoneyMonthlyLimitCents,
+        free_only: demoMoneyFreeOnly,
         jobs: [],
       })
       if (method === 'GET') {
@@ -6171,6 +6189,9 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
         }
         if (typeof payload.job_limit_cents === 'number') {
           demoMoneyJobLimitCents = Math.max(0, Math.round(payload.job_limit_cents))
+        }
+        if (typeof payload.free_only === 'boolean') {
+          demoMoneyFreeOnly = payload.free_only
         }
         return moneyState()
       }

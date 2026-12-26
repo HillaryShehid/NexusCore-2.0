@@ -139,6 +139,53 @@ def test_free_route_estimate_is_zero_and_does_not_warn(tmp_path) -> None:
     assert guard.state()["jobs"] == []
 
 
+def test_free_only_guard_stops_paid_jobs_even_with_approval_and_allows_free_jobs(
+    tmp_path,
+) -> None:
+    guard = MoneyGuard(tmp_path / "free-only.db")
+    assert guard.state()["free_only"] is False
+    state = guard.set_limits(free_only=True)
+    assert state["free_only"] is True
+
+    free = guard.start(
+        user_id="owner-a",
+        kind="paid_model_call",
+        label="Chat model call",
+        estimate_cents=0,
+    )
+    assert free["run"] is True
+    assert free["outcome"] == "free"
+
+    for approve in (False, True):
+        stopped = guard.start(
+            user_id="owner-a",
+            kind="paid_model_call",
+            label="Chat model call",
+            estimate_cents=4,
+            service="openai/gpt-4o-mini",
+            approve=approve,
+        )
+        assert stopped["run"] is False
+        assert stopped["outcome"] == "free_only"
+        assert stopped["requires_approval"] is False
+        assert stopped["job_id"] is None
+        assert "free-only guard is on" in stopped["question"]
+        assert "$0.04" in stopped["question"]
+    assert guard.state()["jobs"] == []
+    assert guard.state()["spent_cents"] == 0
+
+    # Turning the guard off allows the same paid job again.
+    guard.set_free_only(False)
+    allowed = guard.start(
+        user_id="owner-a",
+        kind="paid_model_call",
+        label="Chat model call",
+        estimate_cents=4,
+    )
+    assert allowed["run"] is True
+    assert allowed["outcome"] == "under"
+
+
 def test_under_limit_has_short_cost_line_and_runs(tmp_path) -> None:
     guard = MoneyGuard(tmp_path / "under.db")
     guard.set_limits(monthly_limit_cents=500, job_limit_cents=100)
@@ -458,6 +505,7 @@ async def test_owner_money_settings_are_owner_only_and_show_last_ten_jobs(tmp_pa
     state = state_response.json()
     assert state["monthly_limit_cents"] == 500
     assert state["job_limit_cents"] == 100
+    assert state["free_only"] is False
     assert state["spent_cents"] == 120
     assert state["left_cents"] == 380
     assert len(state["jobs"]) == 10
@@ -473,6 +521,58 @@ async def test_owner_money_settings_are_owner_only_and_show_last_ten_jobs(tmp_pa
     assert updated.json()["monthly_limit_cents"] == 800
     assert updated.json()["job_limit_cents"] == 150
     assert updated.json()["left_cents"] == 680
+
+    async with client_for(app) as client:
+        enabled = await client.put(
+            "/api/admin/money",
+            headers=bearer(owner["token"]),
+            json={"free_only": True},
+        )
+    assert enabled.status_code == 200
+    assert enabled.json()["free_only"] is True
+    assert enabled.json()["monthly_limit_cents"] == 800
+    assert MoneyGuard(database).free_only() is True
+
+
+@pytest.mark.anyio
+async def test_free_only_guard_stops_paid_chat_before_the_model_is_called(
+    tmp_path,
+) -> None:
+    gateway = PaidGateway()
+    app, database, _ = build_hosted(tmp_path, gateway)
+    async with client_for(app) as client:
+        owner = await signup(client, "owner@example.com")
+        token = bearer(owner["token"])
+        enabled = await client.put(
+            "/api/admin/money", headers=token, json={"free_only": True}
+        )
+        assert enabled.status_code == 200
+        stopped = await client.post(
+            "/api/chat",
+            headers=token,
+            json={"message": "Hello there"},
+        )
+        assert stopped.status_code == 409
+        detail = stopped.json()["detail"]
+        assert detail["cost"]["outcome"] == "free_only"
+        assert "free-only guard is on" in detail["message"]
+        # The paid model was never called and nothing was recorded as spend.
+        assert gateway.calls == 0
+        state = MoneyGuard(database).state()
+        assert state["spent_cents"] == 0
+        assert state["jobs"] == []
+
+        # With the guard off the same chat goes through.
+        await client.put(
+            "/api/admin/money", headers=token, json={"free_only": False}
+        )
+        allowed = await client.post(
+            "/api/chat",
+            headers=token,
+            json={"message": "Hello there"},
+        )
+        assert allowed.status_code == 200, allowed.text
+        assert gateway.calls == 1
 
 
 def test_hosted_crawl_job_stops_with_plain_question_when_over_limit(
