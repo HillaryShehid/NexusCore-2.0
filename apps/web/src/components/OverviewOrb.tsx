@@ -9,11 +9,15 @@ import {
   type RefObject,
 } from 'react'
 import ChatCore from './ChatCore'
+import { useOrbState } from '../lib/orbState'
 import { readStored, writeStored } from '../lib/storage'
 
 const POSITION_KEY = 'nexuscore.overview_orb_position_v1'
+const SLEEP_AFTER_MS = 7500
+const JOLT_MS = 950
 
 type Point = { x: number; y: number }
+type Mood = 'awake' | 'asleep' | 'peek' | 'jolt'
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), Math.max(min, max))
@@ -46,14 +50,20 @@ type Props = {
   pageRef: RefObject<HTMLDivElement | null>
   slotRef: RefObject<HTMLDivElement | null>
   resetTick: number
+  /** Called after the orb jolts awake when the visitor clicks or taps it. */
+  onWake?: () => void
 }
 
 /**
  * The original HoloCore orb on Overview. It tilts with the pointer, pulses on
  * press and can be dragged anywhere inside the page. The last spot is stored
  * so a reload or a restart puts it back where it was left.
+ *
+ * It is also a small character: after a quiet spell it settles into a little
+ * bed and sleeps, peeks one eye open when the pointer comes close, and jolts
+ * upright with a bounce when clicked.
  */
-export default function OverviewOrb({ pageRef, slotRef, resetTick }: Props) {
+export default function OverviewOrb({ pageRef, slotRef, resetTick, onWake }: Props) {
   const orbRef = useRef<HTMLDivElement | null>(null)
   const [position, setPosition] = useState<Point>({ x: 0, y: 0 })
   const posRef = useRef<Point>({ x: 0, y: 0 })
@@ -63,6 +73,59 @@ export default function OverviewOrb({ pageRef, slotRef, resetTick }: Props) {
   const [dragging, setDragging] = useState(false)
   const dragCleanupRef = useRef<(() => void) | null>(null)
   const lastResetRef = useRef(resetTick)
+  const [mood, setMood] = useState<Mood>('awake')
+  const [bubble, setBubble] = useState<string | null>(null)
+  const joltTimerRef = useRef<number | null>(null)
+  const bubbleTimerRef = useRef<number | null>(null)
+  const onWakeRef = useRef(onWake)
+  const orbState = useOrbState()
+
+  useEffect(() => {
+    onWakeRef.current = onWake
+  }, [onWake])
+
+  const clearMoodTimers = useCallback(() => {
+    if (joltTimerRef.current !== null) {
+      window.clearTimeout(joltTimerRef.current)
+      joltTimerRef.current = null
+    }
+    if (bubbleTimerRef.current !== null) {
+      window.clearTimeout(bubbleTimerRef.current)
+      bubbleTimerRef.current = null
+    }
+  }, [])
+
+  useEffect(() => clearMoodTimers, [clearMoodTimers])
+
+  // After a quiet spell in the idle state the orb tucks itself into bed.
+  useEffect(() => {
+    if (orbState.state !== 'idle' || mood !== 'awake') return
+    const timer = window.setTimeout(() => {
+      setMood((current) => (current === 'awake' ? 'asleep' : current))
+    }, SLEEP_AFTER_MS)
+    return () => window.clearTimeout(timer)
+  }, [orbState.state, mood])
+
+  // Real activity wakes the character at once.
+  useEffect(() => {
+    if (orbState.state === 'idle') return
+    setMood((current) => (current === 'asleep' || current === 'peek' ? 'awake' : current))
+  }, [orbState.state])
+
+  const wake = useCallback(() => {
+    clearMoodTimers()
+    setMood('jolt')
+    setBubble("I'm up! Let's go.")
+    joltTimerRef.current = window.setTimeout(() => {
+      joltTimerRef.current = null
+      setMood('awake')
+      onWakeRef.current?.()
+    }, JOLT_MS)
+    bubbleTimerRef.current = window.setTimeout(() => {
+      bubbleTimerRef.current = null
+      setBubble(null)
+    }, JOLT_MS + 650)
+  }, [clearMoodTimers])
 
   const applyDom = useCallback((point: Point) => {
     posRef.current = point
@@ -198,6 +261,9 @@ export default function OverviewOrb({ pageRef, slotRef, resetTick }: Props) {
     } else if (event.key === 'ArrowDown') {
       event.preventDefault()
       moveBy(0, step)
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      wake()
     }
   }
 
@@ -252,6 +318,9 @@ export default function OverviewOrb({ pageRef, slotRef, resetTick }: Props) {
         customRef.current = true
         preferredRef.current = pending
         savePosition(pending)
+      } else {
+        // A press without movement is a click: jolt awake and say hello.
+        wake()
       }
     }
 
@@ -263,20 +332,49 @@ export default function OverviewOrb({ pageRef, slotRef, resetTick }: Props) {
 
   return (
     <div
-      aria-label="Overview Nexus core orb. Drag it, or use the arrow keys, to move it."
-      className={`nx-overview-orb${dragging ? ' is-dragging' : ''}`}
+      aria-label="Overview Nexus core character. Drag it, or use the arrow keys, to move it. Click it to wake it up."
+      className={`nx-overview-orb nx-orb--${mood}${dragging ? ' is-dragging' : ''}`}
+      data-mood={mood}
       data-testid="overview-orb"
       data-x={Math.round(position.x)}
       data-y={Math.round(position.y)}
+      onBlur={() => setMood((current) => (current === 'peek' ? 'asleep' : current))}
+      onFocus={() => setMood((current) => (current === 'asleep' ? 'peek' : current))}
       onKeyDown={onKeyDown}
       onPointerDown={onPointerDown}
+      onPointerEnter={() => setMood((current) => (current === 'asleep' ? 'peek' : current))}
+      onPointerLeave={() => setMood((current) => (current === 'peek' ? 'asleep' : current))}
       ref={orbRef}
       role="group"
       style={{ transform: `translate3d(${position.x}px, ${position.y}px, 0)` }}
       tabIndex={0}
     >
       <span aria-hidden="true" className="nx-orb-companion" />
-      <ChatCore className="nx-overview-core" testId="overview-orb-core" />
+      <span aria-hidden="true" className="nx-orb-bed">
+        <span className="nx-orb-bed-frame" />
+        <span className="nx-orb-bed-pillow" />
+      </span>
+      <span className="nx-orb-sleeper">
+        <ChatCore className="nx-overview-core" testId="overview-orb-core" />
+        <span aria-hidden="true" className="nx-orb-face">
+          <span className="nx-orb-cheek nx-orb-cheek-l" />
+          <span className="nx-orb-cheek nx-orb-cheek-r" />
+          <span className="nx-orb-eye nx-orb-eye-l" />
+          <span className="nx-orb-eye nx-orb-eye-r" />
+          <span className="nx-orb-mouth" />
+        </span>
+      </span>
+      <span aria-hidden="true" className="nx-orb-blanket" />
+      <span aria-hidden="true" className="nx-orb-zzz">
+        <span>z</span>
+        <span>z</span>
+        <span>z</span>
+      </span>
+      {bubble && (
+        <span aria-hidden="true" className="nx-orb-bubble">
+          {bubble}
+        </span>
+      )}
     </div>
   )
 }

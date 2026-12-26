@@ -2,7 +2,9 @@ import { useRef } from 'react'
 import { Link } from 'react-router-dom'
 import BrandMark from '../components/BrandMark'
 import LandingOrb from '../landing/LandingOrb'
+import { useLivelySurfaces } from '../lib/lively'
 import '../styles/19-landing.css'
+import '../styles/48-lively-landing.css'
 
 type Chapter = {
   id: 'chat' | 'router' | 'business' | 'websites'
@@ -194,6 +196,7 @@ function ChapterVisual({ id }: { id: Chapter['id'] }) {
 
 export default function LandingPage() {
   const heroRef = useRef<HTMLElement>(null)
+  useLivelySurfaces()
 
   return (
     <div className="nx-landing">

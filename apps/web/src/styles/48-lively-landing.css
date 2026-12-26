@@ -1,0 +1,230 @@
+/* =======================================================================
+   48 — LIVELY LANDING
+   Loaded with the landing chunk after 19-landing.css. Rich iridescent depth,
+   a serif display headline, pointer light on chapter cards and small
+   parallax on the chapter visuals. Skipped in Lite and reduced motion.
+   ======================================================================= */
+
+.nx-lively .nx-landing {
+  background:
+    radial-gradient(58% 68% at 72% 34%, rgba(30, 134, 124, 0.24), transparent 68%),
+    radial-gradient(42% 52% at 14% 0%, rgba(95, 240, 211, 0.11), transparent 72%),
+    radial-gradient(34% 44% at 88% 78%, rgba(139, 124, 246, 0.12), transparent 72%),
+    radial-gradient(28% 34% at 26% 62%, rgba(255, 176, 132, 0.045), transparent 72%),
+    linear-gradient(180deg, #020708 0%, #030c0e 38%, #020809 72%, #020607 100%);
+}
+
+/* Soft breathing glow behind the hero orb. */
+.nx-lively .nx-landing .nx-landing-hero::before {
+  position: absolute;
+  top: 12%;
+  right: 4%;
+  width: min(620px, 70vw);
+  height: min(620px, 70vw);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 45% 42%, rgba(95, 240, 211, 0.16), transparent 58%),
+    radial-gradient(circle at 68% 66%, rgba(139, 124, 246, 0.14), transparent 62%);
+  content: '';
+  filter: blur(18px);
+  opacity: 0.9;
+  pointer-events: none;
+  animation: nx-landing-halo 9s ease-in-out infinite alternate;
+}
+
+@keyframes nx-landing-halo {
+  from { opacity: 0.65; transform: scale(0.94); }
+  to { opacity: 1; transform: scale(1.06); }
+}
+
+/* Serif display hero, teal second line. */
+.nx-lively .nx-landing .nx-landing-hero h1 {
+  font-family: var(--nx-serif, Georgia, 'Iowan Old Style', 'Times New Roman', serif);
+  font-weight: 400;
+  line-height: 0.98;
+  letter-spacing: -0.025em;
+}
+
+.nx-lively .nx-landing .nx-landing-hero h1 span {
+  font-style: italic;
+  color: #9cebdd;
+}
+
+.nx-lively .nx-landing .nx-landing-button {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  transition:
+    transform 240ms var(--nx-ease),
+    border-color 220ms ease,
+    background-color 220ms ease,
+    box-shadow 280ms ease,
+    color 200ms ease;
+}
+
+.nx-lively .nx-landing .nx-landing-button:hover {
+  transform: translateY(-2px);
+}
+
+.nx-lively .nx-landing .nx-landing-button:active {
+  transform: translateY(0) scale(0.97);
+}
+
+.nx-lively .nx-landing .nx-landing-button-primary::after {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 32%, rgba(255, 255, 255, 0.46) 50%, transparent 68%);
+  content: '';
+  pointer-events: none;
+  transform: translateX(-135%);
+  transition: transform 700ms var(--nx-ease);
+}
+
+.nx-lively .nx-landing .nx-landing-button-primary:hover::after {
+  transform: translateX(135%);
+}
+
+.nx-lively .nx-landing .nx-landing-button svg {
+  transition: transform 260ms var(--nx-ease);
+}
+
+.nx-lively .nx-landing .nx-landing-button:hover svg {
+  transform: translateX(4px);
+}
+
+/* Chapter cards: pointer light, soft lift, faster line in the corner. */
+.nx-lively .nx-landing .nx-landing-card {
+  isolation: isolate;
+  transition:
+    transform 340ms var(--nx-ease),
+    border-color 260ms ease,
+    box-shadow 340ms ease;
+}
+
+.nx-lively .nx-landing .nx-landing-card::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    300px circle at var(--mx, 50%) var(--my, 0%),
+    rgba(95, 240, 211, 0.14),
+    rgba(139, 124, 246, 0.07) 42%,
+    transparent 72%
+  );
+  content: '';
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 380ms ease;
+}
+
+.nx-lively .nx-landing .nx-landing-card:hover {
+  border-color: rgba(95, 240, 211, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 40px 90px -34px rgba(0, 0, 0, 0.95),
+    0 22px 50px -30px rgba(95, 240, 211, 0.3);
+  transform: translateY(-5px);
+}
+
+.nx-lively .nx-landing .nx-landing-card:hover::after {
+  opacity: 1;
+}
+
+.nx-lively .nx-landing .nx-landing-visual {
+  isolation: isolate;
+  transition:
+    transform 520ms var(--nx-ease),
+    border-color 280ms ease,
+    box-shadow 320ms ease;
+}
+
+.nx-lively .nx-landing .nx-landing-visual::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    300px circle at var(--mx, 50%) var(--my, 0%),
+    rgba(95, 240, 211, 0.11),
+    rgba(139, 124, 246, 0.06) 42%,
+    transparent 72%
+  );
+  content: '';
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 380ms ease;
+}
+
+.nx-lively .nx-landing .nx-landing-visual:hover {
+  border-color: rgba(95, 240, 211, 0.24);
+  transform: translateY(-3px);
+}
+
+.nx-lively .nx-landing .nx-landing-visual:hover::after {
+  opacity: 1;
+}
+
+/* The chapter visuals drift a little with the pointer. */
+.nx-lively .nx-landing .nx-landing-chapter-stage > .nx-landing-visual {
+  translate: calc(var(--nx-px, 0) * 6px) calc(var(--nx-py, 0) * 4px);
+}
+
+/* Scroll cue: small moving line and a soft pulse. */
+.nx-lively .nx-landing .nx-landing-scroll-cue span {
+  animation: nx-landing-cue 2.6s ease-in-out infinite;
+}
+
+@keyframes nx-landing-cue {
+  0%, 100% { opacity: 0.45; transform: translateY(0) scaleY(0.7); }
+  50% { opacity: 1; transform: translateY(5px) scaleY(1); }
+}
+
+/* Chapter entrances. */
+.nx-lively .nx-landing .nx-reveal {
+  opacity: 0;
+  transform: translateY(18px);
+}
+
+.nx-lively .nx-landing .nx-reveal.is-revealed {
+  opacity: 1;
+  transform: none;
+}
+
+.nx-lively .nx-landing .nx-reveal {
+  transition:
+    opacity 600ms var(--nx-ease),
+    transform 680ms var(--nx-ease);
+}
+
+.nx-lively .nx-landing .nx-reveal:not(.is-revealed) {
+  transition-delay: var(--nx-delay, 0ms);
+}
+
+@media (max-width: 640px) {
+  .nx-lively .nx-landing .nx-landing-hero::before {
+    top: auto;
+    right: 50%;
+    bottom: 2%;
+    width: min(420px, 92vw);
+    height: min(420px, 92vw);
+    transform: translateX(50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nx-lively .nx-landing .nx-landing-hero::before,
+  .nx-lively .nx-landing .nx-landing-scroll-cue span {
+    animation: none !important;
+  }
+
+  .nx-lively .nx-landing .nx-landing-card:hover,
+  .nx-lively .nx-landing .nx-landing-visual:hover {
+    transform: none;
+  }
+
+  .nx-lively .nx-landing .nx-landing-chapter-stage > .nx-landing-visual {
+    translate: none;
+  }
+}

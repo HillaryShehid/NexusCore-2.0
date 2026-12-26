@@ -1,0 +1,876 @@
+/* =======================================================================
+   47 — LIVELY PASS
+   A light layer of life on top of the liquid glass look: the orb character
+   (bed, sleep, peek, jolt), pointer light on cards, gentle entrances and
+   small hover feedback. Everything prefixed with .nx-lively is skipped in
+   Lite mode and under prefers-reduced-motion. The orb character itself
+   keeps working in Lite, with animation turned off by 28-lite-mode.css.
+   ======================================================================= */
+
+:root {
+  --nx-ease: cubic-bezier(0.22, 0.68, 0.28, 1);
+}
+
+/* ------------------------------------------------------- ambience drift */
+
+.nx-lively .nx-app::before {
+  background:
+    radial-gradient(52% 42% at 12% 2%, rgba(95, 240, 211, 0.17), transparent 62%),
+    radial-gradient(38% 34% at 90% 8%, rgba(139, 124, 246, 0.14), transparent 66%),
+    radial-gradient(34% 34% at 72% 62%, rgba(255, 176, 132, 0.05), transparent 72%),
+    radial-gradient(46% 40% at 55% 104%, rgba(95, 240, 211, 0.08), transparent 70%);
+  transform-origin: 50% 40%;
+  animation: nx-ambient-drift 22s ease-in-out infinite alternate;
+}
+
+.nx-lively .nx-app .nx-main {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes nx-ambient-drift {
+  0% { transform: translate3d(-1.4%, -1%, 0) scale(1.03); }
+  100% { transform: translate3d(1.6%, 1.2%, 0) scale(1.08); }
+}
+
+/* --------------------------------------------------------- overview hero */
+
+.nx-lively .nx-app .nx-bento-head.nx-hero {
+  background:
+    radial-gradient(50% 66% at 50% 0%, rgba(95, 240, 211, 0.17), transparent 68%),
+    radial-gradient(36% 46% at 86% 16%, rgba(139, 124, 246, 0.13), transparent 70%),
+    radial-gradient(32% 42% at 12% 92%, rgba(255, 176, 132, 0.055), transparent 72%),
+    linear-gradient(160deg, rgba(255, 255, 255, 0.085), rgba(255, 255, 255, 0.025) 44%, rgba(8, 18, 21, 0.52));
+}
+
+.nx-lively .nx-app .nx-hero .nx-overview-core-stage::before {
+  opacity: 0.9;
+  animation: nx-stage-breathe 7s ease-in-out infinite alternate;
+}
+
+@keyframes nx-stage-breathe {
+  from { opacity: 0.65; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1.06); }
+}
+
+/* Serif display greeting, with the name in italic teal. */
+.nx-lively .nx-app .nx-hero .nx-page-title {
+  font-family: var(--nx-serif, Georgia, 'Iowan Old Style', 'Times New Roman', serif);
+  font-weight: 400;
+  letter-spacing: -0.022em;
+  line-height: 1.05;
+}
+
+.nx-lively .nx-app .nx-hero .nx-page-name {
+  font-style: italic;
+  font-weight: 400;
+}
+
+/* ------------------------------------------------------- orb character */
+
+.nx-overview-orb .nx-orb-bed,
+.nx-overview-orb .nx-orb-sleeper,
+.nx-overview-orb .nx-orb-blanket,
+.nx-overview-orb .nx-orb-zzz,
+.nx-overview-orb .nx-orb-bubble,
+.nx-overview-orb .nx-orb-face,
+.nx-overview-orb .nx-orb-bed-frame,
+.nx-overview-orb .nx-orb-bed-pillow {
+  pointer-events: none;
+  user-select: none;
+}
+
+.nx-overview-orb .nx-orb-bed {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  bottom: -2%;
+  left: 0;
+  height: 44%;
+  opacity: 0;
+  transform: translateY(10px) scale(0.94);
+  transition: opacity 260ms var(--nx-ease), transform 360ms var(--nx-ease);
+}
+
+.nx-overview-orb .nx-orb-bed-frame {
+  position: absolute;
+  right: 1%;
+  bottom: 0;
+  left: 1%;
+  height: 46%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px / 46%;
+  background:
+    linear-gradient(180deg, rgba(74, 112, 122, 0.96), rgba(26, 52, 60, 0.98));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 12px 24px -12px rgba(0, 0, 0, 0.7);
+}
+
+.nx-overview-orb .nx-orb-bed-pillow {
+  position: absolute;
+  top: 6%;
+  left: 4%;
+  width: 30%;
+  height: 38%;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 46% 52% 48% 50% / 52% 48% 52% 48%;
+  background: linear-gradient(160deg, rgba(182, 220, 214, 0.86), rgba(104, 152, 152, 0.82));
+  box-shadow: inset 0 -3px 6px rgba(20, 60, 64, 0.18);
+  transform: rotate(-8deg);
+}
+
+.nx-overview-orb .nx-orb-sleeper {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  display: block;
+  transform: translateY(0) scale(1);
+  transition: transform 420ms var(--nx-ease);
+}
+
+.nx-overview-orb .nx-orb-face {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+}
+
+.nx-overview-orb .nx-orb-blanket {
+  position: absolute;
+  z-index: 4;
+  right: 1%;
+  bottom: -3%;
+  left: 1%;
+  height: 35%;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 22px 22px 28px 28px / 14px 14px 24px 24px;
+  background:
+    radial-gradient(40% 60% at 24% 28%, rgba(139, 124, 246, 0.4), transparent 70%),
+    linear-gradient(170deg, rgba(86, 228, 201, 0.86), rgba(28, 118, 112, 0.9));
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -8px 16px rgba(4, 26, 28, 0.35),
+    0 14px 26px -14px rgba(0, 0, 0, 0.7);
+  opacity: 0;
+  transform: translateY(12px) scale(0.92);
+  transition: opacity 260ms var(--nx-ease), transform 380ms var(--nx-ease);
+}
+
+.nx-overview-orb .nx-orb-blanket::after {
+  position: absolute;
+  top: 22%;
+  right: 18%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.34);
+  box-shadow: 16px 8px 0 -3px rgba(255, 255, 255, 0.24);
+  content: '';
+}
+
+/* Face */
+.nx-overview-orb .nx-orb-eye {
+  position: absolute;
+  top: 42%;
+  width: 10%;
+  height: 14%;
+  border-radius: 999px;
+  background: #052a2c;
+  box-shadow:
+    inset 0 -1px 0 rgba(255, 255, 255, 0.3),
+    0 0 8px rgba(3, 24, 26, 0.35);
+  transform-origin: 50% 55%;
+}
+
+.nx-overview-orb .nx-orb-eye::after {
+  position: absolute;
+  top: 18%;
+  left: 24%;
+  width: 36%;
+  height: 30%;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  content: '';
+}
+
+.nx-overview-orb .nx-orb-eye-l {
+  left: 36.5%;
+}
+
+.nx-overview-orb .nx-orb-eye-r {
+  left: 53.5%;
+}
+
+.nx-overview-orb .nx-orb-cheek {
+  position: absolute;
+  top: 53%;
+  width: 13%;
+  height: 7%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(139, 124, 246, 0.42), transparent);
+  opacity: 0.6;
+}
+
+.nx-overview-orb .nx-orb-cheek-l {
+  left: 27%;
+}
+
+.nx-overview-orb .nx-orb-cheek-r {
+  right: 27%;
+}
+
+.nx-overview-orb .nx-orb-mouth {
+  position: absolute;
+  top: 56%;
+  left: 45%;
+  width: 10%;
+  height: 5.5%;
+  border-bottom: 2.4px solid #052a2c;
+  border-radius: 0 0 50% 50% / 0 0 100% 100%;
+  opacity: 0.9;
+}
+
+.nx-lively .nx-overview-orb.nx-orb--awake .nx-orb-eye {
+  animation: nx-orb-blink 5.8s ease-in-out infinite;
+}
+
+@keyframes nx-orb-blink {
+  0%, 90%, 100% { transform: scaleY(1); }
+  94% { transform: scaleY(0.1); }
+}
+
+/* Asleep: tucked into bed, eyes closed, slow breathing. */
+.nx-overview-orb.nx-orb--asleep .nx-orb-bed,
+.nx-overview-orb.nx-orb--peek .nx-orb-bed,
+.nx-overview-orb.nx-orb--asleep .nx-orb-blanket,
+.nx-overview-orb.nx-orb--peek .nx-orb-blanket {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.nx-overview-orb.nx-orb--asleep .nx-orb-sleeper {
+  transform: translateY(8%) scale(0.9);
+}
+
+.nx-lively .nx-overview-orb.nx-orb--asleep .nx-orb-sleeper {
+  animation: nx-orb-breathe 3.8s ease-in-out infinite;
+}
+
+@keyframes nx-orb-breathe {
+  0%, 100% { transform: translateY(8%) scale(0.9); }
+  50% { transform: translateY(6.4%) scale(0.92); }
+}
+
+.nx-overview-orb.nx-orb--asleep .nx-orb-eye,
+.nx-overview-orb.nx-orb--peek .nx-orb-eye-l {
+  top: 45.5%;
+  width: 12.5%;
+  height: 4.6%;
+  border-radius: 999px;
+  background: #042426;
+  box-shadow:
+    inset 0 -1px 0 rgba(255, 255, 255, 0.3),
+    0 0 0 1px rgba(95, 240, 211, 0.18);
+  transform: rotate(-3deg);
+  animation: none;
+}
+
+.nx-overview-orb.nx-orb--asleep .nx-orb-eye-r,
+.nx-overview-orb.nx-orb--peek .nx-orb-eye-l {
+  /* right eye lies on the mirror curve */
+}
+
+.nx-overview-orb.nx-orb--asleep .nx-orb-eye-r {
+  top: 45.5%;
+  left: 53.5%;
+  transform: rotate(3deg);
+}
+
+.nx-overview-orb.nx-orb--asleep .nx-orb-eye::after,
+.nx-overview-orb.nx-orb--peek .nx-orb-eye-l::after {
+  display: none;
+}
+
+.nx-overview-orb.nx-orb--asleep .nx-orb-mouth {
+  top: 57%;
+  left: 47%;
+  width: 6.5%;
+  border-bottom-width: 2px;
+  opacity: 0.75;
+}
+
+.nx-overview-orb.nx-orb--asleep .nx-orb-cheek {
+  opacity: 0.35;
+}
+
+/* Peeking: one eye opens to look at you. */
+.nx-overview-orb.nx-orb--peek .nx-orb-sleeper {
+  transform: translateY(3.5%) scale(0.94) rotate(-2.5deg);
+}
+
+.nx-overview-orb.nx-orb--peek .nx-orb-eye-r {
+  top: 40.5%;
+  left: 52.5%;
+  width: 11%;
+  height: 15%;
+  transform: rotate(-2deg);
+}
+
+.nx-overview-orb.nx-orb--peek .nx-orb-eye-r::after {
+  display: block;
+}
+
+.nx-overview-orb.nx-orb--peek .nx-orb-mouth {
+  left: 46%;
+  transform: rotate(-4deg);
+}
+
+/* Zzz */
+.nx-overview-orb .nx-orb-zzz {
+  position: absolute;
+  z-index: 5;
+  top: 4%;
+  right: 4%;
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+  color: #c8fbf0;
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  opacity: 0;
+  text-shadow: 0 0 12px rgba(95, 240, 211, 0.55);
+  transition: opacity 260ms ease;
+}
+
+.nx-overview-orb .nx-orb-zzz span {
+  display: inline-block;
+  opacity: 0;
+}
+
+.nx-overview-orb .nx-orb-zzz span:nth-child(2) {
+  font-size: 13px;
+}
+
+.nx-overview-orb .nx-orb-zzz span:nth-child(3) {
+  font-size: 16px;
+}
+
+.nx-overview-orb.nx-orb--asleep .nx-orb-zzz {
+  opacity: 1;
+}
+
+.nx-overview-orb.nx-orb--peek .nx-orb-zzz {
+  opacity: 0.4;
+}
+
+.nx-lively .nx-overview-orb.nx-orb--asleep .nx-orb-zzz span {
+  animation: nx-orb-zzz 2.8s ease-in-out infinite;
+}
+
+.nx-lively .nx-overview-orb.nx-orb--asleep .nx-orb-zzz span:nth-child(2) {
+  animation-delay: 0.45s;
+}
+
+.nx-lively .nx-overview-orb.nx-orb--asleep .nx-orb-zzz span:nth-child(3) {
+  animation-delay: 0.9s;
+}
+
+@keyframes nx-orb-zzz {
+  0% { opacity: 0; transform: translateY(4px) rotate(-6deg) scale(0.8); }
+  35% { opacity: 0.95; }
+  100% { opacity: 0; transform: translateY(-12px) rotate(8deg) scale(1.12); }
+}
+
+/* Jolt: up and out of bed with a bounce. */
+.nx-overview-orb.nx-orb--jolt .nx-orb-sleeper {
+  transform: translateY(0) scale(1.04);
+}
+
+.nx-lively .nx-overview-orb.nx-orb--jolt .nx-orb-sleeper {
+  animation: nx-orb-jolt 900ms cubic-bezier(0.24, 1.3, 0.4, 1) both;
+}
+
+@keyframes nx-orb-jolt {
+  0% { transform: translateY(8%) scale(0.9); }
+  36% { transform: translateY(-19%) scale(1.11) rotate(-4deg); }
+  58% { transform: translateY(-8%) scale(1.05) rotate(3deg); }
+  78% { transform: translateY(-13%) scale(1.07) rotate(-1.5deg); }
+  100% { transform: translateY(0) scale(1) rotate(0deg); }
+}
+
+.nx-overview-orb.nx-orb--jolt .nx-orb-eye {
+  top: 40.5%;
+  height: 16.5%;
+}
+
+.nx-overview-orb.nx-orb--jolt .nx-orb-mouth {
+  top: 57%;
+  left: 47%;
+  width: 6%;
+  height: 6.5%;
+  border: 2.2px solid #052a2c;
+  border-radius: 50%;
+  background: rgba(5, 42, 44, 0.12);
+  opacity: 1;
+}
+
+/* Little speech pill, kept inside the orb box so it never clips or overlaps. */
+.nx-overview-orb .nx-orb-bubble {
+  position: absolute;
+  z-index: 6;
+  bottom: 1%;
+  left: 50%;
+  max-width: 94%;
+  padding: 5px 11px;
+  overflow: hidden;
+  border: 1px solid rgba(95, 240, 211, 0.38);
+  border-radius: 14px 14px 14px 6px;
+  background: rgba(8, 24, 28, 0.94);
+  box-shadow:
+    0 10px 24px -10px rgba(0, 0, 0, 0.8),
+    0 0 22px -8px rgba(95, 240, 211, 0.5);
+  color: #eafffa;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  animation: nx-orb-bubble-in 240ms var(--nx-ease) both;
+}
+
+@keyframes nx-orb-bubble-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(6px) scale(0.9); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+
+/* ------------------------------------------------- buttons and ask box */
+
+.nx-lively .nx-app .button,
+.nx-lively .nx-app .nx-btn,
+.nx-lively .nx-app .nx-rail-link,
+.nx-lively .nx-app .nx-mode-chip {
+  transition:
+    transform 240ms var(--nx-ease),
+    border-color 220ms ease,
+    background-color 220ms ease,
+    box-shadow 260ms ease,
+    color 200ms ease;
+}
+
+.nx-lively .nx-app .button:hover,
+.nx-lively .nx-app .nx-btn:hover {
+  transform: translateY(-2px);
+}
+
+.nx-lively .nx-app .button:active,
+.nx-lively .nx-app .nx-btn:active,
+.nx-lively .nx-app .nx-mode-chip:active {
+  transform: translateY(0) scale(0.97);
+}
+
+.nx-lively .nx-app .button-primary,
+.nx-lively .nx-app .nx-btn-primary {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.nx-lively .nx-app .button-primary::after,
+.nx-lively .nx-app .nx-btn-primary::after {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  display: block;
+  background: linear-gradient(115deg, transparent 32%, rgba(255, 255, 255, 0.42) 50%, transparent 68%);
+  content: '';
+  pointer-events: none;
+  transform: translateX(-135%);
+  transition: transform 700ms var(--nx-ease);
+}
+
+.nx-lively .nx-app .button-primary:hover::after,
+.nx-lively .nx-app .nx-btn-primary:hover::after {
+  transform: translateX(135%);
+}
+
+.nx-lively .nx-app .nx-hero .nx-ask {
+  position: relative;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0) 55%),
+    rgba(6, 15, 18, 0.58);
+  transition:
+    border-color 240ms ease,
+    box-shadow 300ms ease,
+    transform 260ms var(--nx-ease);
+}
+
+.nx-lively .nx-app .nx-hero .nx-ask:focus-within {
+  border-color: rgba(95, 240, 211, 0.52);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 0 0 4px rgba(95, 240, 211, 0.1),
+    0 0 38px -10px rgba(95, 240, 211, 0.42),
+    0 18px 44px -24px rgba(0, 0, 0, 0.85);
+  transform: translateY(-1px);
+}
+
+.nx-lively .nx-app .nx-ask .nx-ask-icon {
+  transition: color 220ms ease, transform 240ms var(--nx-ease);
+}
+
+.nx-lively .nx-app .nx-ask:focus-within .nx-ask-icon {
+  color: #9cf9e8;
+  animation: nx-ask-icon 2.4s ease-in-out infinite;
+}
+
+@keyframes nx-ask-icon {
+  0%, 100% { transform: scale(1) rotate(0deg); }
+  50% { transform: scale(1.12) rotate(8deg); }
+}
+
+.nx-lively .nx-app .nx-ask-send svg {
+  transition: transform 240ms var(--nx-ease);
+}
+
+.nx-lively .nx-app .nx-ask-send:hover svg {
+  transform: translateX(3px);
+}
+
+.nx-lively .nx-app .nx-hero .nx-mode-chip {
+  transition:
+    transform 240ms var(--nx-ease),
+    border-color 220ms ease,
+    background-color 240ms ease,
+    color 200ms ease,
+    box-shadow 260ms ease;
+}
+
+.nx-lively .nx-app .nx-hero .nx-mode-chip:hover {
+  border-color: rgba(95, 240, 211, 0.36);
+  background: rgba(95, 240, 211, 0.11);
+  color: #eafffa;
+  box-shadow: 0 10px 24px -14px rgba(95, 240, 211, 0.6);
+  transform: translateY(-2px) scale(1.02);
+}
+
+/* ------------------------------------------- cards, recent list, sidebar */
+
+.nx-lively .nx-app .nx-tile,
+.nx-lively .nx-app .panel,
+.nx-lively .nx-app .nx-recent-panel,
+.nx-lively .nx-app .section-page .section-hero {
+  transition:
+    transform 320ms var(--nx-ease),
+    border-color 260ms ease,
+    box-shadow 320ms ease;
+}
+
+.nx-lively .nx-app .nx-tile,
+.nx-lively .nx-app .panel,
+.nx-lively .nx-app .nx-recent-panel {
+  isolation: isolate;
+}
+
+.nx-lively .nx-app .nx-tile::after,
+.nx-lively .nx-app .panel::after,
+.nx-lively .nx-app .nx-recent-panel::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    280px circle at var(--mx, 50%) var(--my, 0%),
+    rgba(95, 240, 211, 0.13),
+    rgba(139, 124, 246, 0.06) 42%,
+    transparent 72%
+  );
+  content: '';
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 360ms ease;
+}
+
+.nx-lively .nx-app .panel,
+.nx-lively .nx-app .nx-recent-panel {
+  position: relative;
+}
+
+.nx-lively .nx-app .nx-tile:hover::after,
+.nx-lively .nx-app .panel:hover::after,
+.nx-lively .nx-app .nx-recent-panel:hover::after {
+  opacity: 1;
+}
+
+.nx-lively .nx-app .nx-tile:hover {
+  border-color: rgba(95, 240, 211, 0.32);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 34px 70px -30px rgba(0, 0, 0, 0.95),
+    0 18px 40px -26px rgba(95, 240, 211, 0.3),
+    0 0 0 1px rgba(95, 240, 211, 0.07);
+  transform: translateY(-4px);
+}
+
+.nx-lively .nx-app .panel:hover,
+.nx-lively .nx-app .nx-recent-panel:hover {
+  border-color: rgba(95, 240, 211, 0.24);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 26px 60px -34px rgba(0, 0, 0, 0.9),
+    0 14px 34px -26px rgba(95, 240, 211, 0.28);
+  transform: translateY(-2px);
+}
+
+.nx-lively .nx-app .nx-recent-panel li,
+.nx-lively .nx-app .nx-call-list li,
+.nx-lively .nx-app .nx-leader-list li,
+.nx-lively .nx-app .nx-pulse-list li {
+  border-radius: 10px;
+  transition: background-color 220ms ease, transform 240ms var(--nx-ease), color 200ms ease;
+}
+
+.nx-lively .nx-app .nx-recent-panel li:hover,
+.nx-lively .nx-app .nx-call-list li:hover,
+.nx-lively .nx-app .nx-leader-list li:hover,
+.nx-lively .nx-app .nx-pulse-list li:hover {
+  background: linear-gradient(90deg, rgba(95, 240, 211, 0.08), rgba(95, 240, 211, 0) 82%);
+  transform: translateX(3px);
+}
+
+.nx-lively .nx-app .nx-recent-panel li:hover time,
+.nx-lively .nx-app .nx-call-list li:hover time {
+  color: #9cf9e8;
+}
+
+.nx-lively .nx-app .nx-rail-inner {
+  transition: box-shadow 360ms ease, border-color 300ms ease;
+}
+
+.nx-lively .nx-app .nx-rail:hover .nx-rail-inner {
+  border-color: rgba(95, 240, 211, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 24px 60px -30px rgba(95, 240, 211, 0.38),
+    0 26px 60px -34px rgba(0, 0, 0, 0.9);
+}
+
+.nx-lively .nx-app .nx-rail-link:hover {
+  box-shadow: 0 0 22px -8px rgba(95, 240, 211, 0.6);
+  transform: translateX(2px) scale(1.05);
+}
+
+.nx-lively .nx-app .nx-rail-link-active {
+  animation: nx-rail-glow 5.5s ease-in-out infinite;
+}
+
+@keyframes nx-rail-glow {
+  0%, 100% { box-shadow: 0 0 0 rgba(95, 240, 211, 0); }
+  50% { box-shadow: 0 0 22px -6px rgba(95, 240, 211, 0.5); }
+}
+
+/* The dock gives a tiny nod on hover. */
+.nx-lively .nx-app .nx-dock {
+  transition: transform 300ms var(--nx-ease), box-shadow 300ms ease;
+}
+
+.nx-lively .nx-app .nx-dock:hover {
+  box-shadow: 0 22px 50px -26px rgba(95, 240, 211, 0.35), 0 20px 50px -28px rgba(0, 0, 0, 0.9);
+  transform: translateY(-2px);
+}
+
+/* ------------------------------------------------------ login / auth */
+
+.nx-lively .auth-screen::before {
+  background:
+    radial-gradient(820px 540px at 16% 6%, rgba(95, 240, 211, 0.17), transparent 64%),
+    radial-gradient(620px 480px at 86% 16%, rgba(139, 124, 246, 0.15), transparent 64%),
+    radial-gradient(720px 520px at 92% 94%, rgba(122, 212, 244, 0.1), transparent 62%);
+  transform-origin: 50% 50%;
+  animation: nx-ambient-drift 24s ease-in-out infinite alternate;
+}
+
+.nx-lively .auth-screen .auth-intro h1 {
+  font-family: var(--nx-serif, Georgia, 'Iowan Old Style', 'Times New Roman', serif);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.025em;
+}
+
+.nx-lively .auth-screen .auth-panel {
+  position: relative;
+  isolation: isolate;
+  transition:
+    transform 320ms var(--nx-ease),
+    border-color 260ms ease,
+    box-shadow 320ms ease;
+}
+
+.nx-lively .auth-screen .auth-panel::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    300px circle at var(--mx, 50%) var(--my, 0%),
+    rgba(95, 240, 211, 0.12),
+    rgba(139, 124, 246, 0.06) 44%,
+    transparent 72%
+  );
+  content: '';
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 360ms ease;
+}
+
+.nx-lively .auth-screen .auth-panel:hover {
+  border-color: rgba(95, 240, 211, 0.26);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 34px 90px -36px rgba(0, 0, 0, 0.95),
+    0 20px 50px -34px rgba(95, 240, 211, 0.36);
+  transform: translateY(-3px);
+}
+
+.nx-lively .auth-screen .auth-panel:hover::after {
+  opacity: 1;
+}
+
+.nx-lively .auth-screen .auth-tabs {
+  position: relative;
+}
+
+.nx-lively .auth-screen .auth-tab {
+  transition: background-color 220ms ease, color 200ms ease, box-shadow 260ms ease, transform 220ms var(--nx-ease);
+}
+
+.nx-lively .auth-screen .auth-tab:hover {
+  color: var(--text);
+}
+
+.nx-lively .auth-screen .auth-tab-active,
+.nx-lively .auth-screen .auth-tab-active:hover {
+  background: linear-gradient(140deg, rgba(95, 240, 211, 0.2), rgba(95, 240, 211, 0.08));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 6px 18px -10px rgba(95, 240, 211, 0.45);
+}
+
+.nx-lively .auth-screen .auth-submit {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 14px;
+  transition: transform 240ms var(--nx-ease), box-shadow 280ms ease, filter 220ms ease;
+}
+
+.nx-lively .auth-screen .auth-submit::after {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 32%, rgba(255, 255, 255, 0.46) 50%, transparent 68%);
+  content: '';
+  pointer-events: none;
+  transform: translateX(-135%);
+  transition: transform 700ms var(--nx-ease);
+}
+
+.nx-lively .auth-screen .auth-submit:hover:not(:disabled) {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    0 18px 38px -14px rgba(95, 240, 211, 0.55),
+    0 8px 24px -12px rgba(139, 124, 246, 0.4);
+  transform: translateY(-2px);
+}
+
+.nx-lively .auth-screen .auth-submit:hover:not(:disabled)::after {
+  transform: translateX(135%);
+}
+
+.nx-lively .auth-screen .auth-submit:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
+}
+
+/* --------------------------------------------------------- entrances */
+
+.nx-lively .nx-reveal {
+  opacity: 0;
+  transform: translateY(14px);
+}
+
+.nx-lively .nx-reveal.is-revealed {
+  opacity: 1;
+  transform: none;
+}
+
+.nx-lively .nx-app .nx-reveal,
+.nx-lively .auth-screen .nx-reveal {
+  transition:
+    opacity 560ms var(--nx-ease),
+    transform 620ms var(--nx-ease);
+}
+
+.nx-lively .nx-reveal:not(.is-revealed) {
+  transition-delay: var(--nx-delay, 0ms);
+}
+
+/* ------------------------------------------------------ calm variants */
+
+/* Small screens: the greeting column keeps the same width as the glass
+   card, so the serif title, ask box and chips never run past its edge. */
+@media (max-width: 640px) {
+  .nx-app .nx-hero .nx-hero-intro {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    padding-right: 0;
+    padding-left: 0;
+  }
+
+  .nx-app .nx-hero .nx-page-title,
+  .nx-app .nx-hero .nx-page-lede,
+  .nx-app .nx-hero .nx-page-note,
+  .nx-app .nx-hero .nx-ask,
+  .nx-app .nx-hero .nx-mode-chips,
+  .nx-app .nx-hero .nx-bento-actions {
+    max-width: 100%;
+  }
+
+  .nx-app .nx-hero .nx-mode-chip {
+    max-width: 100%;
+  }
+}
+
+html[data-lite='true'] .nx-overview-orb .nx-orb-zzz span {
+  opacity: 0.8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nx-lively .nx-app::before,
+  .nx-lively .nx-app .nx-hero .nx-overview-core-stage::before,
+  .nx-lively .nx-app .nx-ask:focus-within .nx-ask-icon,
+  .nx-lively .nx-app .nx-rail-link-active,
+  .nx-overview-orb .nx-orb-sleeper,
+  .nx-overview-orb .nx-orb-eye,
+  .nx-overview-orb .nx-orb-zzz span,
+  .nx-overview-orb .nx-orb-bubble,
+  .nx-lively .auth-screen::before {
+    animation: none !important;
+  }
+
+  .nx-lively .nx-app .nx-tile:hover,
+  .nx-lively .nx-app .panel:hover,
+  .nx-lively .nx-app .nx-recent-panel:hover,
+  .nx-lively .nx-app .nx-dock:hover,
+  .nx-lively .nx-app .nx-recent-panel li:hover,
+  .nx-lively .nx-app .nx-rail-link:hover,
+  .nx-lively .auth-screen .auth-panel:hover {
+    transform: none;
+  }
+
+  .nx-lively .nx-reveal {
+    opacity: 1;
+    transform: none;
+  }
+}

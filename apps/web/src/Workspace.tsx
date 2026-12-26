@@ -11,6 +11,7 @@ import NexusDock from './components/NexusDock'
 import OrbStateWatcher from './components/OrbStateWatcher'
 import { TourProvider } from './components/AppTour'
 import { useAuth } from './lib/auth'
+import { useLivelySurfaces } from './lib/lively'
 import { syncLiteAccount } from './lib/liteMode'
 import { describeModel, useModelStatus } from './lib/useModelStatus'
 import { focusComposer } from './lib/nexusBus'
@@ -123,6 +124,7 @@ export function AppLayout({
   const { session, signOut } = useAuth()
   const model = describeModel(status, failed)
   const liteAccountId = session.user?.id ?? null
+  useLivelySurfaces()
 
   // Lite mode is saved per account, with the shared key before sign-in.
   useEffect(() => {

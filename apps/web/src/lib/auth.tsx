@@ -28,6 +28,7 @@ import {
   type AuthSession,
 } from './api'
 import { ACCOUNT_ROLES } from './roles'
+import { useLivelySurfaces } from './lively'
 import { resetModelStatus } from './useModelStatus'
 
 export type AuthContextValue = {
@@ -167,6 +168,7 @@ export function AuthPage({
       : null
   })
   const [busy, setBusy] = useState(false)
+  useLivelySurfaces()
 
   const title =
     mode === 'signin'

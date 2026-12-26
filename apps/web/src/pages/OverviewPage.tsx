@@ -338,7 +338,12 @@ function OverviewPage() {
         </div>
       </header>
 
-      <OverviewOrb pageRef={pageRef} resetTick={orbReset} slotRef={coreSlotRef} />
+      <OverviewOrb
+        onWake={() => navigate(pathname.startsWith('/demo') ? '/demo' : '/')}
+        pageRef={pageRef}
+        resetTick={orbReset}
+        slotRef={coreSlotRef}
+      />
 
       {loadError && (
         <p className="error-banner" role="alert">
