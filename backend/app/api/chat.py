@@ -636,6 +636,8 @@ def send_message(
                     timezone_name=zone.key,
                     clock=lambda: now,
                 )
+            from app.services.ultron_guard import UltronGuard
+
             toolbox = WebToolbox(
                 user_id=user.id,
                 conversation_id=conversation_id,
@@ -661,6 +663,7 @@ def send_message(
                 ),
                 money_guard=guard,
                 cost_approved=bool(payload.approve_cost),
+                ultron_guard=UltronGuard(str(store.path), user.id),
                 max_calls=(
                     max(
                         1,

@@ -1525,3 +1525,48 @@ a.button,
 .tool-state--unchecked {
   color: var(--haven-text-3);
 }
+
+/* Ultron guard: approval gate and browser wake word. Rounded, calm Haven. */
+.ultron-wake-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: end;
+  margin: 14px 0;
+}
+.ultron-wake-form label {
+  flex: 1 1 220px;
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--haven-text-2);
+}
+.ultron-wake-form input {
+  border-radius: 14px;
+  border: 1px solid var(--haven-line);
+  background: var(--haven-surface-2);
+  padding: 9px 12px;
+  color: var(--haven-text);
+}
+.ultron-approvals {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+}
+.ultron-approval {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+  align-items: center;
+  border-radius: 18px;
+  border: 1px solid var(--haven-line);
+  background: var(--haven-surface-2);
+  padding: 12px 14px;
+}
+.ultron-approval-actions {
+  display: flex;
+  gap: 8px;
+}

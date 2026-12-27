@@ -5943,6 +5943,35 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
     }
   }
 
+  if (resource === 'ultron') {
+    if (id === 'status' && method === 'GET') {
+      return {
+        wake_word: 'ultron',
+        wake_enabled: false,
+        pending_approvals: 0,
+        gate: {
+          enabled: true,
+          description: 'Risky actions wait for owner approval in the real app.',
+        },
+        screen_control: {
+          available: false,
+          note: 'Sample data only in demo mode.',
+        },
+      }
+    }
+    if (id === 'settings' && method === 'PUT') {
+      return {
+        ok: true,
+        message: 'Ultron settings are sample data in demo mode.',
+        wake_word: String(payload.wake_word ?? 'ultron').toLowerCase(),
+        wake_enabled: Boolean(payload.wake_enabled),
+      }
+    }
+    if (id === 'approvals' && !sub && method === 'GET') {
+      return { items: [], count: 0, pending: 0 }
+    }
+  }
+
   if (resource === 'best-self') {
     if (id === 'mode' && method === 'GET') return { enabled: demoBestSelfEnabled }
     if (id === 'mode' && method === 'PUT') {

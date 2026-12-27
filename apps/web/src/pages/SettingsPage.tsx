@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import PageHeaderIcon from '../components/PageHeaderIcon'
 import SettingsSections from '../components/SettingsSections'
+import UltronGuardPanel from '../components/UltronGuardPanel'
 import { settingsPage } from './destinations'
 
 /** Account settings that are real today. Keys and alerts keep their own pages. */
@@ -24,6 +25,8 @@ function SettingsPage() {
       </header>
 
       <SettingsSections />
+
+      <UltronGuardPanel />
 
       <section className="panel" aria-labelledby="other-controls">
         <div className="panel-head">

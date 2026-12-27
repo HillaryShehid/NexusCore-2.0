@@ -815,6 +815,11 @@ class ConnectorToolbox:
             )
         return offered
 
+    def is_risky(self, name: str) -> bool:
+        """True when this connector tool uses its own owner approval list."""
+        entry = self._tools.get(name)
+        return bool(entry and entry[1].get("risky"))
+
     def execute(self, name: str, arguments: dict[str, Any]):
         from app.services.web_tools import ToolResult
 

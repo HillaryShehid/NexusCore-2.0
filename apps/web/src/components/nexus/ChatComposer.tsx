@@ -12,6 +12,9 @@ type Props = {
   speaking: boolean
   voiceError: string | null
   speechNote: string | null
+  wakeWord: string
+  wakeEnabled: boolean
+  onToggleWake: () => void
   listening: boolean
   sending: boolean
   input: string
@@ -41,6 +44,9 @@ export default function ChatComposer({
   speaking,
   voiceError,
   speechNote,
+  wakeWord,
+  wakeEnabled,
+  onToggleWake,
   listening,
   sending,
   input,
@@ -190,6 +196,24 @@ export default function ChatComposer({
                 type="button"
               >
                 File
+              </button>
+              <button
+                aria-label={
+                  wakeEnabled
+                    ? `Turn off wake word ${wakeWord}`
+                    : `Turn on wake word ${wakeWord}`
+                }
+                className={`shrink-0 rounded-xl border px-2 py-2 text-[10px] transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                  wakeEnabled
+                    ? 'border-jade/50 bg-jade/15 text-jade'
+                    : 'border-line text-slate-400 hover:border-jade/30 hover:text-jade'
+                }`}
+                disabled={!speechRecognitionAvailable || sending || retryLeft > 0}
+                onClick={onToggleWake}
+                title={`Browser mic listens for “${wakeWord}”. Audio stays in the browser until the wake word is heard.`}
+                type="button"
+              >
+                {wakeEnabled ? 'Wake on' : 'Wake'}
               </button>
               <button
                 aria-label={listening ? 'Stop voice input' : 'Start voice input'}

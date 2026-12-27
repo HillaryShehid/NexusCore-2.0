@@ -6848,3 +6848,53 @@ export function saveComfySettings(
 export function checkComfyHealth(): Promise<GpuToolStatus> {
   return request<GpuToolStatus>('/api/tools/comfy/health', { method: 'POST' })
 }
+
+export type UltronStatus = {
+  wake_word: string
+  wake_enabled: boolean
+  pending_approvals: number
+  gate: { enabled: boolean; description: string }
+  screen_control: { available: boolean; note: string }
+}
+
+export type UltronApproval = {
+  id: string
+  tool: string
+  arguments: string
+  reason: string
+  status: string
+  created_at: string
+  decided_at: string
+  consumed_at: string
+}
+
+export function getUltronStatus(): Promise<UltronStatus> {
+  return request<UltronStatus>('/api/ultron/status')
+}
+
+export function saveUltronSettings(input: {
+  wake_word?: string
+  wake_enabled?: boolean
+}): Promise<{ ok: boolean; message: string; wake_word: string; wake_enabled: boolean }> {
+  return request('/api/ultron/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+}
+
+export function listUltronApprovals(status = 'pending'): Promise<{
+  items: UltronApproval[]
+  count: number
+  pending: number
+}> {
+  return request(`/api/ultron/approvals?status=${encodeURIComponent(status)}`)
+}
+
+export function approveUltronApproval(approvalId: string): Promise<{ ok: boolean; message: string; item: UltronApproval }> {
+  return request(`/api/ultron/approvals/${encodeURIComponent(approvalId)}/approve`, { method: 'POST' })
+}
+
+export function rejectUltronApproval(approvalId: string): Promise<{ ok: boolean; message: string; item: UltronApproval }> {
+  return request(`/api/ultron/approvals/${encodeURIComponent(approvalId)}/reject`, { method: 'POST' })
+}

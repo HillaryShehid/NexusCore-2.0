@@ -828,6 +828,7 @@ class WebToolbox:
         image_store: ImageStore | None = None,
         money_guard: Any | None = None,
         cost_approved: bool = False,
+        ultron_guard: Any | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self.user_id = user_id
@@ -839,6 +840,7 @@ class WebToolbox:
         self.connector_tools = connector_tools
         self.money_guard = money_guard
         self.cost_approved = bool(cost_approved)
+        self.ultron_guard = ultron_guard
         self.max_calls = max(1, int(max_calls))
         self.max_context_chars = max(200, int(max_context_chars))
         self.knowledge_context_chars = max(200, int(knowledge_context_chars))
@@ -1007,6 +1009,34 @@ class WebToolbox:
             return result
 
         self.calls_used += 1
+        managed_by_connector = bool(
+            self.connector_tools is not None
+            and self.connector_tools.has_tool(tool)
+            and getattr(self.connector_tools, "is_risky", lambda _name: False)(tool)
+        )
+        if self.ultron_guard is not None and not managed_by_connector:
+            gate = self.ultron_guard.check(tool, arguments)
+            if not gate.get("allowed"):
+                return self._finish(
+                    ToolResult(
+                        content=str(gate.get("message") or "Ultron guard asks the owner first."),
+                        ok=False,
+                        detail="ultron approval needed",
+                        status="pending_approval",
+                    ),
+                    tool=tool[:40] or "unknown",
+                    query=_clean_text(
+                        str(
+                            arguments.get("query")
+                            or arguments.get("url")
+                            or arguments.get("prompt")
+                            or arguments.get("text")
+                            or "risky action"
+                        ),
+                        MAX_QUERY_CHARS,
+                    ),
+                    started=started,
+                )
         if self.connector_tools is not None and self.connector_tools.has_tool(tool):
             outcome = self.connector_tools.execute(tool, arguments)
             return self._finish(

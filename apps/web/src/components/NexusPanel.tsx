@@ -14,6 +14,8 @@ import {
   getBestSelfMode,
   getConversation,
   getGreeting,
+  getUltronStatus,
+  saveUltronSettings,
   getMemorySettings,
   getServerClock,
   isDemoMode,
@@ -204,6 +206,17 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
   const [listening, setListening] = useState(false)
   const [speaking, setSpeaking] = useState(false)
   const [voiceError, setVoiceError] = useState<string | null>(null)
+  const [wakeWord, setWakeWord] = useState(
+    () => readStored('nexus.ultron.wakeWord') || 'ultron',
+  )
+  const [wakeOn, setWakeOn] = useState(false)
+  const wakeWordRef = useRef(wakeWord)
+  const wakeRecognition = useRef<SpeechRecognitionLike | null>(null)
+  const wakeShouldListen = useRef(false)
+  const wakeHeard = useRef('')
+  useEffect(() => {
+    wakeWordRef.current = wakeWord
+  }, [wakeWord])
   // The page-only effect below consumes the pending ask, so StrictMode's double
   // effect run cannot send the same question twice.
   const [queuedAsk, setQueuedAsk] = useState<string | null>(null)
@@ -625,10 +638,33 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
     }
   }, [isPage])
 
+  // Read the saved Ultron wake word; never start the mic without a click.
+  useEffect(() => {
+    if (demo) return
+    let cancelled = false
+    getUltronStatus()
+      .then((status) => {
+        if (cancelled) return
+        const word = status.wake_word || 'ultron'
+        setWakeWord(word)
+        wakeWordRef.current = word
+        writeStored('nexus.ultron.wakeWord', word)
+      })
+      .catch(() => {
+        // Keep the default wake word if the setting cannot be read.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [demo])
+
   // Never leave the mic or a spoken reply running after the panel unmounts.
   useEffect(() => {
     return () => {
       ignoreTranscript.current = true
+      wakeShouldListen.current = false
+      wakeRecognition.current?.abort()
+      wakeRecognition.current = null
       recognition.current?.abort()
       if (speech.synthesis) {
         window.speechSynthesis?.cancel()
@@ -804,6 +840,114 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
       cancelListening()
     }
     setOpen(!open)
+  }
+
+  function beginWakeRecognition() {
+    if (!wakeShouldListen.current || !speech.recognition) return
+    if (wakeRecognition.current) {
+      try {
+        wakeRecognition.current.abort()
+      } catch {
+        // Already stopped.
+      }
+      wakeRecognition.current = null
+    }
+    const instance = createSpeechRecognition()
+    if (!instance) return
+    wakeHeard.current = ''
+    instance.continuous = true
+    instance.interimResults = true
+    instance.lang = navigator.language || 'en-US'
+    instance.onresult = (event) => {
+      let heard = ''
+      for (let index = 0; index < event.results.length; index += 1) {
+        heard += ` ${event.results[index][0].transcript}`
+      }
+      wakeHeard.current = heard.trim()
+      const word = wakeWordRef.current.toLowerCase()
+      const lower = wakeHeard.current.toLowerCase()
+      const at = lower.indexOf(word)
+      if (at < 0) return
+      const rest = wakeHeard.current
+        .slice(at + word.length)
+        .replace(/^[\s,.:;!?-]+/, '')
+        .trim()
+      wakeShouldListen.current = false
+      wakeHeard.current = ''
+      try {
+        instance.abort()
+      } catch {
+        // Already stopped.
+      }
+      wakeRecognition.current = null
+      setWakeOn(false)
+      writeStored('nexus.ultron.wakeEnabled', '0')
+      if (rest.length > 1) {
+        setInput(rest)
+        void deliver(
+          rest,
+          image,
+          true,
+          false,
+          documentData && documentName
+            ? { data: documentData, name: documentName, mime: documentMime }
+            : null,
+        )
+      } else {
+        window.setTimeout(() => startListening(), 150)
+      }
+    }
+    instance.onerror = (event) => {
+      if (event.error === 'aborted') return
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+        wakeShouldListen.current = false
+        wakeRecognition.current = null
+        setWakeOn(false)
+        setVoiceError('Microphone permission was blocked.')
+      }
+    }
+    instance.onend = () => {
+      if (wakeRecognition.current === instance) wakeRecognition.current = null
+      if (!wakeShouldListen.current) return
+      window.setTimeout(() => beginWakeRecognition(), 500)
+    }
+    wakeRecognition.current = instance
+    try {
+      instance.start()
+    } catch {
+      // The next onend or click will try again.
+    }
+  }
+
+  function startWake() {
+    if (!speech.recognition) {
+      setVoiceError('Voice input is not supported in this browser.')
+      return
+    }
+    if (listening) stopListening()
+    stopSpeaking()
+    setVoiceError(null)
+    wakeShouldListen.current = true
+    setWakeOn(true)
+    writeStored('nexus.ultron.wakeEnabled', '1')
+    void saveUltronSettings({ wake_enabled: true }).catch(() => {})
+    beginWakeRecognition()
+  }
+
+  function stopWake() {
+    wakeShouldListen.current = false
+    setWakeOn(false)
+    writeStored('nexus.ultron.wakeEnabled', '0')
+    void saveUltronSettings({ wake_enabled: false }).catch(() => {})
+    const instance = wakeRecognition.current
+    wakeRecognition.current = null
+    if (instance) {
+      try {
+        instance.abort()
+      } catch {
+        // Already stopped.
+      }
+    }
   }
 
   function startListening() {
@@ -1336,6 +1480,9 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
             speechNote={speechNote}
             speechRecognitionAvailable={Boolean(speech.recognition)}
             voiceError={voiceError}
+            wakeEnabled={wakeOn}
+            wakeWord={wakeWord}
+            onToggleWake={() => (wakeOn ? stopWake() : startWake())}
           />
         </>
       ) : view === 'memory' ? (
