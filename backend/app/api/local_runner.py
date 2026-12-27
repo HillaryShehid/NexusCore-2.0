@@ -133,19 +133,31 @@ def get_status(
             "SELECT COUNT(*) AS total FROM organizer_runs WHERE user_id = ?", (user.id,)
         ).fetchone()
     counts = {str(row["status"]): int(row["total"]) for row in jobs}
+    last_seen = str(token_row["last_seen_at"] or "") if token_row is not None else ""
+    online = False
+    if last_seen:
+        try:
+            seen = datetime.fromisoformat(last_seen.replace("Z", "+00:00"))
+            if seen.tzinfo is None:
+                seen = seen.replace(tzinfo=timezone.utc)
+            online = (datetime.now(timezone.utc) - seen).total_seconds() <= 120
+        except ValueError:
+            online = False
     return {
         "paired": token_row is not None,
+        "online": online,
+        "state": "online" if online else ("offline" if token_row is not None else "not_paired"),
         "token_created_at": (token_row["created_at"] if token_row is not None else ""),
-        "last_seen_at": (token_row["last_seen_at"] if token_row is not None else ""),
+        "last_seen_at": last_seen,
         "job_counts": counts,
         "organizer_runs": int(runs["total"] if runs is not None else 0),
         "organizer": _get_config(path, user.id),
         "limits": (
             "The local runner runs on your machine, not on this server. It needs Python 3.11+ "
             "and network access to this backend. Reel workflows also need FFmpeg, ffprobe, "
-            "Node 22+, edge-tts and faster-whisper installed on that machine. A local model "
-            "step would need a GGUF model file and llama-cpp-python; these workflows do not "
-            "need a model file."
+            "Node 22+, edge-tts and faster-whisper on that machine. An agent workflow needs "
+            "a GGUF model file and llama-cpp-python on that machine; without them the agent "
+            "workflow fails honestly and Nexus never pretends a local model exists."
         ),
     }
 
@@ -206,10 +218,10 @@ def create_workflow(
 ) -> dict:
     response.headers["Cache-Control"] = "no-store"
     kind = _raw(payload.kind, 40).lower() or "organize"
-    if kind not in {"organize", "reel"}:
+    if kind not in {"organize", "reel", "agent"}:
         raise HTTPException(
             status_code=422,
-            detail="Workflow kind must be 'organize' (auto-organizer) or 'reel' (existing local reel runner).",
+            detail="Workflow kind must be 'organize', 'reel' or 'agent' (a local model run on your machine).",
         )
     clean_payload = payload.payload if isinstance(payload.payload, dict) else {}
     if kind == "reel":
@@ -218,6 +230,11 @@ def create_workflow(
                 status_code=422,
                 detail="A reel workflow needs spec_path and out_folder on your machine.",
             )
+    if kind == "agent" and not _raw(clean_payload.get("prompt"), 1200):
+        raise HTTPException(
+            status_code=422,
+            detail="An agent workflow needs a prompt for your local model.",
+        )
     path = _database_path(request)
     initialize(path)
     job_id = uuid4().hex

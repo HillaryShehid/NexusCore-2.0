@@ -102,6 +102,35 @@ def _run_reel(payload: dict, *, reel_script: Path) -> dict:
 
 
 
+def _run_local_agent(payload: dict) -> dict:
+    """Run one prompt on this machine with a real local GGUF model only."""
+    model_path = str(payload.get("model_path") or os.environ.get("NEXUS_LOCAL_MODEL") or "").strip()
+    prompt = " ".join(str(payload.get("prompt") or "").split())[:1200]
+    if not prompt:
+        raise RuntimeError("An agent workflow needs a prompt.")
+    if not model_path:
+        raise RuntimeError(
+            "No local model path is set. Put a GGUF file on this machine and set model_path; "
+            "this runner does not pretend a local model exists."
+        )
+    if not Path(model_path).is_file():
+        raise RuntimeError(f"No local model file was found at {model_path}. Nothing ran.")
+    try:
+        from llama_cpp import Llama  # type: ignore
+    except ImportError as exc:
+        raise RuntimeError(
+            "llama-cpp-python is not installed on this machine. Install it to run local agent workflows; nothing ran."
+        ) from exc
+    llm = Llama(model_path=model_path, n_ctx=min(4096, int(payload.get("n_ctx") or 2048)), verbose=False)
+    answer = llm(prompt, max_tokens=min(512, int(payload.get("max_tokens") or 256)), temperature=0.2)
+    text = ""
+    try:
+        text = str(answer["choices"][0]["text"]).strip()
+    except (KeyError, IndexError, TypeError):
+        text = str(answer).strip()
+    return {"model_path": model_path, "prompt": prompt, "answer": text}
+
+
 def _mcp_stdio(payload: dict, *, mode: str) -> dict:
     """Talk MCP over stdio to a local server with a clean env and a hard timeout."""
     command = str(payload.get("command") or "").strip()
@@ -223,6 +252,17 @@ def _handle_job(api: str, token: str, job: dict, organizer: dict, *, dry_run: bo
                 },
             )
             print(f"  Reel runner finished with code {reel_result.get('returncode')}.")
+        elif kind == "agent":
+            agent_result = _run_local_agent(job.get("payload") or {})
+            result["agent"] = agent_result
+            _request(
+                api,
+                f"/api/local-runner/runner/jobs/{job['id']}/complete",
+                token,
+                method="POST",
+                body={"status": "done", "result": result, "error": ""},
+            )
+            print("  Local agent workflow finished on this machine.")
         elif kind in {"mcp_test", "mcp_call"}:
             payload = job.get("payload") or {}
             mcp_result = _mcp_stdio(payload, mode="test" if kind == "mcp_test" else "call")

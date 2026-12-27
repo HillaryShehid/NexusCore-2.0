@@ -2,7 +2,10 @@ import { useCallback, useEffect, useState } from 'react'
 import {
   ApiError,
   buildLocalAiDataset,
+  createLocalRunnerWorkflow,
   getLocalAiSettings,
+  getLocalRunnerStatus,
+  listLocalRunnerWorkflows,
   promoteLocalAi,
   revertLocalAi,
   saveLocalAiSettings,
@@ -10,6 +13,8 @@ import {
   type LocalAiEvalRun,
   type LocalAiSettings,
   type LocalAiTask,
+  type LocalRunnerJob,
+  type LocalRunnerStatus,
 } from '../lib/api'
 import { useLiteMode } from '../lib/liteMode'
 import '../styles/41-local-ai.css'
@@ -194,6 +199,13 @@ export default function LocalAiPanel() {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [pathDraft, setPathDraft] = useState('')
+  const [runner, setRunner] = useState<LocalRunnerStatus | null>(null)
+  const [runnerJobs, setRunnerJobs] = useState<LocalRunnerJob[]>([])
+  const [runnerPrompt, setRunnerPrompt] = useState('')
+  const [runnerModelPath, setRunnerModelPath] = useState('')
+  const [runnerBusy, setRunnerBusy] = useState(false)
+  const [runnerError, setRunnerError] = useState<string | null>(null)
+  const [runnerNotice, setRunnerNotice] = useState<string | null>(null)
 
   const reload = useCallback(async () => {
     const next = await getLocalAiSettings()
@@ -201,6 +213,51 @@ export default function LocalAiPanel() {
     setUnavailable(false)
     return next
   }, [])
+
+  const refreshRunner = useCallback(async () => {
+    try {
+      const [status, listed] = await Promise.all([
+        getLocalRunnerStatus(),
+        listLocalRunnerWorkflows(),
+      ])
+      setRunner(status)
+      setRunnerJobs((listed.items ?? []).filter((job) => job.kind === 'agent').slice(0, 5))
+      setRunnerError(null)
+    } catch (cause) {
+      setRunner(null)
+      setRunnerJobs([])
+      setRunnerError(message(cause, 'Could not read the local runner state.'))
+    }
+  }, [])
+
+  useEffect(() => {
+    void refreshRunner()
+  }, [refreshRunner])
+
+  async function queueAgentWorkflow() {
+    if (runnerBusy || !runnerPrompt.trim()) return
+    setRunnerBusy(true)
+    setRunnerError(null)
+    setRunnerNotice(null)
+    try {
+      const created = await createLocalRunnerWorkflow({
+        title: `Local agent: ${runnerPrompt.trim().slice(0, 80)}`,
+        kind: 'agent',
+        payload: { prompt: runnerPrompt.trim(), model_path: runnerModelPath.trim() },
+      })
+      setRunnerNotice(
+        runner?.online
+          ? `Queued agent workflow ${created.id}. Your online runner will claim it.`
+          : `Queued agent workflow ${created.id}. Your machine is offline, so it waits until the runner is online.`,
+      )
+      setRunnerPrompt('')
+      await refreshRunner()
+    } catch (cause) {
+      setRunnerError(message(cause, 'Could not queue the agent workflow.'))
+    } finally {
+      setRunnerBusy(false)
+    }
+  }
 
   useEffect(() => {
     let active = true
@@ -634,6 +691,95 @@ export default function LocalAiPanel() {
               chat; NexusRoute keeps open chat, and any local error falls back to
               NexusRoute with one run-log line.
             </p>
+          </section>
+
+          <section aria-labelledby="local-ai-runner-title" className="local-ai-block">
+            <div className="local-ai-block-head">
+              <div>
+                <h3 id="local-ai-runner-title">Run an agent workflow on your machine</h3>
+                <p className="panel-note">
+                  The existing local runner can claim an agent workflow when your machine is
+                  online. Nexus never runs your local model in the cloud and never pretends a
+                  local model exists.
+                </p>
+              </div>
+              <span className="panel-tag">
+                {!runner
+                  ? 'Runner state unknown'
+                  : runner.online
+                    ? 'Runner online'
+                    : runner.paired
+                      ? 'Runner offline'
+                      : 'Runner not paired'}
+              </span>
+            </div>
+            <p className="panel-note">
+              {!runner
+                ? runnerError || 'Could not read the local runner state.'
+                : runner.online
+                  ? `Your runner checked in ${when(runner.last_seen_at)}. An agent workflow will be claimed shortly.`
+                  : runner.paired
+                    ? `Your machine has not checked in recently (last seen ${when(runner.last_seen_at)}). Queued workflows wait until it is online; nothing runs in the cloud.`
+                    : 'No runner token is paired yet. Open Local runner to pair your machine.'}
+            </p>
+            <div className="local-ai-path-row">
+              <label htmlFor="local-ai-agent-prompt">Agent prompt</label>
+              <div className="local-ai-path-controls">
+                <input
+                  disabled={runnerBusy}
+                  id="local-ai-agent-prompt"
+                  onChange={(event) => setRunnerPrompt(event.target.value)}
+                  placeholder="Summarize today's customer notes"
+                  type="text"
+                  value={runnerPrompt}
+                />
+                <button
+                  className="button button-quiet jobs-small-button"
+                  disabled={runnerBusy || !runnerPrompt.trim()}
+                  onClick={() => void queueAgentWorkflow()}
+                  type="button"
+                >
+                  {runnerBusy ? 'Queuing…' : 'Queue agent workflow'}
+                </button>
+              </div>
+            </div>
+            <div className="local-ai-path-row">
+              <label htmlFor="local-ai-agent-model">Local model file on your machine (optional)</label>
+              <div className="local-ai-path-controls">
+                <input
+                  disabled={runnerBusy}
+                  id="local-ai-agent-model"
+                  onChange={(event) => setRunnerModelPath(event.target.value)}
+                  placeholder="C:\\models\\nexus_local_model.gguf"
+                  type="text"
+                  value={runnerModelPath}
+                />
+              </div>
+              <p className="local-ai-path-state">
+                The runner needs a real GGUF file and llama-cpp-python on your machine. Without
+                them the workflow fails honestly; it does not fake an answer. Setup lives on{' '}
+                <a href="/local-runner">Local runner</a>.
+              </p>
+            </div>
+            {runnerNotice && (
+              <p className="panel-note" role="status">
+                {runnerNotice}
+              </p>
+            )}
+            {runnerError && (
+              <p className="panel-note" role="alert">
+                {runnerError}
+              </p>
+            )}
+            {runnerJobs.length > 0 && (
+              <ul className="plain-list">
+                {runnerJobs.map((job) => (
+                  <li key={job.id}>
+                    <strong>{job.title}</strong> · {job.status} · {when(job.created_at)}
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
         </>
       )}

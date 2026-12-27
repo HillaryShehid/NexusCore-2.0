@@ -3371,6 +3371,8 @@ export type LocalRunnerJob = {
 }
 export type LocalRunnerStatus = {
   paired: boolean
+  online: boolean
+  state: 'online' | 'offline' | 'not_paired' | string
   token_created_at: string
   last_seen_at: string
   job_counts: Record<string, number>
