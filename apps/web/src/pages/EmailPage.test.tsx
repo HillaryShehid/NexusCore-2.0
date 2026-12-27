@@ -299,7 +299,7 @@ function installFetch(initial: Partial<State> = {}) {
     }
     if (url === '/api/email/settings/test' && method === 'POST') {
       if (state.testError) {
-        return jsonResponse({ detail: state.testError }, 502)
+        return jsonResponse({ detail: state.testError }, 500)
       }
       return jsonResponse({
         ok: true,

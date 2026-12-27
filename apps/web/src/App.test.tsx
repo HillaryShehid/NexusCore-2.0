@@ -844,7 +844,7 @@ describe('NexusCore navigation', () => {
       />,
     )
 
-    expect(await screen.findByText('Your account')).toBeInTheDocument()
+    expect((await screen.findAllByText('Your account')).length).toBeGreaterThan(0)
     expect(
       screen.queryByRole('heading', { name: 'Owner view' }),
     ).not.toBeInTheDocument()
@@ -863,11 +863,11 @@ describe('NexusCore navigation', () => {
 })
 
 describe('New shell: chat home, command palette and bento', () => {
-  it('opens Chat as home with the composer and keeps Overview at /overview', async () => {
+  it('opens Home with the Ask Nexus composer and keeps the full chat at /chat', async () => {
     await renderWithRouter('/')
 
     expect(screen.getByRole('heading', { name: /hilal/i })).toBeInTheDocument()
-    expect(screen.getByLabelText('Message Nexus')).toBeInTheDocument()
+    expect(screen.getByLabelText('Ask Nexus')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Open command palette' })).toBeInTheDocument()
     expect(screen.queryByText('Calls today')).not.toBeInTheDocument()
 
@@ -882,6 +882,14 @@ describe('New shell: chat home, command palette and bento', () => {
     expect(await screen.findByText('Calls today')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: /hilal/i })).toBeInTheDocument()
     expect(screen.getByText('Money in')).toBeInTheDocument()
+
+  })
+
+  it('shows the full chat at /chat with the composer', async () => {
+    await renderWithRouter('/chat')
+
+    expect(await screen.findByRole('heading', { name: /hilal/i })).toBeInTheDocument()
+    expect(screen.getByLabelText('Message Nexus')).toBeInTheDocument()
   })
 
   it('opens the command palette with Ctrl/Cmd+K and jumps to a page', async () => {
@@ -993,7 +1001,7 @@ describe('New shell: chat home, command palette and bento', () => {
     expect(
       await screen.findByRole('heading', { name: /hilal/i }),
     ).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe('/')
+    expect(router.state.location.pathname).toBe('/chat')
     expect(screen.getByLabelText('Message Nexus')).toHaveValue('')
   })
 })
@@ -1401,7 +1409,7 @@ describe('Account timezone and web tool log', () => {
     })
     vi.stubGlobal('fetch', fetchMock)
 
-    await renderWithRouter('/')
+    await renderWithRouter('/chat')
 
     const dateLine = await waitFor(() => {
       const line = document.querySelector('.nx-chat-date')

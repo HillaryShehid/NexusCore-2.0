@@ -5,6 +5,21 @@ import type { BuiltSite, BuiltSiteSummary } from '../lib/api'
 
 const reviewCaptureMock = vi.fn()
 
+vi.mock('../lib/auth', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/auth')>()
+  return {
+    ...actual,
+    useAuth: () => ({
+      session: {
+        auth_required: false,
+        local: true,
+        setup_required: false,
+        user: { id: 'owner', display_name: 'Hilal', local: true, is_admin: true },
+      },
+    }),
+  }
+})
+
 vi.mock('../lib/siteReview', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/siteReview')>()
   return {
@@ -66,6 +81,8 @@ function makeSite(overrides: Partial<BuiltSite> = {}): BuiltSite {
     provider: 'groq',
     status: 'ready',
     error: null,
+    owner_approved: true,
+    owner_approved_at: stamp,
     published: false,
     slug: null,
     published_at: null,
@@ -85,6 +102,8 @@ function summaryOf(site: BuiltSite): BuiltSiteSummary {
     model: site.model,
     provider: site.provider,
     kind: site.kind ?? 'site',
+    owner_approved: site.owner_approved ?? true,
+    owner_approved_at: site.owner_approved_at ?? null,
     published: site.published,
     slug: site.slug,
     published_at: site.published_at,

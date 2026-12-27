@@ -5812,6 +5812,97 @@ function handleDemoReels(method: string, rest: string[], payload: Payload): unkn
   fail(`Demo mode does not include ${method} /client-addons/reels/${rest.join('/')}. Nothing was sent to a server.`)
 }
 
+const DEMO_WORK_LEVELS = [
+  { key: 'ultra', label: 'Ultra lightweight', tool_calls: 1, agents: 1, retries: 0, reasoning: 'minimal', model_tier: 'fast', note: 'Fast free models first, one tool call, no retries, one agent.' },
+  { key: 'light', label: 'Light', tool_calls: 2, agents: 1, retries: 0, reasoning: 'low', model_tier: 'fast', note: 'Free models first, two tool calls, no retries, one agent.' },
+  { key: 'normal', label: 'Normal', tool_calls: 4, agents: 2, retries: 1, reasoning: 'medium', model_tier: 'balanced', note: 'Balanced model choice, four tool calls, one retry, up to two agents.' },
+  { key: 'high', label: 'High', tool_calls: 6, agents: 3, retries: 2, reasoning: 'high', model_tier: 'strong', note: 'Strong models preferred, six tool calls, two retries, up to three agents.' },
+  { key: 'max', label: 'Max', tool_calls: 8, agents: 4, retries: 3, reasoning: 'high', model_tier: 'strong', note: 'Strong models, eight tool calls, three retries, up to four agents.' },
+]
+let demoWorkLevel = 'normal'
+let demoMoneyCapCents = 500
+let demoPeopleCap = 20
+let demoBestSelfEnabled = false
+
+function demoDialState() {
+  const work = DEMO_WORK_LEVELS.find((item) => item.key === demoWorkLevel) ?? DEMO_WORK_LEVELS[2]
+  return {
+    work_level: work.key,
+    work,
+    work_levels: DEMO_WORK_LEVELS,
+    money_cap_cents: demoMoneyCapCents,
+    money_cap_usd: Math.round(demoMoneyCapCents) / 100,
+    people_cap: demoPeopleCap,
+    updated_at: nowIso(),
+  }
+}
+
+function demoHomeSummary() {
+  const stamp = nowIso()
+  const stat = (label: string, value: number, note: string) => ({
+    key: label.toLowerCase().replace(/\s+/g, '_'),
+    label,
+    value,
+    display: String(value),
+    delta: { value: 0, percent: 0, direction: 'up' as const },
+    delta_note: note,
+    has_data: true,
+    spark: [],
+  })
+  return {
+    greeting: 'Good day, Maya',
+    brief: `Willow & Stone Coffee is waiting on the wholesale quote, and ${state.reminders.length} sample reminders are lined up.`,
+    generated_at: stamp,
+    hero: stat('Nexus jobs done', 23, 'sample'),
+    side: [
+      stat('Sites built', state.builtSites.length, 'sample'),
+      stat('Chats answered', state.conversations.length, 'sample'),
+      stat('Reminders sent', state.reminders.length, 'sample'),
+    ],
+    how: [
+      { stat: 'Fast and free', value: 18, line: 'Free keyless routes answered most requests.' },
+      { stat: 'Balanced', value: 5, line: 'A connected key answered the rest.' },
+    ],
+    activity: [
+      { date: stamp.slice(0, 10), description: 'Willow & Stone wholesale site draft saved', outcome: 'Saved', status: 'ok' },
+    ],
+    agents_running: 1,
+    pending_approvals: 0,
+    conversations: state.conversations.slice(0, 3).map((item) => ({
+      id: item.id,
+      title: item.title,
+      updated_at: item.updated_at,
+    })),
+  }
+}
+
+const DEMO_DESIGN_SKILL = {
+  brand: {
+    name: 'Haven',
+    palette: {
+      background: '#1b1d19',
+      surface: '#2c3028',
+      text: '#ece7db',
+      accent: '#3cc4b4',
+      mint: '#7ee8d0',
+      lime: '#d9f99d',
+      peach: '#ffb27a',
+    },
+    rules: [
+      'Rounded shapes and calm frosted panels.',
+      'One accent action per screen, no loud gradient effects.',
+      'Readable body text with clear spacing on phone and desktop.',
+    ],
+  },
+  motion: [
+    { id: 'soft-reveal', name: 'Soft reveal', css: 'opacity: 0 -> 1 with 12px rise' },
+  ],
+  blocks: [
+    { id: 'hero', name: 'Hero with clear action', html: '<section><h1>Title</h1><p>One clear sentence.</p></section>' },
+  ],
+  browser: { available: false, reason: 'Sample data only in demo mode.' },
+}
+
 function handle(method: string, parts: string[], query: URLSearchParams, payload: Payload): unknown {
   if (parts[0] !== 'api') {
     fail(`Demo mode does not handle ${method} /${parts.join('/')}. Nothing was sent to a server.`)
@@ -5820,6 +5911,66 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
   const id = parts[2]
   const sub = parts[3]
   const subId = parts[4]
+
+  if (resource === 'home' && id === 'summary' && method === 'GET') {
+    return demoHomeSummary()
+  }
+
+  if (resource === 'music' && id === 'status' && method === 'GET') {
+    return {
+      configured: false,
+      connected: false,
+      display_name: '',
+      redirect_uri: 'http://localhost:3000/api/music/callback',
+      track: null,
+      error: '',
+    }
+  }
+
+  if (resource === 'dials') {
+    if (method === 'GET') return { dials: demoDialState() }
+    if (method === 'PATCH') {
+      if (typeof payload.work_level === 'string' && DEMO_WORK_LEVELS.some((item) => item.key === payload.work_level)) {
+        demoWorkLevel = payload.work_level
+      }
+      if (typeof payload.money_cap_usd === 'number') {
+        demoMoneyCapCents = Math.max(0, Math.min(100000, Math.round(payload.money_cap_usd * 100)))
+      }
+      if (typeof payload.people_cap === 'number') {
+        demoPeopleCap = Math.max(0, Math.min(500, Math.round(payload.people_cap)))
+      }
+      return { dials: demoDialState() }
+    }
+  }
+
+  if (resource === 'best-self') {
+    if (id === 'mode' && method === 'GET') return { enabled: demoBestSelfEnabled }
+    if (id === 'mode' && method === 'PUT') {
+      demoBestSelfEnabled = payload.enabled === true
+      return { enabled: demoBestSelfEnabled }
+    }
+    if (id === 'goals' && !sub && method === 'GET') return { items: [], count: 0 }
+    if (id === 'goals' && sub && method === 'GET') notFound('best self goal')
+  }
+
+  if (resource === 'design-skill') {
+    if (!id && method === 'GET') return DEMO_DESIGN_SKILL
+    if (id === 'check' && method === 'POST') {
+      return {
+        browser_available: false,
+        browser_reason: 'Sample data only in demo mode.',
+        initial_issues: [],
+        rounds: [],
+        fixes_applied: [],
+        remaining: [],
+        passed: true,
+        screenshots: [],
+        changed: false,
+        fixed_html: null,
+        site_id: String(payload.site_id ?? ''),
+      }
+    }
+  }
 
   if (resource === 'auth') {
     if (id === 'session' && method === 'GET') {

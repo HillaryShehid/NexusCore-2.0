@@ -218,7 +218,7 @@ describe('Nexus panel', () => {
       vi.fn((input: RequestInfo | URL) => {
         const path = String(input)
         if (path === '/api/chat') {
-          return Promise.resolve(jsonResponse({ detail: 'No vision key in the pool.' }, 502))
+          return Promise.resolve(jsonResponse({ detail: 'No vision key in the pool.' }, 500))
         }
         if (path === '/api/memories' || path === '/api/greeting') {
           return Promise.resolve(jsonResponse([]))

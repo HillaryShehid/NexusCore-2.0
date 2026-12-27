@@ -119,13 +119,13 @@ describe('lazy routes', () => {
   it('keeps the chat home eager and every other workspace destination lazy', () => {
     const typeOf = (route: (typeof workspaceRoutes)[number]) =>
       (route.element as { type?: unknown } | null | undefined)?.type
-    const chat = workspaceRoutes.find((route) => route.index)
+    const chat = workspaceRoutes.find((route) => route.path === 'chat')
     expect(chat).toBeDefined()
     expect(typeof typeOf(chat!)).toBe('function')
 
-    const nonChat = workspaceRoutes.filter((route) => route.path)
-    expect(nonChat.length).toBeGreaterThanOrEqual(19)
-    for (const route of nonChat) {
+    const otherRoutes = workspaceRoutes.filter((route) => route.path !== 'chat')
+    expect(otherRoutes.length).toBeGreaterThanOrEqual(19)
+    for (const route of otherRoutes) {
       const type = typeOf(route) as { $$typeof?: symbol } | undefined
       expect(String(type?.$$typeof)).toContain('react.lazy')
     }

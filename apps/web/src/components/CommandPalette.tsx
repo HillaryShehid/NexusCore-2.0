@@ -66,7 +66,7 @@ export default function CommandPalette({ open, onClose, basePath = '' }: Props) 
         run: () => {
           onClose()
           requestNewChat()
-          go('/')
+          go('/chat')
         },
       },
       {
@@ -139,7 +139,7 @@ export default function CommandPalette({ open, onClose, basePath = '' }: Props) 
             (location.pathname === basePath || location.pathname.startsWith(`${basePath}/`))
               ? location.pathname.slice(basePath.length) || '/'
               : location.pathname
-          if (localPath !== '/') go('/')
+          if (localPath !== '/chat') go('/chat')
         },
       }
     : null

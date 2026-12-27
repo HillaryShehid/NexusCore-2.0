@@ -309,20 +309,20 @@ describe('public landing, login and protected routes', () => {
     expect(screen.queryByRole('link', { name: 'Try the demo' })).not.toBeInTheDocument()
   })
 
-  it('keeps a signed-in visitor on the chat home at /', async () => {
+  it('keeps a signed-in visitor on the home overview at /', async () => {
     installFetch(signedInSession)
     renderAt('/')
 
     expect(
       await screen.findByRole('navigation', { name: 'Primary navigation' }),
     ).toBeInTheDocument()
-    expect(await screen.findByLabelText('Message Nexus')).toBeInTheDocument()
     expect(
       screen.queryByRole('heading', { name: /your work,\s*in one place/i }),
     ).not.toBeInTheDocument()
     const skip = screen.getByRole('link', { name: 'Skip to content' })
     expect(skip).toHaveAttribute('href', '#main')
     expect(screen.getByRole('main')).toHaveAttribute('id', 'main')
+    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     const focusable = document.querySelectorAll(
       'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
@@ -330,11 +330,21 @@ describe('public landing, login and protected routes', () => {
     expect(focusable[0]).toBe(skip)
   })
 
-  it('sends a signed-in visitor away from /login to the chat home', async () => {
+  it('shows the full chat composer at /chat for a signed-in visitor', async () => {
+    installFetch(signedInSession)
+    const { router } = renderAt('/chat')
+
+    expect(await screen.findByLabelText('Message Nexus')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/chat')
+  })
+
+  it('sends a signed-in visitor away from /login to the home overview', async () => {
     installFetch(signedInSession)
     const { router } = renderAt('/login')
 
-    expect(await screen.findByLabelText('Message Nexus')).toBeInTheDocument()
+    expect(
+      await screen.findByRole('navigation', { name: 'Primary navigation' }),
+    ).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/')
   })
 

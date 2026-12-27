@@ -207,7 +207,7 @@ describe('public /demo route', () => {
   ])('renders bundled sample data at %s without a network call', async (path, expected) => {
     renderAt(path)
 
-    expect(await screen.findByText(expected)).toBeInTheDocument()
+    expect((await screen.findAllByText(expected)).length).toBeGreaterThan(0)
     expect(screen.getByText('Demo — sample data')).toBeInTheDocument()
     expect(screen.queryAllByRole('alert')).toHaveLength(0)
     expect(screen.queryByText(/Demo mode does not include/)).not.toBeInTheDocument()
