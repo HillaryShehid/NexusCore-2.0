@@ -156,6 +156,14 @@ export const finderPage: PageDef = {
   description: 'One search over your conversations, notes, goals, specs and payments.',
 }
 
+export const localRunnerPage: PageDef = {
+  label: 'Local runner',
+  path: '/local-runner',
+  icon: 'server',
+  description:
+    'Pair your machine, queue real local workflows and make the auto-organizer file new files into folders you pick.',
+}
+
 export const pluginsPage: PageDef = {
   label: 'Plugins',
   path: '/plugins',
@@ -236,6 +244,7 @@ export const railGroups: { label: string; items: PageDef[] }[] = [
       memoryBrainPage,
       studyPage,
       pluginsPage,
+      localRunnerPage,
       personalPage,
       pasteBinPage,
       finderPage,
@@ -269,6 +278,7 @@ export const livePages: PageDef[] = [
   memoryBrainPage,
   studyPage,
   pluginsPage,
+  localRunnerPage,
   pasteBinPage,
   finderPage,
   settingsPage,
@@ -311,6 +321,7 @@ export const moreGroups: { label: string; items: PageDef[] }[] = [
       memoryBrainPage,
       studyPage,
       pluginsPage,
+      localRunnerPage,
       personalPage,
       pasteBinPage,
       finderPage,

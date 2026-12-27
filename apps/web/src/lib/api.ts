@@ -3295,6 +3295,90 @@ export function unlinkPhoneNumber(): Promise<PhoneBotStatus> {
   return request<PhoneBotStatus>('/api/phone-bot/link', { method: 'DELETE' })
 }
 
+export type OrganizerRule = {
+  name: string
+  destination: string
+  extensions: string[]
+  keywords: string[]
+}
+export type OrganizerConfig = {
+  source_folder: string
+  fallback_destination: string
+  rules: OrganizerRule[]
+  updated_at?: string
+}
+export type LocalRunnerJob = {
+  id: string
+  title: string
+  kind: string
+  status: string
+  payload: Record<string, unknown>
+  result: Record<string, unknown>
+  error: string
+  created_at: string
+  updated_at: string
+  started_at: string | null
+  finished_at: string | null
+}
+export type LocalRunnerStatus = {
+  paired: boolean
+  token_created_at: string
+  last_seen_at: string
+  job_counts: Record<string, number>
+  organizer_runs: number
+  organizer: OrganizerConfig
+  limits: string
+}
+
+export function getLocalRunnerStatus(): Promise<LocalRunnerStatus> {
+  return request('/api/local-runner/status')
+}
+
+export function createLocalRunnerToken(): Promise<{ token: string; created_at: string; shown_once: boolean }> {
+  return jsonPost('/api/local-runner/token', {})
+}
+
+export function saveOrganizerConfig(input: {
+  source_folder: string
+  fallback_destination: string
+  rules: { name: string; destination: string; extensions: string; keywords: string }[]
+}): Promise<OrganizerConfig> {
+  const payload = {
+    source_folder: input.source_folder,
+    fallback_destination: input.fallback_destination,
+    rules: input.rules.map((rule) => ({
+      name: rule.name,
+      destination: rule.destination,
+      extensions: rule.extensions.split(/[,\s]+/).filter(Boolean),
+      keywords: rule.keywords.split(/[,\n]+/).map((item) => item.trim()).filter(Boolean),
+    })),
+  }
+  return request('/api/local-runner/organizer', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+}
+
+export function listLocalRunnerWorkflows(): Promise<{ items: LocalRunnerJob[]; count: number }> {
+  return request('/api/local-runner/workflows')
+}
+
+export function createLocalRunnerWorkflow(input: {
+  title: string
+  kind: string
+  payload: Record<string, unknown>
+}): Promise<LocalRunnerJob> {
+  return jsonPost('/api/local-runner/workflows', input)
+}
+
+export function listOrganizerRuns(): Promise<{
+  items: { id: number; source_folder: string; result: Record<string, unknown>; created_at: string }[]
+  count: number
+}> {
+  return request('/api/local-runner/organizer/runs')
+}
+
 export type BestSelfMode = {
   enabled: boolean
 }

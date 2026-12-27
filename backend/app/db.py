@@ -1928,6 +1928,51 @@ CREATE TABLE IF NOT EXISTS phone_bot_links (
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_phone_bot_number
     ON phone_bot_links (phone_number);
+
+-- Local runner: one paired token per account, queued workflows for his
+-- machine, organizer rules and reported organizer runs.
+CREATE TABLE IF NOT EXISTS local_runner_tokens (
+    user_id TEXT PRIMARY KEY,
+    token_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    last_seen_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS local_runner_jobs (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'organize',
+    status TEXT NOT NULL DEFAULT 'queued',
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    result_json TEXT NOT NULL DEFAULT '{}',
+    error TEXT NOT NULL DEFAULT '',
+    runner_id TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    started_at TEXT,
+    finished_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_local_runner_jobs_user
+    ON local_runner_jobs (user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS organizer_rules (
+    user_id TEXT PRIMARY KEY,
+    rules_json TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS organizer_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL,
+    source_folder TEXT NOT NULL DEFAULT '',
+    result_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_organizer_runs_user
+    ON organizer_runs (user_id, created_at DESC);
 """
 
 
