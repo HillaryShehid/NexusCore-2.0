@@ -3071,6 +3071,45 @@ export function getMemoryBrain(): Promise<MemoryBrain> {
   return request<MemoryBrain>('/api/memory-brain')
 }
 
+export type DesignSkillMotion = { id: string; name: string; css: string }
+export type DesignSkillBlock = { id: string; name: string; html: string }
+export type DesignSkillPack = {
+  brand: {
+    name: string
+    palette: Record<string, string>
+    rules: string[]
+  }
+  motion: DesignSkillMotion[]
+  blocks: DesignSkillBlock[]
+  browser: { available: boolean; reason: string }
+}
+
+export type DesignSkillIssue = { id: string; message: string; fixable?: boolean }
+export type DesignSkillCheck = {
+  browser_available: boolean
+  browser_reason: string
+  initial_issues: DesignSkillIssue[]
+  rounds: { round: number; verify?: boolean; issues: DesignSkillIssue[] }[]
+  fixes_applied: string[]
+  remaining: DesignSkillIssue[]
+  passed: boolean
+  screenshots: { viewport: string; width: number; height: number; bytes: number; sha256: string }[]
+  changed: boolean
+  fixed_html: string | null
+  site_id: string
+}
+
+export function getDesignSkill(): Promise<DesignSkillPack> {
+  return request<DesignSkillPack>('/api/design-skill')
+}
+
+export function checkDesignSkill(input: {
+  site_id?: string
+  html?: string
+}): Promise<DesignSkillCheck> {
+  return jsonPost<DesignSkillCheck>('/api/design-skill/check', input)
+}
+
 export type BestSelfMode = {
   enabled: boolean
 }

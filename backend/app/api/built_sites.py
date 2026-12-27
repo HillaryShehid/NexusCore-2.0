@@ -67,6 +67,7 @@ from app.services.site_guide import (
     guide_failure_message,
     guide_repair_prompt,
 )
+from app.services.design_skill import run_screenshot_fix_loop
 from app.services.site_review import (
     SiteLessonStore,
     resolve_customer,
@@ -1703,6 +1704,20 @@ async def build_site(
         index=3,
         result={"passed": True},
         summary="Guide check passed.",
+    )
+    # Built-in design skill check: real headless screenshots when Chromium is
+    # installed, safe visual fixes, then recheck before the owner sees it.
+    design_report = await run_in_threadpool(run_screenshot_fix_loop, html)
+    if design_report.get("fixed_html"):
+        html = str(design_report["fixed_html"])
+    job_store.update_meta(
+        job_id,
+        user.id,
+        {
+            "design_skill_browser": bool(design_report.get("browser_available")),
+            "design_skill_fixes": list(design_report.get("fixes_applied") or []),
+            "design_skill_remaining": len(design_report.get("remaining") or []),
+        },
     )
     current_job = job_store.get_job(job_id, user.id)
     if current_job is not None and (

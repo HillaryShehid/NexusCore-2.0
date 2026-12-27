@@ -16,6 +16,7 @@ from collections import Counter
 from html.parser import HTMLParser
 from typing import Any, Final
 
+from app.services.design_skill import design_skill_prompt
 from app.services.site_guide import guide_missing_reasons
 from app.services.site_design import (
     APP_BUILDING_RULES,
@@ -319,6 +320,7 @@ def _build_app_prompt(
         "real inline SVG icons, no emoji, no filler, no external images or network calls, and zero console errors. "
         "Every control must actually work. Return only the complete HTML document."
     )
+    parts.append(design_skill_prompt())
     return "\n\n".join(parts)
 
 
@@ -365,6 +367,7 @@ def build_prompt(
         "Every part of the live 3D guide must be present. No template copy, no baked static page, no stock starter. "
         "Return only the complete HTML document."
     )
+    parts.append(design_skill_prompt())
     return "\n\n".join(parts)
 
 
@@ -519,6 +522,7 @@ def _review_app_prompt(
         "Review this generated single-page app as a product designer and QA engineer before "
         "the owner sees it. Fix real weaknesses and return the complete polished HTML "
         "document.\n\n"
+        f"{design_skill_prompt()}\n\n"
         f"Original brief:\n{cleaned_prompt}\n\n"
         f"Design vibe: {vibe_label(vibe_name)}\n{vibe_directive(vibe_name)}\n\n"
         f"{image_note}\n\n"
@@ -601,6 +605,7 @@ def review_prompt(
         "Review this live 3D website against the owner's live 3D guide before the owner sees it. "
         "Fix real weaknesses and every missing guide item, then return the complete polished HTML "
         "document.\n\n"
+        f"{design_skill_prompt()}\n\n"
         f"Original brief:\n{cleaned_prompt}\n\n"
         f"Design vibe: {vibe_label(vibe_name)}\n\n"
         f"{image_note}\n\n"

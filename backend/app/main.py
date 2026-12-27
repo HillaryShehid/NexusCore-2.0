@@ -15,6 +15,7 @@ from app.api.autonomy import router as autonomy_router
 from app.api.swarm import router as swarm_router
 from app.api.best_self import router as best_self_router
 from app.api.memory_brain import router as memory_brain_router
+from app.api.design_skill import router as design_skill_router
 from app.api.openai_compat import (
     openai_error_content,
     router as openai_compat_router,
@@ -526,6 +527,7 @@ def create_app(
     app.include_router(swarm_router, prefix="/api")
     app.include_router(best_self_router, prefix="/api")
     app.include_router(memory_brain_router, prefix="/api")
+    app.include_router(design_skill_router, prefix="/api")
     app.include_router(undo_router, prefix="/api")
     app.include_router(researcher_router, prefix="/api")
     app.include_router(quotes_router, prefix="/api")
