@@ -1882,6 +1882,31 @@ CREATE TABLE IF NOT EXISTS study_stuck_points (
 
 CREATE INDEX IF NOT EXISTS idx_study_stuck_user
     ON study_stuck_points (user_id, resolved, updated_at DESC);
+
+-- Brand kits: one sentence becomes a reusable name, logo, social handles,
+-- post ideas, product mockup images and a saved Builder site.
+CREATE TABLE IF NOT EXISTS brand_kits (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    one_liner TEXT NOT NULL,
+    name TEXT NOT NULL,
+    tagline TEXT NOT NULL DEFAULT '',
+    handle_ideas_json TEXT NOT NULL DEFAULT '[]',
+    colors_json TEXT NOT NULL DEFAULT '[]',
+    logo_prompt TEXT NOT NULL DEFAULT '',
+    logo_url TEXT NOT NULL DEFAULT '',
+    post_ideas_json TEXT NOT NULL DEFAULT '[]',
+    product_mockups_json TEXT NOT NULL DEFAULT '[]',
+    site_id TEXT NOT NULL DEFAULT '',
+    site_title TEXT NOT NULL DEFAULT '',
+    site_error TEXT NOT NULL DEFAULT '',
+    image_errors_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_brand_kits_user
+    ON brand_kits (user_id, created_at DESC);
 """
 
 

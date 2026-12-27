@@ -156,6 +156,14 @@ export const finderPage: PageDef = {
   description: 'One search over your conversations, notes, goals, specs and payments.',
 }
 
+export const brandPage: PageDef = {
+  label: 'Brand kit',
+  path: '/brand',
+  icon: 'blocks',
+  description:
+    'Turn one sentence into a name, logo, social handles, post ideas, product mockup images and a Builder site.',
+}
+
 export const studyPage: PageDef = {
   label: 'Study Mode',
   path: '/study',
@@ -203,6 +211,7 @@ export const railGroups: { label: string; items: PageDef[] }[] = [
       paymentsPage,
       partnersPage,
       builderPage,
+      brandPage,
       websitesPage,
       researchPage,
       pipelinePage,
@@ -240,6 +249,7 @@ export const livePages: PageDef[] = [
   leaderboardPage,
   pipelinePage,
   builderPage,
+  brandPage,
   researchPage,
   websitesPage,
   clientAddonsPage,
@@ -274,6 +284,7 @@ export const moreGroups: { label: string; items: PageDef[] }[] = [
       paymentsPage,
       partnersPage,
       builderPage,
+      brandPage,
       websitesPage,
       researchPage,
       pipelinePage,

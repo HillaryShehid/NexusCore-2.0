@@ -3202,6 +3202,49 @@ export function resolveStudyStuck(
   })
 }
 
+export type BrandKitPost = {
+  title: string
+  caption: string
+  image_prompt: string
+}
+export type BrandKitMockup = {
+  name: string
+  prompt: string
+  url: string
+}
+export type BrandKitSummary = {
+  id: string
+  one_liner: string
+  name: string
+  tagline: string
+  logo_url: string
+  site_id: string
+  site_title: string
+  created_at: string
+  updated_at: string
+}
+export type BrandKit = BrandKitSummary & {
+  handle_ideas: string[]
+  colors: string[]
+  logo_prompt: string
+  post_ideas: BrandKitPost[]
+  product_mockups: BrandKitMockup[]
+  site_error: string
+  image_errors: string[]
+}
+
+export function listBrandKits(): Promise<{ items: BrandKitSummary[]; count: number }> {
+  return request('/api/brand-kits')
+}
+
+export function getBrandKit(id: string): Promise<BrandKit> {
+  return request<BrandKit>(`/api/brand-kits/${encodeURIComponent(id)}`)
+}
+
+export function createBrandKit(oneLiner: string): Promise<BrandKit> {
+  return jsonPost<BrandKit>('/api/brand-kits', { one_liner: oneLiner })
+}
+
 export type BestSelfMode = {
   enabled: boolean
 }

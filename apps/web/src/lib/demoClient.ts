@@ -5857,6 +5857,13 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
     )
   }
 
+  if (resource === 'brand-kits') {
+    if (method === 'GET' && !id) {
+      return { items: [], count: 0 }
+    }
+    fail('Brand kits need the real backend, model and image pipeline. Sign in on the hosted app to use them.')
+  }
+
   if (resource === 'study') {
     if (id === 'sessions' && method === 'GET') {
       return { items: [], count: 0, lessons: [] }
