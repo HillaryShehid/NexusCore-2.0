@@ -1973,6 +1973,59 @@ CREATE TABLE IF NOT EXISTS organizer_runs (
 
 CREATE INDEX IF NOT EXISTS idx_organizer_runs_user
     ON organizer_runs (user_id, created_at DESC);
+
+-- Device connectors (MCP servers): off by default, per-account, with approval
+-- requests for risky tools and a visible call log.
+CREATE TABLE IF NOT EXISTS mcp_servers (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    transport TEXT NOT NULL DEFAULT 'http',
+    config_json TEXT NOT NULL DEFAULT '{}',
+    enabled INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'offline',
+    status_detail TEXT NOT NULL DEFAULT '',
+    tools_json TEXT NOT NULL DEFAULT '[]',
+    last_used_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_mcp_servers_user
+    ON mcp_servers (user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS mcp_approvals (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    server_id TEXT NOT NULL,
+    server_name TEXT NOT NULL,
+    tool_name TEXT NOT NULL,
+    arguments_json TEXT NOT NULL DEFAULT '{}',
+    proposal_id TEXT NOT NULL UNIQUE,
+    status TEXT NOT NULL DEFAULT 'pending',
+    call_id INTEGER,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS mcp_tool_calls (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL,
+    server_id TEXT NOT NULL DEFAULT '',
+    server_name TEXT NOT NULL DEFAULT '',
+    tool_name TEXT NOT NULL,
+    input_summary TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL,
+    ok INTEGER NOT NULL DEFAULT 0,
+    error TEXT NOT NULL DEFAULT '',
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    approval_id TEXT NOT NULL DEFAULT '',
+    job_id TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_mcp_tool_calls_user
+    ON mcp_tool_calls (user_id, created_at DESC);
 """
 
 

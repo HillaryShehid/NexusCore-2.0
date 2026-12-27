@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import secrets
 from contextlib import closing
 from datetime import datetime, timezone
@@ -17,6 +18,8 @@ from app.api.auth import AuthUser, get_current_user
 from app.core.config import settings
 from app.db import connect, initialize
 from app.services.local_runner import normalize_organizer_config
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/local-runner", tags=["local-runner"])
 
@@ -347,6 +350,22 @@ def complete_workflow(
         row = connection.execute(
             "SELECT * FROM local_runner_jobs WHERE id = ?", (job_id,)
         ).fetchone()
+    if row is not None and row["kind"] in {"mcp_test", "mcp_call"}:
+        try:
+            from app.services.connectors import on_runner_job_complete
+
+            on_runner_job_complete(
+                path,
+                user_id,
+                job_id,
+                row["kind"],
+                json.loads(row["payload_json"] or "{}"),
+                payload.result if isinstance(payload.result, dict) else {},
+                job_status,
+                _raw(payload.error, 1000),
+            )
+        except Exception:  # noqa: BLE001 - never fail the runner's job completion
+            logger.exception("Connector runner hook failed for job %s", job_id)
     return _job_row(row)
 
 

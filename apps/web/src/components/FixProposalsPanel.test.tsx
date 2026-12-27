@@ -37,11 +37,11 @@ describe('FixProposalsPanel', () => {
 
     expect(
       await screen.findByText(
-        /Nothing ran automatically\. Treat it as an instruction for a developer or Code chat\./,
+        /A connector tool approval runs that one tool call once\./,
       ),
     ).toBeInTheDocument()
     expect(article).toHaveTextContent(
-      'Approved. This does not run automatically. Use it as an instruction for a developer or Code chat.',
+      'Approved. A connector tool call runs once; other proposals are an instruction for a developer or Code chat.',
     )
     expect(within(article).queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument()
     expect(within(article).getByText('approved')).toBeInTheDocument()

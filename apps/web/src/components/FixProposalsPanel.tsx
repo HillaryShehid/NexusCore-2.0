@@ -19,7 +19,7 @@ function formatWhen(value: string | null): string {
   })
 }
 
-/** Owner-only list of risky changes proposed by Nexus. Approval never executes. */
+/** Owner-only list of risky changes proposed by Nexus. Connector tool approvals run that one tool call after approval; other proposals never execute. */
 function FixProposalsPanel() {
   const [proposals, setProposals] = useState<FixProposal[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -60,7 +60,7 @@ function FixProposalsPanel() {
       )
       setNotice(
         updated.status === 'approved'
-          ? `“${updated.title}” approved. Nothing ran automatically. Treat it as an instruction for a developer or Code chat.`
+          ? `“${updated.title}” approved. A connector tool approval runs that one tool call once. Other proposals are only an instruction for a developer or Code chat.`
           : `“${updated.title}” rejected. No change was made.`,
       )
     } catch (cause) {
@@ -86,10 +86,10 @@ function FixProposalsPanel() {
         <span className="panel-tag">Owner only</span>
       </div>
       <p className="admin-lede">
-        Risky changes Nexus proposes are listed here. Approval only marks a
-        proposal approved. It never runs code, deploys, schema, key or data
-        changes; an approved proposal is an instruction for a developer or Code
-        chat.
+        Risky changes Nexus proposes are listed here. A connector tool approval
+        runs exactly that one tool call once, then logs it. Other approvals
+        never run code, deploys, schema, key or data changes; they are an
+        instruction for a developer or Code chat.
       </p>
       {notice && (
         <p className="owner-proposal-notice" role="status">
@@ -172,7 +172,7 @@ function FixProposalsPanel() {
               ) : (
                 <p className="owner-proposal-decision">
                   {proposal.status === 'approved'
-                    ? 'Approved. This does not run automatically. Use it as an instruction for a developer or Code chat.'
+                    ? 'Approved. A connector tool call runs once; other proposals are an instruction for a developer or Code chat.'
                     : 'Rejected. No change was made.'}
                   {proposal.decision_note
                     ? ` Note: ${proposal.decision_note}`

@@ -820,6 +820,7 @@ class WebToolbox:
         knowledge_context_chars: int = KNOWLEDGE_CONTEXT_CHARS,
         owner_context_chars: int = OWNER_CONTEXT_CHARS,
         owner_tools: Any | None = None,
+        connector_tools: Any | None = None,
         max_page_chars: int = MAX_PAGE_CHARS,
         search_fn: Callable[..., tuple[str, list[dict[str, str]]]] | None = None,
         read_fn: Callable[..., dict[str, Any]] | None = None,
@@ -835,6 +836,7 @@ class WebToolbox:
         self.knowledge_store = knowledge_store
         self.image_store = image_store
         self.owner_tools = owner_tools
+        self.connector_tools = connector_tools
         self.money_guard = money_guard
         self.cost_approved = bool(cost_approved)
         self.max_calls = max(1, int(max_calls))
@@ -857,6 +859,8 @@ class WebToolbox:
         offered = list(TOOL_SCHEMAS)
         if self.owner_tools is not None:
             offered.extend(OWNER_TOOL_SCHEMAS)
+        if self.connector_tools is not None:
+            offered.extend(self.connector_tools.schemas())
         return offered
 
     def remaining_calls(self) -> int:
@@ -1003,6 +1007,14 @@ class WebToolbox:
             return result
 
         self.calls_used += 1
+        if self.connector_tools is not None and self.connector_tools.has_tool(tool):
+            outcome = self.connector_tools.execute(tool, arguments)
+            return self._finish(
+                outcome,
+                tool=tool[:40],
+                query=_clean_text(str(arguments.get("query") or "connector tool"), MAX_QUERY_CHARS),
+                started=started,
+            )
         if tool in OWNER_TOOL_NAMES:
             return self._execute_owner(tool, arguments, started)
         if tool not in {"web_search", "read_url", "read_my_vision", "generate_image"}:

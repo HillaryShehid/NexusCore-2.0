@@ -6532,3 +6532,147 @@ export async function fetchReelFile(url: string): Promise<Blob> {
   }
   return response.blob()
 }
+
+// ---------------------------------------------------------------------------
+// Device connectors (MCP servers)
+// ---------------------------------------------------------------------------
+
+export type ConnectorTransport = 'stdio' | 'http' | 'sse'
+
+export type ConnectorTool = {
+  name: string
+  description: string
+  input_schema: Record<string, unknown>
+  risky: boolean
+  shell: boolean
+  shell_enabled: boolean
+}
+
+export type ConnectorServer = {
+  id: string
+  user_id: string
+  name: string
+  transport: ConnectorTransport
+  config: { command?: string; args?: string[]; url?: string; timeout_seconds?: number }
+  enabled: boolean
+  status: 'connected' | 'offline' | 'error' | string
+  status_detail: string
+  tools: ConnectorTool[]
+  tool_count: number
+  last_used_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type ConnectorCall = {
+  id: number
+  server_id: string
+  server_name: string
+  tool_name: string
+  input_summary: string
+  status: string
+  ok: boolean
+  error: string
+  duration_ms: number
+  created_at: string
+}
+
+export type ConnectorRunResult = {
+  ok?: boolean
+  status?: string
+  result?: string
+  error?: string
+  message?: string
+  proposal_id?: string
+  call_id?: number
+  job_id?: string
+}
+
+export type ConnectorApproval = {
+  id: string
+  server_name: string
+  tool_name: string
+  arguments_json: string
+  proposal_id: string
+  status: string
+  created_at: string
+}
+
+export function listConnectors(): Promise<{ servers: ConnectorServer[] }> {
+  return request<{ servers: ConnectorServer[] }>('/api/connectors')
+}
+
+export function addConnector(payload: {
+  name: string
+  transport: ConnectorTransport
+  config: Record<string, unknown>
+}): Promise<{ server: ConnectorServer }> {
+  return request<{ server: ConnectorServer }>('/api/connectors', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+}
+
+export function updateConnector(
+  serverId: string,
+  patch: {
+    name?: string
+    transport?: ConnectorTransport
+    config?: Record<string, unknown>
+    enabled?: boolean
+  },
+): Promise<{ server: ConnectorServer }> {
+  return request<{ server: ConnectorServer }>(`/api/connectors/${encodeURIComponent(serverId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+  })
+}
+
+export function deleteConnector(serverId: string): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>(`/api/connectors/${encodeURIComponent(serverId)}`, {
+    method: 'DELETE',
+  })
+}
+
+export function testConnector(
+  serverId: string,
+): Promise<{ status?: string; tool_count?: number; job_id?: string; message?: string; server?: ConnectorServer }> {
+  return request(`/api/connectors/${encodeURIComponent(serverId)}/test`, { method: 'POST' })
+}
+
+export function runConnectorTool(
+  serverId: string,
+  tool: string,
+  args: Record<string, unknown>,
+): Promise<ConnectorRunResult> {
+  return request<ConnectorRunResult>(`/api/connectors/${encodeURIComponent(serverId)}/run`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tool, arguments: args }),
+  })
+}
+
+export function setConnectorToolPolicy(
+  serverId: string,
+  toolName: string,
+  policy: { risky?: boolean; shell_enabled?: boolean },
+): Promise<{ tool: ConnectorTool }> {
+  return request<{ tool: ConnectorTool }>(
+    `/api/connectors/${encodeURIComponent(serverId)}/tools/${encodeURIComponent(toolName)}/policy`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(policy),
+    },
+  )
+}
+
+export function listConnectorCalls(): Promise<{ calls: ConnectorCall[] }> {
+  return request<{ calls: ConnectorCall[] }>('/api/connectors/calls?limit=50')
+}
+
+export function listConnectorApprovals(): Promise<{ approvals: ConnectorApproval[] }> {
+  return request<{ approvals: ConnectorApproval[] }>('/api/connectors/approvals')
+}

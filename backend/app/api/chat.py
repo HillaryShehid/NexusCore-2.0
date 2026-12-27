@@ -67,6 +67,7 @@ from app.services.reminders import (
 from app.services.tool_run_store import ToolRunStore
 from app.services.usage_store import UsageStore, day_key, minute_key
 from app.services.web_tools import MAX_TOOL_CALLS, OWNER_MAX_TOOL_CALLS, WebToolbox
+from app.services.connectors import ConnectorToolbox
 
 logger = logging.getLogger(__name__)
 
@@ -636,6 +637,7 @@ def send_message(
                 knowledge_store=knowledge_store_for(str(store.path)),
                 image_store=ImageStore(str(store.path)),
                 owner_tools=owner_tools,
+                connector_tools=ConnectorToolbox(str(store.path), user.id),
                 money_guard=guard,
                 cost_approved=bool(payload.approve_cost),
                 max_calls=(

@@ -172,6 +172,14 @@ export const controlRoomPage: PageDef = {
     "Today's real revenue, site health, backend health, swarm morning report and an owner-approved deploy rollback request.",
 }
 
+export const connectorsPage: PageDef = {
+  label: 'Connectors',
+  path: '/connectors',
+  icon: 'server',
+  description:
+    'Add MCP servers on your PC or network, test their tools, control risky permissions and see every tool call.',
+}
+
 export const pluginsPage: PageDef = {
   label: 'Plugins',
   path: '/plugins',
@@ -252,6 +260,7 @@ export const railGroups: { label: string; items: PageDef[] }[] = [
       memoryBrainPage,
       studyPage,
       pluginsPage,
+      connectorsPage,
       localRunnerPage,
       controlRoomPage,
       personalPage,
@@ -287,6 +296,7 @@ export const livePages: PageDef[] = [
   memoryBrainPage,
   studyPage,
   pluginsPage,
+  connectorsPage,
   localRunnerPage,
   controlRoomPage,
   pasteBinPage,
@@ -331,6 +341,7 @@ export const moreGroups: { label: string; items: PageDef[] }[] = [
       memoryBrainPage,
       studyPage,
       pluginsPage,
+      connectorsPage,
       localRunnerPage,
       controlRoomPage,
       personalPage,

@@ -21,9 +21,11 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import queue
 import stat
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -99,6 +101,89 @@ def _run_reel(payload: dict, *, reel_script: Path) -> dict:
     }
 
 
+
+def _mcp_stdio(payload: dict, *, mode: str) -> dict:
+    """Talk MCP over stdio to a local server with a clean env and a hard timeout."""
+    command = str(payload.get("command") or "").strip()
+    if not command:
+        raise RuntimeError("MCP job needs a command.")
+    args = [str(item) for item in (payload.get("args") or [])][:30]
+    timeout = max(1, min(120, int(payload.get("timeout_seconds") or 15)))
+    keys = ("PATH", "HOME", "SystemRoot", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PATHEXT", "COMSPEC")
+    env = {key: os.environ[key] for key in keys if os.environ.get(key)}
+    proc = subprocess.Popen(
+        [command, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        text=True, encoding="utf-8", errors="replace", env=env,
+    )
+    lines: "queue.Queue[str | None]" = queue.Queue()
+
+    def reader() -> None:
+        try:
+            for line in proc.stdout:  # type: ignore[union-attr]
+                lines.put(line)
+        finally:
+            lines.put(None)
+
+    threading.Thread(target=reader, daemon=True).start()
+
+    def send(message: dict, expect_id: int | None = None) -> dict:
+        assert proc.stdin is not None
+        proc.stdin.write(json.dumps(message) + "\n")
+        proc.stdin.flush()
+        if expect_id is None:
+            return {}
+        deadline = time.monotonic() + timeout
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise RuntimeError(f"MCP server timed out after {timeout}s.")
+            try:
+                line = lines.get(timeout=remaining)
+            except queue.Empty as exc:
+                raise RuntimeError(f"MCP server timed out after {timeout}s.") from exc
+            if line is None:
+                raise RuntimeError("MCP server closed its output before answering.")
+            line = line.strip()
+            if not line.startswith("{"):
+                continue
+            try:
+                message_in = json.loads(line)
+            except ValueError:
+                continue
+            if message_in.get("id") != expect_id:
+                continue
+            if message_in.get("error"):
+                error = message_in["error"]
+                text = error.get("message") if isinstance(error, dict) else str(error)
+                raise RuntimeError(str(text or "MCP error")[:400])
+            result = message_in.get("result")
+            return result if isinstance(result, dict) else {}
+
+    try:
+        send({
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "NexusLocalRunner", "version": "1.0"}},
+        }, 1)
+        send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+        if mode == "test":
+            listed = send({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}, 2)
+            return {"tools": listed.get("tools") or []}
+        called = send({
+            "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+            "params": {"name": payload.get("tool_name"), "arguments": payload.get("arguments") or {}},
+        }, 2)
+        return called
+    finally:
+        try:
+            proc.terminate()
+            proc.wait(timeout=2)
+        except Exception:  # noqa: BLE001
+            try:
+                proc.kill()
+            except Exception:  # noqa: BLE001
+                pass
+
+
 def _handle_job(api: str, token: str, job: dict, organizer: dict, *, dry_run: bool, reel_script: Path) -> None:
     kind = str(job.get("kind") or "organize")
     print(f"[{_now()}] Running workflow: {job.get('title')} ({kind})")
@@ -138,6 +223,23 @@ def _handle_job(api: str, token: str, job: dict, organizer: dict, *, dry_run: bo
                 },
             )
             print(f"  Reel runner finished with code {reel_result.get('returncode')}.")
+        elif kind in {"mcp_test", "mcp_call"}:
+            payload = job.get("payload") or {}
+            mcp_result = _mcp_stdio(payload, mode="test" if kind == "mcp_test" else "call")
+            result.update(mcp_result)
+            if kind == "mcp_call" and mcp_result.get("isError"):
+                raise RuntimeError("The MCP tool returned an error.")
+            _request(
+                api,
+                f"/api/local-runner/runner/jobs/{job['id']}/complete",
+                token,
+                method="POST",
+                body={"status": "done", "result": result, "error": ""},
+            )
+            if kind == "mcp_test":
+                print(f"  MCP server reported {len(mcp_result.get('tools') or [])} tool(s).")
+            else:
+                print("  MCP tool call finished.")
         else:
             raise RuntimeError(f"Unknown workflow kind: {kind}")
     except Exception as exc:  # noqa: BLE001 - report the failure, keep watching

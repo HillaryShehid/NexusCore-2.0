@@ -76,6 +76,14 @@ ACTION_DEFS: list[dict[str, Any]] = [
         "fields": ["question"],
     },
     {
+        "name": "connector_tool",
+        "description": (
+            "Run one tool on an enabled device connector (MCP server). "
+            "Risky tools only create an approval request and wait for the owner."
+        ),
+        "fields": ["server", "tool", "arguments"],
+    },
+    {
         "name": "build_site",
         "description": (
             "Start a real website build long job with the existing builder pipeline. "
@@ -1308,6 +1316,48 @@ def _execute_action(
             "proposal_id": proposal["id"],
         }
 
+    if name == "connector_tool":
+        from app.services.connectors import ConnectorError, list_servers, run_tool
+
+        wanted = _raw(action.get("server"), 80)
+        tool_name = _raw(action.get("tool"), 80)
+        raw_args = action.get("arguments")
+        if isinstance(raw_args, str):
+            try:
+                raw_args = json.loads(raw_args) if raw_args.strip() else {}
+            except ValueError:
+                raw_args = {}
+        arguments = raw_args if isinstance(raw_args, dict) else {}
+        servers = [item for item in list_servers(path, user_id) if item["enabled"] and item["status"] == "connected"]
+        server = next((item for item in servers if item["id"] == wanted or item["name"].lower() == wanted.lower()), None)
+        if server is None:
+            return {"status": "failed", "error": f"No enabled connector matches '{wanted}'."}
+        if not tool_name:
+            return {"status": "failed", "error": "connector_tool needs a tool name."}
+        try:
+            outcome = run_tool(path, user_id, server["id"], tool_name, arguments)
+        except ConnectorError as exc:
+            return {"status": "failed", "error": _raw(exc, 400)}
+        status_name = str(outcome.get("status") or "")
+        if status_name == "pending_approval":
+            return {
+                "status": "pending_approval",
+                "summary": f"Approval requested for {server['name']} / {tool_name}.",
+                "proposal_id": outcome.get("proposal_id"),
+                "output": outcome,
+            }
+        if outcome.get("ok"):
+            return {
+                "status": "done",
+                "summary": f"Ran {server['name']} / {tool_name}: {_raw(outcome.get('result') or outcome.get('message'), 300)}",
+                "output": outcome,
+            }
+        return {
+            "status": "failed",
+            "summary": f"{server['name']} / {tool_name} failed: {_raw(outcome.get('error') or outcome.get('message'), 300)}",
+            "error": _raw(outcome.get("error") or outcome.get("message"), 400),
+            "output": outcome,
+        }
     return {"status": "failed", "error": f"Unknown action: {name or '(none)'}."}
 
 

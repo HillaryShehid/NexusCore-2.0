@@ -8,6 +8,7 @@ for a developer or Code chat.
 
 from __future__ import annotations
 
+import logging
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
@@ -21,6 +22,9 @@ from app.services.owner_store import (
     ProposalConflict,
     ProposalNotFound,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 def _no_store(response: Response) -> None:
@@ -46,7 +50,7 @@ class FixProposalOut(BaseModel):
     decided_at: str | None = None
     created_at: str
     updated_at: str
-    execution_mode: Literal["manual"] = "manual"
+    execution_mode: Literal["manual", "connector_tool_once"] = "manual"
 
 
 class ProposalDecision(BaseModel):
@@ -134,7 +138,20 @@ def _decide(
         },
         status="ok",
     )
-    return _payload(updated)
+    # A connector approval runs exactly the one approved MCP tool call. Other
+    # proposals stay instructions only.
+    execution_mode = "manual"
+    try:
+        from app.services.connectors import handle_proposal_decision
+
+        outcome = handle_proposal_decision(str(store.path), proposal_id, decision)
+        if outcome is not None:
+            execution_mode = "connector_tool_once"
+    except Exception:  # noqa: BLE001 - keep the decision saved even if the run fails
+        logger.exception("Connector approval hook failed for proposal %s", proposal_id)
+    result = _payload(updated)
+    result.execution_mode = execution_mode
+    return result
 
 
 @router.post("/{proposal_id}/approve", response_model=FixProposalOut)
