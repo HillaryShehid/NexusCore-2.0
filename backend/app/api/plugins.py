@@ -128,23 +128,61 @@ def unlink_phone_number(
 
 
 def _valid_twilio_signature(request: Request, form: dict[str, str]) -> bool:
+    from app.core.security import verify_twilio_request
+
     token = (os.environ.get("TWILIO_AUTH_TOKEN") or "").strip()
     if not token:
-        return True  # Twilio is not connected; nothing can be sent yet.
-    signature = (request.headers.get("x-twilio-signature") or "").strip()
-    if not signature:
         return False
-    url = str(request.url)
-    payload = url + "".join(f"{key}{form[key]}" for key in sorted(form))
-    digest = hmac.new(token.encode(), payload.encode(), hashlib.sha1).digest()
-    expected = base64.b64encode(digest).decode()
-    return hmac.compare_digest(signature, expected)
+    return verify_twilio_request(request, form, token)
+
+
+def _webhook_gateway(request: Request, from_number: str):
+    """Build a model gateway for the linked account without a browser session."""
+    path = _database_path(request)
+    link = PhoneBotStore(path).user_for_number(from_number)
+    if link is None:
+        return None
+    # Tests override get_gateway with a fake; keep that seam for webhook tests.
+    override = request.app.dependency_overrides.get(get_gateway)
+    if override is not None:
+        return override()
+    from app.api.auth import AuthUser
+    from app.core.config import load_gateway_settings
+    from app.services.auth_store import UserStore
+    from app.services.best_self import chat_system_prompt_for
+    from app.services.clock import clock_context, now_utc, resolve_timezone
+    from app.services.model_gateway import ModelGateway
+    from app.services.nexus_router import pool_for_user_id
+    from app.db import LOCAL_USER_ID
+
+    user = UserStore(path).get_user(str(link["user_id"]))
+    if user is None:
+        return None
+    account = AuthUser(
+        id=user.id,
+        email=user.email,
+        display_name=user.display_name,
+        personality=user.personality,
+        is_admin=bool(user.is_admin),
+        timezone=user.timezone or "America/Toronto",
+    )
+    config = load_gateway_settings()
+    local_owner = user.id == LOCAL_USER_ID and not request.app.state.auth_required
+    zone = resolve_timezone(account.timezone)
+    return ModelGateway(
+        base_url=config.base_url,
+        api_key=config.api_key if local_owner else "",
+        model=config.model,
+        timeout_seconds=config.timeout_seconds,
+        system_prompt=chat_system_prompt_for(path, account, personality=account.personality),
+        key_router=pool_for_user_id(request.app, user.id),
+        clock_context=clock_context(now_utc(), zone),
+    )
 
 
 @phone_router.post("/sms")
 async def incoming_sms(
     request: Request,
-    gateway=Depends(get_gateway),
 ) -> RawResponse:
     """Twilio SMS webhook. Replies use the linked account's real memory."""
     form: dict[str, str] = {}
@@ -163,12 +201,18 @@ async def incoming_sms(
             from urllib.parse import parse_qs
 
             form = {key: values[0] for key, values in parse_qs(raw).items() if values}
+    if not (os.environ.get("TWILIO_AUTH_TOKEN") or "").strip():
+        raise HTTPException(
+            status_code=503,
+            detail="Twilio SMS webhook is disabled. Set TWILIO_AUTH_TOKEN on the server to enable it.",
+        )
     if not _valid_twilio_signature(request, form):
         raise HTTPException(status_code=403, detail="Invalid Twilio signature.")
     from_number = form.get("From") or form.get("from") or ""
     body = form.get("Body") or form.get("body") or ""
     if not from_number:
         return _twiml()
+    gateway = _webhook_gateway(request, from_number)
     result = handle_incoming_sms(
         _database_path(request), from_number, body, gateway=gateway
     )

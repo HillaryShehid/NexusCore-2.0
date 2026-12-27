@@ -72,7 +72,14 @@ from app.api.status import router as status_router
 from app.api.threads import router as threads_router
 from app.api.undo import router as undo_router
 from app.api.version import PROCESS_STARTED_AT, router as version_router
-from app.core.config import load_allowed_origins, settings
+from app.core.config import load_allowed_origins, settings, validate_allowed_origins
+from app.core.security import (
+    API_CSP,
+    HSTS,
+    SlidingWindowLimiter,
+    match_rate_rule,
+    rate_identity,
+)
 from app.core.secret_key import (
     SOURCE_DATABASE,
     SOURCE_ENVIRONMENT,
@@ -386,7 +393,9 @@ def create_app(
 ) -> FastAPI:
     """Build the API and allow the browser origins it is given."""
     _ensure_logging()
-    origins = load_allowed_origins() if allowed_origins is None else allowed_origins
+    origins = validate_allowed_origins(
+        load_allowed_origins() if allowed_origins is None else list(allowed_origins)
+    )
     secret, secret_source = resolve_secret_key()
     hosted, auth_reason = _auth_choice(origins, auth_required)
 
@@ -402,6 +411,7 @@ def create_app(
     app.state.started_at = PROCESS_STARTED_AT
     app.state.force_secure_cookie = settings.auth_cookie_secure
     app.state.v1_rate_limiter = KeyRateLimiter()
+    app.state.rate_limiter = SlidingWindowLimiter()
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
@@ -503,6 +513,49 @@ def create_app(
                     status_code=403, content={"detail": "Origin not allowed."}
                 )
         return await call_next(request)
+
+    @app.middleware("http")
+    async def rate_guard(request: Request, call_next):
+        """Limit login, signup, chat and AI spend endpoints."""
+        rule = match_rate_rule(request.method, request.url.path)
+        if rule is not None:
+            label, limit, window, by_path = rule
+            bucket = f"{label}:{rate_identity(request)}"
+            if by_path:
+                bucket += ":" + request.url.path
+            allowed, retry_after = app.state.rate_limiter.allow(bucket, limit, window)
+            if not allowed:
+                headers = {"Retry-After": str(retry_after), "Cache-Control": "no-store"}
+                origin = request.headers.get("origin")
+                if request.url.path.startswith("/addons/"):
+                    headers["Access-Control-Allow-Origin"] = "*"
+                elif origin and origin.rstrip("/") in origins:
+                    headers["Access-Control-Allow-Origin"] = origin
+                    headers["Vary"] = "Origin"
+                return JSONResponse(
+                    status_code=429,
+                    content={"detail": "Too many requests. Please wait a moment and try again."},
+                    headers=headers,
+                )
+        return await call_next(request)
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        """Send browser security headers on every response."""
+        response = await call_next(request)
+        path = request.url.path
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        docs = path in {"/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect"}
+        if not docs and not path.startswith("/s/"):
+            response.headers.setdefault("X-Frame-Options", "DENY")
+            response.headers.setdefault("Content-Security-Policy", API_CSP)
+        forwarded = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+        secure = request.url.scheme == "https" or forwarded == "https" or bool(app.state.force_secure_cookie)
+        if secure:
+            response.headers.setdefault("Strict-Transport-Security", HSTS)
+        return response
 
     app.include_router(health_router, prefix="/api")
     app.include_router(version_router, prefix="/api")

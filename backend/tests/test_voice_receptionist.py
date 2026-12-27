@@ -110,6 +110,15 @@ def twilio_form(call_sid: str, **extra) -> dict:
     }
 
 
+async def signed_post(client: AsyncClient, path: str, form: dict, *, token: str = "token-test"):
+    """POST a Twilio form with a real signature for the test host."""
+    from app.core.security import twilio_signature
+
+    base = str(client.base_url).rstrip("/")
+    headers = {"X-Twilio-Signature": twilio_signature(base + path, form, token)}
+    return await client.post(path, data=form, headers=headers)
+
+
 @pytest.mark.anyio
 async def test_voice_adapter_not_connected_state(tmp_path, monkeypatch) -> None:
     clear_voice_env(monkeypatch)
@@ -140,10 +149,7 @@ async def test_voice_adapter_not_connected_state(tmp_path, monkeypatch) -> None:
         assert body["settings"][0]["enabled"] is False
         assert body["calls"] == []
 
-        refused = await owner.post(
-            f"/addons/voice/{business['widget_key']}/incoming",
-            data=twilio_form("CA-not-connected"),
-        )
+        refused = await signed_post(owner, f"/addons/voice/{business['widget_key']}/incoming", twilio_form("CA-not-connected"))
         assert refused.status_code == 503
         assert "not connected yet" in refused.json()["detail"].lower()
         assert store.list_calls("local-owner") == []
@@ -175,9 +181,7 @@ async def test_voice_booking_saves_real_appointment(tmp_path, monkeypatch) -> No
         await enable_receptionist(owner, headers, business["id"])
         key = business["widget_key"]
 
-        inbound = await owner.post(
-            f"/addons/voice/{key}/incoming", data=twilio_form("CA-book")
-        )
+        inbound = await signed_post(owner, f"/addons/voice/{key}/incoming", twilio_form("CA-book"))
         assert inbound.status_code == 200, inbound.text
         xml = inbound.text
         assert "Thank you for calling Willow Cafe. How can I help?" in xml
@@ -187,10 +191,7 @@ async def test_voice_booking_saves_real_appointment(tmp_path, monkeypatch) -> No
         assert call["outcome"] == "in_progress"
         assert call["transcript"][0]["role"] == "receptionist"
 
-        first = await owner.post(
-            f"/addons/voice/{key}/speech",
-            data=twilio_form("CA-book", SpeechResult="I would like to book Monday at 10:00"),
-        )
+        first = await signed_post(owner, f"/addons/voice/{key}/speech", twilio_form("CA-book", SpeechResult="I would like to book Monday at 10:00"))
         assert first.status_code == 200, first.text
         assert "What name should I put on the booking?" in first.text
         call = store.get_call_by_sid("CA-book")
@@ -199,10 +200,7 @@ async def test_voice_booking_saves_real_appointment(tmp_path, monkeypatch) -> No
         # The slot is not stored yet, so nothing is called booked yet.
         assert store.list_bookings(str(call["user_id"]), business["id"]) == []
 
-        second = await owner.post(
-            f"/addons/voice/{key}/speech",
-            data=twilio_form("CA-book", SpeechResult="Sam Rivera"),
-        )
+        second = await signed_post(owner, f"/addons/voice/{key}/speech", twilio_form("CA-book", SpeechResult="Sam Rivera"))
         assert second.status_code == 200, second.text
         assert "booked for Mon 10:00" in second.text
         assert "<Hangup/>" in second.text
@@ -241,14 +239,9 @@ async def test_voice_handoff_rule_for_human_urgent_and_unclear(
             ("CA-unclear", "What is the capital of France?", "saved info"),
         ]
         for call_sid, spoken, marker in cases:
-            inbound = await owner.post(
-                f"/addons/voice/{key}/incoming", data=twilio_form(call_sid)
-            )
+            inbound = await signed_post(owner, f"/addons/voice/{key}/incoming", twilio_form(call_sid))
             assert inbound.status_code == 200
-            reply = await owner.post(
-                f"/addons/voice/{key}/speech",
-                data=twilio_form(call_sid, SpeechResult=spoken),
-            )
+            reply = await signed_post(owner, f"/addons/voice/{key}/speech", twilio_form(call_sid, SpeechResult=spoken))
             assert reply.status_code == 200, reply.text
             assert "<Hangup/>" in reply.text
             call = store.get_call_by_sid(call_sid)
@@ -286,9 +279,7 @@ async def test_voice_owner_scope_disabled_state_and_info_call(
         ).status_code == 403
 
         # Receptionist off: the call is logged honestly as missed, not answered.
-        off = await owner.post(
-            f"/addons/voice/{key}/incoming", data=twilio_form("CA-off")
-        )
+        off = await signed_post(owner, f"/addons/voice/{key}/incoming", twilio_form("CA-off"))
         assert off.status_code == 200
         assert "thank you for calling" not in off.text.lower()
         off_call = store.get_call_by_sid("CA-off")
@@ -297,14 +288,9 @@ async def test_voice_owner_scope_disabled_state_and_info_call(
         assert "off" in off_call["action_text"].lower()
 
         await enable_receptionist(owner, headers, business["id"])
-        inbound = await owner.post(
-            f"/addons/voice/{key}/incoming", data=twilio_form("CA-info")
-        )
+        inbound = await signed_post(owner, f"/addons/voice/{key}/incoming", twilio_form("CA-info"))
         assert inbound.status_code == 200
-        info_reply = await owner.post(
-            f"/addons/voice/{key}/speech",
-            data=twilio_form("CA-info", SpeechResult="What coffee do you serve?"),
-        )
+        info_reply = await signed_post(owner, f"/addons/voice/{key}/speech", twilio_form("CA-info", SpeechResult="What coffee do you serve?"))
         assert info_reply.status_code == 200, info_reply.text
         assert "<Gather" in info_reply.text
         assert "fresh coffee" in info_reply.text
@@ -312,10 +298,7 @@ async def test_voice_owner_scope_disabled_state_and_info_call(
         assert call["outcome"] == "in_progress"
         assert "saved business info" in call["action_text"].lower()
 
-        status = await owner.post(
-            f"/addons/voice/{key}/status",
-            data=twilio_form("CA-info", CallStatus="completed"),
-        )
+        status = await signed_post(owner, f"/addons/voice/{key}/status", twilio_form("CA-info", CallStatus="completed"))
         assert status.status_code == 200
         call = store.get_call_by_sid("CA-info")
         assert call["outcome"] == "info_given"
@@ -323,10 +306,7 @@ async def test_voice_owner_scope_disabled_state_and_info_call(
         assert call["ended_at"]
 
         # A call the provider reports as missed before answer is logged, not invented.
-        missed = await owner.post(
-            f"/addons/voice/{key}/status",
-            data=twilio_form("CA-missed", CallStatus="no-answer"),
-        )
+        missed = await signed_post(owner, f"/addons/voice/{key}/status", twilio_form("CA-missed", CallStatus="no-answer"))
         assert missed.status_code == 200
         missed_call = store.get_call_by_sid("CA-missed")
         assert missed_call is not None
@@ -373,3 +353,26 @@ def test_telnyx_adapter_is_pluggable_second_provider(monkeypatch) -> None:
     assert info["call_id"] == "v3-call"
     assert info["caller_number"] == "+19025550111"
     assert info["call_status"] == "ringing"
+
+
+@pytest.mark.anyio
+async def test_voice_webhook_rejects_unsigned_request(tmp_path, monkeypatch) -> None:
+    clear_voice_env(monkeypatch)
+    connect_twilio(monkeypatch)
+    app, _store = build_app(tmp_path)
+    async with client_for(app) as owner:
+        headers = await signup(owner, "owner@example.com")
+        business = await make_client(owner, headers)
+        await enable_receptionist(owner, headers, business["id"])
+        key = business["widget_key"]
+        unsigned = await owner.post(
+            f"/addons/voice/{key}/incoming", data=twilio_form("CA-unsigned")
+        )
+        assert unsigned.status_code == 403
+        assert "signature" in unsigned.json()["detail"].lower()
+        bad = await owner.post(
+            f"/addons/voice/{key}/speech",
+            data=twilio_form("CA-unsigned", SpeechResult="hello"),
+            headers={"X-Twilio-Signature": "wrong"},
+        )
+        assert bad.status_code == 403

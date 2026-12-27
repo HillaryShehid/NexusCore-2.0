@@ -752,17 +752,19 @@ async def missed_call_webhook(
     payload: dict[str, Any] = {}
     raw_body = await request.body()
     if "application/json" in content_type:
-        try:
-            raw = json.loads(raw_body.decode("utf-8") or "{}")
-        except ValueError:
-            raw = {}
-        if isinstance(raw, dict):
-            payload = raw
-    elif raw_body:
+        # Signed phone-provider webhooks are form posts; never trust unsigned JSON.
+        raise HTTPException(
+            status_code=403,
+            detail="Missed-call webhooks must be signed form posts from the phone provider.",
+        )
+    if raw_body:
         parsed = parse_qs(raw_body.decode("utf-8", "replace"), keep_blank_values=True)
         payload = {key: values[0] for key, values in parsed.items() if values}
     if not payload:
-        payload = {key: value for key, value in request.query_params.items()}
+        raise HTTPException(status_code=403, detail="A signed webhook body is required.")
+    from app.core.security import require_twilio_signature
+
+    require_twilio_signature(request, payload)
 
     def pick(*names: str) -> str:
         for name in names:

@@ -38,6 +38,67 @@ class TelephonyProviderError(RuntimeError):
     """The provider payload could not be read."""
 
 
+class TelephonyWebhookError(RuntimeError):
+    """A provider webhook failed its signature check."""
+
+    def __init__(self, message: str, *, status_code: int = 403) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
+
+def verify_webhook(request: Any, raw_body: bytes, adapter_name: str) -> None:
+    """Reject an unsigned or wrongly signed Twilio/Telnyx call webhook. Fail closed."""
+    import base64
+    import time
+
+    from app.core.security import (
+        parse_form_body,
+        verify_twilio_request,
+    )
+
+    if adapter_name == "twilio":
+        token = (os.environ.get("TWILIO_AUTH_TOKEN") or "").strip()
+        if not token:
+            raise TelephonyWebhookError(
+                "Twilio call webhooks are disabled until TWILIO_AUTH_TOKEN is set.", status_code=503
+            )
+        content_type = (request.headers.get("content-type") or "").lower()
+        if "json" in content_type:
+            raise TelephonyWebhookError("Twilio call webhooks must be form posts.")
+        form = parse_form_body(raw_body)
+        if not form or not verify_twilio_request(request, form, token):
+            raise TelephonyWebhookError("Invalid Twilio signature.")
+        return
+    if adapter_name == "telnyx":
+        public_key = (os.environ.get("TELNYX_PUBLIC_KEY") or "").strip()
+        if not public_key:
+            raise TelephonyWebhookError(
+                "Telnyx call webhooks are disabled until TELNYX_PUBLIC_KEY is set.", status_code=503
+            )
+        signature = (request.headers.get("telnyx-signature-ed25519") or "").strip()
+        timestamp = (request.headers.get("telnyx-timestamp") or "").strip()
+        if not signature or not timestamp:
+            raise TelephonyWebhookError("Missing Telnyx signature headers.")
+        try:
+            age = abs(int(time.time()) - int(timestamp))
+        except ValueError as exc:
+            raise TelephonyWebhookError("Invalid Telnyx timestamp.") from exc
+        if age > 300:
+            raise TelephonyWebhookError("Stale Telnyx webhook.")
+        try:
+            from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+            key = Ed25519PublicKey.from_public_bytes(base64.b64decode(public_key))
+            key.verify(
+                base64.b64decode(signature),
+                f"{timestamp}|{raw_body.decode('utf-8', 'replace')}".encode("utf-8"),
+            )
+        except Exception as exc:  # noqa: BLE001 - any failure means reject
+            raise TelephonyWebhookError("Invalid Telnyx signature.") from exc
+        return
+    raise TelephonyWebhookError("Unknown phone provider.")
+
+
 def _clean(value: Any, limit: int = 120) -> str:
     return " ".join(str(value or "").split())[:limit]
 

@@ -346,7 +346,7 @@ async def upload_media(
     kind = (kind or "").strip().lower()
     if kind not in UPLOAD_KINDS:
         raise HTTPException(status_code=422, detail="Upload kind must be recording, voice or reference.")
-    original = Path(file.filename or "upload").name[:200] or "upload"
+    original = Path((file.filename or "upload").replace("\\", "/")).name[:200] or "upload"
     suffix = Path(original).suffix.lower()
     if suffix not in ALLOWED_UPLOAD_EXT:
         raise HTTPException(

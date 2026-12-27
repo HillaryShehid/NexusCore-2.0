@@ -290,9 +290,9 @@ def list_organizer_runs(
 def claim_workflow(
     request: Request,
     response: Response,
+    user_id: str = Depends(_runner_user),
 ) -> dict:
     response.headers["Cache-Control"] = "no-store"
-    user_id = _runner_user(request)
     path = _database_path(request)
     now = _now()
     with closing(connect(path)) as connection:
@@ -321,9 +321,9 @@ def complete_workflow(
     payload: CompleteIn,
     request: Request,
     response: Response,
+    user_id: str = Depends(_runner_user),
 ) -> dict:
     response.headers["Cache-Control"] = "no-store"
-    user_id = _runner_user(request)
     path = _database_path(request)
     job_status = "done" if payload.status == "done" else "failed"
     now = _now()
@@ -355,9 +355,9 @@ def report_organizer_run(
     payload: ReportIn,
     request: Request,
     response: Response,
+    user_id: str = Depends(_runner_user),
 ) -> dict:
     response.headers["Cache-Control"] = "no-store"
-    user_id = _runner_user(request)
     path = _database_path(request)
     initialize(path)
     now = _now()

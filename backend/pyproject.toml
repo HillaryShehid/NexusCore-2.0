@@ -8,13 +8,13 @@ version = "0.1.0"
 description = "NexusCore 2.0 API foundation"
 requires-python = ">=3.11"
 dependencies = [
-    "cryptography>=43,<47",
+    "cryptography>=50,<51",
     "fastapi>=0.115,<1.0",
     "httpx>=0.28,<1.0",
     "libsql>=0.1.9,<1.0",
     "lxml>=5.0,<7.0",
-    "pillow>=10,<12",
-    "pypdf>=5,<7",
+    "pillow>=13,<14",
+    "pypdf>=7.2,<8",
     "python-docx>=1.1,<2",
     "python-multipart>=0.0.9,<1.0",
     "pydantic-settings>=2.10,<3.0",

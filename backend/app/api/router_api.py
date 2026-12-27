@@ -1726,7 +1726,9 @@ async def nexusroute_pull(
 
 
 @router.post("/omniroute/migrate", response_model=OmniRouteMigrateOut)
-async def omniroute_migrate() -> OmniRouteMigrateOut:
+async def omniroute_migrate(
+    user: AuthUser = Depends(get_current_user),
+) -> OmniRouteMigrateOut:
     """Retired push path: Nexus keys are never pushed into NexusRoute."""
     raise HTTPException(
         status_code=410,

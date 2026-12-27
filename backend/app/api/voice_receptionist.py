@@ -386,8 +386,12 @@ async def voice_incoming(
     store: ClientAddonsStore = Depends(get_client_addons_store),
 ) -> Response:
     _require_connected()
-    payload = await _raw_request(request)()
     adapter = telephony.get_adapter()
+    try:
+        telephony.verify_webhook(request, await request.body(), adapter.name)
+    except telephony.TelephonyWebhookError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    payload = await _raw_request(request)()
     client = _client_for_key(store, key)
     try:
         info = adapter.parse_inbound(payload)
@@ -463,8 +467,12 @@ async def voice_speech(
     store: ClientAddonsStore = Depends(get_client_addons_store),
 ) -> Response:
     _require_connected()
-    payload = await _raw_request(request)()
     adapter = telephony.get_adapter()
+    try:
+        telephony.verify_webhook(request, await request.body(), adapter.name)
+    except telephony.TelephonyWebhookError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    payload = await _raw_request(request)()
     client = _client_for_key(store, key)
     info = adapter.parse_inbound(payload)
     call = store.get_call_by_sid(info["call_id"]) if info["call_id"] else None
@@ -530,8 +538,12 @@ async def voice_status(
     store: ClientAddonsStore = Depends(get_client_addons_store),
 ) -> dict[str, Any]:
     _require_connected()
-    payload = await _raw_request(request)()
     adapter = telephony.get_adapter()
+    try:
+        telephony.verify_webhook(request, await request.body(), adapter.name)
+    except telephony.TelephonyWebhookError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    payload = await _raw_request(request)()
     client = _client_for_key(store, key)
     info = adapter.parse_inbound(payload)
     call_status = info.get("call_status") or ""

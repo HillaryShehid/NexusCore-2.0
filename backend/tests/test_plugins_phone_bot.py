@@ -35,6 +35,9 @@ def _client(tmp_path, monkeypatch, gateway=None):
     monkeypatch.setenv("NEXUS_SWARM_SCHEDULER", "0")
     for key in ("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM_NUMBER"):
         monkeypatch.delenv(key, raising=False)
+    # Webhooks fail closed without a signing token; set only the token here so
+    # the SMS provider still reports "not connected" (account SID/from missing).
+    monkeypatch.setenv("TWILIO_AUTH_TOKEN", "token-test")
     database = tmp_path / "plugins.db"
     app = create_app([], auth_required=False)
     app.state.setup_token = ""
@@ -47,6 +50,13 @@ def _client(tmp_path, monkeypatch, gateway=None):
         id=LOCAL_USER_ID, display_name="Hilal Shahid", is_admin=True, local=True
     )
     return app, database, fake
+
+
+def _sms_headers(client: TestClient, form: dict) -> dict:
+    from app.core.security import twilio_signature
+
+    base = str(client.base_url).rstrip("/")
+    return {"X-Twilio-Signature": twilio_signature(base + "/api/phone-bot/sms", form, "token-test")}
 
 
 def test_plugin_catalog_toggle_blocks_real_skill_and_core_stays_on(tmp_path, monkeypatch) -> None:
@@ -97,6 +107,7 @@ def test_phone_bot_uses_same_memory_and_saves_transcript(tmp_path, monkeypatch) 
         first = client.post(
             "/api/phone-bot/sms",
             data={"From": "+14165550123", "Body": "Who is my bakery client?"},
+            headers=_sms_headers(client, {"From": "+14165550123", "Body": "Who is my bakery client?"}),
         )
         assert first.status_code == 200
         assert "Reply 1 from memory." in first.text
@@ -107,7 +118,8 @@ def test_phone_bot_uses_same_memory_and_saves_transcript(tmp_path, monkeypatch) 
 
         second = client.post(
             "/api/phone-bot/sms",
-            json={"From": "+14165550123", "Body": "And what did I ask?"},
+            data={"From": "+14165550123", "Body": "And what did I ask?"},
+            headers=_sms_headers(client, {"From": "+14165550123", "Body": "And what did I ask?"}),
         )
         assert "Reply 2 from memory." in second.text
         assert len(fake.calls[1]["history"]) >= 3
@@ -120,13 +132,13 @@ def test_phone_bot_uses_same_memory_and_saves_transcript(tmp_path, monkeypatch) 
         assert any("Phone bot" == row["title"] for row in ChatStore(database).list_conversations(user_id=LOCAL_USER_ID))
 
         # An unknown number gets no reply and no model call.
-        unknown = client.post("/api/phone-bot/sms", data={"From": "+15550009999", "Body": "Hello"})
+        unknown = client.post("/api/phone-bot/sms", data={"From": "+15550009999", "Body": "Hello"}, headers=_sms_headers(client, {"From": "+15550009999", "Body": "Hello"}))
         assert unknown.status_code == 200 and "<Message>" not in unknown.text
         assert len(fake.calls) == 2
 
         # Switching the phone bot plugin off stops replies from the linked number.
         client.patch("/api/plugins/phone_bot", json={"enabled": False})
-        off = client.post("/api/phone-bot/sms", data={"From": "+14165550123", "Body": "Still there?"})
+        off = client.post("/api/phone-bot/sms", data={"From": "+14165550123", "Body": "Still there?"}, headers=_sms_headers(client, {"From": "+14165550123", "Body": "Still there?"}))
         assert off.status_code == 200 and "<Message>" not in off.text
         assert len(fake.calls) == 2
 

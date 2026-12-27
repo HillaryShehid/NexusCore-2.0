@@ -199,8 +199,27 @@ def load_allowed_origins(env_file: str | None = ".env") -> list[str]:
     raw = CorsSettings(_env_file=env_file).allowed_origins
     origins = [value.strip().rstrip("/") for value in raw.split(",") if value.strip()]
     if origins:
-        return origins
+        return validate_allowed_origins(origins)
     return [value for value in DEFAULT_ALLOWED_ORIGINS.split(",") if value]
+
+
+def validate_allowed_origins(origins: list[str]) -> list[str]:
+    """Allow only exact http(s) origins. Never a wildcard with credentials."""
+    clean: list[str] = []
+    for value in origins:
+        origin = str(value or "").strip().rstrip("/")
+        if not origin:
+            continue
+        if "*" in origin:
+            raise ValueError(
+                "NEXUS_ALLOWED_ORIGINS must list exact origins, for example "
+                "https://nexuscore-2-0.hilalinventions.workers.dev. Wildcards are not allowed."
+            )
+        if not (origin.startswith("https://") or origin.startswith("http://")) or " " in origin:
+            raise ValueError(f"Allowed origin must be an http(s) origin: {origin!r}")
+        if origin not in clean:
+            clean.append(origin)
+    return clean
 
 
 settings = Settings()

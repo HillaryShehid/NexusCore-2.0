@@ -238,9 +238,11 @@ async def test_widget_answers_from_site_info_and_saves_real_booking(tmp_path) ->
 
 
 @pytest.mark.anyio
-async def test_missed_call_webhook_queues_without_sms_and_sends_when_connected(
+async def test_missed_call_webhook_requires_signature_and_sends_signed_events(
     tmp_path, monkeypatch
 ) -> None:
+    from app.core.security import twilio_signature
+
     for name in sms_provider.TWILIO_ENV:
         monkeypatch.delenv(name, raising=False)
     app, store = build_app(tmp_path)
@@ -250,19 +252,45 @@ async def test_missed_call_webhook_queues_without_sms_and_sends_when_connected(
         missed_call_template="Hi from {business}. We missed your call!",
     )
     key = client["widget_key"]
+    base = "http://test"
+    path = f"/addons/webhooks/missed-call/{key}"
 
+    import os
+
+    def headers(form: dict, token: str | None = None) -> dict:
+        secret = token or os.environ.get("TWILIO_AUTH_TOKEN") or "token-test"
+        return {"X-Twilio-Signature": twilio_signature(base + path, form, secret)}
+
+    # No signing token: webhook is disabled, never open.
     async with client_for(app) as anon:
-        ignored = await anon.post(
-            f"/addons/webhooks/missed-call/{key}",
-            json={"From": "+19025550111", "CallStatus": "completed"},
+        unsigned = await anon.post(path, data={"From": "+19025550111", "CallStatus": "no-answer"})
+        assert unsigned.status_code == 503
+
+    monkeypatch.setenv("TWILIO_AUTH_TOKEN", "token-test")
+    # Account SID and from number are still missing, so SMS is not connected.
+    async with client_for(app) as anon:
+        no_sig = await anon.post(path, data={"From": "+19025550111", "CallStatus": "no-answer"})
+        assert no_sig.status_code == 403
+        bad_sig = await anon.post(
+            path,
+            data={"From": "+19025550111", "CallStatus": "no-answer"},
+            headers={"X-Twilio-Signature": "wrong"},
         )
+        assert bad_sig.status_code == 403
+        as_json = await anon.post(
+            path,
+            json={"From": "+19025550111", "CallStatus": "no-answer"},
+            headers={"X-Twilio-Signature": "anything"},
+        )
+        assert as_json.status_code == 403
+
+        form = {"From": "+19025550111", "CallStatus": "completed"}
+        ignored = await anon.post(path, data=form, headers=headers(form))
         assert ignored.status_code == 200
         assert ignored.json()["ignored"] is True
 
-        queued = await anon.post(
-            f"/addons/webhooks/missed-call/{key}",
-            data={"From": "+19025550111", "To": "+19025550100", "CallStatus": "no-answer", "CallSid": "CA1"},
-        )
+        form = {"From": "+19025550111", "To": "+19025550100", "CallStatus": "no-answer", "CallSid": "CA1"}
+        queued = await anon.post(path, data=form, headers=headers(form))
         assert queued.status_code == 200, queued.text
         body = queued.json()
         assert body["status"] == "queued"
@@ -279,10 +307,8 @@ async def test_missed_call_webhook_queues_without_sms_and_sends_when_connected(
             return {"id": "SM123", "provider": "twilio", "status": "queued"}
 
         monkeypatch.setattr(sms_provider, "send_sms", fake_send)
-        sent = await anon.post(
-            f"/addons/webhooks/missed-call/{key}",
-            json={"from": "+19025550112", "to": "+19025550100", "status": "missed"},
-        )
+        form = {"From": "+19025550112", "To": "+19025550100", "CallStatus": "missed"}
+        sent = await anon.post(path, data=form, headers=headers(form))
         assert sent.status_code == 200, sent.text
         assert sent.json()["status"] == "sent"
         assert sent.json()["event"]["provider_message_id"] == "SM123"
@@ -295,10 +321,8 @@ async def test_missed_call_webhook_queues_without_sms_and_sends_when_connected(
             raise sms_provider.SmsSendError("The SMS provider returned status 500.")
 
         monkeypatch.setattr(sms_provider, "send_sms", failing_send)
-        failed = await anon.post(
-            f"/addons/webhooks/missed-call/{key}",
-            json={"from": "+19025550113", "status": "missed"},
-        )
+        form = {"From": "+19025550113", "CallStatus": "missed"}
+        failed = await anon.post(path, data=form, headers=headers(form))
         assert failed.status_code == 200
         assert failed.json()["status"] == "failed"
         assert failed.json()["event"]["error"].startswith("The SMS provider")
