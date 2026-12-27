@@ -3775,6 +3775,7 @@ class NexusRouter:
         api_key_id: str | None = None,
         compression_hint: Mapping[str, Any] | None = None,
         max_tokens: int | None = None,
+        work_level: str | None = None,
     ) -> dict[str, Any] | Iterator[str]:
         """Answer a conversation. Set ``stream=True`` to get text chunks."""
         if not messages:
@@ -3795,6 +3796,13 @@ class NexusRouter:
                 "tokens_out": 0,
             }
         )
+        from app.services.account_dials import route_preferences
+
+        work_prefs = route_preferences(work_level)
+        log_meta["work_level"] = work_prefs["work_level"]
+        log_meta["model_tier"] = work_prefs["model_tier"]
+        log_meta["reasoning_effort"] = work_prefs["reasoning_effort"]
+        log_meta["work_reason"] = work_prefs["reason"]
         original_messages: list[dict[str, Any]] = [dict(message) for message in messages]
         prepared = original_messages
         decision = routing_brain.classify_task(messages, tools=bool(tools))
@@ -3830,6 +3838,7 @@ class NexusRouter:
                             requested_model=requested_model,
                             meta=log_meta,
                             max_tokens=max_tokens,
+                            work_level=work_prefs["work_level"],
                         ):
                             chunks_text.append(chunk)
                             yield chunk
@@ -3843,6 +3852,7 @@ class NexusRouter:
                                 requested_model=requested_model,
                                 meta=log_meta,
                                 max_tokens=max_tokens,
+                                work_level=work_prefs["work_level"],
                             ):
                                 yielded = True
                                 chunks_text.append(chunk)
@@ -3860,6 +3870,7 @@ class NexusRouter:
                                 requested_model=requested_model,
                                 meta=log_meta,
                                 max_tokens=max_tokens,
+                                work_level=work_prefs["work_level"],
                             ):
                                 yielded = True
                                 chunks_text.append(chunk)
@@ -3894,6 +3905,7 @@ class NexusRouter:
                 requested_model=requested_model,
                 meta=log_meta,
                 max_tokens=max_tokens,
+                work_level=work_prefs["work_level"],
             )
         except RouterError as exc:
             if compression is None or prepared == original_messages:
@@ -3915,6 +3927,7 @@ class NexusRouter:
                     requested_model=requested_model,
                     meta=log_meta,
                     max_tokens=max_tokens,
+                    work_level=work_prefs["work_level"],
                 )
             except RouterError as final_exc:
                 log_meta["latency_ms"] = int((time.time() - float(log_meta["started"])) * 1000)
@@ -3922,6 +3935,20 @@ class NexusRouter:
                 raise
         if compression is not None:
             result["compression"] = compression
+        routing = result.get("routing")
+        if isinstance(routing, dict):
+            routing.update(
+                {
+                    "work_level": work_prefs["work_level"],
+                    "model_tier": work_prefs["model_tier"],
+                    "reasoning_effort": work_prefs["reasoning_effort"],
+                    "work_reason": work_prefs["reason"],
+                }
+            )
+        result["work_level"] = work_prefs["work_level"]
+        result["model_tier"] = work_prefs["model_tier"]
+        result["reasoning_effort"] = work_prefs["reasoning_effort"]
+        result["work_reason"] = work_prefs["reason"]
         log_meta["compression"] = compression or {}
         log_meta.update(
             {
@@ -5677,6 +5704,63 @@ class NexusRouter:
             self._record_provider_failure(provider, status, detail)
         return True
 
+    @staticmethod
+    def _order_candidates_for_work_level(
+        candidates: list[tuple[dict[str, Any], dict[str, Any], str, bool]],
+        work_prefs: Mapping[str, Any],
+    ) -> list[tuple[dict[str, Any], dict[str, Any], str, bool]]:
+        """Put the dial's model tier first while keeping every fallback in line."""
+        tier = str(work_prefs.get("model_tier") or "balanced")
+        if tier not in {"fast", "strong"} or len(candidates) < 2:
+            return candidates
+        fast_hints = (
+            "8b", "7b", "3b", "1b", "mini", "nano", "flash", "haiku",
+            "instant", "lite", "small", "fast", "turbo",
+        )
+        strong_hints = (
+            "gpt-5", "gpt-4.1", "gpt-4o", "o1", "o3", "o4", "sonnet", "opus",
+            "70b", "72b", "405b", "deepseek-r1", "reasoner", "large", "pro", "max",
+        )
+
+        def score(item: tuple[dict[str, Any], dict[str, Any], str, bool]) -> int:
+            entry, _config, model, _allow_open = item
+            name = str(model or "").lower()
+            provider = str(entry.get("provider") or "").lower()
+            if tier == "fast":
+                if any(hint in name for hint in fast_hints):
+                    return 0
+                if provider in {"groq", "cerebras", "pollinations", "custom"}:
+                    return 1
+                return 2
+            if any(hint in name for hint in strong_hints):
+                return 0
+            if provider in {"groq", "cerebras"}:
+                return 2
+            return 1
+
+        indexed = list(enumerate(candidates))
+        indexed.sort(key=lambda pair: (score(pair[1]), pair[0]))
+        return [item for _index, item in indexed]
+
+    @staticmethod
+    def _reasoning_fields(provider: str, model: str, effort: str) -> dict[str, Any]:
+        """Add reasoning effort only where the provider/model shape supports it."""
+        clean = str(effort or "").strip().lower()
+        if not clean:
+            return {}
+        name = str(model or "").lower()
+        provider_id = str(provider or "").lower()
+        if provider_id == "openrouter":
+            return {"reasoning": {"effort": clean}}
+        if any(
+            hint in name
+            for hint in ("gpt-5", "o1", "o3", "o4", "deepseek-r1", "reasoner")
+        ):
+            return {"reasoning_effort": clean}
+        if provider_id in {"google", "gemini"} and "2.5" in name:
+            return {"reasoning_effort": clean}
+        return {}
+
     def _call_send(
         self,
         provider: str,
@@ -5687,6 +5771,7 @@ class NexusRouter:
         *,
         tools: Sequence[Mapping[str, Any]] | None = None,
         max_tokens: int | None = None,
+        reasoning_effort: str = "",
     ) -> tuple[int, dict[str, Any] | None, str | None]:
         """Call _send with optional limits, tolerating older test doubles."""
         kwargs: dict[str, Any] = {}
@@ -5694,6 +5779,8 @@ class NexusRouter:
             kwargs["tools"] = tools
         if max_tokens:
             kwargs["max_tokens"] = int(max_tokens)
+        if reasoning_effort and self._reasoning_fields(provider, model, reasoning_effort):
+            kwargs["reasoning_effort"] = reasoning_effort
         if not kwargs:
             return self._send(provider, base_url, api_key, model, messages)
         try:
@@ -5705,6 +5792,8 @@ class NexusRouter:
             kwargs.pop("max_tokens", None)
             if "tools" in message:
                 kwargs.pop("tools", None)
+            if "reasoning_effort" in message:
+                kwargs.pop("reasoning_effort", None)
             if not kwargs:
                 return self._send(provider, base_url, api_key, model, messages)
             return self._send(provider, base_url, api_key, model, messages, **kwargs)
@@ -5721,7 +5810,11 @@ class NexusRouter:
         meta: dict[str, Any] | None = None,
         requested_model: str | None = None,
         max_tokens: int | None = None,
+        work_level: str | None = None,
     ) -> dict[str, Any]:
+        from app.services.account_dials import route_preferences
+
+        work_prefs = route_preferences(work_level)
         if capability == "vision":
             decision = {
                 "task": "vision",
@@ -5746,6 +5839,7 @@ class NexusRouter:
             task=str(decision.get("task") or task or ("vision" if capability == "vision" else "quick_chat")),
             requested_model=requested_model,
         )
+        candidates = self._order_candidates_for_work_level(candidates, work_prefs)
         provider_entry_ids: dict[str, set[str]] = {}
         for candidate_entry, _candidate_config, _candidate_model, _candidate_open in candidates:
             provider_entry_ids.setdefault(
@@ -5782,6 +5876,7 @@ class NexusRouter:
                 messages,
                 tools=tools,
                 max_tokens=max_tokens,
+                reasoning_effort=work_prefs["reasoning_effort"],
             )
 
             if self._is_model_unavailable(status, detail):
@@ -5916,7 +6011,11 @@ class NexusRouter:
         requested_model: str | None = None,
         meta: dict[str, Any] | None = None,
         max_tokens: int | None = None,
+        work_level: str | None = None,
     ) -> Iterator[str]:
+        from app.services.account_dials import route_preferences
+
+        work_prefs = route_preferences(work_level)
         if decision is None:
             decision = routing_brain.classify_task(messages)
         decision = dict(decision)
@@ -5932,6 +6031,11 @@ class NexusRouter:
             task=str(decision.get("task") or "quick_chat"),
             requested_model=requested_model,
         )
+        candidates = self._order_candidates_for_work_level(candidates, work_prefs)
+        if meta is not None:
+            meta["work_level"] = work_prefs["work_level"]
+            meta["model_tier"] = work_prefs["model_tier"]
+            meta["reasoning_effort"] = work_prefs["reasoning_effort"]
         provider_entry_ids: dict[str, set[str]] = {}
         for candidate_entry, _candidate_config, _candidate_model, _candidate_open in candidates:
             provider_entry_ids.setdefault(
@@ -5985,6 +6089,11 @@ class NexusRouter:
                     "temperature": 0.4,
                     "stream": True,
                 }
+                body.update(
+                    self._reasoning_fields(
+                        provider, model, work_prefs["reasoning_effort"]
+                    )
+                )
                 if isinstance(max_tokens, int) and max_tokens > 0:
                     body[_token_limit_field(provider, model)] = int(max_tokens)
             produced = False
@@ -6271,6 +6380,7 @@ class NexusRouter:
         *,
         tools: Sequence[Mapping[str, Any]] | None = None,
         max_tokens: int | None = None,
+        reasoning_effort: str = "",
     ) -> tuple[int, dict[str, Any] | None, str | None]:
         """Return (status, body, error detail). Status 0 means unreachable."""
         provider_config = self._provider_config(provider) or {}
@@ -6345,6 +6455,7 @@ class NexusRouter:
             "messages": list(messages),
             "temperature": 0.4,
         }
+        payload.update(self._reasoning_fields(provider, model, reasoning_effort))
         if isinstance(budget, int) and budget > 0:
             payload[_token_limit_field(provider, model)] = int(budget)
         if use_tools and tools:

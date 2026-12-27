@@ -608,6 +608,8 @@ def send_message(
             if item.get("role") == "user":
                 item["content"] = paste_summary
                 break
+    work = work_profile(str(store.path), user.id)
+    work_level = str(work.get("key") or "normal")
     try:
         reply_with_tools = getattr(gateway, "reply_with_tools", None)
         if callable(reply_with_tools):
@@ -664,25 +666,42 @@ def send_message(
                         1,
                         min(
                             16,
-                            int(work_profile(str(store.path), user.id)["tool_calls"])
+                            int(work["tool_calls"])
                             * (2 if owner_tools is not None else 1),
                         ),
                     )
                 ),
                 clock=lambda: now,
             )
-            reply = reply_with_tools(
-                history,
-                toolbox=toolbox,
-                context=memory_context,
-                image=image,
-            )
+            try:
+                reply = reply_with_tools(
+                    history,
+                    toolbox=toolbox,
+                    context=memory_context,
+                    image=image,
+                    work_level=work_level,
+                )
+            except TypeError:
+                reply = reply_with_tools(
+                    history,
+                    toolbox=toolbox,
+                    context=memory_context,
+                    image=image,
+                )
         else:
-            reply = gateway.reply(
-                history,
-                context=memory_context,
-                image=image,
-            )
+            try:
+                reply = gateway.reply(
+                    history,
+                    context=memory_context,
+                    image=image,
+                    work_level=work_level,
+                )
+            except TypeError:
+                reply = gateway.reply(
+                    history,
+                    context=memory_context,
+                    image=image,
+                )
     except ProviderBusyError as exc:
         cost_job_id = (cost_decision or {}).get("job_id")
         message_text = str(exc)

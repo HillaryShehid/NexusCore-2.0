@@ -340,6 +340,7 @@ class ModelGateway:
         image: str | None,
         max_tokens: int | None,
         requested_model: str | None = None,
+        work_level: str | None = None,
     ) -> dict[str, Any]:
         """Call the pool with an optional reply budget, tolerating old fakes."""
         router = self.key_router
@@ -350,6 +351,8 @@ class ModelGateway:
             extra["max_tokens"] = int(max_tokens)
         if requested_model:
             extra["requested_model"] = requested_model
+        if work_level:
+            extra["work_level"] = str(work_level)
         variants: list[dict[str, Any]] = [dict(extra)]
         if "requested_model" in extra:
             variants.append({k: v for k, v in extra.items() if k != "requested_model"})
@@ -381,6 +384,7 @@ class ModelGateway:
         compress_enabled: bool = True,
         max_tokens: int | None = None,
         requested_model: str | None = None,
+        work_level: str | None = None,
     ) -> ModelReply:
         conversation = [
             {"role": item["role"], "content": item["content"]}
@@ -421,6 +425,7 @@ class ModelGateway:
                         image=image,
                         max_tokens=max_tokens,
                         requested_model=requested_model,
+                        work_level=work_level,
                     )
                 except RouterError as exc:
                     if isinstance(exc, RouterCooldownError) or not changed:
@@ -440,6 +445,7 @@ class ModelGateway:
                         image=image,
                         max_tokens=max_tokens,
                         requested_model=requested_model,
+                        work_level=work_level,
                     )
             except RouterCooldownError as exc:
                 # The keyless free tier sets its own retry time. Do not fall
@@ -662,6 +668,7 @@ class ModelGateway:
         context: str | None = None,
         image: str | None = None,
         skip_examples: bool = False,
+        work_level: str | None = None,
     ) -> "ModelReply":
         """Let the model call read-only web tools, then return a cited answer.
 
@@ -679,12 +686,20 @@ class ModelGateway:
             raise ProviderError("There is nothing to send to the model yet.")
         if image is not None or toolbox is None:
             return self.reply(
-                history, context=context, image=image, skip_examples=skip_examples
+                history,
+                context=context,
+                image=image,
+                skip_examples=skip_examples,
+                work_level=work_level,
             )
         has_pool = self.key_router is not None and self.key_router.has_keys()
         if not has_pool and not self.configured:
             return self.reply(
-                history, context=context, image=image, skip_examples=skip_examples
+                history,
+                context=context,
+                image=image,
+                skip_examples=skip_examples,
+                work_level=work_level,
             )
 
         decision = routing_brain.classify_task(conversation, tools=True)
@@ -730,6 +745,7 @@ class ModelGateway:
                 image=image,
                 skip_examples=skip_examples,
                 compress_enabled=False,
+                work_level=work_level,
             )
             if plain.source != MODEL_SOURCE:
                 return plain
@@ -768,7 +784,7 @@ class ModelGateway:
             tools = toolbox.schemas() if remaining > 0 else None
             try:
                 text, tool_calls, pool_error, turn_routing, turn_usage = self._tool_turn(
-                    messages, tools=tools, decision=decision
+                    messages, tools=tools, decision=decision, work_level=work_level
                 )
             except ProviderBusyError:
                 raise
@@ -852,6 +868,7 @@ class ModelGateway:
         *,
         tools: Sequence[Mapping[str, Any]] | None,
         decision: Mapping[str, Any] | None = None,
+        work_level: str | None = None,
     ) -> tuple[
         str,
         list[dict[str, Any]],
@@ -867,16 +884,32 @@ class ModelGateway:
             from app.services.nexus_router import RouterCooldownError, RouterError
 
             try:
+                router_kwargs: dict[str, Any] = {"compress": False}
+                if work_level:
+                    router_kwargs["work_level"] = work_level
                 if tools:
                     try:
                         result = self.key_router.chat(
-                            messages, compress=False, tools=tools
+                            messages, tools=tools, **router_kwargs
                         )
                     except TypeError:
-                        # Test doubles and older routers may not accept tools.
-                        result = self.key_router.chat(messages, compress=False)
+                        router_kwargs.pop("work_level", None)
+                        try:
+                            result = self.key_router.chat(
+                                messages, tools=tools, **router_kwargs
+                            )
+                        except TypeError:
+                            # Test doubles and older routers may not accept tools.
+                            result = self.key_router.chat(
+                                messages, compress=False, work_level=work_level
+                            ) if work_level else self.key_router.chat(
+                                messages, compress=False
+                            )
                 else:
-                    result = self.key_router.chat(messages, compress=False)
+                    try:
+                        result = self.key_router.chat(messages, **router_kwargs)
+                    except TypeError:
+                        result = self.key_router.chat(messages, compress=False)
             except RouterCooldownError as exc:
                 raise ProviderBusyError(str(exc), exc.retry_after) from exc
             except RouterError as exc:

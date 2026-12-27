@@ -162,6 +162,29 @@ def work_profile(path: Any, user_id: str) -> dict[str, Any]:
     return get_dials(path, user_id)["work"]
 
 
+def route_preferences(work_level: Any) -> dict[str, Any]:
+    """Turn the work dial into a NexusRoute model tier and reasoning effort."""
+    key = str(work_level or "normal").strip().lower()
+    if key not in WORK_LEVELS:
+        key = "normal"
+    profile = WORK_LEVELS[key]
+    tier = str(profile["model_tier"])
+    effort = str(profile["reasoning"])
+    tier_word = {"fast": "cheapest and fastest", "balanced": "balanced", "strong": "strongest"}.get(
+        tier, tier
+    )
+    return {
+        "work_level": key,
+        "label": str(profile["label"]),
+        "model_tier": tier,
+        "reasoning_effort": effort,
+        "reason": (
+            f"Work dial is {profile['label']}: {tier_word} model tier with "
+            f"{effort} reasoning effort."
+        ),
+    }
+
+
 def money_cap_cents(path: Any, user_id: str) -> int:
     return int(get_dials(path, user_id)["money_cap_cents"])
 

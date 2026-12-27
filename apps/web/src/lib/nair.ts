@@ -23,6 +23,10 @@ export type NairRouting = {
   compression_level?: string | null
   memory_used?: boolean | null
   cost_line?: string | null
+  work_level?: string | null
+  model_tier?: string | null
+  reasoning_effort?: string | null
+  work_reason?: string | null
 }
 
 export type NairComboStep = {
@@ -48,6 +52,7 @@ export type NairReasonKind =
   | 'long-text'
   | 'fast'
   | 'free-working'
+  | 'work-dial'
   | 'local-reminder'
   | 'local-reply'
 
@@ -169,6 +174,16 @@ export function nairPickReason(routing: NairRouting | null | undefined): NairPic
       kind: 'fallback',
       short: 'Fallback after another model failed',
       sentence: `NAIR picked ${modelLabel} because another model failed first.`,
+      modelLabel,
+    }
+  }
+
+  const workReason = (routing?.work_reason ?? '').trim()
+  if (workReason) {
+    return {
+      kind: 'work-dial',
+      short: workReason,
+      sentence: `NAIR picked ${modelLabel} because ${workReason.charAt(0).toLowerCase()}${workReason.slice(1)}`,
       modelLabel,
     }
   }
