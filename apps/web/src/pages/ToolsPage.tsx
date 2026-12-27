@@ -331,6 +331,29 @@ function ToolsPage() {
       <div className="tools-grid">
         <OmniVoiceCard />
         <ComfyCard />
+        <section className="panel tool-card" aria-labelledby="tool-asset3d-title">
+          <div className="panel-head">
+            <div>
+              <h2 className="panel-title" id="tool-asset3d-title">
+                3D assets
+              </h2>
+              <p className="panel-note">
+                Turn a text prompt into a real GLB or GLTF file through your own free
+                text-to-3D server. It reuses the same server-URL pattern as ComfyUI.
+              </p>
+            </div>
+            <span className="panel-tag">GPU host</span>
+          </div>
+          <p className="panel-note">
+            Needs your machine or a GPU host. Nexus cannot host Hunyuan3D, TRELLIS or a
+            ComfyUI 3D workflow, and it never pretends a model exists.
+          </p>
+          <p className="panel-note">
+            <Link className="button" to="/3d">
+              Open 3D assets
+            </Link>
+          </p>
+        </section>
       </div>
     </div>
   )

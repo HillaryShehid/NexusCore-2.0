@@ -5943,6 +5943,38 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
     }
   }
 
+  if (resource === 'tools' && id === 'asset3d') {
+    const id2 = parts[3]
+    if (id2 === 'status' && method === 'GET') {
+      return {
+        tool: 'asset3d',
+        label: '3D asset generator',
+        url: '',
+        key_set: false,
+        source: 'none',
+        state: 'not_set',
+        connected: false,
+        reachable: false,
+        http_status: null,
+        checked_url: '',
+        message: 'No 3D server URL is set. It needs your machine or a GPU host.',
+        gpu_note: '3D asset generation needs your machine or a GPU host.',
+        fallback: '',
+        formats: ['glb', 'gltf'],
+      }
+    }
+    if (id2 === 'assets' && method === 'GET') return { items: [], count: 0 }
+    if (id2 === 'settings' && method === 'PUT') {
+      fail('Demo mode does not call a real 3D server.')
+    }
+    if (id2 === 'health' && method === 'POST') {
+      return { state: 'not_set', connected: false, message: 'Needs your GPU host.', url: '', key_set: false, source: 'none', reachable: false, http_status: null, checked_url: '', tool: 'asset3d', label: '3D asset generator', gpu_note: 'Needs your machine or a GPU host.', fallback: '' }
+    }
+    if (id2 === 'generate' && method === 'POST') {
+      return { ok: false, state: 'needs_gpu_host', message: '3D asset generation needs your machine or a GPU host. Demo mode generated nothing.', asset: null }
+    }
+  }
+
   if (resource === 'visits' && !id && method === 'GET') {
     return {
       days: 30,

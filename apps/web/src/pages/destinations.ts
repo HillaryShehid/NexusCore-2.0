@@ -180,6 +180,13 @@ export const connectorsPage: PageDef = {
     'Add MCP servers on your PC or network, test their tools, control risky permissions and see every tool call.',
 }
 
+export const asset3DPage: PageDef = {
+  label: '3D assets',
+  path: '/3d',
+  icon: 'blocks',
+  description: 'Turn a text prompt into a GLB or GLTF asset through your own GPU server, with an honest state when it is offline.',
+}
+
 export const visitsPage: PageDef = {
   label: 'Visits',
   path: '/visits',
@@ -275,6 +282,7 @@ export const railGroups: { label: string; items: PageDef[] }[] = [
       studyPage,
       pluginsPage,
       toolsPage,
+      asset3DPage,
       visitsPage,
       connectorsPage,
       localRunnerPage,
@@ -313,6 +321,7 @@ export const livePages: PageDef[] = [
   studyPage,
   pluginsPage,
   toolsPage,
+  asset3DPage,
   visitsPage,
   connectorsPage,
   localRunnerPage,
@@ -360,6 +369,7 @@ export const moreGroups: { label: string; items: PageDef[] }[] = [
       studyPage,
       pluginsPage,
       toolsPage,
+      asset3DPage,
       visitsPage,
       connectorsPage,
       localRunnerPage,

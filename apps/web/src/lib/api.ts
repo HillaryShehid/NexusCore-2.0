@@ -6924,3 +6924,49 @@ export type SiteVisitsSummary = {
 export function getSiteVisits(days = 30): Promise<SiteVisitsSummary> {
   return request<SiteVisitsSummary>(`/api/visits?days=${encodeURIComponent(String(days))}`)
 }
+
+export type Asset3DStatus = GpuToolStatus & {
+  formats?: string[]
+  pipeline?: string
+}
+export type GeneratedAsset3D = {
+  id: string
+  title: string
+  prompt: string
+  format: string
+  mime_type: string
+  bytes: number
+  producer: string
+  created_at: string
+  download_url: string
+}
+
+export function getAsset3DStatus(): Promise<Asset3DStatus> {
+  return request<Asset3DStatus>('/api/tools/asset3d/status')
+}
+export function saveAsset3DSettings(url: string, apiKey?: string): Promise<Asset3DStatus> {
+  return request<Asset3DStatus>('/api/tools/asset3d/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(apiKey === undefined ? { url } : { url, api_key: apiKey }),
+  })
+}
+export function checkAsset3DHealth(): Promise<Asset3DStatus> {
+  return request<Asset3DStatus>('/api/tools/asset3d/health', { method: 'POST' })
+}
+export function generateAsset3D(prompt: string, format = 'glb'): Promise<{
+  ok: boolean
+  state: string
+  message: string
+  producer?: string
+  asset: GeneratedAsset3D | null
+}> {
+  return request('/api/tools/asset3d/generate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt, format }),
+  })
+}
+export function listAsset3DAssets(): Promise<{ items: GeneratedAsset3D[]; count: number }> {
+  return request('/api/tools/asset3d/assets')
+}
