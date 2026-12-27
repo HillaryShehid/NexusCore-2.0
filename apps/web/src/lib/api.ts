@@ -3295,6 +3295,55 @@ export function unlinkPhoneNumber(): Promise<PhoneBotStatus> {
   return request<PhoneBotStatus>('/api/phone-bot/link', { method: 'DELETE' })
 }
 
+export type ControlRoomProposal = {
+  id: string
+  title: string
+  reason: string
+  exact_change: string
+  risk: string
+  status: string
+  decision_note: string
+  created_at: string
+  decided_at: string | null
+}
+export type ControlRoom = {
+  generated_at: string
+  date: string
+  owner: { id: string; name: string }
+  revenue: {
+    date: string
+    ledger_revenue_cents: number
+    ledger_entries: number
+    payments_in: { currency: string; amount_cents: number }[]
+    error: string
+  }
+  visitors: { connected: boolean; page_opens_today: number | null; note: string }
+  sites: {
+    total: number
+    up: number
+    down: number
+    not_checked: number
+    items: { id: string; name: string; url: string; status: string; status_code: number | null; last_checked_at: string | null }[]
+    error: string
+  }
+  backend: { status: string; database: { backend?: string; connected?: boolean }; build: string | null; route_count: number; error: string }
+  swarm: { report: Record<string, unknown> | null; error: string }
+  rollback_proposals: ControlRoomProposal[]
+  rollback_note: string
+}
+
+export function getControlRoom(): Promise<ControlRoom> {
+  return request('/api/control-room')
+}
+
+export function requestRollback(input: {
+  target: 'worker' | 'railway'
+  version: string
+  reason: string
+}): Promise<{ proposal: ControlRoomProposal; waits_for_approval: boolean }> {
+  return jsonPost('/api/control-room/rollback-request', input)
+}
+
 export type OrganizerRule = {
   name: string
   destination: string

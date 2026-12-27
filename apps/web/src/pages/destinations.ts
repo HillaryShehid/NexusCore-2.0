@@ -164,6 +164,14 @@ export const localRunnerPage: PageDef = {
     'Pair your machine, queue real local workflows and make the auto-organizer file new files into folders you pick.',
 }
 
+export const controlRoomPage: PageDef = {
+  label: 'Control room',
+  path: '/control-room',
+  icon: 'overview',
+  description:
+    "Today's real revenue, site health, backend health, swarm morning report and an owner-approved deploy rollback request.",
+}
+
 export const pluginsPage: PageDef = {
   label: 'Plugins',
   path: '/plugins',
@@ -245,6 +253,7 @@ export const railGroups: { label: string; items: PageDef[] }[] = [
       studyPage,
       pluginsPage,
       localRunnerPage,
+      controlRoomPage,
       personalPage,
       pasteBinPage,
       finderPage,
@@ -279,6 +288,7 @@ export const livePages: PageDef[] = [
   studyPage,
   pluginsPage,
   localRunnerPage,
+  controlRoomPage,
   pasteBinPage,
   finderPage,
   settingsPage,
@@ -322,6 +332,7 @@ export const moreGroups: { label: string; items: PageDef[] }[] = [
       studyPage,
       pluginsPage,
       localRunnerPage,
+      controlRoomPage,
       personalPage,
       pasteBinPage,
       finderPage,

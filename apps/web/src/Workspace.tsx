@@ -44,6 +44,7 @@ const StudyPage = lazy(() => import('./pages/StudyPage'))
 const BrandPage = lazy(() => import('./pages/BrandPage'))
 const PluginsPage = lazy(() => import('./pages/PluginsPage'))
 const LocalRunnerPage = lazy(() => import('./pages/LocalRunnerPage'))
+const ControlRoomPage = lazy(() => import('./pages/ControlRoomPage'))
 const PasteBinPage = lazy(() => import('./pages/PasteBinPage'))
 const FinderPage = lazy(() => import('./pages/FinderPage'))
 const ConversationPage = lazy(() => import('./pages/ConversationPage'))
@@ -279,6 +280,7 @@ export const workspaceRoutes: RouteObject[] = [
   { path: 'brand', element: <BrandPage /> },
   { path: 'plugins', element: <PluginsPage /> },
   { path: 'local-runner', element: <LocalRunnerPage /> },
+  { path: 'control-room', element: <ControlRoomPage /> },
   { path: 'pipeline', element: <PipelinePage /> },
   { path: 'research', element: <ResearchPage /> },
   { path: 'websites', element: <WebsitesPage /> },
