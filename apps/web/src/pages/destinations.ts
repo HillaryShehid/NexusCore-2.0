@@ -156,6 +156,14 @@ export const finderPage: PageDef = {
   description: 'One search over your conversations, notes, goals, specs and payments.',
 }
 
+export const memoryBrainPage: PageDef = {
+  label: 'Memory brain',
+  path: '/memory',
+  icon: 'nexus',
+  description:
+    'Your real Nexus chats, jobs, lessons, files and goals as one interactive 3D dot cloud.',
+}
+
 export const settingsPage: PageDef = {
   label: 'Settings',
   path: '/settings',
@@ -200,6 +208,7 @@ export const railGroups: { label: string; items: PageDef[] }[] = [
     items: [
       assistantPage,
       routerPage,
+      memoryBrainPage,
       personalPage,
       pasteBinPage,
       finderPage,
@@ -229,6 +238,7 @@ export const livePages: PageDef[] = [
   paymentsPage,
   partnersPage,
   personalPage,
+  memoryBrainPage,
   pasteBinPage,
   finderPage,
   settingsPage,
@@ -267,6 +277,7 @@ export const moreGroups: { label: string; items: PageDef[] }[] = [
     items: [
       assistantPage,
       routerPage,
+      memoryBrainPage,
       personalPage,
       pasteBinPage,
       finderPage,

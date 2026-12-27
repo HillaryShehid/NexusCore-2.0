@@ -3047,6 +3047,30 @@ export function createGoal(input: {
   return jsonPost<Goal>('/api/personal/goals', input)
 }
 
+export type MemoryBrainItem = {
+  dot_id: string
+  kind: 'chats' | 'jobs' | 'lessons' | 'files' | 'goals'
+  id: string
+  title: string
+  detail: string
+  status: string
+  created_at: string
+  route: string
+}
+
+export type MemoryBrain = {
+  items: MemoryBrainItem[]
+  counts: Record<'chats' | 'jobs' | 'lessons' | 'files' | 'goals', number>
+  shown: Record<'chats' | 'jobs' | 'lessons' | 'files' | 'goals', number>
+  total_items: number
+  shown_items: number
+  truncated: boolean
+}
+
+export function getMemoryBrain(): Promise<MemoryBrain> {
+  return request<MemoryBrain>('/api/memory-brain')
+}
+
 export type BestSelfMode = {
   enabled: boolean
 }

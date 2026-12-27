@@ -5857,6 +5857,18 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
     )
   }
 
+  if (resource === 'memory-brain' && method === 'GET') {
+    // The demo keeps no account database, so the cloud starts empty and honest.
+    return {
+      items: [],
+      counts: { chats: 0, jobs: 0, lessons: 0, files: 0, goals: 0 },
+      shown: { chats: 0, jobs: 0, lessons: 0, files: 0, goals: 0 },
+      total_items: 0,
+      shown_items: 0,
+      truncated: false,
+    }
+  }
+
   if (resource === 'health' && method === 'GET') {
     return {
       status: 'ok',
