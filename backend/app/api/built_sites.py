@@ -68,6 +68,7 @@ from app.services.site_guide import (
     guide_repair_prompt,
 )
 from app.services.design_skill import run_screenshot_fix_loop
+from app.services.plugins import ensure_plugin_enabled
 from app.services.site_review import (
     SiteLessonStore,
     resolve_customer,
@@ -1487,6 +1488,7 @@ async def build_site(
     gateway: ModelGateway = Depends(get_gateway),
     user: AuthUser = Depends(get_current_user),
 ) -> BuiltSiteOut | Response:
+    ensure_plugin_enabled(store.path, user.id, "builder")
     try:
         prompt = clean_prompt(payload.prompt)
     except ValueError as exc:

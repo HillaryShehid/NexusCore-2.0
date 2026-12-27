@@ -11,6 +11,7 @@ from app.api.chat import get_gateway
 from app.core.config import settings
 from app.services.chat_documents import MAX_DOCUMENT_CHARS, prepare_document
 from app.services.model_gateway import ModelGateway
+from app.services.plugins import ensure_plugin_enabled
 from app.services.study import (
     STUDY_SYSTEM_PROMPT,
     StudyStore,
@@ -83,6 +84,8 @@ async def create_study_session(
     user: AuthUser = Depends(get_current_user),
 ) -> dict:
     response.headers["Cache-Control"] = "no-store"
+    path = _database_path(request)
+    ensure_plugin_enabled(path, user.id, "study")
     material = (payload.material or "").strip()
     image = (payload.image or "").strip() or None
     document = (payload.document or "").strip() or None
@@ -143,7 +146,7 @@ async def create_study_session(
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     preview_source = material if source_kind != "image" else source_name
     session = await run_in_threadpool(
-        StudyStore(_database_path(request)).create_session,
+        StudyStore(path).create_session,
         user.id,
         title=plan["title"],
         source_kind=source_kind,

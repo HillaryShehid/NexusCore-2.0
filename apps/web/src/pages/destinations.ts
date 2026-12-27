@@ -156,6 +156,14 @@ export const finderPage: PageDef = {
   description: 'One search over your conversations, notes, goals, specs and payments.',
 }
 
+export const pluginsPage: PageDef = {
+  label: 'Plugins',
+  path: '/plugins',
+  icon: 'addons',
+  description:
+    'Switch real Nexus skills on and off, and link your phone for the SMS phone bot.',
+}
+
 export const brandPage: PageDef = {
   label: 'Brand kit',
   path: '/brand',
@@ -227,6 +235,7 @@ export const railGroups: { label: string; items: PageDef[] }[] = [
       routerPage,
       memoryBrainPage,
       studyPage,
+      pluginsPage,
       personalPage,
       pasteBinPage,
       finderPage,
@@ -259,6 +268,7 @@ export const livePages: PageDef[] = [
   personalPage,
   memoryBrainPage,
   studyPage,
+  pluginsPage,
   pasteBinPage,
   finderPage,
   settingsPage,
@@ -300,6 +310,7 @@ export const moreGroups: { label: string; items: PageDef[] }[] = [
       routerPage,
       memoryBrainPage,
       studyPage,
+      pluginsPage,
       personalPage,
       pasteBinPage,
       finderPage,

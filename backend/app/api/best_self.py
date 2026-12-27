@@ -9,6 +9,7 @@ from app.api.auth import AuthUser, get_current_user
 from app.api.chat import get_gateway
 from app.core.config import settings
 from app.services.best_self import BestSelfStore, start_goal
+from app.services.plugins import ensure_plugin_enabled
 
 router = APIRouter(prefix="/best-self", tags=["best-self"])
 
@@ -62,6 +63,7 @@ def create_best_self_goal(
     """Create one goal and start its background run without check-ins."""
     response.headers["Cache-Control"] = "no-store"
     path = _database_path(request)
+    ensure_plugin_enabled(path, user.id, "best_self")
     try:
         goal = BestSelfStore(path).create_goal(
             user.id, payload.goal, title=payload.title

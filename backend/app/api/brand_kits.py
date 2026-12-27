@@ -10,6 +10,7 @@ from app.api.auth import AuthUser, get_current_user
 from app.api.chat import get_gateway
 from app.core.config import settings
 from app.services.brand_kits import BrandKitStore, create_brand_kit
+from app.services.plugins import ensure_plugin_enabled
 
 router = APIRouter(prefix="/brand-kits", tags=["brand-kits"])
 
@@ -58,11 +59,13 @@ async def make_brand_kit(
     user: AuthUser = Depends(get_current_user),
 ) -> dict:
     response.headers["Cache-Control"] = "no-store"
+    path = _database_path(request)
+    ensure_plugin_enabled(path, user.id, "brand_kits")
     base = str(request.base_url).rstrip("/")
     try:
         return await run_in_threadpool(
             create_brand_kit,
-            _database_path(request),
+            path,
             user.id,
             payload.one_liner,
             gateway=gateway,

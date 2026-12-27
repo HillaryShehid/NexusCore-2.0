@@ -1907,6 +1907,27 @@ CREATE TABLE IF NOT EXISTS brand_kits (
 
 CREATE INDEX IF NOT EXISTS idx_brand_kits_user
     ON brand_kits (user_id, created_at DESC);
+
+-- Plugins: per-account switches for real Nexus skills, plus the linked phone
+-- number for the SMS phone bot.
+CREATE TABLE IF NOT EXISTS plugin_settings (
+    user_id TEXT NOT NULL,
+    plugin_id TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, plugin_id)
+);
+
+CREATE TABLE IF NOT EXISTS phone_bot_links (
+    user_id TEXT PRIMARY KEY,
+    phone_number TEXT NOT NULL,
+    conversation_id TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_phone_bot_number
+    ON phone_bot_links (phone_number);
 """
 
 

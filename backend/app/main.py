@@ -18,6 +18,7 @@ from app.api.memory_brain import router as memory_brain_router
 from app.api.design_skill import router as design_skill_router
 from app.api.study import router as study_router
 from app.api.brand_kits import router as brand_kits_router
+from app.api.plugins import plugins_router, phone_router
 from app.api.openai_compat import (
     openai_error_content,
     router as openai_compat_router,
@@ -532,6 +533,8 @@ def create_app(
     app.include_router(design_skill_router, prefix="/api")
     app.include_router(study_router, prefix="/api")
     app.include_router(brand_kits_router, prefix="/api")
+    app.include_router(plugins_router, prefix="/api")
+    app.include_router(phone_router, prefix="/api")
     app.include_router(undo_router, prefix="/api")
     app.include_router(researcher_router, prefix="/api")
     app.include_router(quotes_router, prefix="/api")

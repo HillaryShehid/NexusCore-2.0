@@ -3245,6 +3245,56 @@ export function createBrandKit(oneLiner: string): Promise<BrandKit> {
   return jsonPost<BrandKit>('/api/brand-kits', { one_liner: oneLiner })
 }
 
+export type PluginStatus = { ready: boolean; detail: string; missing: string[] }
+export type PluginInfo = {
+  id: string
+  label: string
+  description: string
+  abilities: string[]
+  surface: string
+  core: boolean
+  default_enabled: boolean
+  enabled: boolean
+  status: PluginStatus
+}
+export type PhoneBotStatus = {
+  linked_number: string
+  conversation_id: string
+  plugin_enabled: boolean
+  sms: { connected: boolean; provider: string; message: string; missing: string[] }
+  webhook_url: string
+  cloud_only: boolean
+  limits: string
+}
+
+export function listPlugins(): Promise<{ items: PluginInfo[]; count: number }> {
+  return request('/api/plugins')
+}
+
+export function setPluginEnabled(pluginId: string, enabled: boolean): Promise<PluginInfo> {
+  return request<PluginInfo>(`/api/plugins/${encodeURIComponent(pluginId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled }),
+  })
+}
+
+export function getPhoneBotStatus(): Promise<PhoneBotStatus> {
+  return request('/api/phone-bot/status')
+}
+
+export function linkPhoneNumber(phoneNumber: string): Promise<PhoneBotStatus> {
+  return request<PhoneBotStatus>('/api/phone-bot/link', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone_number: phoneNumber }),
+  })
+}
+
+export function unlinkPhoneNumber(): Promise<PhoneBotStatus> {
+  return request<PhoneBotStatus>('/api/phone-bot/link', { method: 'DELETE' })
+}
+
 export type BestSelfMode = {
   enabled: boolean
 }
