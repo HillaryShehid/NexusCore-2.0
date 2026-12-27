@@ -12,6 +12,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.api.admin import router as admin_router
 from app.api.backend_deploy import router as backend_deploy_router
 from app.api.autonomy import router as autonomy_router
+from app.api.swarm import router as swarm_router
 from app.api.openai_compat import (
     openai_error_content,
     router as openai_compat_router,
@@ -75,6 +76,7 @@ from app.services.api_key_store import KeyRateLimiter
 from app.services.key_store import migrate_all_key_files
 from app.services.key_vault import EncryptedKeyCodec
 from app.services.email_inbox import run_email_scheduler
+from app.services.agent_swarm import run_swarm_scheduler
 from app.services.owner_jobs import run_owner_job_scheduler
 from app.services.reminders import run_reminder_scheduler
 from app.services.sale_watch import run_sale_watch_scheduler
@@ -285,6 +287,18 @@ async def lifespan(app: FastAPI):
             name="nexus-owner-jobs",
         ).start()
 
+    # The swarm reviews recent failed or weak jobs overnight, fixes only safe
+    # items and writes the morning report. It never sends, spends or deploys.
+    stop_swarm = threading.Event()
+    if os.environ.get("NEXUS_SWARM_SCHEDULER", "1") != "0":
+        threading.Thread(
+            target=run_swarm_scheduler,
+            args=(stop_swarm, settings.database_path),
+            kwargs={"app": app},
+            daemon=True,
+            name="nexus-swarm",
+        ).start()
+
     stop_email = threading.Event()
     if os.environ.get("NEXUS_EMAIL_SCHEDULER", "1") != "0":
         threading.Thread(
@@ -342,6 +356,7 @@ async def lifespan(app: FastAPI):
     finally:
         stop_reminders.set()
         stop_owner_jobs.set()
+        stop_swarm.set()
         stop_email.set()
         stop_sale_watch.set()
         stop_long_jobs.set()
@@ -495,6 +510,7 @@ def create_app(
     app.include_router(ledger_router, prefix="/api")
     app.include_router(business_router, prefix="/api")
     app.include_router(autonomy_router, prefix="/api")
+    app.include_router(swarm_router, prefix="/api")
     app.include_router(undo_router, prefix="/api")
     app.include_router(researcher_router, prefix="/api")
     app.include_router(quotes_router, prefix="/api")

@@ -1724,6 +1724,70 @@ CREATE INDEX IF NOT EXISTS idx_reel_jobs_user
 
 CREATE INDEX IF NOT EXISTS idx_reel_jobs_status
     ON reel_jobs (status, updated_at ASC);
+
+-- Agent swarm: reviewer findings, fixer actions and the overnight report.
+CREATE TABLE IF NOT EXISTS swarm_reviews (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    source TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    job_kind TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL DEFAULT '',
+    verdict TEXT NOT NULL DEFAULT 'pass',
+    summary TEXT NOT NULL DEFAULT '',
+    problems_json TEXT NOT NULL DEFAULT '[]',
+    status TEXT NOT NULL DEFAULT 'pass',
+    fingerprint TEXT NOT NULL,
+    fix_id TEXT NOT NULL DEFAULT '',
+    lesson_id INTEGER,
+    proposal_id TEXT NOT NULL DEFAULT '',
+    reviewed_at TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE (user_id, source, source_id, fingerprint)
+);
+
+CREATE INDEX IF NOT EXISTS idx_swarm_reviews_user
+    ON swarm_reviews (user_id, reviewed_at DESC);
+
+CREATE TABLE IF NOT EXISTS swarm_fixes (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    review_id TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    action TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'applied',
+    detail TEXT NOT NULL DEFAULT '',
+    before_json TEXT NOT NULL DEFAULT '{}',
+    after_json TEXT NOT NULL DEFAULT '{}',
+    proposal_id TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_swarm_fixes_user
+    ON swarm_fixes (user_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_swarm_fixes_source
+    ON swarm_fixes (user_id, source, source_id, action);
+
+CREATE TABLE IF NOT EXISTS swarm_reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL,
+    report_date TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    finished_at TEXT NOT NULL,
+    reviewed INTEGER NOT NULL DEFAULT 0,
+    fixed INTEGER NOT NULL DEFAULT 0,
+    needs_owner INTEGER NOT NULL DEFAULT 0,
+    summary TEXT NOT NULL DEFAULT '',
+    report_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (user_id, report_date)
+);
+
+CREATE INDEX IF NOT EXISTS idx_swarm_reports_user
+    ON swarm_reports (user_id, report_date DESC);
 """
 
 
