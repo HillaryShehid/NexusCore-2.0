@@ -2,8 +2,11 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ApiError,
+  checkComfyHealth,
   checkOmniVoiceHealth,
+  getComfyStatus,
   getOmniVoiceStatus,
+  saveComfySettings,
   saveOmniVoiceSettings,
   type GpuToolStatus,
 } from '../lib/api'
@@ -169,6 +172,150 @@ function OmniVoiceCard() {
   )
 }
 
+function ComfyCard() {
+  const [status, setStatus] = useState<GpuToolStatus | null>(null)
+  const [url, setUrl] = useState('')
+  const [apiKey, setApiKey] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+
+  const refresh = useCallback(async () => {
+    try {
+      const next = await getComfyStatus()
+      setStatus(next)
+      setUrl((current) => (current === '' ? next.url : current))
+      setError(null)
+    } catch (cause) {
+      setError(message(cause, 'Could not read the ComfyUI status.'))
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBusy('save')
+    setError(null)
+    setNotice(null)
+    try {
+      const next = await saveComfySettings(
+        url.trim(),
+        apiKey.trim() === '' ? undefined : apiKey.trim(),
+      )
+      setStatus(next)
+      setApiKey('')
+      setNotice(next.connected ? 'Saved. ComfyUI answered its health check.' : `Saved. ${next.message}`)
+    } catch (cause) {
+      setError(message(cause, 'Could not save the ComfyUI settings.'))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function check() {
+    setBusy('check')
+    setError(null)
+    setNotice(null)
+    try {
+      const next = await checkComfyHealth()
+      setStatus(next)
+      setNotice(next.message)
+    } catch (cause) {
+      setError(message(cause, 'Could not check ComfyUI.'))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const state = status?.state ?? 'unchecked'
+  return (
+    <section className="panel tool-card" aria-labelledby="tool-comfy-title">
+      <div className="panel-head">
+        <div>
+          <h2 className="panel-title" id="tool-comfy-title">
+            ComfyUI
+          </h2>
+          <p className="panel-note">
+            Free open-source image generation through a node workflow. The assistant tool{' '}
+            <code>comfy_image</code> sends prompts to the ComfyUI <code>/prompt</code> API and
+            returns the finished image.
+          </p>
+        </div>
+        <span className={`panel-tag tool-state tool-state--${state}`}>
+          {loading ? 'Checking' : stateLabel(state)}
+        </span>
+      </div>
+      <p className="panel-note">
+        Needs your machine or a GPU host. Nexus cannot host ComfyUI, so it only works while your
+        server is on and answers its health check. When it is not connected, Nexus falls back to
+        the existing free Pollinations pipeline (then AI Horde) and says which one produced the image.
+      </p>
+      <p className="panel-note">
+        Workflow template: <code>backend/app/services/comfy_workflow.json</code>. Edit the
+        checkpoint name, steps or size there to match your ComfyUI server.
+      </p>
+      {status && (
+        <p className="panel-note" role="status">
+          {status.message}
+          {status.checked_url ? ` Checked: ${status.checked_url}` : ''}
+        </p>
+      )}
+      <form className="form-grid" onSubmit={save}>
+        <label className="field field-wide" htmlFor="comfy-url">
+          <span>ComfyUI server URL</span>
+          <input
+            id="comfy-url"
+            onChange={(event) => setUrl(event.target.value)}
+            placeholder="http://192.168.1.20:8188 or https://comfy.example.com"
+            type="url"
+            value={url}
+          />
+        </label>
+        <label className="field field-wide" htmlFor="comfy-key">
+          <span>Optional API key {status?.key_set ? '(saved — leave empty to keep it)' : ''}</span>
+          <input
+            autoComplete="off"
+            id="comfy-key"
+            onChange={(event) => setApiKey(event.target.value)}
+            placeholder={status?.key_set ? 'Key is saved' : 'Optional key'}
+            type="password"
+            value={apiKey}
+          />
+        </label>
+        <div className="form-actions">
+          <button className="button button-primary" disabled={busy !== null} type="submit">
+            {busy === 'save' ? 'Saving…' : 'Save'}
+          </button>
+          <button
+            className="button"
+            disabled={busy !== null || !status?.url}
+            onClick={() => void check()}
+            type="button"
+          >
+            {busy === 'check' ? 'Checking…' : 'Check connection'}
+          </button>
+        </div>
+      </form>
+      {notice && (
+        <p className="panel-note" role="status">
+          {notice}
+        </p>
+      )}
+      {error && (
+        <p className="panel-note form-error" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
+  )
+}
+
 function ToolsPage() {
   return (
     <div className="page tools-page">
@@ -183,6 +330,7 @@ function ToolsPage() {
       </header>
       <div className="tools-grid">
         <OmniVoiceCard />
+        <ComfyCard />
       </div>
     </div>
   )

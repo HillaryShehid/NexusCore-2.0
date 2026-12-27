@@ -6829,3 +6829,22 @@ export function saveOmniVoiceSettings(
 export function checkOmniVoiceHealth(): Promise<GpuToolStatus> {
   return request<GpuToolStatus>('/api/tools/omni/voice/health', { method: 'POST' })
 }
+
+export function getComfyStatus(): Promise<GpuToolStatus> {
+  return request<GpuToolStatus>('/api/tools/comfy/status')
+}
+
+export function saveComfySettings(
+  url: string,
+  apiKey?: string,
+): Promise<GpuToolStatus> {
+  return request<GpuToolStatus>('/api/tools/comfy/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(apiKey === undefined ? { url } : { url, api_key: apiKey }),
+  })
+}
+
+export function checkComfyHealth(): Promise<GpuToolStatus> {
+  return request<GpuToolStatus>('/api/tools/comfy/health', { method: 'POST' })
+}
