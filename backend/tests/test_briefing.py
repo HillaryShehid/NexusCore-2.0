@@ -13,16 +13,16 @@ MORNING = datetime(2026, 11, 21, 9, 0)
 
 
 def test_parts_of_day_follow_the_clock() -> None:
-    assert part_of_day(8) == "Morning"
-    assert part_of_day(13) == "Afternoon"
-    assert part_of_day(19) == "Evening"
-    assert part_of_day(2) == "Still up"
+    assert part_of_day(8) == "Good morning"
+    assert part_of_day(13) == "Good afternoon"
+    assert part_of_day(19) == "Good evening"
+    assert part_of_day(2) == "Good morning"
 
 
 def test_empty_state_still_says_something_honest() -> None:
     result = compose_greeting(now=MORNING)
 
-    assert result.text.startswith("Morning, Hilal.")
+    assert result.text.startswith("Good morning, Hilal.")
     assert "Nothing on the shelf yet" in result.text
     assert result.reason == "empty"
 

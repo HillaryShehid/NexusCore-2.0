@@ -233,7 +233,7 @@ export const workspacePages: PageDef[] = [assistantPage, overviewPage, routerPag
 export const railGroups: { label: string; items: PageDef[] }[] = [
   {
     label: 'Daily',
-    items: [overviewPage, callsPage, messagesPage, emailPage],
+    items: [overviewPage, memoryBrainPage, callsPage, messagesPage, emailPage],
   },
   {
     label: 'Business',
@@ -257,7 +257,6 @@ export const railGroups: { label: string; items: PageDef[] }[] = [
     items: [
       assistantPage,
       routerPage,
-      memoryBrainPage,
       studyPage,
       pluginsPage,
       connectorsPage,

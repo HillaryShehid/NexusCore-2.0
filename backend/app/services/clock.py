@@ -25,6 +25,15 @@ def _as_utc(moment: datetime) -> datetime:
     return moment.astimezone(timezone.utc)
 
 
+def greeting_word(hour: int) -> str:
+    """The one time-of-day greeting used by every page and message."""
+    if hour < 12:
+        return "Good morning"
+    if hour < 18:
+        return "Good afternoon"
+    return "Good evening"
+
+
 def valid_timezone(name: str | None) -> str | None:
     """Return a clean IANA zone name, or None when it is not usable."""
     if not isinstance(name, str):

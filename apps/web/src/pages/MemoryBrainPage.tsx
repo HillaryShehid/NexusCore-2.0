@@ -63,9 +63,9 @@ function LiteCloud({
     >
       <defs>
         <radialGradient id="brainLiteGlow">
-          <stop offset="0%" stopColor="#2dd4bf" stopOpacity="0.22" />
-          <stop offset="55%" stopColor="#8b5cf6" stopOpacity="0.12" />
-          <stop offset="100%" stopColor="#020617" stopOpacity="0" />
+          <stop offset="0%" stopColor="#7ee8d0" stopOpacity="0.16" />
+          <stop offset="55%" stopColor="#1d3a35" stopOpacity="0.2" />
+          <stop offset="100%" stopColor="#1b1a14" stopOpacity="0" />
         </radialGradient>
       </defs>
       <rect fill="url(#brainLiteGlow)" height={height} rx="28" width={width} />
@@ -96,7 +96,7 @@ function LiteCloud({
               cy={cy}
               fill={kindColor(item.kind)}
               r={selected ? radius + 3 : radius}
-              stroke={selected ? '#f0fdfa' : 'transparent'}
+              stroke={selected ? '#e3fbb0' : 'transparent'}
               strokeWidth={selected ? 2 : 0}
             />
           </g>
@@ -206,18 +206,14 @@ function MemoryBrainPage() {
 
       <section
         aria-label="Memory cloud"
-        className="rounded-3xl border border-teal/20 bg-[radial-gradient(circle_at_50%_45%,rgba(45,212,191,0.12),rgba(8,15,26,0.96)_58%,#050b13)] p-4 shadow-[0_0_46px_rgba(45,212,191,0.08)] sm:p-5"
+        className="memory-cloud-panel panel"
       >
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="memory-toolbar">
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Morph view">
             {MORPH_SHAPES.map((option) => (
               <button
                 aria-pressed={shape === option.id}
-                className={
-                  shape === option.id
-                    ? 'rounded-full border border-teal/50 bg-teal/15 px-3 py-1.5 text-xs font-semibold text-teal-100 shadow-[0_0_16px_rgba(45,212,191,0.18)]'
-                    : 'rounded-full border border-white/10 bg-white/[0.02] px-3 py-1.5 text-xs font-semibold text-slate-400 transition hover:border-teal/30 hover:text-slate-200'
-                }
+                className={shape === option.id ? 'memory-shape-btn memory-shape-btn-active' : 'memory-shape-btn'}
                 key={option.id}
                 onClick={() => setShape(option.id)}
                 type="button"
@@ -261,7 +257,7 @@ function MemoryBrainPage() {
                 Start a chat, save a note or finish a job. It will show up here as a
                 real dot. Nothing is seeded or faked.
               </p>
-              <Link className="text-xs font-semibold text-teal-300 hover:text-teal-200" to="/">
+              <Link className="memory-inline-link text-xs" to="/">
                 Open chat
               </Link>
             </div>
@@ -308,7 +304,7 @@ function MemoryBrainPage() {
       {selected && (
         <section
           aria-live="polite"
-          className="mt-4 rounded-2xl border border-violet-400/25 bg-violet-400/[0.05] p-4"
+          className="memory-detail panel mt-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
@@ -323,7 +319,7 @@ function MemoryBrainPage() {
               </span>
             </p>
             <Link
-              className="text-xs font-semibold text-teal-300 hover:text-teal-200"
+              className="memory-inline-link text-xs"
               to={selected.route}
             >
               Open source →

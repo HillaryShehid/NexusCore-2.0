@@ -1,4 +1,5 @@
 import type { ChatSource } from '../../lib/api'
+import { DEFAULT_GREETING_TIMEZONE, greetingWord } from '../../lib/greeting'
 
 export const CONVERSATION_STORAGE_KEY = 'nexuscore.conversation_id'
 export const REMINDER_VOICE_STORAGE_KEY = 'nexuscore.reminder_voice'
@@ -70,10 +71,7 @@ export function hourInZone(date: Date, timeZone?: string): number {
 }
 
 export function currentGreeting(date = new Date(), timeZone?: string): string {
-  const hour = hourInZone(date, timeZone)
-  if (hour < 12) return 'Good morning'
-  if (hour < 18) return 'Good afternoon'
-  return 'Good evening'
+  return greetingWord(date, timeZone || DEFAULT_GREETING_TIMEZONE)
 }
 
 /** Plain date and local time in the account timezone for the chat header. */

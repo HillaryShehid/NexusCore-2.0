@@ -146,9 +146,9 @@ export function AppLayout({
     basePath && (pathname === basePath || pathname.startsWith(`${basePath}/`))
       ? pathname.slice(basePath.length) || '/'
       : pathname
-  const chatHome = localPath === '/'
+  const chatHome = localPath === '/chat'
   const currentPage =
-    localPath === '/'
+    localPath === '/' || localPath === '/chat'
       ? chatPage.label
       : localPath.startsWith('/conversations/')
         ? 'Conversation'

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { useDisplayName } from '../lib/auth'
+import { useAccountTimezone, useDisplayName } from '../lib/auth'
 import {
   ApiError,
   getCallSummary,
@@ -26,6 +26,7 @@ import { describeModel, useModelStatus } from '../lib/useModelStatus'
 import { useOrbState } from '../lib/orbState'
 import { supportsViewTransition } from '../lib/paths'
 import { askNexus } from '../lib/nexusBus'
+import { DEFAULT_GREETING_TIMEZONE, greetingWord } from '../lib/greeting'
 import { useTour } from '../components/AppTour'
 import Icon from '../components/Icon'
 import { chatPage, livePages } from './destinations'
@@ -43,13 +44,6 @@ const OUTCOME_LABELS: Record<string, string> = {
   callback: 'Call back later',
   interested: 'Interested',
   not_interested: 'Not interested',
-}
-
-function currentGreeting(): string {
-  const hour = new Date().getHours()
-  if (hour < 12) return 'Good morning'
-  if (hour < 18) return 'Good afternoon'
-  return 'Good evening'
 }
 
 function when(value: string): string {
@@ -91,6 +85,7 @@ function OverviewPage() {
   const model = describeModel(status, failed)
   const orb = useOrbState()
   const name = useDisplayName()
+  const accountTimezone = useAccountTimezone(DEFAULT_GREETING_TIMEZONE)
   const [summary, setSummary] = useState<CallSummary | null>(null)
   const [calls, setCalls] = useState<CallRecord[]>([])
   const [board, setBoard] = useState<LeaderboardData | null>(null)
@@ -281,7 +276,7 @@ function OverviewPage() {
         <div className="nx-bento-intro nx-hero-intro">
           <p className="eyebrow">Overview</p>
           <h1 className="nx-page-title">
-            {currentGreeting()}, <em className="nx-page-name">{name}.</em>
+            {greetingWord(new Date(), accountTimezone)}, <em className="nx-page-name">{name}.</em>
           </h1>
           <p className="nx-page-lede">
             What would you like to do today? Ask Nexus, or start with one of these.

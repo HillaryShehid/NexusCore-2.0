@@ -16,6 +16,7 @@ from app.api.auth import AuthUser, get_current_user
 from app.core.config import settings
 from app.db import connect, initialize
 from app.services import account_dials, music
+from app.services.clock import greeting_word, resolve_timezone
 
 router = APIRouter(prefix="/home", tags=["home"])
 dials_router = APIRouter(prefix="/dials", tags=["dials"])
@@ -62,12 +63,6 @@ def _display_name(path: str, user: AuthUser) -> str:
     return fallback.split("@")[0].split()[0].title() if fallback else "Hilal"
 
 
-def _greeting_word(hour: int) -> str:
-    if hour < 12:
-        return "Good Morning"
-    if hour < 18:
-        return "Good Afternoon"
-    return "Good Evening"
 
 
 def _job_count(path: str, since: str | None = None) -> int:
@@ -223,8 +218,10 @@ def home_summary(path: str, user: AuthUser) -> dict[str, Any]:
         else "Nothing ran since last time. Ask Nexus something below, or turn on a connector, and your real activity will show here."
     )
 
+    local_now = now.astimezone(resolve_timezone(getattr(user, "timezone", None)))
     return {
-        "greeting": f"{_greeting_word(now.hour)}, {_display_name(path, user)}",
+        "greeting": f"{greeting_word(local_now.hour)}, {_display_name(path, user)}",
+        "timezone": str(local_now.tzinfo) if local_now.tzinfo else "America/Toronto",
         "brief": brief,
         "generated_at": _iso(now),
         "hero": hero,

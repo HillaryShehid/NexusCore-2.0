@@ -1041,3 +1041,465 @@ h1, h2, h3, h4 {
     font-size: 12px;
   }
 }
+
+/* ------------------------------------------------------------ expanded rail fix */
+
+@media (min-width: 761px) {
+  .nx-rail {
+    z-index: 100;
+  }
+  .nx-rail-inner {
+    overflow: visible !important;
+    transition: width 220ms ease !important;
+    background: #1b1d19 !important;
+  }
+  .nx-rail:not(:hover):not(:focus-within) .nx-rail-label {
+    display: none !important;
+  }
+  .nx-rail:hover .nx-rail-inner,
+  .nx-rail:focus-within .nx-rail-inner {
+    width: 252px !important;
+    padding: 12px 10px 10px !important;
+    background: #1b1d19 !important;
+    z-index: 101;
+    isolation: isolate !important;
+  }
+  .nx-rail:hover .nx-rail-head,
+  .nx-rail:focus-within .nx-rail-head {
+    display: flex !important;
+    justify-content: flex-start !important;
+  }
+  .nx-rail:hover .nx-brand,
+  .nx-rail:focus-within .nx-brand {
+    justify-content: flex-start !important;
+    gap: 11px !important;
+    padding: 0 4px !important;
+  }
+  .nx-rail:hover .nx-brand .brand-text,
+  .nx-rail:focus-within .nx-brand .brand-text {
+    display: flex !important;
+    opacity: 1 !important;
+    transform: none !important;
+    pointer-events: auto !important;
+  }
+  .nx-rail:hover .nx-rail-nav,
+  .nx-rail:focus-within .nx-rail-nav {
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+  }
+  .nx-rail:hover .nx-rail-group,
+  .nx-rail:focus-within .nx-rail-group {
+    align-items: stretch !important;
+  }
+  .nx-rail:hover .nx-rail-label,
+  .nx-rail:focus-within .nx-rail-label {
+    display: block !important;
+    margin: 7px 10px 2px !important;
+    color: var(--haven-orange) !important;
+    font-family: var(--font-sans) !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0 !important;
+    line-height: 1.2 !important;
+    text-align: left !important;
+    text-transform: none !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+  }
+  .nx-rail:hover .nx-rail-link,
+  .nx-rail:focus-within .nx-rail-link {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    place-items: initial !important;
+    width: 100% !important;
+    height: 32px !important;
+    padding: 0 10px !important;
+    gap: 11px !important;
+    overflow: visible !important;
+  }
+  .nx-rail:hover .nx-rail-link .nav-icon,
+  .nx-rail:focus-within .nx-rail-link .nav-icon {
+    width: 24px !important;
+    height: 24px !important;
+    flex: none !important;
+  }
+  .nx-rail:hover .nx-rail-link .nav-label,
+  .nx-rail:focus-within .nx-rail-link .nav-label {
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
+    overflow: visible !important;
+    clip: auto !important;
+    clip-path: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    pointer-events: auto !important;
+    white-space: nowrap !important;
+    color: var(--haven-text) !important;
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    letter-spacing: 0 !important;
+    text-transform: none !important;
+  }
+  .nx-rail:hover .nx-rail-link-active .nav-label,
+  .nx-rail:focus-within .nx-rail-link-active .nav-label {
+    color: var(--haven-mint-2) !important;
+  }
+  .nx-rail:hover .nx-rail-foot,
+  .nx-rail:focus-within .nx-rail-foot {
+    justify-content: flex-start !important;
+    padding: 12px 8px 2px !important;
+  }
+  .nx-rail:hover .nx-rail-foot-copy,
+  .nx-rail:focus-within .nx-rail-foot-copy {
+    display: inline-flex !important;
+    opacity: 1 !important;
+  }
+  .nx-rail:hover .nx-rail-foot .nx-rail-foot-copy span,
+  .nx-rail:focus-within .nx-rail-foot .nx-rail-foot-copy span {
+    opacity: 1 !important;
+  }
+}
+
+/* ------------------------------------------------------------ memory brain */
+
+.memory-cloud-panel {
+  padding: 20px !important;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.memory-cloud-panel .memory-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.memory-shape-btn {
+  border-radius: 12px !important;
+  border: 1px solid var(--haven-glass-line) !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  color: var(--haven-text-2) !important;
+  padding: 8px 14px !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  cursor: pointer;
+}
+
+.memory-shape-btn-active {
+  border-color: rgba(126, 232, 208, 0.4) !important;
+  background: rgba(126, 232, 208, 0.16) !important;
+  color: var(--haven-mint-2) !important;
+  box-shadow: none !important;
+}
+
+.memory-detail {
+  padding: 18px 20px !important;
+}
+
+.memory-inline-link {
+  color: var(--haven-mint-2) !important;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.memory-inline-link:hover {
+  color: var(--haven-lime-2) !important;
+}
+
+/* ==========================================================================
+   Clean final pass: remove piled-up AI look.
+   Signature moves kept: warm dark green frosted glass, teal/mint, soft orange,
+   Manrope. Removed: italic serif display, gradient text, aurora mesh,
+   glow on every control, badge piles and tiny uppercase eyebrows.
+   ========================================================================== */
+
+html,
+body {
+  background-image: none !important;
+  background-color: #1b1a14 !important;
+}
+
+.nx-app::before,
+.section-hero::after,
+.nx-lively .nx-landing .nx-landing-hero::before,
+.nx-hero .nx-overview-core-stage::before,
+.nx-hero .nx-overview-core-stage::after,
+.nx-lively .nx-app .panel::after,
+.nx-lively .nx-app .nx-tile::after,
+.nx-lively .nx-app .nx-recent-panel::after {
+  display: none !important;
+  content: none !important;
+  animation: none !important;
+}
+
+.nx-lively .nx-landing {
+  background: #1b1a14 !important;
+}
+
+h1, h2, h3, h4, h5,
+.section-heading,
+.nx-page-title,
+.nx-chat-title,
+.nx-page-name,
+.nx-chat-name,
+.nx-lively .nx-app .nx-hero .nx-page-title,
+.nx-lively .nx-app .nx-hero .nx-page-name,
+.nx-lively .nx-landing .nx-landing-hero h1,
+.nx-lively .nx-landing .nx-landing-hero h1 span,
+.nx-landing .nx-landing-hero h1 span,
+.nx-lively .auth-screen .auth-intro h1 {
+  font-family: var(--font-sans) !important;
+  font-style: normal !important;
+  font-weight: 700 !important;
+}
+
+.nx-landing .nx-landing-hero h1 span {
+  color: var(--haven-mint-2) !important;
+}
+
+.nx-lively .auth-screen::before {
+  display: none !important;
+  animation: none !important;
+}
+
+.nx-page-name,
+.nx-chat-name {
+  color: var(--haven-mint-2) !important;
+}
+
+.section-heading,
+.stat-value,
+.nx-lively .nx-landing .nx-landing-hero h1 span {
+  background: none !important;
+  -webkit-background-clip: border-box !important;
+  background-clip: border-box !important;
+  -webkit-text-fill-color: currentColor !important;
+  color: #f4efe3 !important;
+  box-shadow: none !important;
+}
+
+.eyebrow,
+.nx-app .nx-bento-intro > .eyebrow,
+.panel-tag,
+.auth-kicker {
+  display: inline-block !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: none !important;
+  color: var(--haven-orange) !important;
+  font-family: var(--font-sans) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  box-shadow: none !important;
+}
+
+.panel,
+.card,
+.nx-bento-card,
+.section-hero,
+.owner-card,
+.settings-card,
+.stat-card,
+.hero-card,
+.glass-card,
+.glass-panel,
+.nx-card,
+[class$="-card"],
+[class$="-panel"],
+[class*="-card "],
+[class*="-panel "] {
+  background: rgba(32, 40, 34, 0.62) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 14px 34px -26px rgba(0, 0, 0, 0.6) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.1) !important;
+  backdrop-filter: blur(18px) saturate(1.1) !important;
+}
+
+.haven-prompt {
+  background: rgba(20, 24, 21, 0.5) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+.nx-lively .nx-app .panel:hover,
+.nx-lively .nx-app .nx-tile:hover,
+.nx-lively .nx-app .nx-recent-panel:hover,
+.panel:hover,
+.card:hover {
+  transform: none !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 14px 34px -26px rgba(0, 0, 0, 0.6) !important;
+}
+
+.button,
+.btn,
+button.button,
+a.button,
+[class*="button-"],
+.haven-pill,
+.haven-chip,
+.haven-music-btn,
+.nx-btn {
+  border-radius: 14px !important;
+  box-shadow: none !important;
+}
+
+.button-primary,
+.button[type="submit"],
+.btn-primary,
+.button-accent,
+.haven-music-btn-play {
+  background: #3cc4b4 !important;
+  background-image: none !important;
+  color: #12221f !important;
+  border-color: rgba(126, 232, 208, 0.5) !important;
+  box-shadow: none !important;
+}
+
+.button:hover,
+.btn:hover,
+.haven-pill:hover,
+.haven-chip:hover,
+.nx-rail-link:hover,
+.nx-lively .nx-app .button:hover,
+.nx-lively .nx-app .nx-rail-link:hover {
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+.nx-lively .nx-app .button-primary::after,
+.nx-lively .nx-app .nx-btn-primary::after,
+.nx-lively .nx-landing .nx-landing-button-primary::after {
+  display: none !important;
+}
+
+.haven-chip[aria-pressed="true"] {
+  background: rgba(126, 232, 208, 0.18) !important;
+  background-image: none !important;
+  color: var(--haven-mint-2) !important;
+  border-color: rgba(126, 232, 208, 0.45) !important;
+}
+
+.nx-rail-link-active,
+.nx-rail-link-active:hover {
+  background: rgba(126, 232, 208, 0.16) !important;
+  background-image: none !important;
+  color: var(--haven-mint-2) !important;
+  border-color: rgba(126, 232, 208, 0.32) !important;
+  box-shadow: none !important;
+}
+
+.nx-rail-link-active .nav-icon,
+.nx-rail-link-active .nav-label,
+.nx-rail-link-active svg {
+  color: var(--haven-mint-2) !important;
+}
+
+.nx-lively .nx-app .nx-rail-link-active {
+  animation: none !important;
+}
+
+.status-pill,
+.haven-status,
+.haven-now-pill,
+.biz-count,
+.panel-tag {
+  border-radius: 8px !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  background-image: none !important;
+  color: var(--haven-text-2) !important;
+  box-shadow: none !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+}
+
+.status-pill,
+.haven-now-pill {
+  border-color: rgba(126, 232, 208, 0.24) !important;
+  background: rgba(126, 232, 208, 0.08) !important;
+  color: var(--haven-mint-2) !important;
+}
+
+.haven-status-completed {
+  border-color: rgba(217, 249, 157, 0.25) !important;
+  background: rgba(217, 249, 157, 0.12) !important;
+  color: var(--haven-lime-2) !important;
+}
+
+.haven-status-pending {
+  border-color: rgba(255, 178, 122, 0.28) !important;
+  background: rgba(255, 178, 122, 0.12) !important;
+  color: #ffd1ad !important;
+}
+
+.haven-status-failed {
+  border-color: rgba(232, 160, 145, 0.3) !important;
+  background: rgba(232, 160, 145, 0.12) !important;
+  color: #ffd4c4 !important;
+}
+
+.haven-orb-dot {
+  box-shadow: 0 0 0 5px rgba(126, 232, 208, 0.06) !important;
+}
+
+.haven-stat-label svg,
+.haven-pill svg {
+  color: var(--haven-text-3) !important;
+}
+
+/* No tiny uppercase labels in pages, tabs, cards or tables. */
+.nx-app .uppercase,
+.nx-app [class*="tracking-["],
+.nx-app [class^="tracking-"],
+.nx-app .stat-label,
+.nx-app .stat-foot,
+.nx-app .panel-tag,
+.nx-app .nx-chat-tab,
+.nx-app .nx-chat-panel-kicker,
+.nx-app table th {
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+}
+
+.nx-app .uppercase {
+  font-size: 11px !important;
+}
+
+.nx-app table th {
+  font-size: 11px !important;
+}
+
+.nx-app span[class*="rounded-full"][class*="px-"],
+.nx-app p[class*="rounded-full"][class*="px-"] {
+  border-radius: 8px !important;
+}
+
+.nx-footer {
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  font-size: 11px !important;
+}
+
+.nx-breadcrumb {
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  font-size: 11px !important;
+}
+
+@media (max-width: 760px) {
+  .haven-prompt-bar > .button {
+    margin-left: auto;
+  }
+}

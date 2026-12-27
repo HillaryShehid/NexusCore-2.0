@@ -32,7 +32,7 @@ def test_home_summary_is_real_and_honest_when_empty(tmp_path, monkeypatch) -> No
     app, db = _setup(tmp_path, monkeypatch)
     with TestClient(app) as client:
         body = client.get("/api/home/summary").json()
-        assert body["greeting"].startswith(("Good Morning", "Good Afternoon", "Good Evening"))
+        assert body["greeting"].startswith(("Good morning", "Good afternoon", "Good evening"))
         assert "Hilal" in body["greeting"]
         assert body["hero"]["value"] == 0 and body["hero"]["has_data"] is False
         assert all(row["value"] == 0 and "None yet" in row["line"] for row in body["how"])

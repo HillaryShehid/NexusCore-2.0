@@ -40,9 +40,9 @@ function glowTexture(): THREE.CanvasTexture {
   const context = canvas.getContext('2d')
   if (context) {
     const gradient = context.createRadialGradient(128, 128, 0, 128, 128, 128)
-    gradient.addColorStop(0, 'rgba(45,212,191,0.45)')
-    gradient.addColorStop(0.38, 'rgba(139,92,246,0.2)')
-    gradient.addColorStop(0.7, 'rgba(45,212,191,0.06)')
+    gradient.addColorStop(0, 'rgba(126,232,208,0.34)')
+    gradient.addColorStop(0.38, 'rgba(255,178,122,0.13)')
+    gradient.addColorStop(0.7, 'rgba(126,232,208,0.05)')
     gradient.addColorStop(1, 'rgba(0,0,0,0)')
     context.fillStyle = gradient
     context.fillRect(0, 0, 256, 256)
@@ -58,9 +58,9 @@ function ringTexture(): THREE.CanvasTexture {
   canvas.height = 128
   const context = canvas.getContext('2d')
   if (context) {
-    context.strokeStyle = 'rgba(240,253,250,0.95)'
+    context.strokeStyle = 'rgba(227,251,176,0.95)'
     context.lineWidth = 7
-    context.shadowColor = 'rgba(45,212,191,0.9)'
+    context.shadowColor = 'rgba(126,232,208,0.7)'
     context.shadowBlur = 14
     context.beginPath()
     context.arc(64, 64, 42, 0, Math.PI * 2)

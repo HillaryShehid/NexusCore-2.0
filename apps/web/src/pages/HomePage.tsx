@@ -15,6 +15,8 @@ import {
   type WorkLevel,
 } from '../lib/api'
 import { askNexus } from '../lib/nexusBus'
+import { useAccountTimezone, useDisplayName } from '../lib/auth'
+import { DEFAULT_GREETING_TIMEZONE, greetingLine } from '../lib/greeting'
 
 function message(cause: unknown, fallback: string): string {
   return cause instanceof ApiError ? cause.message : fallback
@@ -93,14 +95,6 @@ function IconVoice() {
     <svg aria-hidden="true" fill="none" height="15" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24" width="15">
       <rect height="11" rx="2.5" width="6" x="9" y="3" />
       <path d="M5 11a7 7 0 0 0 14 0M12 18v3M8.5 21h7" />
-    </svg>
-  )
-}
-
-function IconSpark() {
-  return (
-    <svg aria-hidden="true" fill="none" height="15" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24" width="15">
-      <path d="m12 3 2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2L12 3Z" />
     </svg>
   )
 }
@@ -524,6 +518,9 @@ function NowPlaying() {
 
 function HomePage() {
   const navigate = useNavigate()
+  const displayName = useDisplayName()
+  const accountTimezone = useAccountTimezone(DEFAULT_GREETING_TIMEZONE)
+  const greeting = greetingLine(new Date(), accountTimezone, displayName)
   const [summary, setSummary] = useState<HomeSummary | null>(null)
   const [summaryError, setSummaryError] = useState<string | null>(null)
   const [dials, setDials] = useState<Dials | null>(null)
@@ -631,9 +628,9 @@ function HomePage() {
       <header className="haven-hero panel">
         <div className="haven-orb-row">
           <span aria-hidden="true" className="haven-orb-dot" />
-          <p className="eyebrow" style={{ margin: 0 }}>Nexus morning brief</p>
+          <p className="eyebrow" style={{ margin: 0 }}>Nexus brief</p>
         </div>
-        <h1>{summary?.greeting ?? 'Good Morning'}</h1>
+        <h1>{greeting}.</h1>
         <p className="haven-brief">
           {summary?.brief ?? 'Loading what Nexus did since last time...'}
         </p>
@@ -686,10 +683,7 @@ function HomePage() {
 
       <section className="haven-grid-hero" aria-label="Nexus stats">
         <article className="haven-stat-hero panel">
-          <div className="haven-stat-label">
-            <IconSpark />
-            {summary?.hero.label ?? 'Nexus jobs done'}
-          </div>
+          <div className="haven-stat-label">{summary?.hero.label ?? 'Nexus jobs done'}</div>
           <div className="haven-stat-value">{summary?.hero.display ?? '0'}</div>
           {summary?.hero && <DeltaRow stat={summary.hero} />}
           {summary?.hero && !summary.hero.has_data && (

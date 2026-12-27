@@ -18,6 +18,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+from app.services.clock import greeting_word
+
 NAME = "Hilal"
 
 
@@ -30,13 +32,8 @@ class Greeting:
 
 
 def part_of_day(hour: int) -> str:
-    if 5 <= hour < 12:
-        return "Morning"
-    if 12 <= hour < 17:
-        return "Afternoon"
-    if 17 <= hour < 22:
-        return "Evening"
-    return "Still up"
+    """The greeting phrase from the shared cutoffs: 12:00 and 18:00."""
+    return greeting_word(hour)
 
 
 def _moment(value: Any) -> datetime | None:
