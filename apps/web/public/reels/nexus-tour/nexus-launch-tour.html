@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NexusCore 2.0 — Launch tour (HyperFrames composition)</title>
+<style>
+  :root {
+    --haven-base: #1b1a14;
+    --haven-base-2: #1b1d19;
+    --haven-deep: #1d3a35;
+    --haven-teal: #2aa797;
+    --haven-glass-teal: #3cc4b4;
+    --haven-mint: #7ee8d0;
+    --haven-text: #ece7db;
+    --haven-text-2: #d8d2c6;
+    --haven-text-3: #a8a293;
+    --haven-orange: #ffb27a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--haven-base); }
+  #stage {
+    position: relative; width: 1080px; height: 1920px; overflow: hidden;
+    background:
+      radial-gradient(620px 620px at 88% 4%, rgba(60,196,180,.20), transparent 70%),
+      radial-gradient(520px 520px at 8% 96%, rgba(255,178,122,.12), transparent 70%),
+      linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px) 0 0 / 108px 108px,
+      linear-gradient(90deg, rgba(255,255,255,.03) 1px, transparent 1px) 0 0 / 108px 108px,
+      var(--haven-base);
+    color: var(--haven-text);
+    font-family: 'Inter', system-ui, sans-serif;
+  }
+  .scene { position: absolute; inset: 0; padding: 76px; opacity: 0; pointer-events: none; }
+  .scene.on { opacity: 1; }
+  .brand { position: absolute; left: 76px; top: 84px; display: flex; align-items: center; gap: 18px;
+    font: 600 27px 'Space Grotesk', sans-serif; color: var(--haven-text-2); }
+  .brand i { width: 46px; height: 46px; border-radius: 16px; background: var(--haven-deep);
+    border: 2px solid var(--haven-glass-teal); display: grid; place-items: center; }
+  .brand i::after { content: ''; width: 22px; height: 22px; border-radius: 50%; background: var(--haven-mint); }
+  .kicker { position: absolute; left: 76px; top: 172px; padding: 14px 28px; border-radius: 999px;
+    border: 2px solid var(--haven-glass-teal); background: rgba(27,29,25,.9); color: var(--haven-mint);
+    font: 600 24px 'Inter', sans-serif; letter-spacing: .02em; }
+  .headline { position: absolute; left: 76px; top: 250px; width: 940px; }
+  .headline .line { font-family: 'Anton', 'Space Grotesk', sans-serif; font-size: 138px; line-height: 1.04;
+    letter-spacing: .01em; text-transform: uppercase; }
+  .headline .line.accent { color: var(--haven-mint); }
+  .support { position: absolute; left: 80px; top: 585px; width: 900px; font-size: 31px; line-height: 1.35;
+    color: var(--haven-text-2); }
+  .shot { position: absolute; left: 260px; top: 720px; width: 760px; height: auto; border-radius: 54px;
+    border: 3px solid rgba(255,255,255,.2); box-shadow: 0 0 0 12px rgba(60,196,180,.08), 0 40px 110px rgba(0,0,0,.55); }
+  .shot.home { top: 850px; }
+  .chips { position: absolute; left: 76px; bottom: 150px; display: flex; gap: 12px; }
+  .chips span { padding: 14px 24px; border-radius: 999px; background: var(--haven-deep);
+    border: 2px solid var(--haven-glass-teal); font-size: 26px; color: var(--haven-text); }
+  .screen-label { position: absolute; right: 76px; bottom: 74px; font-size: 22px; color: var(--haven-text-3); }
+  .progress { position: absolute; left: 0; right: 0; bottom: 0; height: 10px; background: #141612; }
+  .progress i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--haven-glass-teal), var(--haven-mint)); }
+  .intro-title { position: absolute; left: 76px; top: 640px; font-family: 'Anton', sans-serif; font-size: 196px; line-height: 1; }
+  .intro-title .mint { color: var(--haven-mint); display: block; }
+  .intro-sub { position: absolute; left: 82px; top: 1100px; font: 600 46px 'Space Grotesk', sans-serif; color: var(--haven-text-2); }
+  .intro-sub b { display: block; color: var(--haven-glass-teal); }
+  .intro-chips { position: absolute; left: 82px; top: 1290px; display: flex; gap: 14px; flex-wrap: wrap; max-width: 880px; }
+  .intro-chips span { padding: 14px 22px; border-radius: 30px; background: var(--haven-deep); border: 2px solid var(--haven-glass-teal); font-size: 27px; }
+  .intro-note { position: absolute; left: 82px; top: 1510px; width: 900px; color: var(--haven-text-3); font-size: 30px; line-height: 1.35; }
+  .fan { position: absolute; inset: 0; }
+  .fan img { position: absolute; width: 380px; border-radius: 28px; border: 2px solid rgba(255,255,255,.2); opacity: .85; }
+  .fan img:nth-child(1) { left: 20px; top: 560px; }
+  .fan img:nth-child(2) { left: 510px; top: 610px; }
+  .fan img:nth-child(3) { left: 250px; top: 500px; }
+  .fan img:nth-child(4) { left: 640px; top: 560px; }
+  .veil { position: absolute; inset: 0; background: rgba(27,26,20,.46); }
+  .outro-title { position: absolute; left: 76px; top: 760px; font-family: 'Anton', sans-serif; font-size: 186px; line-height: 1; }
+  .outro-title .mint { color: var(--haven-mint); display: block; }
+  .outro-open { position: absolute; left: 82px; top: 1210px; font: 600 48px 'Space Grotesk', sans-serif; }
+  .outro-url { position: absolute; left: 82px; top: 1310px; font-size: 30px; color: var(--haven-glass-teal); }
+  .outro-note { position: absolute; left: 82px; top: 1372px; font-size: 26px; color: var(--haven-text-3); }
+</style>
+</head>
+<body>
+<div id="stage" data-composition-id="nexus-launch-tour" data-duration="21" data-fps="30" data-width="1080" data-height="1920">
+  <section class="scene" data-start="0" data-duration="3.6">
+    <div class="brand"><i></i>NEXUSCORE 2.0</div>
+    <div class="kicker">HAVEN · ONE COMMAND CENTER</div>
+    <div class="intro-title" data-in="0.25">NEXUSCORE<span class="mint" data-in="0.7">2.0</span></div>
+    <div class="intro-sub" data-in="1.05">Ask once.<b data-in="1.25">It handles the rest.</b></div>
+    <div class="intro-chips">
+      <span data-in="1.5">CHAT</span><span data-in="1.6">BUILD</span><span data-in="1.7">RESEARCH</span><span data-in="1.8">POST</span><span data-in="1.9">FIX</span>
+    </div>
+    <div class="intro-note" data-in="1.7">A calm business OS for calls, messages, websites and the work between.</div>
+  </section>
+
+  <section class="scene" data-start="3.6" data-duration="3.9">
+    <div class="brand"><i></i>NEXUSCORE 2.0</div>
+    <div class="kicker">ONE COMMAND CENTER</div>
+    <div class="headline">
+      <div class="line" data-in="0.1">Ask once.</div>
+      <div class="line accent" data-in="0.32">It handles</div>
+      <div class="line" data-in="0.54" style="font-size:118px">the rest.</div>
+    </div>
+    <div class="support" style="top:760px" data-in="0.6">Chat, calls, messages, research, posting and fixes from one calm place.</div>
+    <img class="shot home" src="01-home.png" alt="NexusCore home screen with demo sample data" data-in="0.15">
+    <div class="chips"><span>CHAT</span><span>BUILD</span><span>RESEARCH</span></div>
+    <div class="screen-label">REAL APP SCREEN · DEMO DATA</div>
+  </section>
+
+  <section class="scene" data-start="7.5" data-duration="4">
+    <div class="brand"><i></i>NEXUSCORE 2.0</div>
+    <div class="kicker">REAL RECORDS, NEVER INVENTED</div>
+    <div class="headline">
+      <div class="line" data-in="0.1">Your business,</div>
+      <div class="line accent" data-in="0.32">one calm view.</div>
+    </div>
+    <div class="support" data-in="0.6">Every number on the overview is counted from saved records. A failed read shows a dash, never a made-up figure.</div>
+    <img class="shot" src="02-overview.png" alt="NexusCore overview screen with demo sample data" data-in="0.15">
+    <div class="chips"><span>OVERVIEW</span><span>DASHBOARDS</span></div>
+    <div class="screen-label">REAL APP SCREEN · DEMO DATA</div>
+  </section>
+
+  <section class="scene" data-start="11.5" data-duration="4">
+    <div class="brand"><i></i>NEXUSCORE 2.0</div>
+    <div class="kicker">SELF-HOSTED TOOLS</div>
+    <div class="headline">
+      <div class="line" data-in="0.1">Tools on</div>
+      <div class="line accent" data-in="0.32">your machine.</div>
+    </div>
+    <div class="support" data-in="0.6">OmniVoice voice cloning and ComfyUI image generation connect to your own server, with honest connection checks and clean fallbacks.</div>
+    <img class="shot" src="03-tools.png" alt="NexusCore tools screen with demo sample data" data-in="0.15">
+    <div class="chips"><span>OMNIVOICE</span><span>COMFYUI</span><span>3D</span></div>
+    <div class="screen-label">REAL APP SCREEN · DEMO DATA</div>
+  </section>
+
+  <section class="scene" data-start="15.5" data-duration="3.1">
+    <div class="brand"><i></i>NEXUSCORE 2.0</div>
+    <div class="kicker">WEBSITES &amp; APPS</div>
+    <div class="headline">
+      <div class="line" data-in="0.1">Build it.</div>
+      <div class="line accent" data-in="0.32">Publish it.</div>
+    </div>
+    <div class="support" data-in="0.6">Describe a site or app in plain words. Nexus writes the page, previews it, edits the text, and publishes when you say so.</div>
+    <img class="shot" src="04-websites.png" alt="NexusCore websites builder screen with demo sample data" data-in="0.15">
+    <div class="chips"><span>BUILD</span><span>PREVIEW</span><span>PUBLISH</span></div>
+    <div class="screen-label">REAL APP SCREEN · DEMO DATA</div>
+  </section>
+
+  <section class="scene" data-start="18.6" data-duration="2.4">
+    <div class="brand"><i></i>NEXUSCORE 2.0</div>
+    <div class="kicker">NEXUSCORE 2.0 · OPEN NOW</div>
+    <div class="fan">
+      <img src="01-home.png" alt="" data-in="0.15"><img src="02-overview.png" alt="" data-in="0.27">
+      <img src="03-tools.png" alt="" data-in="0.39"><img src="04-websites.png" alt="" data-in="0.51">
+    </div>
+    <div class="veil"></div>
+    <div class="outro-title" data-in="0.45">NEXUSCORE<span class="mint" data-in="0.75">2.0</span></div>
+    <div class="outro-open" data-in="1.0">Open Nexus.</div>
+    <div class="outro-url" data-in="1.3">nexuscore-2-0.hilalinventions.workers.dev</div>
+    <div class="outro-note" data-in="1.3">Built with the Haven palette · real screens · no invented numbers.</div>
+  </section>
+
+  <div class="progress"><i id="progress-fill"></i></div>
+</div>
+<script>
+  const DURATION = 21;
+  const FPS = 30;
+  const scenes = [...document.querySelectorAll('.scene')];
+  const animated = [...document.querySelectorAll('[data-in]')];
+  function ease(p) { return 1 - Math.pow(1 - Math.max(0, Math.min(1, p)), 3); }
+  function render(t) {
+    t = Math.max(0, Math.min(DURATION, t));
+    document.getElementById('progress-fill').style.width = (t / DURATION * 100) + '%';
+    scenes.forEach((scene) => {
+      const start = Number(scene.dataset.start);
+      const end = start + Number(scene.dataset.duration);
+      const on = t >= start && t < end;
+      scene.classList.toggle('on', on);
+      if (!on) return;
+      scene.querySelectorAll('[data-in]').forEach((el) => {
+        const delay = Number(el.dataset.in || 0);
+        const e = ease((t - start - delay) / 0.8);
+        el.style.opacity = e.toFixed(3);
+        el.style.transform = 'translateY(' + ((1 - e) * 80).toFixed(1) + 'px)';
+      });
+    });
+  }
+  const params = new URLSearchParams(location.search);
+  if (params.has('t')) {
+    render(Number(params.get('t')));
+  } else if (window.HYPERFRAMES && typeof window.HYPERFRAMES.onReady === 'function') {
+    window.HYPERFRAMES.onReady({ duration: DURATION, fps: FPS, render });
+  } else {
+    const started = performance.now();
+    (function loop(now) { render(((now - started) / 1000) % DURATION); requestAnimationFrame(loop); })(performance.now());
+  }
+</script>
+</body>
+</html>

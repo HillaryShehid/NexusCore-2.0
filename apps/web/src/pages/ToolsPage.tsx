@@ -354,6 +354,39 @@ function ToolsPage() {
             </Link>
           </p>
         </section>
+        <section className="panel tool-card" aria-labelledby="tool-tour-title">
+          <div className="panel-head">
+            <div>
+              <h2 className="panel-title" id="tool-tour-title">
+                Nexus launch tour
+              </h2>
+              <p className="panel-note">
+                A 21-second vertical launch tour built from real Nexus screens, with
+                kinetic type in the Haven palette. No invented numbers.
+              </p>
+            </div>
+            <span className="panel-tag">Real footage</span>
+          </div>
+          <video
+            controls
+            playsInline
+            poster="/reels/nexus-tour/nexus-launch-tour-cover.jpg"
+            preload="metadata"
+            style={{ borderRadius: 20, maxHeight: 520, width: '100%' }}
+            src="/reels/nexus-tour/nexus-launch-tour.mp4"
+          >
+            Your browser cannot play the launch tour video.
+          </video>
+          <p className="panel-note">
+            <a href="/reels/nexus-tour/nexus-launch-tour.mp4" rel="noreferrer" target="_blank">
+              Open the MP4
+            </a>{' '}
+            ·{' '}
+            <a href="/reels/nexus-tour/nexus-launch-tour.html" rel="noreferrer" target="_blank">
+              HyperFrames composition
+            </a>
+          </p>
+        </section>
       </div>
     </div>
   )
