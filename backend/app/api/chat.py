@@ -70,6 +70,7 @@ from app.services.web_tools import MAX_TOOL_CALLS, OWNER_MAX_TOOL_CALLS, WebTool
 from app.services.connectors import ConnectorToolbox
 from app.services.account_dials import work_profile
 from app.services.music import MergedChatTools, MusicToolbox
+from app.services.omnivoice import OmniVoiceToolbox
 
 logger = logging.getLogger(__name__)
 
@@ -639,7 +640,16 @@ def send_message(
                 knowledge_store=knowledge_store_for(str(store.path)),
                 image_store=ImageStore(str(store.path)),
                 owner_tools=owner_tools,
-                connector_tools=MergedChatTools(ConnectorToolbox(str(store.path), user.id), MusicToolbox(str(store.path), user.id)),
+                connector_tools=MergedChatTools(
+                    ConnectorToolbox(str(store.path), user.id),
+                    MusicToolbox(str(store.path), user.id),
+                    OmniVoiceToolbox(
+                        str(store.path),
+                        user.id,
+                        money_guard=guard,
+                        cost_approved=bool(payload.approve_cost),
+                    ),
+                ),
                 money_guard=guard,
                 cost_approved=bool(payload.approve_cost),
                 max_calls=(

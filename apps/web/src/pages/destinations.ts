@@ -180,6 +180,14 @@ export const connectorsPage: PageDef = {
     'Add MCP servers on your PC or network, test their tools, control risky permissions and see every tool call.',
 }
 
+export const toolsPage: PageDef = {
+  label: 'Tools',
+  path: '/tools',
+  icon: 'blocks',
+  description:
+    'Self-hosted GPU tools: OmniVoice voice cloning and ComfyUI image generation, with honest connection checks.',
+}
+
 export const pluginsPage: PageDef = {
   label: 'Plugins',
   path: '/plugins',
@@ -259,6 +267,7 @@ export const railGroups: { label: string; items: PageDef[] }[] = [
       routerPage,
       studyPage,
       pluginsPage,
+      toolsPage,
       connectorsPage,
       localRunnerPage,
       controlRoomPage,
@@ -295,6 +304,7 @@ export const livePages: PageDef[] = [
   memoryBrainPage,
   studyPage,
   pluginsPage,
+  toolsPage,
   connectorsPage,
   localRunnerPage,
   controlRoomPage,
@@ -340,6 +350,7 @@ export const moreGroups: { label: string; items: PageDef[] }[] = [
       memoryBrainPage,
       studyPage,
       pluginsPage,
+      toolsPage,
       connectorsPage,
       localRunnerPage,
       controlRoomPage,

@@ -420,10 +420,45 @@ def render_reel(
         else:
             if not script:
                 script = script_from_topic(topic, brand)
-            _report(progress, "voice", 8, "Making the free voice with edge-tts")
-            edge = synth_edge_tts(script, voice_name, work / "voice.mp3")
-            audio_for_render = Path(edge["path"])
-            edge_words = reel_clips.normalise_words(edge.get("words") or [])
+            voice_provider = str(spec.get("voice_provider") or "auto").lower()
+            omni_audio: bytes | None = None
+            omni_mime = "audio/mpeg"
+            omni_note = ""
+            if voice_provider != "edge":
+                from app.services import omnivoice
+
+                omni_path = spec.get("database_path")
+                omni_user = str(spec.get("user_id") or "")
+                try:
+                    _report(progress, "voice", 8, "Asking OmniVoice on the GPU host for the voice")
+                    outcome = omnivoice.synthesize(
+                        omni_path,
+                        omni_user,
+                        script,
+                        voice=str(spec.get("omni_voice") or ""),
+                        allow_fallback=False,
+                    )
+                    omni_audio = outcome["audio"]
+                    omni_mime = str(outcome.get("mime_type") or "audio/mpeg")
+                    rendered["voice_source"] = "OmniVoice"
+                except Exception as exc:  # noqa: BLE001 - honest fallback to edge-tts
+                    omni_note = str(exc)[:200] or exc.__class__.__name__
+            edge = None
+            edge_words: list[dict[str, Any]] = []
+            if omni_audio is not None:
+                suffix = ".wav" if "wav" in omni_mime.lower() else (".ogg" if "ogg" in omni_mime.lower() else ".mp3")
+                audio_for_render = work / f"voice{suffix}"
+                audio_for_render.write_bytes(omni_audio)
+            else:
+                if voice_provider != "edge" and omni_note:
+                    rendered["voice_fallback_reason"] = omni_note
+                _report(progress, "voice", 8, "Making the free voice with edge-tts")
+                edge = synth_edge_tts(script, voice_name, work / "voice.mp3")
+                audio_for_render = Path(edge["path"])
+                edge_words = reel_clips.normalise_words(edge.get("words") or [])
+                rendered["voice_source"] = (
+                    f"free edge-tts fallback ({omni_note})" if omni_note else "free edge-tts"
+                )
             probe = reel_media.probe_media(audio_for_render)
             if not probe.get("ok"):
                 raise RuntimeError(probe.get("error") or "The voice track could not be read.")
@@ -448,6 +483,20 @@ def render_reel(
                         "edge-tts word boundaries (Whisper is not installed on this server)"
                         if not _whisper_available()
                         else "edge-tts word boundaries (Whisper returned no words)"
+                    )
+                elif omni_audio is not None:
+                    tokens = script.split()
+                    total_chars = max(1, sum(len(token) for token in tokens))
+                    cursor = 0.0
+                    for token in tokens:
+                        span = max(0.18, audio_duration * len(token) / total_chars)
+                        words.append({"start": round(cursor, 3), "end": round(cursor + span, 3), "text": token})
+                        cursor += span
+                    rendered["captions_source"] = (
+                        "OmniVoice audio with estimated word timings (Whisper is not installed on this server)"
+                    )
+                    rendered["warnings"].append(
+                        "Whisper is not installed, so caption word timings are estimated from the OmniVoice audio length."
                     )
                 else:
                     raise RuntimeError(

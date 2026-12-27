@@ -110,6 +110,7 @@ export default function ClientAddonsPage() {
   const [recEnabled, setRecEnabled] = useState(false)
   const [recGreeting, setRecGreeting] = useState('')
   const [recRules, setRecRules] = useState('')
+  const [recProvider, setRecProvider] = useState('')
 
   const refresh = useCallback(async () => {
     try {
@@ -156,11 +157,13 @@ export default function ClientAddonsPage() {
       setRecEnabled(false)
       setRecGreeting('')
       setRecRules('')
+      setRecProvider('')
       return
     }
     setRecEnabled(receptionist.enabled)
     setRecGreeting(receptionist.greeting)
     setRecRules(receptionist.booking_rules)
+    setRecProvider(receptionist.voice_provider)
   }, [receptionist?.client_id, receptionist?.updated_at])
 
   const clientVoiceCalls = useMemo(
@@ -279,7 +282,7 @@ export default function ClientAddonsPage() {
         enabled: recEnabled,
         greeting: recGreeting.trim(),
         booking_rules: recRules.trim(),
-        voice_provider: receptionist?.voice_provider ?? '',
+        voice_provider: recProvider,
       })
       return recEnabled
         ? `Receptionist saved and on for ${selectedClient.name}.`
@@ -1065,6 +1068,18 @@ export default function ClientAddonsPage() {
                               rows={3}
                               value={recGreeting}
                             />
+                          </label>
+                          <label className="field field-wide" htmlFor="addon-voice-provider">
+                            <span>Voice slot</span>
+                            <select
+                              id="addon-voice-provider"
+                              onChange={(event) => setRecProvider(event.target.value)}
+                              value={recProvider}
+                            >
+                              <option value="">Server default (free edge-tts)</option>
+                              <option value="edge">Free edge-tts</option>
+                              <option value="omnivoice">OmniVoice (needs your machine or a GPU host)</option>
+                            </select>
                           </label>
                           <label className="field field-wide" htmlFor="addon-voice-rules">
                             <span>Booking rules</span>

@@ -35,9 +35,14 @@ def selected_provider() -> str:
     return value if value in VOICE_PROVIDERS else DEFAULT_VOICE
 
 
-def voice_state() -> dict:
+def voice_state(
+    *,
+    path: object | None = None,
+    user_id: str = "",
+    provider: str | None = None,
+) -> dict:
     """Plain state for the owner page. Never claims audio is ready when it is not."""
-    provider = selected_provider()
+    provider = (provider or selected_provider()).lower()
     if provider == "edge":
         ready = _edge_ready()
         return {
@@ -53,19 +58,35 @@ def voice_state() -> dict:
             "fallback": "The phone provider's built-in voice speaks replies on a call.",
         }
     if provider == "omnivoice":
-        url = _env("OMNIVOICE_URL")
-        ready = bool(url)
+        from app.services import omnivoice
+
+        if path is not None and user_id:
+            status = omnivoice.status(path, user_id)
+            ready = bool(status["connected"])
+            state = status["state"]
+            message = status["message"]
+            if not ready:
+                message += " Nexus falls back to the free edge-tts voice and says so."
+            else:
+                message = "OmniVoice answered its health check, so it is used for the receptionist voice slot."
+        else:
+            url = _env("OMNIVOICE_URL")
+            ready = bool(url)
+            state = "connected" if ready else "not_set"
+            message = (
+                "OmniVoice is configured for this server."
+                if ready
+                else "OmniVoice is selected but no OmniVoice URL is set. Nexus falls back to the free edge-tts voice and says so."
+            )
         return {
             "provider": "omnivoice",
             "label": "OmniVoice (free, self-hosted)",
             "available": ready,
+            "state": state,
             "env": ["OMNIVOICE_URL"],
-            "message": (
-                "OmniVoice is configured for this server."
-                if ready
-                else "OmniVoice is selected but OMNIVOICE_URL is not set. Calls use the phone provider's built-in voice until it is reachable."
-            ),
-            "fallback": "The phone provider's built-in voice speaks replies on a call.",
+            "gpu_note": omnivoice.GPU_NOTE,
+            "message": message,
+            "fallback": "When OmniVoice is not connected, the free edge-tts voice speaks replies instead.",
         }
     if provider == "elevenlabs":
         ready = bool(_env("ELEVENLABS_API_KEY"))
@@ -105,8 +126,18 @@ async def _edge_bytes(text: str, voice: str) -> bytes:
     return b"".join(chunks)
 
 
-def synthesize_speech(text: str, provider: str | None = None) -> tuple[bytes, str]:
-    """Make audio bytes for the text with the selected provider."""
+def synthesize_speech(
+    text: str,
+    provider: str | None = None,
+    *,
+    path: object | None = None,
+    user_id: str = "",
+) -> tuple[bytes, str]:
+    """Make audio bytes for the text with the selected provider.
+
+    OmniVoice uses the saved owner URL when given, and falls back to free
+    edge-tts with an honest reason when the URL is missing or not reachable.
+    """
     clean = " ".join((text or "").split())[:1200]
     if not clean:
         raise VoiceNotAvailable("There is no text to speak.")
@@ -129,25 +160,15 @@ def synthesize_speech(text: str, provider: str | None = None) -> tuple[bytes, st
             )
         return audio, "audio/mpeg"
     if name == "omnivoice":
-        url = _env("OMNIVOICE_URL")
-        if not url:
-            raise VoiceNotAvailable(
-                "OmniVoice is not configured yet. Set OMNIVOICE_URL on the server."
-            )
-        headers = {"Content-Type": "application/json"}
-        key = _env("OMNIVOICE_API_KEY")
-        if key:
-            headers["Authorization"] = f"Bearer {key}"
+        from app.services import omnivoice
+
         try:
-            response = httpx.post(url, json={"text": clean}, headers=headers, timeout=30)
-            response.raise_for_status()
-        except httpx.HTTPError as exc:
-            raise VoiceNotAvailable(
-                f"OmniVoice could not be reached: {str(exc)[:160]}."
-            ) from exc
-        if not response.content:
-            raise VoiceNotAvailable("OmniVoice returned no audio.")
-        return response.content, response.headers.get("content-type", "audio/mpeg")
+            outcome = omnivoice.synthesize(
+                path, user_id, clean, allow_fallback=True
+            )
+        except omnivoice.VoiceToolError as exc:
+            raise VoiceNotAvailable(str(exc)) from exc
+        return outcome["audio"], outcome["mime_type"]
     if name == "elevenlabs":
         key = _env("ELEVENLABS_API_KEY")
         voice_id = _env("ELEVENLABS_VOICE_ID")

@@ -1503,3 +1503,25 @@ a.button,
     margin-left: auto;
   }
 }
+
+/* Tools page: self-hosted GPU tool cards. Calm Haven panels, no loud effects. */
+.tools-grid {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+}
+.tool-card {
+  border-radius: 22px;
+}
+.tool-state--connected {
+  color: var(--haven-mint);
+  border-color: rgba(126, 232, 208, 0.4);
+}
+.tool-state--unreachable {
+  color: var(--haven-orange);
+  border-color: rgba(255, 178, 122, 0.4);
+}
+.tool-state--not_set,
+.tool-state--unchecked {
+  color: var(--haven-text-3);
+}

@@ -6792,3 +6792,40 @@ export function controlMusic(input: {
 export function disconnectMusic(): Promise<{ ok: boolean }> {
   return request<{ ok: boolean }>('/api/music/disconnect', { method: 'POST' })
 }
+
+export type GpuToolStatus = {
+  tool: string
+  label: string
+  url: string
+  key_set: boolean
+  source: string
+  state: 'connected' | 'not_set' | 'unreachable' | 'unchecked' | string
+  connected: boolean
+  reachable: boolean
+  http_status: number | null
+  checked_url: string
+  message: string
+  gpu_note: string
+  fallback: string
+  languages?: string
+  workflow?: string
+}
+
+export function getOmniVoiceStatus(): Promise<GpuToolStatus> {
+  return request<GpuToolStatus>('/api/tools/omni/voice/status')
+}
+
+export function saveOmniVoiceSettings(
+  url: string,
+  apiKey?: string,
+): Promise<GpuToolStatus> {
+  return request<GpuToolStatus>('/api/tools/omni/voice/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(apiKey === undefined ? { url } : { url, api_key: apiKey }),
+  })
+}
+
+export function checkOmniVoiceHealth(): Promise<GpuToolStatus> {
+  return request<GpuToolStatus>('/api/tools/omni/voice/health', { method: 'POST' })
+}

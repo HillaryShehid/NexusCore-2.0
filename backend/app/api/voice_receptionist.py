@@ -112,6 +112,7 @@ class ReceptionistIn(BaseModel):
 
 @router.get("")
 def voice_overview(
+    request: Request,
     user: AuthUser = Depends(get_current_user),
     store: ClientAddonsStore = Depends(get_client_addons_store),
 ) -> dict[str, Any]:
@@ -123,11 +124,24 @@ def voice_overview(
         call["client_name"] = names.get(call.get("client_id", ""), "Removed client")
         call.pop("transcript_json", None)
         call.pop("state_json", None)
+    merged_settings = [_merged_settings(store, client) for client in clients]
+    chosen = next(
+        (
+            item["voice_provider"]
+            for item in merged_settings
+            if item.get("voice_provider") == "omnivoice"
+        ),
+        "",
+    )
     return {
         "telephony": telephony.provider_state(),
-        "voice": voice_tts.voice_state(),
+        "voice": voice_tts.voice_state(
+            path=getattr(request.app.state, "database_path", None),
+            user_id=user.id,
+            provider=chosen or None,
+        ),
         "public_backend_url": _public_backend_url(),
-        "settings": [_merged_settings(store, client) for client in clients],
+        "settings": merged_settings,
         "calls": calls,
     }
 

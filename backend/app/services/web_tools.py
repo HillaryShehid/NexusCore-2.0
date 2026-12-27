@@ -1012,7 +1012,15 @@ class WebToolbox:
             return self._finish(
                 outcome,
                 tool=tool[:40],
-                query=_clean_text(str(arguments.get("query") or "connector tool"), MAX_QUERY_CHARS),
+                query=_clean_text(
+                    str(
+                        arguments.get("query")
+                        or arguments.get("text")
+                        or arguments.get("prompt")
+                        or "connector tool"
+                    ),
+                    MAX_QUERY_CHARS,
+                ),
                 started=started,
             )
         if tool in OWNER_TOOL_NAMES:

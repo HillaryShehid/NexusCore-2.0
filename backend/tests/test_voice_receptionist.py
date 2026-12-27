@@ -161,9 +161,10 @@ def test_voice_tts_swap_defaults_to_free_provider(monkeypatch) -> None:
     assert state["provider"] == "edge"
     assert "free" in state["label"].lower()
     monkeypatch.setenv("NEXUS_VOICE_TTS", "omnivoice")
-    with pytest.raises(voice_tts.VoiceNotAvailable) as info:
-        voice_tts.synthesize_speech("Hello there")
-    assert "OMNIVOICE_URL" in str(info.value)
+    state = voice_tts.voice_state()
+    assert state["state"] == "not_set"
+    assert state["available"] is False
+    assert "edge-tts" in state["fallback"].lower()
     monkeypatch.setenv("NEXUS_VOICE_TTS", "elevenlabs")
     assert voice_tts.voice_state()["available"] is False
     monkeypatch.setenv("NEXUS_VOICE_TTS", "provider")
