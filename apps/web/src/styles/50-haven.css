@@ -1570,3 +1570,21 @@ a.button,
   display: flex;
   gap: 8px;
 }
+
+/* Private first-party visitor table. */
+.visits-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  color: var(--haven-text-2);
+}
+.visits-table th,
+.visits-table td {
+  text-align: left;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--haven-line);
+}
+.visits-table th {
+  color: var(--haven-text-3);
+  font-weight: 600;
+}

@@ -180,6 +180,13 @@ export const connectorsPage: PageDef = {
     'Add MCP servers on your PC or network, test their tools, control risky permissions and see every tool call.',
 }
 
+export const visitsPage: PageDef = {
+  label: 'Visits',
+  path: '/visits',
+  icon: 'overview',
+  description: 'Private first-party visitor counts per day for each published site, with no third-party script or cookie.',
+}
+
 export const toolsPage: PageDef = {
   label: 'Tools',
   path: '/tools',
@@ -241,7 +248,7 @@ export const workspacePages: PageDef[] = [assistantPage, overviewPage, routerPag
 export const railGroups: { label: string; items: PageDef[] }[] = [
   {
     label: 'Daily',
-    items: [overviewPage, memoryBrainPage, callsPage, messagesPage, emailPage],
+    items: [overviewPage, visitsPage, memoryBrainPage, callsPage, messagesPage, emailPage],
   },
   {
     label: 'Business',
@@ -268,6 +275,7 @@ export const railGroups: { label: string; items: PageDef[] }[] = [
       studyPage,
       pluginsPage,
       toolsPage,
+      visitsPage,
       connectorsPage,
       localRunnerPage,
       controlRoomPage,
@@ -305,6 +313,7 @@ export const livePages: PageDef[] = [
   studyPage,
   pluginsPage,
   toolsPage,
+  visitsPage,
   connectorsPage,
   localRunnerPage,
   controlRoomPage,
@@ -351,6 +360,7 @@ export const moreGroups: { label: string; items: PageDef[] }[] = [
       studyPage,
       pluginsPage,
       toolsPage,
+      visitsPage,
       connectorsPage,
       localRunnerPage,
       controlRoomPage,

@@ -1336,7 +1336,10 @@ def _publish_to_cloudflare(
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
     try:
-        deploy_kwargs: dict[str, Any] = {"title": str(site["title"])}
+        deploy_kwargs: dict[str, Any] = {
+            "title": str(site["title"]),
+            "site_id": str(site["id"]),
+        }
         if site.get("kind") == "app":
             deploy_kwargs["allow_same_origin"] = True
         cloudflare_service.deploy_site_worker(
@@ -2603,7 +2606,10 @@ def update_worker_name(
         and cloudflare_service.cloudflare_configured()
     ):
         try:
-            rename_kwargs: dict[str, Any] = {"title": str(current["title"])}
+            rename_kwargs: dict[str, Any] = {
+                "title": str(current["title"]),
+                "site_id": str(current["id"]),
+            }
             if current.get("kind") == "app":
                 rename_kwargs["allow_same_origin"] = True
             cloudflare_service.deploy_site_worker(

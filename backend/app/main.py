@@ -24,6 +24,8 @@ from app.api.connectors import router as connectors_router
 from app.api.home import router as home_router, dials_router, music_router
 from app.api.tools import router as tools_router
 from app.api.ultron import router as ultron_router
+from app.api.visits import public_router as visits_public_router
+from app.api.visits import router as visits_router
 from app.api.control_room import router as control_room_router
 from app.api.openai_compat import (
     openai_error_content,
@@ -601,6 +603,8 @@ def create_app(
     app.include_router(music_router, prefix="/api")
     app.include_router(tools_router, prefix="/api")
     app.include_router(ultron_router, prefix="/api")
+    app.include_router(visits_router, prefix="/api")
+    app.include_router(visits_public_router, prefix="/api")
     app.include_router(control_room_router, prefix="/api")
     app.include_router(undo_router, prefix="/api")
     app.include_router(researcher_router, prefix="/api")

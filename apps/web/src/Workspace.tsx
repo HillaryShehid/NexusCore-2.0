@@ -45,6 +45,7 @@ const StudyPage = lazy(() => import('./pages/StudyPage'))
 const BrandPage = lazy(() => import('./pages/BrandPage'))
 const PluginsPage = lazy(() => import('./pages/PluginsPage'))
 const ToolsPage = lazy(() => import('./pages/ToolsPage'))
+const VisitsPage = lazy(() => import('./pages/VisitsPage'))
 const ConnectorsPage = lazy(() => import('./pages/ConnectorsPage'))
 const LocalRunnerPage = lazy(() => import('./pages/LocalRunnerPage'))
 const ControlRoomPage = lazy(() => import('./pages/ControlRoomPage'))
@@ -284,6 +285,7 @@ export const workspaceRoutes: RouteObject[] = [
   { path: 'brand', element: <BrandPage /> },
   { path: 'plugins', element: <PluginsPage /> },
   { path: 'tools', element: <ToolsPage /> },
+  { path: 'visits', element: <VisitsPage /> },
   { path: 'connectors', element: <ConnectorsPage /> },
   { path: 'local-runner', element: <LocalRunnerPage /> },
   { path: 'control-room', element: <ControlRoomPage /> },

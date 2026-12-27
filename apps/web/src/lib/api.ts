@@ -6898,3 +6898,29 @@ export function approveUltronApproval(approvalId: string): Promise<{ ok: boolean
 export function rejectUltronApproval(approvalId: string): Promise<{ ok: boolean; message: string; item: UltronApproval }> {
   return request(`/api/ultron/approvals/${encodeURIComponent(approvalId)}/reject`, { method: 'POST' })
 }
+
+export type VisitsDay = { day: string; count: number }
+export type SiteVisitsRow = {
+  site_id: string
+  title: string
+  slug: string
+  published: boolean
+  worker_name: string
+  worker_url: string
+  publish_provider: string
+  publish_status: string
+  total: number
+  days: VisitsDay[]
+}
+export type SiteVisitsSummary = {
+  days: number
+  start_day: string
+  today: string
+  total: number
+  sites: SiteVisitsRow[]
+  note: string
+}
+
+export function getSiteVisits(days = 30): Promise<SiteVisitsSummary> {
+  return request<SiteVisitsSummary>(`/api/visits?days=${encodeURIComponent(String(days))}`)
+}

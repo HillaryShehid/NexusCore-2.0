@@ -47,11 +47,11 @@ WORKER_SITE_CSP = (
     "default-src 'none'; "
     "style-src 'unsafe-inline' https://fonts.googleapis.com; "
     "font-src https://fonts.gstatic.com data:; "
-    "img-src data: blob: https:; "
+    "img-src data: blob: https: 'self'; "
     "media-src data: blob: https:; "
     "script-src 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com "
     "https://cdnjs.cloudflare.com; "
-    "connect-src 'none'; object-src 'none'; frame-src 'none'; "
+    "connect-src 'self'; object-src 'none'; frame-src 'none'; "
     "base-uri 'none'; form-action 'none'"
 )
 
@@ -323,16 +323,39 @@ def worker_site_csp(
     connect = _clean_csp_sources(connect_src)
     form = _clean_csp_sources(form_action)
     if connect:
-        csp = csp.replace("connect-src 'none';", f"connect-src {' '.join(connect)};")
+        csp = csp.replace("connect-src 'self';", f"connect-src 'self' {' '.join(connect)};")
     if form:
         csp = csp.replace("form-action 'none'", f"form-action {' '.join(form)}")
     return csp
+
+
+VISIT_BACKEND_DEFAULT = "https://nexus-backend-production-893e2b23.up.railway.app"
+
+
+def visit_backend_url() -> str:
+    return (os.getenv("NEXUS_PUBLIC_BACKEND_URL") or VISIT_BACKEND_DEFAULT).strip().rstrip("/")
+
+
+def _inject_visit_count(html: str) -> str:
+    if "__nexus_visit" in html:
+        return html
+    script = (
+        '<script>(function(){try{var i=new Image();'
+        'i.src="/__nexus_visit?t="+Date.now();}catch(e){}})();</script>'
+    )
+    if "</body>" in html.lower():
+        at = html.lower().rfind("</body>")
+        return html[:at] + script + html[at:]
+    return html + script
 
 
 def build_worker_script(
     html: str,
     *,
     title: str = "",
+    site_id: str = "",
+    worker_name: str = "",
+    visit_url: str = "",
     connect_src: tuple[str, ...] | list[str] = (),
     form_action: tuple[str, ...] | list[str] = (),
     allow_forms: bool = False,
@@ -340,7 +363,7 @@ def build_worker_script(
     allow_same_origin: bool = False,
 ) -> str:
     """Return a small ES module Worker that serves one complete HTML page."""
-    html_json = json.dumps(html, ensure_ascii=True)
+    html_json = json.dumps(_inject_visit_count(html), ensure_ascii=True)
     csp_json = json.dumps(
         worker_site_csp(
             connect_src=connect_src,
@@ -351,14 +374,36 @@ def build_worker_script(
         )
     )
     title_json = json.dumps(str(title or "")[:200], ensure_ascii=True)
+    site_json = json.dumps(str(site_id or "")[:80], ensure_ascii=True)
+    worker_json = json.dumps(str(worker_name or "")[:80], ensure_ascii=True)
+    visit_json = json.dumps((visit_url or visit_backend_url()).rstrip("/"), ensure_ascii=True)
     return f"""// Nexus published site worker. Generated file; edits are overwritten.
 const SITE_TITLE = {title_json};
+const SITE_ID = {site_json};
+const WORKER_NAME = {worker_json};
+const VISIT_URL = {visit_json};
 const HTML = {html_json};
 const CSP = {csp_json};
 
 export default {{
   async fetch(request) {{
     const method = request.method.toUpperCase();
+    const url = new URL(request.url);
+    if (url.pathname === "/__nexus_visit") {{
+      if (method === "GET" || method === "POST") {{
+        try {{
+          await fetch(VISIT_URL + "/api/public/visits", {{
+            method: "POST",
+            headers: {{ "content-type": "application/json" }},
+            body: JSON.stringify({{ site_id: SITE_ID, worker_name: WORKER_NAME }}),
+          }});
+        }} catch (error) {{}}
+      }}
+      return new Response(null, {{
+        status: 204,
+        headers: {{ "cache-control": "no-store" }},
+      }});
+    }}
     if (method !== "GET" && method !== "HEAD") {{
       return new Response("Method Not Allowed", {{
         status: 405,
@@ -390,6 +435,7 @@ def deploy_site_worker(
     html: str,
     *,
     title: str = "",
+    site_id: str = "",
     connect_src: tuple[str, ...] | list[str] = (),
     form_action: tuple[str, ...] | list[str] = (),
     allow_forms: bool = False,
@@ -403,6 +449,8 @@ def deploy_site_worker(
     script = build_worker_script(
         html,
         title=title,
+        site_id=site_id,
+        worker_name=name,
         connect_src=connect_src,
         form_action=form_action,
         allow_forms=allow_forms,

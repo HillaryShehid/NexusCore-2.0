@@ -5943,6 +5943,17 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
     }
   }
 
+  if (resource === 'visits' && !id && method === 'GET') {
+    return {
+      days: 30,
+      start_day: '2026-11-28',
+      today: '2026-12-27',
+      total: 0,
+      sites: [],
+      note: 'Sample data only in demo mode. No visitor counter is connected here.',
+    }
+  }
+
   if (resource === 'ultron') {
     if (id === 'status' && method === 'GET') {
       return {
