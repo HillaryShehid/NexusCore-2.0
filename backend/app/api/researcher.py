@@ -429,14 +429,27 @@ def start_outreach(
         sent_today = people_sent_today(store.path, user.id)
         planned = len(candidates)
         if cap > 0 and sent_today + planned > cap:
-            raise HTTPException(
-                status_code=409,
-                detail=(
-                    f"People dial cap: {sent_today} of {cap} people contacted today, and this campaign "
-                    f"has {planned} more. Raise the People dial on Overview or pick fewer leads. "
-                    "Nexus stopped and asks before going over the cap."
-                ),
+            line = (
+                f"People dial cap: {sent_today} of {cap} people contacted today, and this campaign "
+                f"has {planned} more. Raise the People dial on Overview or pick fewer leads. "
+                "Nexus stopped and asks before going over the cap."
             )
+            try:
+                from app.services.autonomy_store import AutonomyStore
+
+                AutonomyStore(store.path).add_notice(
+                    user.id,
+                    f"people_cap:outreach:cap-{cap}",
+                    kind="people_cap",
+                    priority="normal",
+                    title="People dial cap stopped outreach",
+                    body=line,
+                    action_url="/",
+                    action_label="Open Overview",
+                )
+            except Exception:  # noqa: BLE001 - a notice must not hide the 409
+                pass
+            raise HTTPException(status_code=409, detail=line)
     except HTTPException:
         raise
     except Exception:  # noqa: BLE001 - cap check must not break unrelated failures

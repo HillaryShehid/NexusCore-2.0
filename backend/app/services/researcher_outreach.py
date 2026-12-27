@@ -429,6 +429,54 @@ def send_outreach(
             "leads": store.list_leads(user_id),
         }
 
+    # People dial cap: it must stop every path (API, auto pipeline and long
+    # jobs), not only the campaign button. Count real email recipients.
+    try:
+        from app.services.account_dials import people_cap, people_sent_today
+
+        cap = people_cap(path, user_id)
+        sent_today = people_sent_today(path, user_id)
+        planned = sum(
+            1
+            for item in candidates
+            if _EMAIL_PATTERN.match(str(item.get("email") or "").strip().lower())
+        )
+        if cap > 0 and planned > 0 and sent_today + planned > cap:
+            line = (
+                f"People dial cap: {sent_today} of {cap} people contacted today, and this batch "
+                f"has {planned} more. Nexus stopped before sending. Raise the People dial on "
+                "Overview or pick fewer leads."
+            )
+            try:
+                from app.services.autonomy_store import AutonomyStore
+
+                AutonomyStore(path).add_notice(
+                    user_id,
+                    f"people_cap:outreach:cap-{cap}",
+                    kind="people_cap",
+                    priority="normal",
+                    title="People dial cap stopped outreach",
+                    body=line,
+                    action_url="/",
+                    action_label="Open Overview",
+                )
+            except Exception:  # noqa: BLE001 - a notice must not undo the cap
+                pass
+            return {
+                "sent": 0,
+                "queued": 0,
+                "failed": 0,
+                "skipped": len(candidates),
+                "manual": 0,
+                "paused": 0,
+                "note": line,
+                "people_cap_reached": True,
+                "quota": store.quota(user_id, now=current),
+                "leads": store.list_leads(user_id),
+            }
+    except Exception:  # noqa: BLE001 - cap check must not break unrelated sends
+        pass
+
     rate_limited = False
     rate_note = ""
     for index, candidate in enumerate(candidates):

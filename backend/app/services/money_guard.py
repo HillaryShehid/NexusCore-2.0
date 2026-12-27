@@ -446,6 +446,21 @@ class MoneyGuard:
                 )
             except Exception:  # noqa: BLE001 - logging must not change the guard
                 pass
+            try:
+                from app.services.autonomy_store import AutonomyStore
+
+                AutonomyStore(self.path).add_notice(
+                    user_id,
+                    f"money_guard:free_only:{kind}:{label[:60]}",
+                    kind="money_guard",
+                    priority="normal",
+                    title="Money guard stopped a paid job",
+                    body=line,
+                    action_url="/",
+                    action_label="Open Overview",
+                )
+            except Exception:  # noqa: BLE001 - a notice must not change the guard
+                pass
             return {
                 **base,
                 "run": False,
@@ -480,6 +495,21 @@ class MoneyGuard:
                     estimate_cents=estimate, service=service, now=now,
                 )
             except Exception:  # noqa: BLE001
+                pass
+            try:
+                from app.services.autonomy_store import AutonomyStore
+
+                AutonomyStore(self.path).add_notice(
+                    user_id,
+                    f"money_guard:dial_cap:{kind}:{month}:{label[:60]}",
+                    kind="money_guard",
+                    priority="normal",
+                    title="Money dial cap stopped a job",
+                    body=question or line,
+                    action_url="/",
+                    action_label="Open Overview",
+                )
+            except Exception:  # noqa: BLE001 - a notice must not change the guard
                 pass
             return {
                 **base,
