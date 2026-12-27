@@ -2287,3 +2287,41 @@ html[data-lite="true"] .nx-dock {
     margin-left: 0;
   }
 }
+
+/* Readable sticky bars over scrolling content, and a solid-glass Lite fallback
+   for the expanded rail (hover/focus rules have higher specificity than the
+   universal Lite reset). */
+.nx-command,
+.nx-topbar,
+.nx-header {
+  background: linear-gradient(150deg, rgba(33, 39, 34, 0.94), rgba(22, 25, 21, 0.9)) !important;
+}
+
+.nx-rail:hover .nx-rail-inner,
+.nx-rail:focus-within .nx-rail-inner {
+  background: linear-gradient(160deg, rgba(36, 44, 37, 0.96), rgba(23, 27, 23, 0.94)) !important;
+}
+
+html[data-lite="true"] .nx-rail-inner,
+html[data-lite="true"] .nx-rail:hover .nx-rail-inner,
+html[data-lite="true"] .nx-rail:focus-within .nx-rail-inner,
+html[data-lite="true"] .nx-command,
+html[data-lite="true"] .nx-topbar,
+html[data-lite="true"] .nx-header,
+html[data-lite="true"] .nx-dock,
+html[data-lite="true"] .haven-hero,
+html[data-lite="true"] .haven-autonomy,
+html[data-lite="true"] .haven-prompt,
+html[data-lite="true"] .nx-composer,
+html[data-lite="true"] .composer,
+html[data-lite="true"] .chat-composer {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html[data-lite="true"] .nx-command,
+html[data-lite="true"] .nx-rail-inner,
+html[data-lite="true"] .nx-rail:hover .nx-rail-inner,
+html[data-lite="true"] .nx-rail:focus-within .nx-rail-inner {
+  background: rgba(36, 44, 38, 0.94) !important;
+}
