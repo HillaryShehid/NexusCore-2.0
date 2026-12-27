@@ -2294,7 +2294,7 @@ html[data-lite="true"] .nx-dock {
 .nx-command,
 .nx-topbar,
 .nx-header {
-  background: linear-gradient(150deg, rgba(33, 39, 34, 0.94), rgba(22, 25, 21, 0.9)) !important;
+  background: linear-gradient(150deg, rgba(32, 38, 33, 0.98), rgba(21, 24, 20, 0.96)) !important;
 }
 
 .nx-rail:hover .nx-rail-inner,
