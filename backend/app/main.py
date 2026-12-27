@@ -13,6 +13,7 @@ from app.api.admin import router as admin_router
 from app.api.backend_deploy import router as backend_deploy_router
 from app.api.autonomy import router as autonomy_router
 from app.api.swarm import router as swarm_router
+from app.api.best_self import router as best_self_router
 from app.api.openai_compat import (
     openai_error_content,
     router as openai_compat_router,
@@ -351,6 +352,17 @@ async def lifespan(app: FastAPI):
         except Exception as exc:  # noqa: BLE001 - a worker fault must not stop startup
             logger.error("Background job worker could not start: %s", exc)
 
+    # Resume Best Self goals left queued or running by a restart.
+    if database_ready and os.environ.get("NEXUS_BEST_SELF_GOALS", "1") != "0":
+        try:
+            from app.services.best_self import resume_pending_goals
+
+            resumed_goals = resume_pending_goals(settings.database_path, app=app)
+            if resumed_goals:
+                logger.info("Resumed %s Best Self goal(s).", resumed_goals)
+        except Exception as exc:  # noqa: BLE001 - resume must not stop startup
+            logger.error("Best Self goal resume could not run: %s", exc)
+
     try:
         yield
     finally:
@@ -511,6 +523,7 @@ def create_app(
     app.include_router(business_router, prefix="/api")
     app.include_router(autonomy_router, prefix="/api")
     app.include_router(swarm_router, prefix="/api")
+    app.include_router(best_self_router, prefix="/api")
     app.include_router(undo_router, prefix="/api")
     app.include_router(researcher_router, prefix="/api")
     app.include_router(quotes_router, prefix="/api")

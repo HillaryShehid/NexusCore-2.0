@@ -3047,6 +3047,84 @@ export function createGoal(input: {
   return jsonPost<Goal>('/api/personal/goals', input)
 }
 
+export type BestSelfMode = {
+  enabled: boolean
+}
+
+export type BestSelfDecision = {
+  id?: string | number
+  step_id?: number | null
+  decision: string
+  reasoning: string
+  plan?: Record<string, unknown>[]
+  source?: string
+  created_at?: string
+}
+
+export type BestSelfStep = {
+  id: number
+  goal_id?: string
+  step_index: number
+  action_index?: number
+  role: string
+  status: string
+  title?: string
+  summary?: string
+  attempt?: number
+  input?: Record<string, unknown>
+  output?: Record<string, unknown>
+  error?: string
+  created_at?: string
+  finished_at?: string | null
+}
+
+export type BestSelfGoal = {
+  id: string
+  title: string
+  goal: string
+  status: string
+  outcome: string
+  error: string
+  plan: Record<string, unknown>[]
+  approval_ids: string[]
+  steps: BestSelfStep[]
+  decisions: BestSelfDecision[]
+  decision: BestSelfDecision | null
+  created_at: string
+  updated_at: string
+}
+
+export function getBestSelfMode(): Promise<BestSelfMode> {
+  return request<BestSelfMode>('/api/best-self/mode')
+}
+
+export function setBestSelfMode(enabled: boolean): Promise<BestSelfMode> {
+  return request<BestSelfMode>('/api/best-self/mode', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled }),
+  })
+}
+
+export function listBestSelfGoals(): Promise<{ items: BestSelfGoal[]; count: number }> {
+  return request<{ items: BestSelfGoal[]; count: number }>('/api/best-self/goals')
+}
+
+export function getBestSelfGoal(id: string): Promise<BestSelfGoal> {
+  return request<BestSelfGoal>(`/api/best-self/goals/${encodeURIComponent(id)}`)
+}
+
+export function startBestSelfGoal(input: {
+  goal: string
+  title?: string | null
+}): Promise<BestSelfGoal> {
+  return jsonPost<BestSelfGoal>('/api/best-self/goals', input)
+}
+
+export function resumeBestSelfGoal(id: string): Promise<BestSelfGoal> {
+  return jsonPost<BestSelfGoal>(`/api/best-self/goals/${encodeURIComponent(id)}/resume`, {})
+}
+
 export function updateGoal(
   goalId: string,
   input: { title?: string; target_date?: string | null; done?: boolean },

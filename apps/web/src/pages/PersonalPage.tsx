@@ -14,6 +14,7 @@ import {
 } from '../lib/api'
 import { useHashScroll } from '../lib/useHashScroll'
 import PageHeaderIcon from '../components/PageHeaderIcon'
+import BestSelfPanel from '../components/BestSelfPanel'
 import { personalPage } from './destinations'
 
 function message(cause: unknown, fallback: string): string {
@@ -269,6 +270,8 @@ function PersonalPage() {
           <p className="stat-foot">Marked done by you</p>
         </article>
       </section>
+
+      <BestSelfPanel />
 
       {loading ? (
         <p className="empty-state">Loading your notes and goals…</p>

@@ -11,6 +11,7 @@ import {
   cancelReminder,
   clearMemories,
   deleteMemory,
+  getBestSelfMode,
   getConversation,
   getGreeting,
   getMemorySettings,
@@ -21,6 +22,7 @@ import {
   markConversationRead,
   saveMemorySettings,
   sendChat,
+  setBestSelfMode,
   type ChatMessage,
   type ChatSource,
   type ClockInfo,
@@ -111,6 +113,8 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
   const [restoring, setRestoring] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [mode, setMode] = useState<ChatSource | null>(null)
+  const [bestSelf, setBestSelf] = useState(false)
+  const [bestSelfBusy, setBestSelfBusy] = useState(false)
   const [memories, setMemories] = useState<Memory[]>([])
   const [loadingMemories, setLoadingMemories] = useState(false)
   const [memoryError, setMemoryError] = useState<string | null>(null)
@@ -164,6 +168,35 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
       window.clearInterval(timer)
     }
   }, [accountTimezone, lite.effective])
+
+  useEffect(() => {
+    if (demo) return
+    let cancelled = false
+    getBestSelfMode()
+      .then((result) => {
+        if (!cancelled) setBestSelf(Boolean(result.enabled))
+      })
+      .catch(() => {
+        // Keep the default off state if the mode cannot be read.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [demo])
+
+  async function toggleBestSelf() {
+    if (demo || bestSelfBusy) return
+    setBestSelfBusy(true)
+    try {
+      const result = await setBestSelfMode(!bestSelf)
+      setBestSelf(Boolean(result.enabled))
+      setError(null)
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : 'Could not change Best Self mode.')
+    } finally {
+      setBestSelfBusy(false)
+    }
+  }
 
   const clockNow = clockInfo ? new Date(clockInfo.now) : new Date()
   const todayLine = clockInfo?.date_line || dateLine(clockNow, accountTimezone)
@@ -1176,6 +1209,8 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
       id="nexus-panel"
     >
       <ChatHeader
+        bestSelf={bestSelf}
+        bestSelfBusy={bestSelfBusy || demo}
         isPage={isPage}
         memoryCount={memories.length}
         onClose={() => {
@@ -1184,6 +1219,7 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
         }}
         onNewChat={startNewConversation}
         onSelectView={selectView}
+        onToggleBestSelf={() => void toggleBestSelf()}
         reminderCount={reminders.length}
         statusLabel={statusLabel}
         todayLine={todayLine}
@@ -1354,6 +1390,11 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
             >
               {todayLine}
             </p>
+            {bestSelf && (
+              <p className="nx-chat-date text-teal-200/90">
+                Best Self mode is on. Answers use your real profile, memories and lessons.
+              </p>
+            )}
           </div>
           <div className="nx-chat-orb">
             <ChatCore />

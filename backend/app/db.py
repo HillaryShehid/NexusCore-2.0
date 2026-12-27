@@ -1788,6 +1788,63 @@ CREATE TABLE IF NOT EXISTS swarm_reports (
 
 CREATE INDEX IF NOT EXISTS idx_swarm_reports_user
     ON swarm_reports (user_id, report_date DESC);
+
+-- Best Self mode: autonomous goals, their steps, decisions and outcomes.
+CREATE TABLE IF NOT EXISTS best_self_goals (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    goal TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'queued',
+    outcome TEXT NOT NULL DEFAULT '',
+    error TEXT NOT NULL DEFAULT '',
+    plan_json TEXT NOT NULL DEFAULT '[]',
+    approval_ids_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    started_at TEXT,
+    finished_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_best_self_goals_user
+    ON best_self_goals (user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS best_self_steps (
+    id TEXT PRIMARY KEY,
+    goal_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    step_index INTEGER NOT NULL DEFAULT 0,
+    role TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
+    action_name TEXT NOT NULL DEFAULT '',
+    action_index INTEGER NOT NULL DEFAULT -1,
+    status TEXT NOT NULL DEFAULT 'pending',
+    attempt INTEGER NOT NULL DEFAULT 1,
+    input_json TEXT NOT NULL DEFAULT '{}',
+    output_json TEXT NOT NULL DEFAULT '{}',
+    summary TEXT NOT NULL DEFAULT '',
+    error TEXT NOT NULL DEFAULT '',
+    started_at TEXT,
+    finished_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_best_self_steps_goal
+    ON best_self_steps (goal_id, step_index ASC, created_at ASC);
+
+CREATE TABLE IF NOT EXISTS best_self_decisions (
+    id TEXT PRIMARY KEY,
+    goal_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    decision TEXT NOT NULL,
+    reasoning TEXT NOT NULL DEFAULT '',
+    plan_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_best_self_decisions_goal
+    ON best_self_decisions (goal_id, created_at ASC);
 """
 
 

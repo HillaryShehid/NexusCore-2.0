@@ -19,6 +19,7 @@ from app.api.auth import AuthUser, get_current_user
 from app.core.config import load_gateway_settings, settings
 from app.db import LOCAL_USER_ID
 from app.personality import system_prompt
+from app.services.best_self import chat_system_prompt_for
 from app.services.clock import clock_context, now_utc, plain_date_line, resolve_timezone
 from app.services.chat_store import ChatStore, title_for
 from app.services.chat_documents import (
@@ -123,12 +124,17 @@ def get_gateway(
     # only use keys in their own encrypted pool.
     local_owner = user.id == LOCAL_USER_ID and not request.app.state.auth_required
     zone = resolve_timezone(user.timezone)
+    database_path = str(
+        getattr(request.app.state, "database_path", None) or settings.database_path
+    )
     return ModelGateway(
         base_url=config.base_url,
         api_key=config.api_key if local_owner else "",
         model=config.model,
         timeout_seconds=config.timeout_seconds,
-        system_prompt=system_prompt(user.personality),
+        system_prompt=chat_system_prompt_for(
+            database_path, user, personality=user.personality
+        ),
         key_router=pool,
         clock_context=clock_context(now_utc(), zone),
     )

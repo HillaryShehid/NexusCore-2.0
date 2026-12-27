@@ -9,6 +9,9 @@ type Props = {
   view: View
   memoryCount: number
   reminderCount: number
+  bestSelf: boolean
+  bestSelfBusy: boolean
+  onToggleBestSelf: () => void
   onNewChat: () => void
   onClose: () => void
   onSelectView: (view: View) => void
@@ -22,6 +25,9 @@ export default function ChatHeader({
   view,
   memoryCount,
   reminderCount,
+  bestSelf,
+  bestSelfBusy,
+  onToggleBestSelf,
   onNewChat,
   onClose,
   onSelectView,
@@ -49,6 +55,20 @@ export default function ChatHeader({
         )}
       </div>
       <div className="flex items-center gap-2">
+        <button
+          aria-pressed={bestSelf}
+          className={
+            bestSelf
+              ? 'rounded-full border border-teal/45 bg-teal/15 px-2.5 py-1.5 text-[10px] font-semibold text-teal-100 shadow-[0_0_16px_rgba(45,212,191,0.2)] transition'
+              : 'rounded-full border border-line bg-white/[0.02] px-2.5 py-1.5 text-[10px] font-semibold text-slate-400 transition hover:border-teal/30 hover:text-slate-200'
+          }
+          disabled={bestSelfBusy}
+          onClick={onToggleBestSelf}
+          title="Answer and plan as your best self"
+          type="button"
+        >
+          {bestSelf ? 'Best Self on' : 'Best Self off'}
+        </button>
         <button
           className="nx-new-chat-button rounded-lg border border-line px-2.5 py-1.5 text-[10px] text-slate-400 transition hover:border-teal/30 hover:text-slate-200"
           onClick={onNewChat}
