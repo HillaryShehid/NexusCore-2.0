@@ -1588,3 +1588,702 @@ a.button,
   color: var(--haven-text-3);
   font-weight: 600;
 }
+
+/* ==========================================================================
+   Haven fixes: working master switch, clean logo block, real frosted glass,
+   and a full-page clipping/alignment sweep (desktop + phone).
+   ========================================================================== */
+
+:root {
+  --haven-glass-bg:
+    radial-gradient(120% 120% at 100% 0%, rgba(255, 178, 122, 0.12), transparent 46%),
+    radial-gradient(120% 120% at 0% 0%, rgba(126, 232, 208, 0.12), transparent 44%),
+    linear-gradient(145deg, rgba(255, 255, 255, 0.105), rgba(255, 255, 255, 0.035) 42%, rgba(29, 58, 53, 0.38));
+}
+
+/* Warm Haven backdrop. Panels blur this colour; they are not flat dark boxes. */
+html,
+body {
+  background-color: #1b1a14 !important;
+  background-image:
+    radial-gradient(46% 42% at 8% 0%, rgba(126, 232, 208, 0.2), transparent 64%),
+    radial-gradient(44% 42% at 92% 6%, rgba(255, 178, 122, 0.19), transparent 66%),
+    radial-gradient(58% 52% at 58% 102%, rgba(29, 58, 53, 0.85), transparent 72%),
+    radial-gradient(40% 36% at 46% 46%, rgba(42, 167, 151, 0.1), transparent 70%),
+    linear-gradient(160deg, #1b1d19 0%, #1b1a14 46%, #201f18 100%) !important;
+  background-attachment: fixed !important;
+}
+
+.nx-app,
+.nx-main,
+.nx-page,
+.nx-bento-page,
+.section-page {
+  background: transparent !important;
+}
+
+/* 1. Sidebar logo block sits flush with the sidebar. No teal tint, hover or active. */
+.nx-rail-head,
+.nx-brand,
+.nx-brand:hover,
+.nx-brand:focus,
+.nx-brand:focus-visible,
+.nx-brand:active {
+  background: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+  text-decoration: none !important;
+}
+
+.nx-rail-head::before,
+.nx-rail-head::after,
+.nx-brand::before,
+.nx-brand::after {
+  display: none !important;
+  content: none !important;
+}
+
+.nx-brand .brand-mark {
+  background: linear-gradient(140deg, #7ee8d0, #2aa797 60%, #1d3a35) !important;
+  border: 0 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
+}
+
+.nx-brand .brand-name {
+  color: var(--haven-text) !important;
+}
+
+.nx-brand .brand-sub {
+  color: var(--haven-text-2) !important;
+}
+
+/* 3. Real frosted glass panels over the warm backdrop. */
+.panel,
+.card,
+.nx-bento-card,
+.section-hero,
+.owner-card,
+.settings-card,
+.stat-card,
+.hero-card,
+.glass-card,
+.glass-panel,
+.nx-card,
+[class$="-card"],
+[class$="-panel"],
+[class*="-card "],
+[class*="-panel "] {
+  background: var(--haven-glass-bg) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(1.25) !important;
+  backdrop-filter: blur(28px) saturate(1.25) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.16),
+    0 26px 60px -32px rgba(0, 0, 0, 0.68) !important;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.nx-rail-inner,
+.nx-rail:hover .nx-rail-inner,
+.nx-rail:focus-within .nx-rail-inner {
+  background: var(--haven-glass-bg) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(1.25) !important;
+  backdrop-filter: blur(28px) saturate(1.25) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 24px 55px -30px rgba(0, 0, 0, 0.7) !important;
+}
+
+.nx-command,
+.nx-topbar,
+.nx-header,
+.command-bar,
+.nx-command-bar,
+.nx-dock,
+.cmd-bar,
+.nx-composer,
+.composer,
+.chat-composer {
+  background: linear-gradient(150deg, rgba(38, 46, 40, 0.66), rgba(27, 29, 25, 0.5)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.15) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(1.25) !important;
+  backdrop-filter: blur(26px) saturate(1.25) !important;
+}
+
+.haven-prompt {
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.09), rgba(29, 58, 53, 0.22)) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(1.25) !important;
+  backdrop-filter: blur(26px) saturate(1.25) !important;
+}
+
+/* Readable secondary text over glass. */
+.panel p,
+.panel-note,
+.section-lede,
+.haven-brief,
+.haven-empty,
+.haven-dial-sub,
+.panel-tag,
+.nx-rail-label,
+.nx-rail-foot,
+.assistant-talk-meta,
+.stat-foot,
+.stat-label,
+.page-head p,
+.section-hero p {
+  color: var(--haven-text-2) !important;
+}
+
+.haven-empty,
+.haven-dial-sub {
+  color: #c8c2b4 !important;
+}
+
+/* No teal neon glow on brand, orb or controls. Soft light only. */
+.nx-brand .brand-mark,
+.haven-orb-dot,
+.haven-pill,
+.haven-chip,
+.button,
+.btn {
+  box-shadow: none !important;
+}
+
+.haven-orb-dot {
+  box-shadow: 0 0 0 5px rgba(126, 232, 208, 0.06) !important;
+}
+
+.nx-rail-link-active,
+.nx-rail-link-active:hover {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+}
+
+/* Lite mode turns every heavy blur off and uses readable solid-glass fallback. */
+html[data-lite="true"] *,
+html[data-lite="true"] *::before,
+html[data-lite="true"] *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html[data-lite="true"] .panel,
+html[data-lite="true"] .card,
+html[data-lite="true"] .nx-bento-card,
+html[data-lite="true"] .section-hero,
+html[data-lite="true"] [class$="-card"],
+html[data-lite="true"] [class$="-panel"],
+html[data-lite="true"] .nx-rail-inner,
+html[data-lite="true"] .nx-command,
+html[data-lite="true"] .nx-dock {
+  background: rgba(36, 44, 38, 0.86) !important;
+}
+
+/* Master autonomy switch panel. */
+.haven-autonomy {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: clamp(18px, 2.6vw, 28px) !important;
+}
+
+.haven-autonomy-head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.haven-power {
+  display: grid;
+  width: 68px;
+  height: 68px;
+  padding: 0 !important;
+  place-items: center;
+  flex: none;
+  border-radius: 50% !important;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+  background: rgba(20, 24, 21, 0.55) !important;
+  color: var(--haven-text-2) !important;
+  cursor: pointer;
+  transition: background 180ms ease, color 180ms ease, border-color 180ms ease;
+}
+
+.haven-power:hover {
+  background: rgba(255, 255, 255, 0.1) !important;
+}
+
+.haven-autonomy.is-on .haven-power {
+  background: linear-gradient(140deg, #2aa797, #7ee8d0) !important;
+  border-color: rgba(227, 251, 176, 0.7) !important;
+  color: #12221f !important;
+}
+
+.haven-power:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.haven-autonomy-copy {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.haven-autonomy-copy .eyebrow {
+  margin: 0 0 2px;
+}
+
+.haven-autonomy-copy h2 {
+  margin: 0;
+  font-size: clamp(1.35rem, 2.6vw, 1.8rem);
+  line-height: 1.12;
+}
+
+.haven-autonomy-lede {
+  margin: 6px 0 0;
+  max-width: 78ch;
+  color: var(--haven-text-2) !important;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.haven-autonomy-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(20, 24, 21, 0.4);
+  color: var(--haven-text-2);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  flex: none;
+}
+
+.haven-autonomy-pill i {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--haven-text-3);
+}
+
+.haven-autonomy-pill.is-on {
+  border-color: rgba(126, 232, 208, 0.45);
+  background: rgba(126, 232, 208, 0.14);
+  color: var(--haven-mint-2);
+}
+
+.haven-autonomy-pill.is-on i {
+  background: var(--haven-mint);
+}
+
+.haven-autonomy-caps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.haven-autonomy-caps span {
+  padding: 7px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  background: rgba(20, 24, 21, 0.32);
+  color: var(--haven-text-2);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.haven-autonomy-caps b {
+  color: var(--haven-text);
+}
+
+.haven-autonomy-warn {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 10px 14px 10px 28px;
+  border: 1px solid rgba(255, 178, 122, 0.3);
+  border-radius: 14px;
+  background: rgba(255, 178, 122, 0.08);
+  color: #ffe1c7;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.haven-autonomy-live {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid rgba(126, 232, 208, 0.26);
+  border-radius: 16px;
+  background: rgba(29, 58, 53, 0.28);
+}
+
+.haven-autonomy-live-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--haven-text);
+  font-size: 13px;
+}
+
+.haven-live-dot {
+  display: block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--haven-text-3);
+  flex: none;
+}
+
+.haven-live-dot.is-live {
+  background: var(--haven-mint);
+}
+
+.haven-autonomy-job {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin: 0;
+  color: var(--haven-text-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.haven-autonomy-job span {
+  overflow-wrap: anywhere;
+}
+
+.haven-autonomy-job em {
+  color: var(--haven-mint-2);
+  font-style: normal;
+  font-weight: 700;
+}
+
+.haven-autonomy-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.haven-autonomy-feed-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.haven-autonomy-feed-head h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.haven-autonomy-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.haven-autonomy-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 8px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: rgba(20, 24, 21, 0.28);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.haven-autonomy-job-title {
+  color: var(--haven-text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.haven-autonomy-job-meta {
+  color: var(--haven-text-3);
+  flex: none;
+}
+
+.haven-autonomy-note {
+  margin: 0;
+  color: var(--haven-text-3);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.haven-dial-card.is-on {
+  border-color: rgba(126, 232, 208, 0.38) !important;
+}
+
+.haven-dial-card .haven-dial-title,
+.haven-dial-card .haven-dial-sub {
+  text-align: center;
+}
+
+/* 2. Alignment and clipping sweep. Shared page grid, wraps, phone safety. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+.nx-page {
+  padding-left: clamp(14px, 3.4vw, 46px) !important;
+  padding-right: clamp(14px, 3.4vw, 46px) !important;
+}
+
+.nx-page > *,
+.haven-home > *,
+.page > *,
+.section-page > *,
+.dash-grid > *,
+.form-grid > *,
+.haven-two-col > *,
+.haven-dials-grid > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.nx-app h1,
+.nx-app h2,
+.nx-app h3,
+.nx-app h4,
+.nx-app p,
+.nx-app li,
+.nx-app label,
+.nx-app td,
+.nx-app th,
+.nx-app .button,
+.nx-app button,
+.nx-app a,
+.nx-app strong,
+.nx-app em,
+.nx-app span {
+  overflow-wrap: anywhere;
+}
+
+.nx-app button,
+.nx-app .button,
+.nx-app .btn {
+  height: auto;
+  white-space: normal;
+  line-height: 1.25;
+}
+
+.nx-app section,
+.nx-app article,
+.nx-app .panel,
+.nx-app .card {
+  overflow-wrap: break-word;
+}
+
+.page-head,
+.section-hero,
+.panel-head,
+.haven-section-head,
+.haven-autonomy-feed-head,
+.memory-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.page-head > *,
+.section-hero > *,
+.panel-head > *,
+.haven-section-head > * {
+  min-width: 0;
+}
+
+.page-head-title,
+.section-title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.page-head-title > div,
+.section-title-row > div {
+  min-width: 0;
+}
+
+.nx-app h1,
+.nx-app .section-heading,
+.nx-app .nx-page-title {
+  line-height: 1.1;
+  max-width: 100%;
+}
+
+.tools-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+}
+
+.haven-dials-grid {
+  align-items: stretch;
+}
+
+.haven-dial-card {
+  min-height: 100%;
+}
+
+.haven-dial-title,
+.haven-dial-sub,
+.haven-dial-value {
+  max-width: 100%;
+}
+
+.assistant-grid {
+  grid-template-columns: minmax(0, 280px) minmax(0, 1fr);
+}
+
+.assistant-talks,
+.assistant-chat,
+.assistant-keys,
+.assistant-talk-list,
+.assistant-talk,
+.assistant-talk-title,
+.assistant-talk-meta {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.assistant-talk {
+  width: 100%;
+}
+
+.data-table {
+  max-width: 100%;
+}
+
+@media (max-width: 760px) {
+  .nx-page {
+    padding-top: 16px !important;
+    padding-bottom: 108px !important;
+  }
+
+  .nx-page-chat {
+    padding: 0 !important;
+  }
+
+  .haven-home {
+    gap: 14px;
+    padding-bottom: 0;
+  }
+
+  .haven-autonomy-head {
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .haven-power {
+    width: 56px;
+    height: 56px;
+  }
+
+  .haven-autonomy-pill {
+    margin-left: 68px;
+  }
+
+  .haven-autonomy-caps span {
+    flex: 1 1 calc(50% - 8px);
+  }
+
+  .haven-grid-hero,
+  .haven-two-col,
+  .haven-dials-grid,
+  .dash-grid,
+  .form-grid,
+  .assistant-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .assistant-talk-list {
+    display: flex;
+    gap: 7px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+
+  .assistant-talk-list li {
+    flex: 0 0 auto;
+    max-width: min(220px, calc(100vw - 72px));
+  }
+
+  .panel > .data-table,
+  .leaderboard-table-scroll .data-table,
+  .data-table {
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: fixed;
+  }
+
+  .data-table th,
+  .data-table td,
+  .data-table tbody th {
+    padding-left: 6px !important;
+    padding-right: 6px !important;
+    font-size: 10.5px !important;
+    overflow-wrap: anywhere;
+  }
+
+  .data-table input,
+  .data-table select {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .panel-head {
+    align-items: flex-start;
+  }
+
+  .panel-tag {
+    max-width: 100%;
+  }
+
+  .nx-footer {
+    padding-bottom: 40px !important;
+  }
+}
+
+@media (max-width: 420px) {
+  .haven-dials-grid {
+    gap: 12px;
+  }
+
+  .haven-dial-card {
+    padding: 18px 14px 16px !important;
+  }
+
+  .haven-autonomy-caps span {
+    flex-basis: 100%;
+  }
+
+  .haven-autonomy-pill {
+    margin-left: 0;
+  }
+}

@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo
 
 from app.core.config import settings
 from app.db import connect, is_transient_database_error
-from app.services import agentmail_service
+from app.services import account_dials, agentmail_service
 from app.services.agentmail_service import AGENTMAIL_INBOX_ID
 from app.services import pipeline_store
 from app.services.auto_pipeline import build_site_for_lead, run_pipeline_pass
@@ -327,6 +327,7 @@ def _run_pass(
     list[dict[str, Any]],
     str,
 ]:
+    autonomy_on = account_dials.autonomy_enabled(path, user_id)
     business = BusinessFoundationStore(path)
     researcher = ResearcherStore(path)
     built_store = BuiltSiteStore(path)
@@ -562,7 +563,7 @@ def _run_pass(
                     existing_site = built_store.get(str(built_id), user_id)
                 except Exception:  # noqa: BLE001 - lookup is best effort
                     existing_site = None
-            if existing_site is None:
+            if autonomy_on and existing_site is None:
                 try:
                     result = build_draft_for_lead(
                         user_id,
@@ -592,7 +593,8 @@ def _run_pass(
             site_gateway = gateway()
             site_configured = bool(getattr(site_gateway, "configured", False))
             if (
-                lead.get("built_site_id")
+                autonomy_on
+                and lead.get("built_site_id")
                 and site_configured
                 and not pipeline_store.pipeline_paused(path)
             ):
@@ -728,7 +730,7 @@ def _run_pass(
             pipeline_store.pipeline_paused(path) or pipeline_store.sending_paused(path)
         ):
             waiting = []
-        if waiting:
+        if waiting and autonomy_on:
             try:
                 result = send_outreach(
                     user_id,
@@ -780,7 +782,7 @@ def _run_pass(
                 sync_result = sync_agentmail_inbox(
                     path,
                     gateway=gateway(),
-                    auto_reply=gateway() is not None,
+                    auto_reply=gateway() is not None and autonomy_on,
                 )
                 auto_replied = int(sync_result.get("auto_replied") or 0)
                 checked["emails"] = int(sync_result.get("checked") or 0)
@@ -1026,6 +1028,9 @@ def _run_pass(
     guard("email", "email", check_email, retry_safe=False)
 
     def check_pipeline() -> None:
+        if not autonomy_on:
+            checked["pipeline_status"] = "off"
+            return
         result = run_pipeline_pass(
             path,
             user_id=user_id,

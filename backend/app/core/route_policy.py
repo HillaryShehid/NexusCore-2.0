@@ -37,6 +37,7 @@ PUBLIC_ROUTES: tuple[tuple[str, str, str], ...] = (
     ("POST", r"^/addons/voice/[^/]+/incoming$", "Telephony signed webhook; keyed by widget key."),
     ("POST", r"^/addons/voice/[^/]+/speech$", "Telephony signed webhook; keyed by widget key."),
     ("POST", r"^/addons/voice/[^/]+/status$", "Telephony signed webhook; keyed by widget key."),
+    ("POST", r"^/api/public/visits$", "First-party visit beacon from a published site; same-origin check in handler."),
     ("GET", r"^/s/assets/[^/]+$", "Published site asset at a public URL."),
     ("GET", r"^/s/[^/]+$", "Published public site."),
     ("GET", r"^/docs$", "OpenAPI docs page."),

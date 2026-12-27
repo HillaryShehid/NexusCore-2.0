@@ -20,7 +20,7 @@ router = APIRouter(prefix="/pipeline", tags=["pipeline"])
 class PipelineSettingsIn(BaseModel):
     paused: bool | None = None
     sending_paused: bool | None = None
-    daily_send_cap: int | None = Field(default=None, ge=1, le=100)
+    daily_send_cap: int | None = Field(default=None, ge=1, le=500)
 
 
 class PipelineRunIn(BaseModel):
@@ -125,16 +125,21 @@ def run_pipeline_discovery(
     response.headers["Cache-Control"] = "no-store"
     owner = _owner_or_cron(request, user)
     path = _database_path(request)
-    return run_pipeline_pass(
-        path,
-        user_id=owner,
-        discover=True,
-        force_discovery=False,
-        send=False,
-        poll_replies=False,
-        build=False,
-        sync_partners=False,
-    )
+    from app.services import account_dials
+
+    if not account_dials.autonomy_enabled(path, owner):
+        return {
+            "status": "off",
+            "skipped": True,
+            "reason": "Nexus autonomy is switched off. No discovery job ran.",
+        }
+    # The master switch owns a background loop that runs the full pass
+    # (discover, contacts, outreach, replies, Partners and Builder).
+    return {
+        "status": "handled",
+        "skipped": True,
+        "reason": "Nexus autonomy is on. The background loop runs the full pass.",
+    }
 
 
 @router.post("/run")

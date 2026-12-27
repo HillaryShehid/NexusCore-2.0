@@ -9,6 +9,7 @@ from pydantic import BaseModel
 
 from app.api.auth import AuthUser, current_user_or_none, get_current_user
 from app.core.config import settings
+from app.services import autonomy_runner
 from app.services.autonomy import run_autonomy_pass
 from app.services.autonomy_store import AutonomyStore
 from app.services.quote_intake import resolve_owner_user_id
@@ -19,6 +20,10 @@ router = APIRouter(prefix="/autonomy", tags=["autonomy"])
 
 class PassTrigger(BaseModel):
     trigger: str | None = None
+
+
+class SwitchIn(BaseModel):
+    enabled: bool
 
 
 def _database_path(request: Request) -> str:
@@ -65,6 +70,41 @@ def trigger_autonomy_pass(
         database_path=path,
         owner_id=owner_id,
     )
+
+
+@router.get("/status")
+def get_autonomy_switch_status(
+    request: Request,
+    response: Response,
+    user: AuthUser = Depends(get_current_user),
+) -> dict:
+    """Live master-switch state, current job, activity and honest blockers."""
+    response.headers["Cache-Control"] = "no-store"
+    if not _is_owner(user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the owner can read the Nexus switch.",
+        )
+    return autonomy_runner.status(request.app, _database_path(request), user.id)
+
+
+@router.post("/switch")
+def set_autonomy_switch(
+    payload: SwitchIn,
+    request: Request,
+    response: Response,
+    user: AuthUser = Depends(get_current_user),
+) -> dict:
+    """Turn the master autonomy switch on or off and persist it per account."""
+    response.headers["Cache-Control"] = "no-store"
+    if not _is_owner(user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the owner can change the Nexus switch.",
+        )
+    path = _database_path(request)
+    autonomy_runner.set_enabled(request.app, path, user.id, bool(payload.enabled))
+    return autonomy_runner.status(request.app, path, user.id)
 
 
 @router.get("/activity")

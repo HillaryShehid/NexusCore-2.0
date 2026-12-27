@@ -77,6 +77,7 @@ CREATE TABLE IF NOT EXISTS account_dials (
     work_level TEXT NOT NULL DEFAULT 'normal',
     money_cap_cents INTEGER NOT NULL DEFAULT 500,
     people_cap INTEGER NOT NULL DEFAULT 20,
+    autonomy_enabled INTEGER NOT NULL DEFAULT 0,
     updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS music_connections (
@@ -100,6 +101,14 @@ def ensure_tables(path: Any) -> None:
     initialize(path)
     with closing(connect(path)) as connection:
         connection.executescript(_SCHEMA)
+        columns = {
+            str(row["name"])
+            for row in connection.execute("PRAGMA table_info(account_dials)").fetchall()
+        }
+        if "autonomy_enabled" not in columns:
+            connection.execute(
+                "ALTER TABLE account_dials ADD COLUMN autonomy_enabled INTEGER NOT NULL DEFAULT 0"
+            )
         connection.commit()
 
 
@@ -125,11 +134,12 @@ def get_dials(path: Any, user_id: str) -> dict[str, Any]:
         "money_cap_cents": max(0, min(MAX_MONEY_CAP_CENTS, money_cap)),
         "money_cap_usd": round(max(0, min(MAX_MONEY_CAP_CENTS, money_cap)) / 100, 2),
         "people_cap": max(0, min(MAX_PEOPLE_CAP, people_cap)),
+        "autonomy_enabled": bool((row or {}).get("autonomy_enabled")),
         "updated_at": (row or {}).get("updated_at") or "",
     }
 
 
-def save_dials(path: Any, user_id: str, *, work_level: Any = None, money_cap_usd: Any = None, money_cap_cents: Any = None, people_cap: Any = None) -> dict[str, Any]:
+def save_dials(path: Any, user_id: str, *, work_level: Any = None, money_cap_usd: Any = None, money_cap_cents: Any = None, people_cap: Any = None, autonomy_enabled: Any = None) -> dict[str, Any]:
     current = get_dials(path, user_id)
     work = str(work_level if work_level is not None else current["work_level"]).strip().lower()
     if work not in WORK_LEVELS:
@@ -143,18 +153,32 @@ def save_dials(path: Any, user_id: str, *, work_level: Any = None, money_cap_usd
     cents = max(0, min(MAX_MONEY_CAP_CENTS, cents))
     people = int(people_cap if people_cap is not None else current["people_cap"])
     people = max(0, min(MAX_PEOPLE_CAP, people))
+    enabled = current["autonomy_enabled"]
+    if autonomy_enabled is not None:
+        enabled = str(autonomy_enabled).strip().lower() in {"1", "true", "yes", "on"}
     ensure_tables(path)
     now = _now()
     with closing(connect(path)) as connection:
         connection.execute(
-            "INSERT INTO account_dials (user_id, work_level, money_cap_cents, people_cap, updated_at)"
-            " VALUES (?, ?, ?, ?, ?)"
+            "INSERT INTO account_dials (user_id, work_level, money_cap_cents, people_cap, autonomy_enabled, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)"
             " ON CONFLICT(user_id) DO UPDATE SET work_level = excluded.work_level,"
             " money_cap_cents = excluded.money_cap_cents, people_cap = excluded.people_cap,"
-            " updated_at = excluded.updated_at",
-            (user_id, work, cents, people, now),
+            " autonomy_enabled = excluded.autonomy_enabled, updated_at = excluded.updated_at",
+            (user_id, work, cents, people, 1 if enabled else 0, now),
         )
         connection.commit()
+        if people_cap is not None:
+            # The People dial is the single daily outreach cap. Keep the older
+            # pipeline setting in step so every send path reads the same limit.
+            try:
+                from app.services import pipeline_store
+
+                pipeline_store.set_pipeline_settings(
+                    path, {"daily_send_cap": max(1, people)}
+                )
+            except Exception:  # noqa: BLE001 - dials still save if pipeline table is unavailable
+                pass
     return get_dials(path, user_id)
 
 
@@ -183,6 +207,19 @@ def route_preferences(work_level: Any) -> dict[str, Any]:
             f"{effort} reasoning effort."
         ),
     }
+
+
+def autonomy_enabled(path: Any, user_id: str) -> bool:
+    return bool(get_dials(path, user_id)["autonomy_enabled"])
+
+
+def autonomy_enabled_users(path: Any) -> list[str]:
+    ensure_tables(path)
+    with closing(connect(path)) as connection:
+        rows = connection.execute(
+            "SELECT user_id FROM account_dials WHERE autonomy_enabled = 1"
+        ).fetchall()
+    return [str(row["user_id"]) for row in rows if row["user_id"]]
 
 
 def money_cap_cents(path: Any, user_id: str) -> int:

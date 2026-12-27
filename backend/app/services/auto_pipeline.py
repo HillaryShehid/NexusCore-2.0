@@ -308,7 +308,25 @@ def send_batch(
         ):
             researcher.update_lead(user_id, str(lead["id"]), status="approved")
 
-    cap = int(pipeline_store.get_pipeline_settings(path)["daily_send_cap"])
+    from app.services.account_dials import people_cap
+
+    cap = min(
+        int(pipeline_store.get_pipeline_settings(path)["daily_send_cap"]),
+        max(0, int(people_cap(path, user_id))),
+    )
+    if cap <= 0:
+        job = pipeline_store.log_job(
+            path,
+            user_id,
+            "outreach",
+            "Outreach batch capped",
+            "skipped",
+            "The People dial is 0, so Nexus sent no outreach emails.",
+            detail={"cap": 0},
+            created_at=stamp,
+            finished_at=stamp,
+        )
+        return {"job": job, "paused": False, "sent": 0, "result": {}}
     if mailer is None and not agentmail_service.agentmail_configured():
         job = pipeline_store.log_job(
             path,

@@ -5822,6 +5822,7 @@ const DEMO_WORK_LEVELS = [
 let demoWorkLevel = 'normal'
 let demoMoneyCapCents = 500
 let demoPeopleCap = 20
+let demoAutonomyEnabled = false
 let demoBestSelfEnabled = false
 
 function demoDialState() {
@@ -5833,7 +5834,41 @@ function demoDialState() {
     money_cap_cents: demoMoneyCapCents,
     money_cap_usd: Math.round(demoMoneyCapCents) / 100,
     people_cap: demoPeopleCap,
+    autonomy_enabled: demoAutonomyEnabled,
     updated_at: nowIso(),
+  }
+}
+
+function demoAutonomyStatus() {
+  const work = DEMO_WORK_LEVELS.find((item) => item.key === demoWorkLevel) ?? DEMO_WORK_LEVELS[2]
+  return {
+    enabled: demoAutonomyEnabled,
+    running: false,
+    state: demoAutonomyEnabled ? 'on' : 'off',
+    started_at: '',
+    last_result: null,
+    current_job: null,
+    activity: [],
+    caps: {
+      work_level: work.key,
+      work_label: work.label,
+      work_note: work.note,
+      money_cap_usd: Math.round(demoMoneyCapCents) / 100,
+      people_cap: demoPeopleCap,
+      sent_today: 0,
+      pipeline_daily_cap: demoPeopleCap,
+    },
+    checks: {
+      email_ready: false,
+      gateway_ready: false,
+      pipeline_paused: false,
+      sending_paused: false,
+    },
+    unavailable: [
+      'Demo mode never runs autonomous work. Sign in as the owner to use the real switch.',
+    ],
+    interval_seconds: 900,
+    note: 'The switch saves your choice and uses the dial caps shown here.',
   }
 }
 
@@ -5939,8 +5974,36 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
       if (typeof payload.people_cap === 'number') {
         demoPeopleCap = Math.max(0, Math.min(500, Math.round(payload.people_cap)))
       }
+      if (typeof payload.autonomy_enabled === 'boolean') {
+        demoAutonomyEnabled = payload.autonomy_enabled
+      }
       return { dials: demoDialState() }
     }
+  }
+
+  if (resource === 'autonomy') {
+    if (id === 'status' && method === 'GET') return demoAutonomyStatus()
+    if (id === 'switch' && method === 'POST') {
+      demoAutonomyEnabled = Boolean(payload.enabled)
+      return demoAutonomyStatus()
+    }
+  }
+
+  if (resource === 'local-runner') {
+    if (id === 'status' && method === 'GET') {
+      return {
+        paired: false,
+        online: false,
+        state: 'not_paired',
+        token_created_at: '',
+        last_seen_at: '',
+        job_counts: {},
+        organizer_runs: 0,
+        organizer: { enabled: false, source_dir: '', rules: [] },
+        limits: 'Demo mode does not pair a real local runner. Sign in as the owner to use it.',
+      }
+    }
+    if (id === 'workflows' && method === 'GET') return { items: [] }
   }
 
   if (resource === 'tools' && id === 'asset3d') {

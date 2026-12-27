@@ -283,7 +283,6 @@ export const railGroups: { label: string; items: PageDef[] }[] = [
       pluginsPage,
       toolsPage,
       asset3DPage,
-      visitsPage,
       connectorsPage,
       localRunnerPage,
       controlRoomPage,

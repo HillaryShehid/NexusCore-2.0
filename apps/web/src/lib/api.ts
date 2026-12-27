@@ -6725,7 +6725,62 @@ export type Dials = {
   money_cap_cents: number
   money_cap_usd: number
   people_cap: number
+  autonomy_enabled: boolean
   updated_at: string
+}
+
+export type AutonomyStatus = {
+  enabled: boolean
+  running: boolean
+  state: 'on' | 'off' | string
+  started_at: string
+  last_result: { at: string; status: string; summary: string } | null
+  current_job: {
+    id: string
+    job_type: string
+    title: string
+    status: string
+    summary: string
+    created_at: string
+  } | null
+  activity: {
+    id: string
+    job_type: string
+    title: string
+    status: string
+    summary: string
+    created_at: string
+  }[]
+  caps: {
+    work_level: string
+    work_label: string
+    work_note: string
+    money_cap_usd: number
+    people_cap: number
+    sent_today: number
+    pipeline_daily_cap: number
+  }
+  checks: {
+    email_ready: boolean
+    gateway_ready: boolean
+    pipeline_paused: boolean
+    sending_paused: boolean
+  }
+  unavailable: string[]
+  interval_seconds: number
+  note: string
+}
+
+export function getAutonomyStatus(): Promise<AutonomyStatus> {
+  return request<AutonomyStatus>('/api/autonomy/status')
+}
+
+export function setAutonomySwitch(enabled: boolean): Promise<AutonomyStatus> {
+  return request<AutonomyStatus>('/api/autonomy/switch', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled }),
+  })
 }
 
 export type MusicTrack = {
@@ -6761,6 +6816,7 @@ export function saveDials(patch: {
   work_level?: string
   money_cap_usd?: number
   people_cap?: number
+  autonomy_enabled?: boolean
 }): Promise<{ dials: Dials }> {
   return request<{ dials: Dials }>('/api/dials', {
     method: 'PATCH',

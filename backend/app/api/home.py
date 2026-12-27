@@ -255,6 +255,7 @@ class DialsIn(BaseModel):
     work_level: str | None = None
     money_cap_usd: float | None = Field(default=None, ge=0, le=1000)
     people_cap: int | None = Field(default=None, ge=0, le=500)
+    autonomy_enabled: bool | None = None
 
 
 @dials_router.get("")
@@ -267,12 +268,18 @@ def read_dials(request: Request, response: Response, user: AuthUser = Depends(ge
 def write_dials(payload: DialsIn, request: Request, response: Response, user: AuthUser = Depends(get_current_user)) -> dict:
     response.headers["Cache-Control"] = "no-store"
     try:
+        path = _path(request)
         saved = account_dials.save_dials(
-            _path(request), user.id,
+            path, user.id,
             work_level=payload.work_level,
             money_cap_usd=payload.money_cap_usd,
             people_cap=payload.people_cap,
+            autonomy_enabled=payload.autonomy_enabled,
         )
+        if payload.autonomy_enabled:
+            from app.services import autonomy_runner
+
+            autonomy_runner.start_loop(request.app, path, user.id)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {"dials": saved}

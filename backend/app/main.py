@@ -372,6 +372,17 @@ async def lifespan(app: FastAPI):
         except Exception as exc:  # noqa: BLE001 - a worker fault must not stop startup
             logger.error("Background job worker could not start: %s", exc)
 
+    # Resume the master autonomy switch for accounts that left it on.
+    if database_ready and os.environ.get("NEXUS_AUTONOMY_SCHEDULER", "1") != "0":
+        try:
+            from app.services import autonomy_runner
+
+            resumed = autonomy_runner.resume_enabled(app, settings.database_path)
+            if resumed:
+                logger.info("Resumed Nexus autonomy for %s account(s).", resumed)
+        except Exception as exc:  # noqa: BLE001 - resume must not stop startup
+            logger.error("Nexus autonomy resume could not run: %s", exc)
+
     # Resume Best Self goals left queued or running by a restart.
     if database_ready and os.environ.get("NEXUS_BEST_SELF_GOALS", "1") != "0":
         try:

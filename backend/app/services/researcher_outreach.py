@@ -441,7 +441,7 @@ def send_outreach(
             for item in candidates
             if _EMAIL_PATTERN.match(str(item.get("email") or "").strip().lower())
         )
-        if cap > 0 and planned > 0 and sent_today + planned > cap:
+        if planned > 0 and (cap <= 0 or sent_today + planned > cap):
             line = (
                 f"People dial cap: {sent_today} of {cap} people contacted today, and this batch "
                 f"has {planned} more. Nexus stopped before sending. Raise the People dial on "

@@ -14,7 +14,7 @@ from app.core.config import settings
 from app.db import LOCAL_USER_ID, connect
 from app.libsql_adapter import DatabaseUnavailable
 from app.main import create_app
-from app.services import autonomy
+from app.services import account_dials, autonomy
 from app.services.autonomy import run_autonomy_pass
 from app.services.autonomy_store import AutonomyStore
 from app.services.auth_store import UserStore
@@ -40,6 +40,11 @@ QUOTE_PAYLOAD = {
     "phone": "+1 503-555-0187",
 }
 OWNER = LOCAL_USER_ID
+
+
+def enable_autonomy(path: Path, owner: str = OWNER) -> None:
+    """Turn the master switch on for tests that exercise autonomous actions."""
+    account_dials.save_dials(path, owner, autonomy_enabled=True)
 
 
 def _set_quote_time(path: Path, quote_id: str, iso: str) -> None:
@@ -208,6 +213,7 @@ def test_auto_reply_path_runs_and_unanswered_reply_and_old_draft_notify_once(
     database = tmp_path / "email-pass.db"
     UserStore(database)
     owner = resolve_owner_user_id(database)
+    enable_autonomy(database, owner)
     now = datetime(2026, 12, 17, 15, 0, tzinfo=timezone.utc)
     calls: list[dict] = []
 
@@ -433,6 +439,7 @@ def test_sync_runs_before_lead_check_so_new_interest_is_drafted_same_pass(
     database = tmp_path / "sync-order.db"
     UserStore(database)
     owner = resolve_owner_user_id(database)
+    enable_autonomy(database, owner)
     now = datetime(2026, 12, 17, 15, 0, tzinfo=timezone.utc)
 
     def fake_sync(path, **kwargs):
@@ -476,6 +483,7 @@ def test_failed_outreach_is_reported_in_same_pass(tmp_path, monkeypatch) -> None
     database = tmp_path / "outreach-fail.db"
     UserStore(database)
     owner = resolve_owner_user_id(database)
+    enable_autonomy(database, owner)
     researcher = ResearcherStore(database)
     lead = researcher.create_lead(
         owner,
@@ -597,6 +605,7 @@ def test_interested_lead_gets_builder_draft_once(tmp_path) -> None:
     database = tmp_path / "lead.db"
     UserStore(database)
     owner = resolve_owner_user_id(database)
+    enable_autonomy(database, owner)
     researcher = ResearcherStore(database)
     lead = researcher.create_lead(
         owner,
@@ -636,6 +645,7 @@ def test_approved_outreach_is_sent_through_existing_path(tmp_path, monkeypatch) 
     database = tmp_path / "outreach.db"
     UserStore(database)
     owner = resolve_owner_user_id(database)
+    enable_autonomy(database, owner)
     researcher = ResearcherStore(database)
     lead = researcher.create_lead(
         owner,

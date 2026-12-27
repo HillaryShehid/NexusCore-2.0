@@ -3,11 +3,14 @@ import { Link, useNavigate } from 'react-router-dom'
 import {
   ApiError,
   controlMusic,
+  getAutonomyStatus,
   getDials,
   getHomeSummary,
   getMusicLoginUrl,
   getMusicStatus,
   saveDials,
+  setAutonomySwitch,
+  type AutonomyStatus,
   type Dials,
   type HomeStat,
   type HomeSummary,
@@ -34,6 +37,18 @@ function fmtDate(value: string | null): string {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return '—'
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+
+function fmtWhen(value: string | null | undefined): string {
+  if (!value) return 'just now'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return date.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
 }
 
 /* ------------------------------------------------------------ SVG icons */
@@ -147,10 +162,12 @@ type DialProps = {
   value: number
   onChange: (next: number) => void
   onStep: (direction: 1 | -1) => void
-  onReset: () => void
+  powerOn: boolean
+  powerBusy?: boolean
+  onPowerToggle: () => void
 }
 
-function HavenDial({ id, label, show, sublabel, value, onChange, onStep, onReset }: DialProps) {
+function HavenDial({ id, label, show, sublabel, value, onChange, onStep, powerOn, powerBusy = false, onPowerToggle }: DialProps) {
   const svgRef = useRef<SVGSVGElement | null>(null)
   const clamp = (n: number) => Math.max(0, Math.min(1, n))
   const start = 135
@@ -198,7 +215,7 @@ function HavenDial({ id, label, show, sublabel, value, onChange, onStep, onReset
   }
 
   return (
-    <article className="haven-dial-card panel" aria-label={label}>
+    <article className={`haven-dial-card panel${powerOn ? ' is-on' : ''}`} aria-label={label}>
       <h3 className="haven-dial-title">{label}</h3>
       <p className="haven-dial-sub">{sublabel}</p>
       <svg
@@ -253,20 +270,36 @@ function HavenDial({ id, label, show, sublabel, value, onChange, onStep, onReset
           />
         ))}
         <circle cx={knob.x} cy={knob.y} fill="#f4fff4" filter={`url(#haven-knob-glow-${id})`} r="8.5" stroke="rgba(255,255,255,0.7)" strokeWidth="1" />
-        <circle cx={cx} cy={cy} fill="rgba(30,36,31,0.92)" stroke="rgba(255,255,255,0.14)" strokeWidth="1" r="31" />
+        <circle
+          cx={cx}
+          cy={cy}
+          fill={powerOn ? `url(#haven-dial-grad-${id})` : 'rgba(30,36,31,0.92)'}
+          stroke={powerOn ? 'rgba(227,251,176,0.7)' : 'rgba(255,255,255,0.14)'}
+          strokeWidth="1"
+          r="31"
+        />
         <g
           onClick={(event) => {
             event.stopPropagation()
-            onReset()
+            if (!powerBusy) onPowerToggle()
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              event.stopPropagation()
+              if (!powerBusy) onPowerToggle()
+            }
           }}
           role="button"
-          aria-label={`Reset ${label}`}
-          style={{ cursor: 'pointer' }}
+          aria-pressed={powerOn}
+          aria-label={`${powerOn ? 'Turn Nexus off' : 'Turn Nexus on'} (${label} dial)`}
+          tabIndex={0}
+          style={{ cursor: powerBusy ? 'wait' : 'pointer', outline: 'none' }}
           transform={`translate(${cx}, ${cy})`}
         >
           <circle fill="transparent" r="29" />
-          <path d="M0 -9v9" fill="none" stroke="#eef4e8" strokeLinecap="round" strokeWidth="2.4" />
-          <path d="M-6.2 -5.6a9 9 0 1 0 12.4 0" fill="none" stroke="#eef4e8" strokeLinecap="round" strokeWidth="2.4" />
+          <path d="M0 -9v9" fill="none" stroke={powerOn ? '#12221f' : '#eef4e8'} strokeLinecap="round" strokeWidth="2.4" />
+          <path d="M-6.2 -5.6a9 9 0 1 0 12.4 0" fill="none" stroke={powerOn ? '#12221f' : '#eef4e8'} strokeLinecap="round" strokeWidth="2.4" />
         </g>
       </svg>
       <div className="haven-dial-value">{show}</div>
@@ -527,23 +560,47 @@ function HomePage() {
   const [dialError, setDialError] = useState<string | null>(null)
   const [dialNotice, setDialNotice] = useState<string | null>(null)
   const [savingDials, setSavingDials] = useState(false)
+  const [autonomy, setAutonomy] = useState<AutonomyStatus | null>(null)
+  const [autonomyBusy, setAutonomyBusy] = useState(false)
+  const [autonomyError, setAutonomyError] = useState<string | null>(null)
   const [prompt, setPrompt] = useState('')
   const [mode, setMode] = useState<'normal' | 'deep' | 'voice'>('normal')
 
+  const refreshAutonomy = useCallback(async () => {
+    try {
+      const next = await getAutonomyStatus()
+      setAutonomy(next)
+      setAutonomyError(null)
+    } catch (cause) {
+      setAutonomyError(message(cause, 'Could not read the Nexus switch.'))
+    }
+  }, [])
+
   const load = useCallback(async () => {
     try {
-      const [home, dialData] = await Promise.all([getHomeSummary(), getDials().catch(() => null)])
+      const [home, dialData] = await Promise.all([
+        getHomeSummary(),
+        getDials().catch(() => null),
+        refreshAutonomy(),
+      ])
       setSummary(home)
       if (dialData) setDials(dialData.dials)
       setSummaryError(null)
     } catch (cause) {
       setSummaryError(message(cause, 'Could not load your home summary.'))
     }
-  }, [])
+  }, [refreshAutonomy])
 
   useEffect(() => {
     void load()
   }, [load])
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      void refreshAutonomy()
+    }, 5000)
+    return () => window.clearInterval(timer)
+  }, [refreshAutonomy])
 
   const saveTimer = useRef<number | null>(null)
   const pendingDial = useRef<Partial<{ work_level: string; money_cap_usd: number; people_cap: number }>>({})
@@ -578,6 +635,36 @@ function HomePage() {
     const found = dials.work_levels.findIndex((item) => item.key === dials.work_level)
     return found < 0 ? 0 : found
   }, [dials])
+
+  async function toggleAutonomy() {
+    if (!autonomy || autonomyBusy) return
+    setAutonomyBusy(true)
+    setAutonomyError(null)
+    try {
+      // Flush any dial change first so the switch starts with the caps on screen.
+      if (saveTimer.current) {
+        window.clearTimeout(saveTimer.current)
+        saveTimer.current = null
+      }
+      const pending = pendingDial.current
+      if (Object.keys(pending).length > 0) {
+        pendingDial.current = {}
+        const saved = await saveDials(pending)
+        setDials(saved.dials)
+      }
+      const next = await setAutonomySwitch(!autonomy.enabled)
+      setAutonomy(next)
+      setDialNotice(
+        next.enabled
+          ? 'Nexus is ON. It works on its own with the dial caps shown.'
+          : 'Nexus is OFF. New autonomous work stopped; a running pass can finish.',
+      )
+    } catch (cause) {
+      setAutonomyError(message(cause, 'Could not change the Nexus switch.'))
+    } finally {
+      setAutonomyBusy(false)
+    }
+  }
 
   function setWork(index: number) {
     if (!dials || dials.work_levels.length === 0) return
@@ -681,6 +768,114 @@ function HomePage() {
         </div>
       </header>
 
+      <section
+        aria-labelledby="haven-autonomy-title"
+        className={`haven-autonomy panel${autonomy?.enabled ? ' is-on' : ''}`}
+      >
+        <div className="haven-autonomy-head">
+          <button
+            aria-label={autonomy?.enabled ? 'Turn Nexus master switch off' : 'Turn Nexus master switch on'}
+            aria-pressed={Boolean(autonomy?.enabled)}
+            className="haven-power"
+            disabled={autonomyBusy || !autonomy}
+            onClick={() => void toggleAutonomy()}
+            type="button"
+          >
+            <svg aria-hidden="true" fill="none" height="30" stroke="currentColor" strokeLinecap="round" strokeWidth="2.4" viewBox="0 0 24 24" width="30">
+              <path d="M12 3v9" />
+              <path d="M6.3 6.8a8.5 8.5 0 1 0 11.4 0" />
+            </svg>
+          </button>
+          <div className="haven-autonomy-copy">
+            <p className="eyebrow">Master switch</p>
+            <h2 id="haven-autonomy-title">
+              {!autonomy
+                ? 'Reading the switch…'
+                : autonomy.enabled
+                  ? 'Nexus is ON'
+                  : 'Nexus is OFF'}
+            </h2>
+            <p className="haven-autonomy-lede" role="status">
+              {!autonomy
+                ? 'Loading the live state from your account.'
+                : autonomy.enabled
+                  ? autonomy.running
+                    ? `Working on its own now. One pass started ${fmtWhen(autonomy.started_at)}. This pass can finish if you turn the switch off.`
+                    : `Switch is on${autonomy.last_result?.at ? ` · last pass ${fmtWhen(autonomy.last_result.at)}` : ''}. The loop runs every ${Math.round((autonomy.interval_seconds || 900) / 60)} minutes.`
+                  : 'New autonomous work is stopped. A pass already running can finish. Reload keeps this off state.'}
+            </p>
+          </div>
+          <span className={`haven-autonomy-pill${autonomy?.enabled ? ' is-on' : ''}`}>
+            <i aria-hidden="true" />
+            {autonomy?.enabled ? 'ON' : 'OFF'}
+          </span>
+        </div>
+
+        {autonomy && (
+          <>
+            <div className="haven-autonomy-caps" aria-label="Dials feeding this switch">
+              <span><b>{autonomy.caps.work_label}</b> work dial</span>
+              <span><b>${Number(autonomy.caps.money_cap_usd).toFixed(2)}</b> money cap · over this still asks you</span>
+              <span><b>{autonomy.caps.people_cap}</b> people / day</span>
+              <span><b>{autonomy.caps.sent_today}</b> sent today</span>
+            </div>
+            {autonomy.unavailable.length > 0 && (
+              <ul aria-label="Unavailable parts" className="haven-autonomy-warn">
+                {autonomy.unavailable.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            )}
+            {autonomy.enabled && (
+              <div className="haven-autonomy-live">
+                <div className="haven-autonomy-live-head">
+                  <span className={`haven-live-dot${autonomy.running ? ' is-live' : ''}`} aria-hidden="true" />
+                  <strong>{autonomy.running ? 'Pass in progress' : 'Switch on, waiting for the next pass'}</strong>
+                </div>
+                {autonomy.current_job ? (
+                  <p className="haven-autonomy-job">
+                    <span>{autonomy.current_job.title}</span>
+                    <em>{autonomy.current_job.status}</em>
+                  </p>
+                ) : (
+                  <p className="haven-autonomy-job">
+                    <span>No autonomous job yet. The first pass will show here as it runs.</span>
+                  </p>
+                )}
+              </div>
+            )}
+            <div className="haven-autonomy-feed">
+              <div className="haven-autonomy-feed-head">
+                <h3>Activity feed</h3>
+                <Link className="button button-quiet" style={{ padding: '6px 12px', fontSize: 11 }} to="/pipeline">
+                  Open pipeline log
+                </Link>
+              </div>
+              {autonomy.activity.length === 0 ? (
+                <p className="haven-empty" style={{ margin: 0 }}>
+                  No autonomous jobs yet. Discovered companies, contact lookups, outreach batches, replies and Builder handoffs will appear here.
+                </p>
+              ) : (
+                <ul className="haven-autonomy-list">
+                  {autonomy.activity.slice(0, 5).map((job) => (
+                    <li key={job.id}>
+                      <span className="haven-autonomy-job-title">{job.title}</span>
+                      <span className="haven-autonomy-job-meta">{job.status} · {fmtWhen(job.created_at)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <p className="haven-autonomy-note">{autonomy.note}</p>
+          </>
+        )}
+        {autonomyError && (
+          <p className="error-banner" role="alert" style={{ margin: 0 }}>
+            {autonomyError}
+          </p>
+        )}
+      </section>
+
       <section className="haven-grid-hero" aria-label="Nexus stats">
         <article className="haven-stat-hero panel">
           <div className="haven-stat-label">{summary?.hero.label ?? 'Nexus jobs done'}</div>
@@ -754,7 +949,9 @@ function HomePage() {
           value={levels.length > 1 ? workIndex / (levels.length - 1) : 0.5}
           onChange={(next) => setWork(Math.round(next * Math.max(0, levels.length - 1)))}
           onStep={(dir) => setWork(workIndex + dir)}
-          onReset={() => setWork(Math.max(0, levels.findIndex((item) => item.key === 'normal')))}
+          powerOn={Boolean(autonomy?.enabled)}
+          powerBusy={autonomyBusy || !autonomy}
+          onPowerToggle={() => void toggleAutonomy()}
         />
         <HavenDial
           id="money"
@@ -764,7 +961,9 @@ function HomePage() {
           value={Math.min(1, (dials?.money_cap_usd ?? 5) / 1000)}
           onChange={(next) => setMoney(Math.round(next * 1000))}
           onStep={(dir) => setMoney((dials?.money_cap_usd ?? 5) + dir * 5)}
-          onReset={() => setMoney(5)}
+          powerOn={Boolean(autonomy?.enabled)}
+          powerBusy={autonomyBusy || !autonomy}
+          onPowerToggle={() => void toggleAutonomy()}
         />
         <HavenDial
           id="people"
@@ -774,9 +973,14 @@ function HomePage() {
           value={Math.min(1, (dials?.people_cap ?? 20) / 500)}
           onChange={(next) => setPeople(Math.round(next * 500))}
           onStep={(dir) => setPeople((dials?.people_cap ?? 20) + dir * 5)}
-          onReset={() => setPeople(20)}
+          powerOn={Boolean(autonomy?.enabled)}
+          powerBusy={autonomyBusy || !autonomy}
+          onPowerToggle={() => void toggleAutonomy()}
         />
       </section>
+      <p className="haven-empty" style={{ margin: 0 }}>
+        The round power button in the middle of any dial is the same master switch. Each dial sets the limits Nexus works under while it is on.
+      </p>
       {(dialError || dialNotice || savingDials) && (
         <p className={dialError ? 'error-banner' : 'form-note'} role={dialError ? 'alert' : undefined} style={{ margin: 0 }}>
           {dialError || (savingDials ? 'Saving dials...' : dialNotice)}
