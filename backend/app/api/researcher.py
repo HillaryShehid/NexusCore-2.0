@@ -422,6 +422,25 @@ def start_outreach(
         )
         if not decision["run"]:
             raise HTTPException(status_code=409, detail=cost_guard_detail(decision))
+    try:
+        from app.services.account_dials import people_cap, people_sent_today
+
+        cap = people_cap(store.path, user.id)
+        sent_today = people_sent_today(store.path, user.id)
+        planned = len(candidates)
+        if cap > 0 and sent_today + planned > cap:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"People dial cap: {sent_today} of {cap} people contacted today, and this campaign "
+                    f"has {planned} more. Raise the People dial on Overview or pick fewer leads. "
+                    "Nexus stopped and asks before going over the cap."
+                ),
+            )
+    except HTTPException:
+        raise
+    except Exception:  # noqa: BLE001 - cap check must not break unrelated failures
+        pass
     if not candidates:
         estimate = (
             int(decision.get("estimate_cents") or 0)

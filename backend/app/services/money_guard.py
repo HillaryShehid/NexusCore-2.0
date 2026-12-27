@@ -456,6 +456,42 @@ class MoneyGuard:
                 "question": line,
             }
 
+        try:
+            from app.services.account_dials import money_cap_cents
+
+            dial_cap = money_cap_cents(self.path, user_id)
+        except Exception:  # noqa: BLE001
+            dial_cap = 0
+        if dial_cap > 0 and spent + estimate > dial_cap:
+            line = (
+                f"This job may cost about {format_usd(estimate)}. Your Money dial cap is "
+                f"{format_usd(dial_cap)} and {format_usd(spent)} is already used this month. "
+                "Nexus stopped and asks before going over the cap. Raise the cap on Overview to allow it."
+            )
+            question = (
+                f"Money cap reached: this job may cost about {format_usd(estimate)}, "
+                f"which would go over your {format_usd(dial_cap)} cap. Raise the Money dial or run a free job."
+            )
+            try:
+                from app.services.run_log import RunLogStore
+
+                RunLogStore(self.path).record_blocked(
+                    user_id, kind=kind, label=label, error=line,
+                    estimate_cents=estimate, service=service, now=now,
+                )
+            except Exception:  # noqa: BLE001
+                pass
+            return {
+                **base,
+                "run": False,
+                "outcome": "over",
+                "requires_approval": True,
+                "approved": False,
+                "line": line,
+                "question": question,
+                "dial_cap_cents": dial_cap,
+            }
+
         line = f"This job may cost about {format_usd(estimate)}"
         over_job = estimate > job_limit
         over_month = spent + estimate > monthly_limit

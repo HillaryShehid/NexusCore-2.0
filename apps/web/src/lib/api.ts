@@ -6676,3 +6676,119 @@ export function listConnectorCalls(): Promise<{ calls: ConnectorCall[] }> {
 export function listConnectorApprovals(): Promise<{ approvals: ConnectorApproval[] }> {
   return request<{ approvals: ConnectorApproval[] }>('/api/connectors/approvals')
 }
+
+// ---------------------------------------------------------------------------
+// Home dashboard, control dials and Spotify music
+// ---------------------------------------------------------------------------
+
+export type HomeStat = {
+  key?: string
+  label: string
+  value: number
+  display: string
+  delta: { value: number; percent: number; direction: 'up' | 'down' }
+  delta_note?: string
+  has_data: boolean
+  spark?: { day: string; value: number }[]
+}
+
+export type HomeSummary = {
+  greeting: string
+  brief: string
+  generated_at: string
+  hero: HomeStat
+  side: HomeStat[]
+  how: { stat: string; value: number; line: string }[]
+  activity: { date: string | null; description: string; outcome: string; status: string }[]
+  agents_running: number
+  pending_approvals: number
+  conversations: { id: string; title: string; updated_at: string | null }[]
+}
+
+export type WorkLevel = {
+  key: string
+  label: string
+  tool_calls: number
+  agents: number
+  retries: number
+  reasoning: string
+  model_tier: string
+  note: string
+}
+
+export type Dials = {
+  work_level: string
+  work: WorkLevel
+  work_levels: WorkLevel[]
+  money_cap_cents: number
+  money_cap_usd: number
+  people_cap: number
+  updated_at: string
+}
+
+export type MusicTrack = {
+  title: string
+  artist: string
+  album_art: string
+  progress_ms: number
+  duration_ms: number
+  is_playing: boolean
+  uri: string
+  device?: string
+  volume_percent?: number | null
+}
+
+export type MusicStatus = {
+  configured: boolean
+  connected: boolean
+  display_name: string
+  redirect_uri: string
+  track: MusicTrack | null
+  error: string
+}
+
+export function getHomeSummary(): Promise<HomeSummary> {
+  return request<HomeSummary>('/api/home/summary')
+}
+
+export function getDials(): Promise<{ dials: Dials }> {
+  return request<{ dials: Dials }>('/api/dials')
+}
+
+export function saveDials(patch: {
+  work_level?: string
+  money_cap_usd?: number
+  people_cap?: number
+}): Promise<{ dials: Dials }> {
+  return request<{ dials: Dials }>('/api/dials', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+  })
+}
+
+export function getMusicStatus(): Promise<MusicStatus> {
+  return request<MusicStatus>('/api/music/status')
+}
+
+export function getMusicLoginUrl(): Promise<{ configured: boolean; url: string; message?: string }> {
+  return request<{ configured: boolean; url: string; message?: string }>('/api/music/login-url', {
+    method: 'POST',
+  })
+}
+
+export function controlMusic(input: {
+  action: string
+  query?: string
+  volume?: number
+}): Promise<{ ok: boolean; status: string; message?: string; error?: string; playback?: MusicStatus }> {
+  return request('/api/music/control', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+}
+
+export function disconnectMusic(): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>('/api/music/disconnect', { method: 'POST' })
+}

@@ -2026,6 +2026,25 @@ CREATE TABLE IF NOT EXISTS mcp_tool_calls (
 
 CREATE INDEX IF NOT EXISTS idx_mcp_tool_calls_user
     ON mcp_tool_calls (user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS account_dials (
+    user_id TEXT PRIMARY KEY,
+    work_level TEXT NOT NULL DEFAULT 'normal',
+    money_cap_cents INTEGER NOT NULL DEFAULT 500,
+    people_cap INTEGER NOT NULL DEFAULT 20,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS music_connections (
+    user_id TEXT PRIMARY KEY,
+    provider TEXT NOT NULL DEFAULT 'spotify',
+    access_token TEXT NOT NULL DEFAULT '',
+    refresh_token TEXT NOT NULL DEFAULT '',
+    expires_at INTEGER NOT NULL DEFAULT 0,
+    scope TEXT NOT NULL DEFAULT '',
+    display_name TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL
+);
 """
 
 

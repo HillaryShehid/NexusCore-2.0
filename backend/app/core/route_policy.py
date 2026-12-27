@@ -25,6 +25,7 @@ PUBLIC_ROUTES: tuple[tuple[str, str, str], ...] = (
     ("POST", r"^/api/auth/recover$", "Recover with a one-time code; rate limited."),
     ("GET", r"^/api/auth/google/start$", "OAuth start with signed state."),
     ("GET", r"^/api/auth/google/callback$", "OAuth callback; state is signed."),
+    ("GET", r"^/api/music/callback$", "Spotify OAuth callback; signed state identifies the account."),
     ("POST", r"^/api/quotes$", "Public quote form; honeypot and rate limited."),
     ("GET", r"^/api/router/link-all/oauth/[^/]+/callback$", "OAuth callback; state is signed."),
     ("GET", r"^/api/assistant/models$", "Public model slot label; no account data."),

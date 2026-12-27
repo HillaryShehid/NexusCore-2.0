@@ -1594,8 +1594,16 @@ def run_goal(
             if step.get("role") == "executor"
         ]
         highest_attempt = max(existing_attempts, default=0)
+        try:
+            from app.services.account_dials import work_profile
+
+            profile = work_profile(path, user_id)
+            plan = plan[: max(1, int(profile.get("agents") or 1))]
+            dial_attempts = max(1, min(4, int(profile.get("retries") or 0) + 1))
+        except Exception:  # noqa: BLE001 - dials must not break goals
+            dial_attempts = MAX_ATTEMPTS
         max_attempts = (
-            highest_attempt + 1 if highest_attempt >= MAX_ATTEMPTS else MAX_ATTEMPTS
+            highest_attempt + 1 if highest_attempt >= dial_attempts else dial_attempts
         )
         for attempt in range(1, max_attempts + 1):
             steps = store.list_steps(goal_id)
