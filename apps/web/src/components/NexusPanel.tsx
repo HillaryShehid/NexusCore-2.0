@@ -901,6 +901,16 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
       return
     }
 
+    // Chat shortcut: "/study text" opens Study Mode with the text ready.
+    const studyMatch = text.trim().match(/^\/study(?:\s+([\s\S]+))?$/i)
+    if (studyMatch && !attached && !doc) {
+      const ask = (studyMatch[1] || '').trim()
+      setInput('')
+      const base = window.location.pathname.startsWith('/demo') ? '/demo/study' : '/study'
+      window.location.assign(`${base}${ask ? `?ask=${encodeURIComponent(ask)}` : ''}`)
+      return
+    }
+
     const startedAt = Date.now()
     let recorded = false
     stopSpeaking()

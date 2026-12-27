@@ -5857,6 +5857,13 @@ function handle(method: string, parts: string[], query: URLSearchParams, payload
     )
   }
 
+  if (resource === 'study') {
+    if (id === 'sessions' && method === 'GET') {
+      return { items: [], count: 0, lessons: [] }
+    }
+    fail('Study Mode needs the real backend and a connected model. Sign in on the hosted app to use it.')
+  }
+
   if (resource === 'memory-brain' && method === 'GET') {
     // The demo keeps no account database, so the cloud starts empty and honest.
     return {

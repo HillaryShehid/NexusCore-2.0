@@ -156,6 +156,14 @@ export const finderPage: PageDef = {
   description: 'One search over your conversations, notes, goals, specs and payments.',
 }
 
+export const studyPage: PageDef = {
+  label: 'Study Mode',
+  path: '/study',
+  icon: 'book-open',
+  description:
+    'Paste text or attach a file. Get steps, terms, a diagram, a quiz and saved stuck points tied to Python lessons.',
+}
+
 export const memoryBrainPage: PageDef = {
   label: 'Memory brain',
   path: '/memory',
@@ -209,6 +217,7 @@ export const railGroups: { label: string; items: PageDef[] }[] = [
       assistantPage,
       routerPage,
       memoryBrainPage,
+      studyPage,
       personalPage,
       pasteBinPage,
       finderPage,
@@ -239,6 +248,7 @@ export const livePages: PageDef[] = [
   partnersPage,
   personalPage,
   memoryBrainPage,
+  studyPage,
   pasteBinPage,
   finderPage,
   settingsPage,
@@ -278,6 +288,7 @@ export const moreGroups: { label: string; items: PageDef[] }[] = [
       assistantPage,
       routerPage,
       memoryBrainPage,
+      studyPage,
       personalPage,
       pasteBinPage,
       finderPage,

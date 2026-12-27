@@ -3110,6 +3110,98 @@ export function checkDesignSkill(input: {
   return jsonPost<DesignSkillCheck>('/api/design-skill/check', input)
 }
 
+export type StudyStep = { title: string; explanation: string }
+export type StudyTerm = { term: string; definition: string }
+export type StudyDiagram = {
+  title: string
+  nodes: { label: string; detail: string }[]
+  edges: [string, string][]
+}
+export type StudyQuizQuestion = {
+  question: string
+  options: string[]
+  answer_index: number
+  why: string
+}
+export type StudyStuckPoint = {
+  id: number
+  session_id: string
+  lesson_key: string
+  step_index: number
+  topic: string
+  note: string
+  resolved: boolean
+  created_at: string
+  updated_at: string
+}
+export type StudySessionSummary = {
+  id: string
+  title: string
+  source_kind: string
+  source_name: string
+  material_preview: string
+  lesson_key: string
+  stuck_open: number
+  created_at: string
+  updated_at: string
+}
+export type StudySession = StudySessionSummary & {
+  steps: StudyStep[]
+  terms: StudyTerm[]
+  diagram: StudyDiagram
+  quiz: StudyQuizQuestion[]
+  stuck: StudyStuckPoint[]
+  model_source?: string
+}
+export type StudyLessonSummary = {
+  lesson_key: string
+  sessions: number
+  stuck_total: number
+  stuck_open: number
+  last_at: string
+}
+
+export function listStudySessions(): Promise<{
+  items: StudySessionSummary[]
+  count: number
+  lessons: StudyLessonSummary[]
+}> {
+  return request('/api/study/sessions')
+}
+
+export function getStudySession(id: string): Promise<StudySession> {
+  return request<StudySession>(`/api/study/sessions/${encodeURIComponent(id)}`)
+}
+
+export function createStudySession(input: {
+  material?: string
+  image?: string
+  image_name?: string
+  document?: string
+  document_name?: string
+  lesson_key?: string
+}): Promise<StudySession> {
+  return jsonPost<StudySession>('/api/study/sessions', input)
+}
+
+export function addStudyStuck(
+  sessionId: string,
+  input: { step_index?: number; topic?: string; note?: string },
+): Promise<{ stuck: StudyStuckPoint; stuck_open: number }> {
+  return jsonPost(`/api/study/sessions/${encodeURIComponent(sessionId)}/stuck`, input)
+}
+
+export function resolveStudyStuck(
+  stuckId: number,
+  resolved: boolean,
+): Promise<{ stuck: StudyStuckPoint }> {
+  return request(`/api/study/stuck/${stuckId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ resolved }),
+  })
+}
+
 export type BestSelfMode = {
   enabled: boolean
 }

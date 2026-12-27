@@ -1845,6 +1845,43 @@ CREATE TABLE IF NOT EXISTS best_self_decisions (
 
 CREATE INDEX IF NOT EXISTS idx_best_self_decisions_goal
     ON best_self_decisions (goal_id, created_at ASC);
+
+-- Study Mode: one session per pasted text, image or file. Stuck points are
+-- tied to a topic tag such as the Python lesson they came from.
+CREATE TABLE IF NOT EXISTS study_sessions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    source_kind TEXT NOT NULL DEFAULT 'text',
+    source_name TEXT NOT NULL DEFAULT '',
+    material_preview TEXT NOT NULL DEFAULT '',
+    lesson_key TEXT NOT NULL DEFAULT 'python',
+    steps_json TEXT NOT NULL DEFAULT '[]',
+    terms_json TEXT NOT NULL DEFAULT '[]',
+    diagram_json TEXT NOT NULL DEFAULT '{}',
+    quiz_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_study_sessions_user
+    ON study_sessions (user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS study_stuck_points (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    lesson_key TEXT NOT NULL DEFAULT 'python',
+    step_index INTEGER NOT NULL DEFAULT 0,
+    topic TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '',
+    resolved INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_study_stuck_user
+    ON study_stuck_points (user_id, resolved, updated_at DESC);
 """
 
 
