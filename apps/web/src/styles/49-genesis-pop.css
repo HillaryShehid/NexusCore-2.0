@@ -117,7 +117,7 @@
 
 .section-lede {
   max-width: 68ch;
-  font-size: 0.98rem;
+  font-size: var(--nx-text-reading);
   line-height: 1.65;
 }
 

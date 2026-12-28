@@ -16,7 +16,7 @@
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.025);
   color: #aebdc1;
-  font-size: 12px;
+  font-size: var(--nx-text-label);
   line-height: 1.45;
   box-shadow: 0 10px 24px -18px rgba(0, 0, 0, 0.7);
 }
@@ -34,7 +34,7 @@
   background: rgba(95, 240, 211, 0.05);
   color: #c8ece5;
   font: inherit;
-  font-size: 11px;
+  font-size: var(--nx-text-label);
   font-weight: 600;
   cursor: pointer;
   transition:
@@ -80,7 +80,7 @@
   margin: 0;
   color: #9fb2b6;
   font-family: var(--mono, ui-monospace, monospace);
-  font-size: 8.5px;
+  font-size: var(--nx-text-label);
   font-weight: 500;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -93,7 +93,7 @@
   background: rgba(95, 240, 211, 0.04);
   color: #bfe9e2;
   font: inherit;
-  font-size: 10.5px;
+  font-size: var(--nx-text-label);
   font-weight: 600;
   cursor: pointer;
   transition:
@@ -121,7 +121,7 @@
   margin: 0 0 2px;
   color: #70868b;
   font-family: var(--mono, ui-monospace, monospace);
-  font-size: 8px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
@@ -129,7 +129,7 @@
 .owner-backend-grid dd {
   margin: 0;
   color: #c6d5d3;
-  font-size: 11.5px;
+  font-size: var(--nx-text-label);
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -164,7 +164,7 @@
     padding: 9px 11px;
     border-radius: 13px;
     box-sizing: border-box;
-    font-size: 11.5px;
+    font-size: var(--nx-text-label);
     line-height: 1.4;
   }
 
@@ -179,7 +179,7 @@
     align-self: flex-start;
     min-height: 44px;
     padding: 0 16px;
-    font-size: 12px;
+    font-size: var(--nx-text-label);
   }
 
   .nx-page-chat > .nx-backend-older {
@@ -191,7 +191,7 @@
   .owner-backend-refresh {
     min-height: 44px;
     padding: 0 14px;
-    font-size: 12px;
+    font-size: var(--nx-text-label);
   }
 }
 
@@ -213,7 +213,7 @@
   margin: 0;
   min-width: 0;
   color: #b6c9c5;
-  font-size: 11.5px;
+  font-size: var(--nx-text-label);
   line-height: 1.45;
 }
 
@@ -225,7 +225,7 @@
   border-radius: 999px;
   background: rgba(190, 168, 255, 0.05);
   color: #d7e5e1;
-  font-size: 9px;
+  font-size: var(--nx-text-label);
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -233,9 +233,9 @@
 
 .owner-backend-deploy-hint {
   min-width: 0;
-  color: #8fa5a2;
+  color: var(--nx-text-muted);
   font-family: var(--mono, ui-monospace, monospace);
-  font-size: 10.5px;
+  font-size: var(--nx-text-label);
   overflow-wrap: anywhere;
 }
 
@@ -256,7 +256,7 @@
   background: linear-gradient(135deg, rgba(95, 240, 211, 0.13), rgba(95, 240, 211, 0.05));
   color: #d9fff7;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--nx-text-label);
   font-weight: 650;
   cursor: pointer;
   box-shadow: 0 12px 26px -20px rgba(95, 240, 211, 0.65);
@@ -276,9 +276,9 @@
   border: 1px solid var(--line-soft, rgba(255, 255, 255, 0.08));
   border-radius: 999px;
   background: transparent;
-  color: #8fa5a2;
+  color: var(--nx-text-muted);
   font: inherit;
-  font-size: 11.5px;
+  font-size: var(--nx-text-label);
   font-weight: 600;
   cursor: pointer;
   transition:
@@ -309,7 +309,7 @@
   gap: 5px;
   min-width: 0;
   color: #9fb2b6;
-  font-size: 10.5px;
+  font-size: var(--nx-text-label);
   font-weight: 600;
 }
 
@@ -323,7 +323,7 @@
   background: rgba(3, 12, 14, 0.55);
   color: #eef4f2;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--nx-text-label);
   box-sizing: border-box;
 }
 
@@ -343,7 +343,7 @@
   background: rgba(95, 240, 211, 0.08);
   color: #d9fff7;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--nx-text-label);
   font-weight: 650;
   cursor: pointer;
   transition:
@@ -361,7 +361,7 @@
   margin: 0;
   min-width: 0;
   color: #aebdc1;
-  font-size: 11.5px;
+  font-size: var(--nx-text-label);
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -377,8 +377,8 @@
 .owner-backend-deploy-help {
   margin: 0;
   min-width: 0;
-  color: #7f9794;
-  font-size: 10.5px;
+  color: var(--nx-text-muted);
+  font-size: var(--nx-text-label);
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -389,7 +389,7 @@
   }
 
   .owner-backend-deploy-state {
-    font-size: 12px;
+    font-size: var(--nx-text-label);
   }
 
   .owner-backend-deploy-actions {
@@ -400,36 +400,36 @@
     flex: 1 1 auto;
     min-height: 44px;
     padding: 0 16px;
-    font-size: 12.5px;
+    font-size: var(--nx-text-label);
   }
 
   .owner-backend-clear {
     min-height: 44px;
     padding: 0 14px;
-    font-size: 12px;
+    font-size: var(--nx-text-label);
   }
 
   .owner-backend-deploy-field {
-    font-size: 11.5px;
+    font-size: var(--nx-text-label);
   }
 
   .owner-backend-deploy-input {
     min-height: 44px;
-    font-size: 16px;
+    font-size: var(--nx-text-reading);
   }
 
   .owner-backend-deploy-save {
     min-height: 44px;
     padding: 0 18px;
-    font-size: 12.5px;
+    font-size: var(--nx-text-label);
   }
 
   .owner-backend-deploy-help {
-    font-size: 11px;
+    font-size: var(--nx-text-label);
   }
 
   .owner-backend-deploy-progress,
   .owner-backend-deploy-result {
-    font-size: 12px;
+    font-size: var(--nx-text-label);
   }
 }

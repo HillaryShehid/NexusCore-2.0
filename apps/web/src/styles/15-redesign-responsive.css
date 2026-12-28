@@ -116,7 +116,7 @@
     background: transparent;
     color: var(--text-2);
     font-family: var(--font-sans);
-    font-size: 10.5px;
+    font-size: var(--nx-text-label);
     font-weight: 500;
     line-height: 1.1;
     cursor: pointer;
@@ -178,11 +178,11 @@
   }
 
   .nx-tile-value {
-    font-size: clamp(2.4rem, 11vw, 3.2rem);
+    font-size: var(--nx-text-hero);
   }
 
   .nx-tile-value-hero {
-    font-size: clamp(3rem, 15vw, 4.4rem);
+    font-size: var(--nx-text-hero);
   }
 
   .nx-tile {
@@ -195,11 +195,11 @@
   }
 
   .nx-chat-title {
-    font-size: clamp(1.9rem, 8vw, 2.7rem);
+    font-size: var(--nx-text-hero);
   }
 
   .nx-chat-sub {
-    font-size: 13.5px;
+    font-size: var(--nx-text-label);
     margin-top: 7px;
   }
 
@@ -236,7 +236,7 @@
   .nexus-panel-page .nx-chat-tab {
     height: 32px;
     padding: 0 11px;
-    font-size: 11.5px;
+    font-size: var(--nx-text-label);
   }
 
   .nexus-panel-page .nx-messages {
@@ -246,7 +246,7 @@
   .nexus-panel-page .nx-bubble {
     max-width: 88%;
     padding: 11px 14px;
-    font-size: 13.5px;
+    font-size: var(--nx-text-label);
   }
 
   .nexus-panel-page .nx-greeting {
@@ -255,7 +255,7 @@
   }
 
   .nexus-panel-page .nx-greeting .text-xs {
-    font-size: 14px;
+    font-size: var(--nx-text-label);
   }
 
   .nexus-panel-page .nx-composer {
@@ -269,7 +269,7 @@
     height: 40px;
     padding: 0 9px;
     border-radius: 12px;
-    font-size: 11px;
+    font-size: var(--nx-text-label);
   }
 
   .nexus-panel-page .nx-composer > button[type="submit"] {
@@ -280,15 +280,15 @@
     height: 40px;
     padding: 0 11px;
     border-radius: 12px;
-    font-size: 14px;
+    font-size: var(--nx-text-label);
   }
 
   .nx-page-title {
-    font-size: clamp(2.3rem, 11vw, 3.3rem);
+    font-size: var(--nx-text-hero);
   }
 
   .nx-page-lede {
-    font-size: 14.5px;
+    font-size: var(--nx-text-reading);
   }
 
   .nx-sheet-grid {
@@ -342,7 +342,7 @@
     height: 38px;
     padding: 0 10px;
     gap: 8px;
-    font-size: 12.5px;
+    font-size: var(--nx-text-label);
   }
 
   .nx-command-right {
@@ -352,7 +352,7 @@
   .nx-app .demo-pill {
     height: 28px;
     padding: 0 9px;
-    font-size: 10.5px;
+    font-size: var(--nx-text-label);
   }
 
   .demo-shell .nx-status-pill {
@@ -362,13 +362,13 @@
   .nx-status-pill {
     height: 28px;
     padding: 0 9px;
-    font-size: 11px;
+    font-size: var(--nx-text-label);
   }
 
   .nx-app .avatar {
     width: 30px;
     height: 30px;
-    font-size: 12px;
+    font-size: var(--nx-text-label);
   }
 }
 
@@ -389,7 +389,7 @@
   }
 
   .nx-command-text {
-    font-size: 12px;
+    font-size: var(--nx-text-label);
   }
 
   .nx-command-trigger .nx-kbd {
@@ -405,7 +405,7 @@
   }
 
   .nx-chat-hero .eyebrow {
-    font-size: 10px;
+    font-size: var(--nx-text-label);
   }
 
   .nx-chat-sub {
@@ -425,7 +425,7 @@
   }
 
   .nexus-panel-page .nx-chat-panel-status {
-    font-size: 11px;
+    font-size: var(--nx-text-label);
   }
 
   .nx-page {
@@ -447,7 +447,7 @@
   }
 
   .nx-palette-input {
-    font-size: 15px;
+    font-size: var(--nx-text-reading);
   }
 
   .nx-palette-foot {
@@ -458,7 +458,7 @@
 @media (max-width: 389px) {
   .nx-app .demo-pill {
     padding: 0 7px;
-    font-size: 9.5px;
+    font-size: var(--nx-text-label);
   }
 
   .nx-orb {
@@ -480,7 +480,7 @@
   }
 
   .nx-tab {
-    font-size: 10px;
+    font-size: var(--nx-text-label);
   }
 }
 
@@ -578,7 +578,7 @@ body.nx-keyboard-open .nexus-panel-page .nx-messages {
   }
 
   .nx-tile-value-hero {
-    font-size: clamp(2.8rem, 5vw, 4rem);
+    font-size: var(--nx-text-hero);
   }
 }
 
@@ -622,7 +622,7 @@ body.nx-keyboard-open .nexus-panel-page .nx-messages {
   .nx-tab {
     position: relative;
     border-radius: 12px;
-    font-size: 10px;
+    font-size: var(--nx-text-label);
     letter-spacing: 0.03em;
   }
 
@@ -728,11 +728,11 @@ body.nx-keyboard-open .nexus-panel-page .nx-messages {
   }
 
   .nx-app .section-page .section-heading {
-    font-size: clamp(1.95rem, 9vw, 2.45rem);
+    font-size: var(--nx-text-hero);
   }
 
   .nx-app .section-page .section-lede {
-    font-size: 14px;
+    font-size: var(--nx-text-label);
     line-height: 1.6;
   }
 
@@ -749,7 +749,7 @@ body.nx-keyboard-open .nexus-panel-page .nx-messages {
   }
 
   .nx-app .section-page .stat-value {
-    font-size: clamp(1.75rem, 7.6vw, 2.3rem);
+    font-size: var(--nx-text-hero);
   }
 
   .nx-tile {
@@ -758,15 +758,15 @@ body.nx-keyboard-open .nexus-panel-page .nx-messages {
   }
 
   .nx-page-title {
-    font-size: clamp(2rem, 9.4vw, 2.6rem);
+    font-size: var(--nx-text-hero);
   }
 
   .nx-page-lede {
-    font-size: 13.5px;
+    font-size: var(--nx-text-label);
   }
 
   .nx-chat-title {
-    font-size: clamp(1.85rem, 7.4vw, 2.45rem);
+    font-size: var(--nx-text-hero);
   }
 
   .nx-chat-sub {
@@ -778,15 +778,15 @@ body.nx-keyboard-open .nexus-panel-page .nx-messages {
   }
 
   .nx-dock-detail {
-    font-size: 11px;
+    font-size: var(--nx-text-label);
   }
 
   .nx-dock-name {
-    font-size: 9px;
+    font-size: var(--nx-text-label);
   }
 
   .nx-dock-state {
-    font-size: 8.5px;
+    font-size: var(--nx-text-label);
   }
 }
 
@@ -806,11 +806,11 @@ body.nx-keyboard-open .nexus-panel-page .nx-messages {
   }
 
   .nx-tile-value {
-    font-size: clamp(2.2rem, 10.5vw, 2.9rem);
+    font-size: var(--nx-text-hero);
   }
 
   .nx-tile-value-hero {
-    font-size: clamp(2.7rem, 14vw, 3.8rem);
+    font-size: var(--nx-text-hero);
   }
 
   .nx-core-stage-meta {
@@ -818,7 +818,7 @@ body.nx-keyboard-open .nexus-panel-page .nx-messages {
   }
 
   .nx-core-stage-slot-label {
-    font-size: 7.5px;
+    font-size: var(--nx-text-label);
   }
 
   .nx-dock {
@@ -834,7 +834,7 @@ body.nx-keyboard-open .nexus-panel-page .nx-messages {
   }
 
   .nx-dock-detail {
-    font-size: 10.5px;
+    font-size: var(--nx-text-label);
   }
 
   .nx-dock-go {

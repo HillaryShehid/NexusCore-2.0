@@ -132,7 +132,7 @@ input[type="radio"] {
   margin-bottom: 20px;
   color: var(--muted);
   font-family: var(--font-sans);
-  font-size: 12px;
+  font-size: var(--nx-text-label);
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -140,7 +140,7 @@ input[type="radio"] {
 
 .auth-intro h1 {
   color: var(--text);
-  font-size: clamp(42px, 6.2vw, 74px);
+  font-size: var(--nx-text-hero);
   font-weight: 600;
   line-height: 1.02;
   letter-spacing: -0.045em;
@@ -149,7 +149,7 @@ input[type="radio"] {
 .auth-lede {
   margin-top: 24px;
   color: var(--muted);
-  font-size: clamp(15px, 1.3vw, 17px);
+  font-size: var(--nx-text-reading);
   line-height: 1.65;
 }
 
@@ -162,7 +162,7 @@ input[type="radio"] {
   padding: 15px 0;
   border-top: 1px solid var(--line-soft);
   color: var(--text-2);
-  font-size: 14px;
+  font-size: var(--nx-text-label);
   line-height: 1.55;
 }
 
@@ -170,14 +170,14 @@ input[type="radio"] {
   padding-top: 1px;
   color: var(--accent);
   font-family: var(--font-sans);
-  font-size: 11px;
+  font-size: var(--nx-text-label);
   font-weight: 600;
   letter-spacing: 0.04em;
 }
 
 .auth-panel h2 {
   margin-top: 24px;
-  font-size: clamp(24px, 2.6vw, 30px);
+  font-size: var(--nx-text-hero);
   font-weight: 600;
   letter-spacing: -0.03em;
 }
@@ -185,7 +185,7 @@ input[type="radio"] {
 .auth-muted {
   margin-top: 10px;
   color: var(--muted);
-  font-size: 14px;
+  font-size: var(--nx-text-label);
   line-height: 1.6;
 }
 
@@ -193,7 +193,7 @@ input[type="radio"] {
   gap: 11px;
   color: var(--text);
   font-family: var(--font-sans);
-  font-size: 12px;
+  font-size: var(--nx-text-label);
   font-weight: 600;
   letter-spacing: 0.1em;
 }
@@ -226,7 +226,7 @@ input[type="radio"] {
   padding: 10px;
   border-radius: 9px;
   color: var(--faint);
-  font-size: 13px;
+  font-size: var(--nx-text-label);
   font-weight: 500;
 }
 
@@ -259,7 +259,7 @@ input[type="radio"] {
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
   background: var(--field);
-  font-size: 14px;
+  font-size: var(--nx-text-label);
 }
 
 .auth-field input::placeholder {
@@ -280,7 +280,7 @@ input[type="radio"] {
   border-radius: var(--radius-control);
   background: var(--gradient-primary);
   color: #041211;
-  font-size: 13.5px;
+  font-size: var(--nx-text-label);
   font-weight: 650;
   letter-spacing: 0;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38), 0 10px 26px rgba(95, 240, 211, 0.18), 0 4px 14px rgba(139, 124, 246, 0.16);
@@ -331,7 +331,7 @@ input[type="radio"] {
   border-radius: 8px;
   background: transparent;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--nx-text-label);
 }
 
 .signout-button:hover {
@@ -350,7 +350,7 @@ input[type="radio"] {
 .account-lede,
 .admin-lede {
   color: var(--muted);
-  font-size: 14px;
+  font-size: var(--nx-text-label);
   line-height: 1.6;
 }
 
@@ -373,7 +373,7 @@ input[type="radio"] {
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
   background: var(--field);
-  font-size: 14px;
+  font-size: var(--nx-text-label);
 }
 
 .account-field input::placeholder,
@@ -419,7 +419,7 @@ input[type="radio"] {
   margin-bottom: 10px;
   color: var(--muted);
   font-family: var(--font-sans);
-  font-size: 12px;
+  font-size: var(--nx-text-label);
   font-weight: 600;
   letter-spacing: 0.02em;
   text-transform: none;
@@ -460,7 +460,7 @@ input[type="radio"] {
 .admin-row-counts {
   color: var(--faint);
   font-family: var(--font-sans);
-  font-size: 11.5px;
+  font-size: var(--nx-text-label);
 }
 
 .admin-empty {
@@ -486,7 +486,7 @@ input[type="radio"] {
 .admin-message-head {
   color: var(--faint);
   font-family: var(--font-sans);
-  font-size: 11.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0;
   text-transform: none;
 }
@@ -494,7 +494,7 @@ input[type="radio"] {
 .admin-message p {
   margin-top: 6px;
   color: var(--text-2);
-  font-size: 13.5px;
+  font-size: var(--nx-text-label);
   line-height: 1.6;
 }
 
@@ -518,7 +518,7 @@ input[type="radio"] {
   padding-left: 12px;
   color: var(--faint);
   font-family: var(--font-sans);
-  font-size: 11px;
+  font-size: var(--nx-text-label);
   font-weight: 600;
   line-height: 1.2;
   letter-spacing: 0.09em;
@@ -593,14 +593,14 @@ input[type="radio"] {
   width: 16px;
   color: var(--faint);
   font-family: var(--font-sans);
-  font-size: 11px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.02em;
 }
 
 .nav-icon {
   width: 16px;
   color: var(--faint);
-  font-size: 14px;
+  font-size: var(--nx-text-label);
 }
 
 .nav-label {
@@ -612,7 +612,7 @@ input[type="radio"] {
   margin-left: auto;
   color: var(--faint);
   font-family: var(--font-sans);
-  font-size: 11px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0;
 }
 
@@ -630,7 +630,7 @@ input[type="radio"] {
 .rail-foot p {
   color: var(--faint);
   font-family: var(--font-sans);
-  font-size: 10.5px;
+  font-size: var(--nx-text-label);
   line-height: 1.45;
   letter-spacing: 0.05em;
 }
@@ -666,7 +666,7 @@ input[type="radio"] {
 
 .brand-name {
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--nx-text-label);
   font-weight: 600;
   letter-spacing: 0.14em;
 }
@@ -675,7 +675,7 @@ input[type="radio"] {
   margin-top: 4px;
   color: var(--faint);
   font-family: var(--font-sans);
-  font-size: 9.5px;
+  font-size: var(--nx-text-label);
   font-weight: 500;
   letter-spacing: 0.12em;
 }
@@ -687,7 +687,7 @@ input[type="radio"] {
 }
 
 .brand-compact .brand-name {
-  font-size: 11.5px;
+  font-size: var(--nx-text-label);
 }
 
 /* ---------- command bar ---------- */
@@ -705,7 +705,7 @@ input[type="radio"] {
   gap: 10px;
   color: var(--faint);
   font-family: var(--font-sans);
-  font-size: 12px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.02em;
   text-transform: none;
 }
@@ -735,7 +735,7 @@ input[type="radio"] {
   background: rgba(255, 255, 255, 0.025);
   color: var(--text-2);
   font-family: var(--font-sans);
-  font-size: 11.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0;
   text-transform: none;
 }
@@ -751,7 +751,7 @@ input[type="radio"] {
   border-radius: 50%;
   background: var(--surface-2);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--nx-text-label);
   font-weight: 600;
 }
 
@@ -783,7 +783,7 @@ input[type="radio"] {
   border-top: 1px solid var(--line-soft);
   color: var(--faint);
   font-family: var(--font-sans);
-  font-size: 11.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.02em;
   text-transform: none;
 }
@@ -968,7 +968,7 @@ input[type="radio"] {
   max-width: 320px;
   margin-top: var(--sp-4);
   color: var(--muted);
-  font-size: 14px;
+  font-size: var(--nx-text-label);
   line-height: 1.65;
 }
 
@@ -1006,7 +1006,7 @@ input[type="radio"] {
 
 .role-title {
   color: var(--text);
-  font-size: 15px;
+  font-size: var(--nx-text-reading);
   font-weight: 550;
 }
 
@@ -1022,7 +1022,7 @@ input[type="radio"] {
   background: rgba(255, 255, 255, 0.02);
   color: var(--text-2);
   font-family: var(--font-sans);
-  font-size: 11.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0;
   text-transform: none;
 }

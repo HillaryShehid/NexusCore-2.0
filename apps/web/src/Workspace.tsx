@@ -77,7 +77,7 @@ function Logo({ basePath = '' }: { basePath?: string }) {
       </span>
       <span className="brand-text">
         <span className="brand-name">NEXUSCORE</span>
-        <span className="brand-sub">OPERATING ENVIRONMENT</span>
+        <span className="brand-sub">Operating environment</span>
       </span>
     </NavLink>
   )

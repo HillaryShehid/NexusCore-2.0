@@ -130,7 +130,7 @@ body {
   background: #020809;
   color: #a9c2bf;
   font-family: var(--font-display);
-  font-size: 13px;
+  font-size: var(--nx-text-label);
   font-weight: 600;
   letter-spacing: 0.12em;
 }

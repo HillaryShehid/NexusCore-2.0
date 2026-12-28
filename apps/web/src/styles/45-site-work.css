@@ -30,7 +30,7 @@
 
 .nx-app .wb-page .wb-work-lock-head strong {
   color: #f2fbfa;
-  font-size: 13px;
+  font-size: var(--nx-text-label);
 }
 
 .nx-app .wb-page .wb-work-pill {
@@ -40,7 +40,7 @@
   border: 1px solid rgba(45, 212, 191, 0.35);
   border-radius: 999px;
   padding: 2px 10px;
-  font-size: 10px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: #7de8dc;
@@ -50,7 +50,7 @@
 .nx-app .wb-page .wb-work-lock p,
 .nx-app .wb-page .wb-work-merge p {
   margin: 4px 0 0;
-  font-size: 12px;
+  font-size: var(--nx-text-label);
   line-height: 1.5;
   color: #a9bdbb;
 }
@@ -71,7 +71,7 @@
 .nx-app .wb-page .wb-pending-row strong {
   display: block;
   margin-bottom: 6px;
-  font-size: 11px;
+  font-size: var(--nx-text-label);
   color: #d9e6e4;
 }
 
@@ -84,7 +84,7 @@
 .nx-app .wb-page .wb-pending-side {
   border-radius: 10px;
   padding: 8px 10px;
-  font-size: 12px;
+  font-size: var(--nx-text-label);
   line-height: 1.45;
 }
 
@@ -102,7 +102,7 @@
 .nx-app .wb-page .wb-work-merge small {
   display: block;
   margin-bottom: 3px;
-  font-size: 10px;
+  font-size: var(--nx-text-label);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: #8aa3a0;
@@ -123,7 +123,7 @@
   align-items: baseline;
   border-top: 1px solid rgba(148, 163, 184, 0.12);
   padding-top: 6px;
-  font-size: 12px;
+  font-size: var(--nx-text-label);
 }
 
 .nx-app .wb-page .wb-merge-list li strong {
@@ -133,7 +133,7 @@
 
 .nx-app .wb-page .wb-merge-list li span {
   color: #93aaa7;
-  font-size: 11px;
+  font-size: var(--nx-text-label);
 }
 
 .nx-app .wb-page .wb-conflict-card {
@@ -146,14 +146,14 @@
 
 .nx-app .wb-page .wb-conflict-card strong {
   display: block;
-  font-size: 12.5px;
+  font-size: var(--nx-text-label);
   overflow-wrap: anywhere;
 }
 
 .nx-app .wb-page .wb-conflict-card small {
   display: block;
   margin: 4px 0 8px;
-  font-size: 11px;
+  font-size: var(--nx-text-label);
   line-height: 1.5;
   color: #a9bdbb;
   overflow-wrap: anywhere;
@@ -193,7 +193,7 @@
   padding: 5px 9px;
   background: rgba(20, 184, 166, 0.08);
   color: #cfe9e6;
-  font-size: 11px;
+  font-size: var(--nx-text-label);
   line-height: 1.25;
 }
 
@@ -219,7 +219,7 @@
 .nx-doc-chip-meta {
   flex: none;
   color: #8fa8a5;
-  font-size: 10px;
+  font-size: var(--nx-text-label);
   white-space: nowrap;
 }
 
@@ -229,5 +229,5 @@
 
 .nx-doc-chip-error {
   color: #f0c98e;
-  font-size: 10px;
+  font-size: var(--nx-text-label);
 }

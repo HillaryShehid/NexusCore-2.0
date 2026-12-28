@@ -118,7 +118,7 @@
 }
 
 .nx-rail-link .nav-index {
-  color: #627875;
+  color: var(--nx-text-muted);
 }
 
 .nx-rail-link-active .nav-index,
@@ -277,7 +277,7 @@
   background: rgba(255, 255, 255, 0.035);
   color: var(--text);
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: var(--nx-text-label);
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -896,7 +896,7 @@
   background: rgba(95, 240, 211, 0.12);
   color: #d9fff8;
   font-family: var(--font-body);
-  font-size: 10px;
+  font-size: var(--nx-text-label);
   font-weight: 700;
   letter-spacing: 0.05em;
   line-height: 1.4;
@@ -1394,7 +1394,7 @@
   background: var(--teal);
   color: #04110f;
   font-family: var(--font-ui, inherit);
-  font-size: 13px;
+  font-size: var(--nx-text-label);
   font-weight: 650;
   line-height: 1;
   text-decoration: none;

@@ -1,0 +1,393 @@
+/* ==========================================================================
+   51 - Typography setup
+   One small type scale, one shared side gutter, steady numbers, calm headings.
+   Loaded last so every page uses the same values. The Haven palette, frosted
+   glass and Manrope stay unchanged.
+   ========================================================================== */
+
+:root {
+  /* Five text sizes. All in rem so a raised browser text size scales them. */
+  --nx-text-hero: clamp(1.75rem, 2.4vw, 2.125rem); /* 28 -> 34px big title */
+  --nx-text-title: clamp(1.25rem, 1.5vw, 1.375rem); /* 20 -> 22px section title */
+  --nx-text-reading: 1.0625rem; /* 17px reading text */
+  --nx-text-label: 0.8125rem; /* 13px small labels, buttons, meta */
+  --nx-text-caps: 0.6875rem; /* 11px short caps labels only */
+
+  --nx-lh-hero: 1.12;
+  --nx-lh-title: 1.2;
+  --nx-lh-reading: 1.5;
+  --nx-lh-label: 1.4;
+
+  --nx-tracking-display: -0.02em;
+  --nx-tracking-caps: 0.06em;
+
+  /* One left/right margin for the whole app: 24px on phone, 28px on desktop. */
+  --nx-gutter: clamp(1.5rem, 2vw, 1.75rem);
+  --nx-text-muted: #bdb6a6;
+
+  /* Map the old type tokens onto the shared scale. */
+  --type-caption: var(--nx-text-label);
+  --type-label: var(--nx-text-label);
+  --type-small: var(--nx-text-label);
+  --type-body: var(--nx-text-reading);
+  --type-card-title: var(--nx-text-reading);
+  --type-section: var(--nx-text-title);
+  --type-h1: var(--nx-text-hero);
+  --type-h2: var(--nx-text-title);
+  --type-h3: var(--nx-text-reading);
+  --type-display: var(--nx-text-hero);
+}
+
+/* ------------------------------------------------------------ numbers */
+
+/* Manrope has a real tnum feature. Every timer, price, cost, score, count,
+   stat, dial readout, date and number column keeps its width as digits change. */
+body,
+.nx-app,
+.nx-app *,
+.nx-landing * {
+  font-variant-numeric: tabular-nums;
+}
+
+.nx-app :is(time, td, th, .stat-value, .stat-label, .stat-foot, .haven-stat-value,
+  .haven-dial-value, .haven-dial-sub, .haven-autonomy-pill, .haven-autonomy-caps,
+  .haven-live-dot, .router-muted, .router-provider-tier, .router-pool-count,
+  .router-request-source, .router-score-meta, .router-score-history, .router-quota-value,
+  .nx-dock-state, .nx-backend-version, [class*="count"], [class*="price"], [class*="cost"],
+  [class*="timer"], [class*="clock"], [class*="score"], [class*="stat-"], [class*="dial-"]),
+.nx-landing :is(time, .nx-landing-ledger-meta, [class*="stat"], [class*="price"], [class*="count"]) {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* ------------------------------------------------------------ caps and tracking */
+
+/* Sentence case for every button, tab, menu item and normal label. Only a few
+   short caps labels (1 to 3 words) keep capitals, at 11-13px with 0.06em. */
+body,
+body * {
+  text-transform: none !important;
+  letter-spacing: normal !important;
+}
+
+.nx-app .nx-rail-label,
+.nx-app .nx-rail:hover .nx-rail-label,
+.nx-app .nx-rail:focus-within .nx-rail-label,
+.nx-app .nx-caps,
+.nx-landing .nx-caps {
+  text-transform: uppercase !important;
+  letter-spacing: var(--nx-tracking-caps) !important;
+  font-size: var(--nx-text-caps) !important;
+  line-height: var(--nx-lh-label) !important;
+}
+
+/* Rail group labels keep their spacing even when the rail is expanded. */
+.nx-app .nx-rail:hover .nx-rail-label,
+.nx-app .nx-rail:focus-within .nx-rail-label {
+  font-size: var(--nx-text-caps) !important;
+  letter-spacing: var(--nx-tracking-caps) !important;
+}
+
+/* ------------------------------------------------------------ headings */
+
+/* Big page titles: 34px max, tight line and -0.02em tracking above 28px. */
+.nx-app h1,
+.nx-app .section-heading,
+.nx-app .nx-page-title,
+.nx-app .router-page-title,
+.nx-app .dashboard-title,
+.nx-app .nx-chat-title,
+.nx-app .haven-hero h1,
+.nx-app .section-page h1,
+.nx-app .section-title-row h1,
+.nx-app .not-found h1,
+.nx-app .section-hero h1 {
+  font-size: var(--nx-text-hero) !important;
+  line-height: var(--nx-lh-hero) !important;
+  letter-spacing: var(--nx-tracking-display) !important;
+  font-weight: 700 !important;
+  text-wrap: balance;
+}
+
+/* Section titles: 22px. */
+.nx-app h2,
+.nx-app .router-section-title,
+.nx-app .panel-title,
+.nx-app .section-heading:not(h1),
+.nx-app .haven-section-head h2,
+.nx-app .haven-autonomy-copy h2,
+.nx-app .section-page .section-heading:not(h1),
+.nx-app .nx-bento-head h2,
+.nx-app .page-head h2 {
+  font-size: var(--nx-text-title) !important;
+  line-height: var(--nx-lh-title) !important;
+  letter-spacing: -0.01em !important;
+  font-weight: 700 !important;
+  text-wrap: balance;
+}
+
+/* Card and block titles: 17px. */
+.nx-app h3,
+.nx-app h4,
+.nx-app h5,
+.nx-app .nx-tile-title,
+.nx-app .haven-dial-title,
+.nx-app .haven-autonomy-feed-head h3 {
+  font-size: var(--nx-text-reading) !important;
+  line-height: 1.3 !important;
+  font-weight: 700 !important;
+  letter-spacing: normal !important;
+  text-wrap: balance;
+}
+
+/* Big readouts and hero stats: same 34px top size as the big title. */
+.nx-app .stat-value,
+.nx-app .haven-stat-value,
+.nx-app .haven-dial-value,
+.nx-app .nx-tile-value,
+.nx-app .nx-tile-value-hero,
+.nx-app .haven-agents-badge,
+.nx-app .router-stat-card strong,
+.nx-app .router-overview-grid strong,
+.nx-app .router-omni-stats strong,
+.nx-app .router-pool-count,
+.nx-app .local-ai-accuracy,
+.nx-app .text-2xl,
+.nx-app .text-3xl {
+  font-size: var(--nx-text-hero) !important;
+  line-height: 1.1 !important;
+  letter-spacing: var(--nx-tracking-display) !important;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* No last-line orphans on headings and short titles. */
+.nx-app :is(h1, h2, h3, h4, h5),
+.nx-app :is(.section-heading, .panel-title, .nx-page-title, .router-section-title,
+  .nx-tile-title, .haven-dial-title, .haven-section-head h2),
+.nx-landing :is(h1, h2, h3, h4) {
+  text-wrap: balance;
+}
+
+/* ------------------------------------------------------------ body text */
+
+body {
+  font-size: var(--nx-text-reading);
+  line-height: var(--nx-lh-reading);
+}
+
+.nx-app,
+.nx-landing {
+  line-height: var(--nx-lh-reading);
+}
+
+/* Reading paragraphs use 1.5 line height. Balance is only for headings;
+   pretty keeps the last line of running text from ending in one short word. */
+.nx-app p,
+.nx-app li,
+.nx-app dd,
+.nx-landing p,
+.nx-landing li {
+  line-height: var(--nx-lh-reading);
+  text-wrap: pretty;
+}
+
+.nx-app small,
+.nx-app time,
+.nx-app dt,
+.nx-app th,
+.nx-app figcaption,
+.nx-app .stat-label,
+.nx-app .stat-foot,
+.nx-app .panel-tag,
+.nx-app .eyebrow,
+.nx-app .router-kicker,
+.nx-app .page-kicker,
+.nx-app .nx-activity-sublabel,
+.nx-app .status-pill,
+.nx-app .haven-status,
+.nx-app .haven-now-pill,
+.nx-app .nx-breadcrumb,
+.nx-app .nx-footer,
+.nx-app .nx-kbd {
+  font-size: var(--nx-text-label) !important;
+  line-height: var(--nx-lh-label) !important;
+}
+
+/* Tailwind text size classes and one-off pixel classes fold into the scale. */
+.nx-app [class*="text-["],
+.nx-app .text-xs,
+.nx-app .text-sm {
+  font-size: var(--nx-text-label) !important;
+  line-height: var(--nx-lh-reading) !important;
+}
+
+.nx-app .text-base,
+.nx-app .text-lg {
+  font-size: var(--nx-text-reading) !important;
+  line-height: var(--nx-lh-reading) !important;
+}
+
+/* Wrap at word boundaries first. Short labels like "Refresh" or "Providers"
+   never split mid-word, while long URLs and tokens still break anywhere. */
+body .nx-app,
+body .nx-app * {
+  overflow-wrap: break-word !important;
+  word-break: normal;
+}
+
+.nx-app :is(.wb-worker-suffix, .wb-hint, .wb-public-link, .wb-published-fallback,
+  .wb-published-domain, .browser-url, .browser-url-full, .browser-summary, .browser-error-line,
+  .browser-account, .browser-kind, .browser-status, code, pre, .nx-doc-chip-name,
+  .wb-lesson-line, .wb-lesson-site, .link-all-step-copy, .nx-palette-item-hint,
+  .router-score-reason, .nx-build-name, .nx-call-main strong, .nx-leader-name,
+  .cs-list-name, .nx-dock-detail, .router-pool-breakdown-key, .local-ai-path-state,
+  .nb-path, .help-command, .nx-kbd) {
+  overflow-wrap: anywhere !important;
+}
+
+.nx-app .brand-tile {
+  font-size: var(--nx-text-label) !important;
+  line-height: 1.2 !important;
+}
+
+/* Three narrow stat cards on phone: the small labels use the 11px caps token
+   so a word like "Providers" stays on one line. */
+.nx-app .router-omni-stats span:not(.router-omni-stats strong) {
+  font-size: var(--nx-text-caps) !important;
+  letter-spacing: 0.01em;
+  line-height: var(--nx-lh-label) !important;
+}
+
+/* Pills and badges in tight rows can shrink and wrap instead of spilling out. */
+.nx-app .inline-flex.shrink-0,
+.nx-app [class*="rounded-full"].shrink-0 {
+  flex-shrink: 1 !important;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  height: auto;
+}
+
+/* Large text on phone: form rows and browser lists wrap inside their card. */
+.nx-app .wb-worker-input-row {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.nx-app .wb-worker-suffix {
+  flex: 0 1 auto !important;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.nx-app .wb-worker-input-row input {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.nx-app .browser-list,
+.nx-app .browser-row {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
+.nx-app .browser-row > *,
+.nx-app .browser-row-top > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Form controls use reading size: easy to read and no phone zoom on focus. */
+.nx-app input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+.nx-app textarea,
+.nx-app select {
+  font-size: var(--nx-text-reading) !important;
+  line-height: 1.4 !important;
+  height: auto;
+}
+
+/* Buttons, tabs and pill labels use sentence case at label size. */
+.nx-app .button,
+.nx-app .btn,
+.nx-app .nx-btn,
+.nx-app button,
+.nx-app .nx-tab,
+.nx-app .haven-chip,
+.nx-app .haven-pill {
+  font-size: var(--nx-text-label);
+  line-height: var(--nx-lh-label);
+  text-transform: none !important;
+}
+
+.nx-app :is(.button, .btn, .nx-btn, .haven-chip, .haven-pill, .haven-music-btn, .router-quiet-button,
+  .router-test-button, .router-secondary-button, .router-primary-button, .nx-tab, label,
+  .status-pill, .haven-status, .haven-now-pill, [class*="-pill"], [class*="-chip"],
+  [class*="-tag"], [class*="-badge"]):not(.haven-power):not(.brand-mark) {
+  height: auto;
+  max-height: none;
+  white-space: normal;
+  overflow-wrap: break-word !important;
+}
+
+/* ------------------------------------------------------------ side gutter */
+
+/* One shared margin on both sides of every main screen, top bar and footer. */
+.nx-app .nx-page {
+  padding-left: var(--nx-gutter) !important;
+  padding-right: var(--nx-gutter) !important;
+  overflow-x: clip;
+}
+
+.nx-app .nx-command,
+.nx-app .nx-topbar,
+.nx-app .nx-header {
+  padding-left: var(--nx-gutter) !important;
+  padding-right: var(--nx-gutter) !important;
+  height: auto !important;
+  min-height: var(--nx-cmd-h);
+}
+
+.nx-app .nx-page-chat {
+  padding-left: var(--nx-gutter) !important;
+  padding-right: var(--nx-gutter) !important;
+}
+
+.nx-app .nx-footer {
+  margin-left: 0;
+  margin-right: 0;
+}
+
+/* Auth and landing wrappers share the same gutter at their edges. */
+.auth-screen {
+  padding-left: var(--nx-gutter) !important;
+  padding-right: var(--nx-gutter) !important;
+}
+
+/* ------------------------------------------------------------ contrast */
+
+/* Small secondary text passes 4.5:1 on the Haven glass and its Lite fallback. */
+:root {
+  --haven-text-3: #bdb6a6;
+  --text-3: #bdb6a6;
+  --faint: #bdb6a6;
+}
+
+.nx-app :is(.stat-label, .stat-foot, .panel-tag, .haven-dial-sub, .haven-empty,
+  .haven-autonomy-note, .haven-autonomy-job-meta, .haven-side-row span, .haven-delta,
+  .router-muted, .router-provider-tier, .router-provider-state, .router-request-source,
+  .router-pool-breakdown-key, .router-pool-breakdown-status, .wb-site-meta,
+  .assistant-talk-meta, .local-ai-action-note, .local-ai-footnote, .local-ai-history-note,
+  .runs-clone-tag, .nx-breadcrumb, .nx-breadcrumb-root, .nx-rail-foot,
+  .wb-published-label, .wb-waiting, .wb-lessons-help, .auth-note, .auth-muted,
+  .none-state, .empty-state),
+.nx-app p:not([class]),
+.nx-app small {
+  color: var(--haven-text-2) !important;
+}
+
+.nx-app input::placeholder,
+.nx-app textarea::placeholder {
+  color: rgba(236, 231, 219, 0.74) !important;
+  opacity: 1;
+}

@@ -255,7 +255,7 @@ p, span, a, label, li, td, th, div {
   color: var(--haven-orange) !important;
   letter-spacing: 0.14em !important;
   text-transform: uppercase;
-  font-size: 11px;
+  font-size: var(--nx-text-label);
 }
 
 .status-pill {
@@ -264,7 +264,7 @@ p, span, a, label, li, td, th, div {
   color: var(--haven-lime-2) !important;
   border-radius: 999px !important;
   padding: 6px 14px;
-  font-size: 11px;
+  font-size: var(--nx-text-label);
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -359,7 +359,7 @@ table {
   border-spacing: 0;
   width: 100%;
   color: var(--haven-text-2);
-  font-size: 12px;
+  font-size: var(--nx-text-label);
 }
 
 th {
@@ -367,7 +367,7 @@ th {
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  font-size: 10px;
+  font-size: var(--nx-text-label);
 }
 
 td, th {
@@ -474,7 +474,7 @@ h1, h2, h3, h4 {
     padding: 18px !important;
   }
   .section-heading {
-    font-size: clamp(1.7rem, 8vw, 2.3rem) !important;
+    font-size: var(--nx-text-hero) !important;
   }
   .panel,
   .card {
@@ -509,7 +509,7 @@ h1, h2, h3, h4 {
 
 .haven-hero h1 {
   margin: 0;
-  font-size: clamp(2rem, 4.6vw, 3.4rem);
+  font-size: var(--nx-text-hero);
   font-weight: 700;
   color: #f6f1e5;
   letter-spacing: -0.035em;
@@ -520,7 +520,7 @@ h1, h2, h3, h4 {
   margin: 0;
   max-width: 70ch;
   color: var(--haven-text-2);
-  font-size: clamp(0.95rem, 1.4vw, 1.08rem);
+  font-size: var(--nx-text-reading);
   line-height: 1.6;
 }
 
@@ -560,7 +560,7 @@ h1, h2, h3, h4 {
   border: 0 !important;
   background: transparent !important;
   box-shadow: none !important;
-  font-size: clamp(1rem, 1.5vw, 1.15rem) !important;
+  font-size: var(--nx-text-reading) !important;
   padding: 6px 8px !important;
   color: #f6f1e5 !important;
 }
@@ -587,7 +587,7 @@ h1, h2, h3, h4 {
   background: rgba(255, 255, 255, 0.06) !important;
   color: var(--haven-text-2) !important;
   font-weight: 600 !important;
-  font-size: 12px;
+  font-size: var(--nx-text-label);
   padding: 8px 14px !important;
   cursor: pointer;
   display: inline-flex;
@@ -610,7 +610,7 @@ h1, h2, h3, h4 {
   background: rgba(255, 255, 255, 0.055);
   color: var(--haven-text);
   padding: 10px 18px;
-  font-size: 13px;
+  font-size: var(--nx-text-label);
   font-weight: 600;
   -webkit-backdrop-filter: blur(18px);
   backdrop-filter: blur(18px);
@@ -647,7 +647,7 @@ h1, h2, h3, h4 {
   align-items: center;
   gap: 8px;
   color: var(--haven-text-3);
-  font-size: 13px;
+  font-size: var(--nx-text-label);
   font-weight: 600;
 }
 
@@ -656,7 +656,7 @@ h1, h2, h3, h4 {
 }
 
 .haven-stat-value {
-  font-size: clamp(2.4rem, 5vw, 3.8rem);
+  font-size: var(--nx-text-hero);
   font-weight: 700;
   letter-spacing: -0.04em;
   line-height: 1;
@@ -668,7 +668,7 @@ h1, h2, h3, h4 {
   flex-wrap: wrap;
   gap: 10px;
   align-items: center;
-  font-size: 12px;
+  font-size: var(--nx-text-label);
   color: var(--haven-text-3);
 }
 
@@ -712,12 +712,12 @@ h1, h2, h3, h4 {
 
 .haven-side-row span {
   color: var(--haven-text-2);
-  font-size: 13px;
+  font-size: var(--nx-text-label);
 }
 
 .haven-side-row strong {
   color: #f6f1e5;
-  font-size: 18px;
+  font-size: var(--nx-text-reading);
   font-weight: 700;
 }
 
@@ -736,14 +736,14 @@ h1, h2, h3, h4 {
 
 .haven-section-head h2 {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--nx-text-reading);
   font-weight: 700;
 }
 
 .haven-empty {
   margin: 8px 0 0;
   color: var(--haven-text-3);
-  font-size: 13px;
+  font-size: var(--nx-text-label);
   line-height: 1.6;
 }
 
@@ -770,21 +770,21 @@ h1, h2, h3, h4 {
 
 .haven-dial-title {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--nx-text-reading);
   font-weight: 700;
   color: #f6f1e5;
 }
 
 .haven-dial-sub {
   color: var(--haven-text-3);
-  font-size: 11px;
+  font-size: var(--nx-text-label);
   margin-top: 2px;
   min-height: 30px;
   line-height: 1.4;
 }
 
 .haven-dial-value {
-  font-size: clamp(1.8rem, 3vw, 2.5rem);
+  font-size: var(--nx-text-hero);
   font-weight: 700;
   letter-spacing: -0.03em;
   color: #f8f4e9;
@@ -800,7 +800,7 @@ h1, h2, h3, h4 {
 
 .haven-dial-actions button {
   padding: 7px 12px !important;
-  font-size: 11px;
+  font-size: var(--nx-text-label);
 }
 
 .haven-music-card {
@@ -842,14 +842,14 @@ h1, h2, h3, h4 {
   width: fit-content;
   border-radius: 999px;
   padding: 5px 12px;
-  font-size: 11px;
+  font-size: var(--nx-text-label);
   font-weight: 700;
   color: #12221f;
   background: linear-gradient(135deg, rgba(126, 232, 208, 0.9), rgba(217, 249, 157, 0.85));
 }
 
 .haven-music-title {
-  font-size: 18px;
+  font-size: var(--nx-text-reading);
   font-weight: 700;
   color: #f8f4e9;
   overflow-wrap: anywhere;
@@ -857,7 +857,7 @@ h1, h2, h3, h4 {
 
 .haven-music-artist {
   color: var(--haven-text-2);
-  font-size: 13px;
+  font-size: var(--nx-text-label);
 }
 
 .haven-music-controls {
@@ -924,7 +924,7 @@ h1, h2, h3, h4 {
   border: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(255, 255, 255, 0.035);
   color: var(--haven-text-2);
-  font-size: 13px;
+  font-size: var(--nx-text-label);
   line-height: 1.55;
 }
 
@@ -951,7 +951,7 @@ h1, h2, h3, h4 {
   border: 1px solid rgba(255, 255, 255, 0.07);
   background: rgba(255, 255, 255, 0.035);
   color: var(--haven-text-2);
-  font-size: 13px;
+  font-size: var(--nx-text-label);
 }
 
 .haven-conv-list a:hover {
@@ -961,7 +961,7 @@ h1, h2, h3, h4 {
 
 .haven-conv-list time {
   color: var(--haven-text-3);
-  font-size: 11px;
+  font-size: var(--nx-text-label);
   white-space: nowrap;
 }
 
@@ -969,14 +969,14 @@ h1, h2, h3, h4 {
   display: inline-flex;
   align-items: baseline;
   gap: 8px;
-  font-size: 28px;
+  font-size: var(--nx-text-hero);
   font-weight: 700;
   color: var(--haven-lime);
 }
 
 .haven-agents-badge small {
   color: var(--haven-text-3);
-  font-size: 12px;
+  font-size: var(--nx-text-label);
   font-weight: 500;
 }
 
@@ -990,7 +990,7 @@ h1, h2, h3, h4 {
   gap: 6px;
   border-radius: 999px;
   padding: 4px 11px;
-  font-size: 11px;
+  font-size: var(--nx-text-label);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -1038,7 +1038,7 @@ h1, h2, h3, h4 {
   }
   .haven-pill {
     padding: 9px 14px;
-    font-size: 12px;
+    font-size: var(--nx-text-label);
   }
 }
 
@@ -1097,7 +1097,7 @@ h1, h2, h3, h4 {
     margin: 7px 10px 2px !important;
     color: var(--haven-orange) !important;
     font-family: var(--font-sans) !important;
-    font-size: 11px !important;
+    font-size: var(--nx-text-label) !important;
     font-weight: 700 !important;
     letter-spacing: 0 !important;
     line-height: 1.2 !important;
@@ -1137,7 +1137,7 @@ h1, h2, h3, h4 {
     pointer-events: auto !important;
     white-space: nowrap !important;
     color: var(--haven-text) !important;
-    font-size: 13px !important;
+    font-size: var(--nx-text-label) !important;
     font-weight: 600 !important;
     letter-spacing: 0 !important;
     text-transform: none !important;
@@ -1185,7 +1185,7 @@ h1, h2, h3, h4 {
   background: rgba(255, 255, 255, 0.04) !important;
   color: var(--haven-text-2) !important;
   padding: 8px 14px !important;
-  font-size: 12px !important;
+  font-size: var(--nx-text-label) !important;
   font-weight: 700 !important;
   cursor: pointer;
 }
@@ -1294,7 +1294,7 @@ h1, h2, h3, h4, h5,
   background: none !important;
   color: var(--haven-orange) !important;
   font-family: var(--font-sans) !important;
-  font-size: 12px !important;
+  font-size: var(--nx-text-label) !important;
   font-weight: 700 !important;
   letter-spacing: 0 !important;
   text-transform: none !important;
@@ -1474,11 +1474,11 @@ a.button,
 }
 
 .nx-app .uppercase {
-  font-size: 11px !important;
+  font-size: var(--nx-text-label) !important;
 }
 
 .nx-app table th {
-  font-size: 11px !important;
+  font-size: var(--nx-text-label) !important;
 }
 
 .nx-app span[class*="rounded-full"][class*="px-"],
@@ -1489,13 +1489,13 @@ a.button,
 .nx-footer {
   text-transform: none !important;
   letter-spacing: 0 !important;
-  font-size: 11px !important;
+  font-size: var(--nx-text-label) !important;
 }
 
 .nx-breadcrumb {
   text-transform: none !important;
   letter-spacing: 0 !important;
-  font-size: 11px !important;
+  font-size: var(--nx-text-label) !important;
 }
 
 @media (max-width: 760px) {
@@ -1538,7 +1538,7 @@ a.button,
   flex: 1 1 220px;
   display: grid;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--nx-text-label);
   color: var(--haven-text-2);
 }
 .ultron-wake-form input {
@@ -1575,7 +1575,7 @@ a.button,
 .visits-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--nx-text-label);
   color: var(--haven-text-2);
 }
 .visits-table th,
@@ -1840,7 +1840,7 @@ html[data-lite="true"] .nx-dock {
 
 .haven-autonomy-copy h2 {
   margin: 0;
-  font-size: clamp(1.35rem, 2.6vw, 1.8rem);
+  font-size: var(--nx-text-hero);
   line-height: 1.12;
 }
 
@@ -1848,7 +1848,7 @@ html[data-lite="true"] .nx-dock {
   margin: 6px 0 0;
   max-width: 78ch;
   color: var(--haven-text-2) !important;
-  font-size: 0.9rem;
+  font-size: var(--nx-text-reading);
   line-height: 1.55;
 }
 
@@ -1861,7 +1861,7 @@ html[data-lite="true"] .nx-dock {
   border-radius: 999px;
   background: rgba(20, 24, 21, 0.4);
   color: var(--haven-text-2);
-  font-size: 12px;
+  font-size: var(--nx-text-label);
   font-weight: 800;
   letter-spacing: 0.06em;
   flex: none;
@@ -1897,7 +1897,7 @@ html[data-lite="true"] .nx-dock {
   border-radius: 12px;
   background: rgba(20, 24, 21, 0.32);
   color: var(--haven-text-2);
-  font-size: 12px;
+  font-size: var(--nx-text-label);
   line-height: 1.4;
 }
 
@@ -1915,7 +1915,7 @@ html[data-lite="true"] .nx-dock {
   border-radius: 14px;
   background: rgba(255, 178, 122, 0.08);
   color: #ffe1c7;
-  font-size: 12px;
+  font-size: var(--nx-text-label);
   line-height: 1.5;
 }
 
@@ -1934,7 +1934,7 @@ html[data-lite="true"] .nx-dock {
   align-items: center;
   gap: 8px;
   color: var(--haven-text);
-  font-size: 13px;
+  font-size: var(--nx-text-label);
 }
 
 .haven-live-dot {
@@ -1958,7 +1958,7 @@ html[data-lite="true"] .nx-dock {
   gap: 6px 12px;
   margin: 0;
   color: var(--haven-text-2);
-  font-size: 12.5px;
+  font-size: var(--nx-text-label);
   line-height: 1.5;
 }
 
@@ -1988,7 +1988,7 @@ html[data-lite="true"] .nx-dock {
 
 .haven-autonomy-feed-head h3 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--nx-text-label);
 }
 
 .haven-autonomy-list {
@@ -2010,7 +2010,7 @@ html[data-lite="true"] .nx-dock {
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 12px;
   background: rgba(20, 24, 21, 0.28);
-  font-size: 12px;
+  font-size: var(--nx-text-label);
   line-height: 1.45;
 }
 
@@ -2028,7 +2028,7 @@ html[data-lite="true"] .nx-dock {
 .haven-autonomy-note {
   margin: 0;
   color: var(--haven-text-3);
-  font-size: 11.5px;
+  font-size: var(--nx-text-label);
   line-height: 1.5;
 }
 
@@ -2247,7 +2247,7 @@ html[data-lite="true"] .nx-dock {
   .data-table tbody th {
     padding-left: 6px !important;
     padding-right: 6px !important;
-    font-size: 10.5px !important;
+    font-size: var(--nx-text-label) !important;
     overflow-wrap: anywhere;
   }
 

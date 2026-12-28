@@ -22,7 +22,7 @@
 
 .dashboard-title {
   margin: 8px 0 0;
-  font-size: clamp(1.8rem, 3vw, 2.35rem);
+  font-size: var(--nx-text-hero);
   font-weight: 500;
   letter-spacing: -0.04em;
   color: #f2fbf9;
@@ -30,7 +30,7 @@
 
 .dashboard-sub {
   margin: 8px 0 0;
-  font-size: 13px;
+  font-size: var(--nx-text-label);
   color: var(--muted);
 }
 
@@ -38,7 +38,7 @@
   max-width: 560px;
   margin: 14px 0 0;
   font-family: var(--mono);
-  font-size: 8px;
+  font-size: var(--nx-text-label);
   line-height: 1.8;
   letter-spacing: 0.08em;
   color: var(--faint);
@@ -60,10 +60,10 @@
   gap: 10px;
   padding: 9px 12px;
   font-family: var(--mono);
-  font-size: 7px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #5c7076;
+  color: var(--nx-text-muted);
 }
 
 .core-card-head {
@@ -132,7 +132,7 @@
 .stat-label {
   margin: 0;
   font-family: var(--mono);
-  font-size: 8.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: #9db0b5;
@@ -140,7 +140,7 @@
 
 .stat-value {
   margin: 8px 0 0;
-  font-size: 24px;
+  font-size: var(--nx-text-title);
   font-weight: 500;
   line-height: 1;
   color: #9fb3b7;
@@ -149,10 +149,10 @@
 .stat-foot {
   margin: 7px 0 0;
   font-family: var(--mono);
-  font-size: 7px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: #4f6268;
+  color: var(--nx-text-muted);
 }
 
 .panel {
@@ -173,7 +173,7 @@
 .panel-title {
   margin: 0;
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: var(--nx-text-label);
   font-weight: 500;
   letter-spacing: 0.18em;
   text-transform: uppercase;
@@ -182,10 +182,10 @@
 
 .panel-tag {
   font-family: var(--mono);
-  font-size: 7px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #4f6268;
+  color: var(--nx-text-muted);
   white-space: nowrap;
 }
 
@@ -213,14 +213,14 @@
 
 .pipeline-stage span {
   font-family: var(--mono);
-  font-size: 7.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: #8fa3a8;
+  color: var(--nx-text-muted);
 }
 
 .pipeline-stage strong {
-  font-size: 13px;
+  font-size: var(--nx-text-label);
   font-weight: 500;
   color: #dce9e8;
 }
@@ -288,13 +288,13 @@
 }
 
 .revenue-row span:first-child {
-  font-size: 11.5px;
-  color: #8fa3a8;
+  font-size: var(--nx-text-label);
+  color: var(--nx-text-muted);
 }
 
 .revenue-row span:last-child {
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: var(--nx-text-label);
   color: #dce9e8;
 }
 
@@ -305,10 +305,10 @@
   border: 1px dashed var(--line);
   border-radius: 4px;
   font-family: var(--mono);
-  font-size: 7.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: #4f6268;
+  color: var(--nx-text-muted);
   place-items: center;
 }
 
@@ -325,28 +325,28 @@
   padding: 7px 0;
   border-bottom: 1px solid var(--line-soft);
   font-family: var(--mono);
-  font-size: 8.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.08em;
-  color: #8fa3a8;
+  color: var(--nx-text-muted);
 }
 
 .leader-head {
-  color: #5c7076;
+  color: var(--nx-text-muted);
   text-transform: uppercase;
 }
 
 .panel-note {
   margin: 10px 0 0;
-  font-size: 10px;
+  font-size: var(--nx-text-label);
   line-height: 1.6;
-  color: #5c7076;
+  color: var(--nx-text-muted);
 }
 
 .empty-state {
   margin: 0;
-  font-size: 11.5px;
+  font-size: var(--nx-text-label);
   line-height: 1.8;
-  color: #8fa3a8;
+  color: var(--nx-text-muted);
 }
 
 .nexus-strip {
@@ -370,7 +370,7 @@
 
 .nexus-strip p {
   margin: 0;
-  font-size: 11.5px;
+  font-size: var(--nx-text-label);
   line-height: 1.6;
   color: #b9c9cb;
 }
@@ -378,7 +378,7 @@
 .nexus-strip-label {
   margin-right: 8px;
   font-family: var(--mono);
-  font-size: 8px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--teal);
@@ -388,7 +388,7 @@
   flex: none;
   margin-left: auto;
   padding: 8px 12px;
-  font-size: 11px;
+  font-size: var(--nx-text-label);
 }
 
 .dashboard .roles {
@@ -400,7 +400,7 @@
   border: 1px solid transparent;
   background: none;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--nx-text-label);
   text-align: left;
   cursor: pointer;
 }
@@ -422,19 +422,19 @@
   padding: 0 12px 10px 0;
   border-bottom: 1px solid var(--line-soft);
   font-family: var(--mono);
-  font-size: 8.5px;
+  font-size: var(--nx-text-label);
   font-weight: 400;
   letter-spacing: 0.16em;
   text-align: left;
   text-transform: uppercase;
-  color: #465a61;
+  color: var(--nx-text-muted);
 }
 
 .data-table td,
 .data-table tbody th {
   padding: 10px 12px 10px 0;
   border-bottom: 1px solid rgb(255 255 255 / 4%);
-  font-size: 12px;
+  font-size: var(--nx-text-label);
   font-weight: 400;
   text-align: left;
   color: var(--muted);
@@ -493,7 +493,7 @@
   margin: 4px 0 0;
   padding-left: 18px;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--nx-text-label);
   line-height: 1.9;
 }
 
@@ -509,7 +509,7 @@
   flex-direction: column;
   gap: 6px;
   font-family: var(--mono);
-  font-size: 8.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: #5c7078;
@@ -525,7 +525,7 @@
   background: rgb(5 8 10 / 80%);
   color: #e6f1f3;
   font-family: var(--sans);
-  font-size: 12.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0;
   text-transform: none;
 }
@@ -555,7 +555,7 @@
 
 .form-note {
   margin: 0;
-  font-size: 11.5px;
+  font-size: var(--nx-text-label);
   color: var(--teal);
 }
 
@@ -569,7 +569,7 @@
   border-radius: 6px;
   background: transparent;
   color: #6f848c;
-  font-size: 10px;
+  font-size: var(--nx-text-label);
   cursor: pointer;
   transition: border-color 160ms ease, color 160ms ease;
 }
@@ -591,7 +591,7 @@
   border-radius: 10px;
   background: rgb(255 90 90 / 8%);
   color: #f0b4b4;
-  font-size: 12px;
+  font-size: var(--nx-text-label);
 }
 
 @media (max-width: 640px) {
@@ -630,7 +630,7 @@
   background: transparent;
   color: var(--muted);
   font-family: var(--mono);
-  font-size: 9.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   cursor: pointer;
@@ -701,7 +701,7 @@
 
 @media (max-width: 640px) {
   .dashboard-title {
-    font-size: 1.9rem;
+    font-size: var(--nx-text-hero);
   }
 
   .pipeline-track {
@@ -777,7 +777,7 @@
 
 .thread-name {
   color: #e3f1ef;
-  font-size: 12.5px;
+  font-size: var(--nx-text-label);
 }
 
 .thread-unread {
@@ -787,32 +787,32 @@
   background: var(--teal);
   color: #04211c;
   font-family: var(--mono);
-  font-size: 8px;
+  font-size: var(--nx-text-label);
   font-weight: 600;
   text-align: center;
 }
 
 .thread-preview {
   overflow: hidden;
-  color: #8fa3a8;
-  font-size: 11px;
+  color: var(--nx-text-muted);
+  font-size: var(--nx-text-label);
   line-height: 1.45;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .thread-meta {
-  color: #5c7076;
+  color: var(--nx-text-muted);
   font-family: var(--mono);
-  font-size: 7.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 .thread-members {
   margin: 5px 0 0;
-  color: #6f858b;
-  font-size: 10.5px;
+  color: var(--nx-text-muted);
+  font-size: var(--nx-text-label);
 }
 
 .thread-messages {
@@ -836,9 +836,9 @@
   display: flex;
   justify-content: space-between;
   gap: 10px;
-  color: #6f858b;
+  color: var(--nx-text-muted);
   font-family: var(--mono);
-  font-size: 7.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
@@ -846,7 +846,7 @@
 .thread-message p {
   margin: 6px 0 0;
   color: #c6d4d6;
-  font-size: 12.5px;
+  font-size: var(--nx-text-label);
   line-height: 1.6;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -866,7 +866,7 @@
   background: rgb(5 8 10 / 80%);
   color: #e6f1f3;
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--nx-text-label);
   resize: vertical;
 }
 
@@ -889,8 +889,8 @@
   border: 1px solid var(--line-soft);
   border-radius: 8px;
   background: rgb(95 240 211 / 3%);
-  color: #8fa3a8;
-  font-size: 11.5px;
+  color: var(--nx-text-muted);
+  font-size: var(--nx-text-label);
   line-height: 1.6;
 }
 
@@ -910,7 +910,7 @@
 
 .leaderboard-window {
   margin: 0 0 12px;
-  font-size: 9px;
+  font-size: var(--nx-text-label);
 }
 
 .inline-link {

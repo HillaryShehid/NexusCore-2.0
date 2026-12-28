@@ -336,7 +336,7 @@
   gap: 1px;
   color: #c8fbf0;
   font-family: var(--font-display);
-  font-size: 10px;
+  font-size: var(--nx-text-label);
   font-weight: 600;
   line-height: 1;
   opacity: 0;
@@ -350,11 +350,11 @@
 }
 
 .nx-overview-orb .nx-orb-zzz span:nth-child(2) {
-  font-size: 13px;
+  font-size: var(--nx-text-label);
 }
 
 .nx-overview-orb .nx-orb-zzz span:nth-child(3) {
-  font-size: 16px;
+  font-size: var(--nx-text-reading);
 }
 
 .nx-overview-orb.nx-orb--asleep .nx-orb-zzz {
@@ -433,7 +433,7 @@
     0 0 22px -8px rgba(95, 240, 211, 0.5);
   color: #eafffa;
   font-family: var(--font-sans);
-  font-size: 11.5px;
+  font-size: var(--nx-text-label);
   font-weight: 600;
   line-height: 1.25;
   text-overflow: ellipsis;

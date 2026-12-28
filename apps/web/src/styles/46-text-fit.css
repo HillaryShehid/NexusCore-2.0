@@ -155,7 +155,7 @@
 
   .nx-tab {
     padding: 4px 0;
-    font-size: 9.5px;
+    font-size: var(--nx-text-label);
   }
 
   .nx-tab-label {

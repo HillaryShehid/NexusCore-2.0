@@ -68,7 +68,7 @@ function AuthScreen({ children }: { children: ReactNode }) {
     <div className="auth-screen">
       <div className="auth-grid">
         <section className="auth-intro">
-          <p className="auth-kicker">NEXUSCORE / PRIVATE WORKSPACE</p>
+          <p className="auth-kicker">NexusCore / Private workspace</p>
           <h1>
             Your Nexus.
             <br />
@@ -480,7 +480,7 @@ function RolePrompt({
         className="role-prompt"
         role="dialog"
       >
-        <p className="role-prompt-kicker">ONE QUICK QUESTION</p>
+        <p className="role-prompt-kicker">One quick question</p>
         <h2 id="role-prompt-title">What role are you?</h2>
         <p className="role-prompt-detail" id="role-prompt-detail">
           Nexus uses this once to turn on the free keyless providers and pick the

@@ -27,7 +27,7 @@
 .section-heading {
   max-width: 640px;
   margin: 0;
-  font-size: clamp(1.9rem, 3vw, 2.5rem);
+  font-size: var(--nx-text-hero);
   font-weight: 500;
   letter-spacing: -0.04em;
   color: #f2fbf9;
@@ -41,7 +41,7 @@
   border-radius: 999px;
   background: rgb(95 240 211 / 6%);
   font-family: var(--mono);
-  font-size: 8px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--teal);
@@ -51,13 +51,13 @@
 .status-pill-quiet {
   border-color: var(--line);
   background: rgb(255 255 255 / 2%);
-  color: #8b9ea3;
+  color: var(--nx-text-muted);
 }
 
 .section-lede {
   max-width: 660px;
   margin: 16px 0 0;
-  font-size: 14px;
+  font-size: var(--nx-text-label);
   line-height: 1.8;
   color: var(--muted);
 }
@@ -82,7 +82,7 @@
   gap: 8px;
   margin: 0 0 10px;
   font-family: var(--mono);
-  font-size: 8px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: #6e838a;
@@ -90,7 +90,7 @@
 
 .state-text {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--nx-text-label);
   line-height: 1.8;
   color: #c2d1d3;
 }
@@ -125,14 +125,14 @@
 
 .roadmap-index {
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.1em;
   color: rgb(95 240 211 / 64%);
 }
 
 .roadmap-list p {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--nx-text-label);
   line-height: 1.6;
   color: #c6d4d6;
 }
@@ -328,7 +328,7 @@
     color: var(--teal);
     cursor: pointer;
     font: inherit;
-    font-size: 12px;
+    font-size: var(--nx-text-label);
   }
 
   /* No floating orb over the page on small screens; thanks to the mobile nav
@@ -361,26 +361,26 @@
     gap: 6px;
     min-height: 38px;
     padding: 8px 10px;
-    font-size: 11px;
+    font-size: var(--nx-text-label);
   }
 
   .mobile-nav-item .nav-icon {
     width: 14px;
-    font-size: 13px;
+    font-size: var(--nx-text-label);
     line-height: 1;
   }
 
   .mobile-nav-item .nav-label {
     max-width: none;
     overflow: visible;
-    font-size: 11px;
+    font-size: var(--nx-text-label);
     line-height: 1.15;
     text-overflow: clip;
     white-space: nowrap;
   }
 
   .mobile-nav-nexus {
-    font-size: 11px;
+    font-size: var(--nx-text-label);
   }
 
   .command-bar {
@@ -428,7 +428,7 @@
   .mobile-nav-item,
   .mobile-nav-item .nav-label,
   .mobile-nav-nexus {
-    font-size: 8.5px;
+    font-size: var(--nx-text-label);
     letter-spacing: 0;
   }
 }

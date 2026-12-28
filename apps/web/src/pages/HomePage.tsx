@@ -460,7 +460,7 @@ function NowPlaying() {
       <div className="haven-section-head" style={{ marginBottom: 0 }}>
         <h2 id="now-playing-title">Now Playing</h2>
         {status?.connected && (
-          <button className="button button-quiet" disabled={busy !== null} onClick={() => void connect()} type="button" style={{ padding: '6px 12px', fontSize: 11 }}>
+          <button className="button button-quiet" disabled={busy !== null} onClick={() => void connect()} type="button" style={{ padding: '6px 12px' }}>
             Reconnect
           </button>
         )}
@@ -847,7 +847,7 @@ function HomePage() {
             <div className="haven-autonomy-feed">
               <div className="haven-autonomy-feed-head">
                 <h3>Activity feed</h3>
-                <Link className="button button-quiet" style={{ padding: '6px 12px', fontSize: 11 }} to="/pipeline">
+                <Link className="button button-quiet" style={{ padding: '6px 12px' }} to="/pipeline">
                   Open pipeline log
                 </Link>
               </div>
@@ -906,7 +906,7 @@ function HomePage() {
       <section className="haven-section panel" aria-labelledby="haven-activity-title">
         <div className="haven-section-head">
           <h2 id="haven-activity-title">Recent activity</h2>
-          <Link className="button button-quiet" style={{ padding: '6px 12px', fontSize: 11 }} to="/overview">
+          <Link className="button button-quiet" style={{ padding: '6px 12px' }} to="/overview">
             Open Overview
           </Link>
         </div>
@@ -1020,7 +1020,7 @@ function HomePage() {
           <article className="haven-section panel" aria-labelledby="haven-conv-title">
             <div className="haven-section-head">
               <h2 id="haven-conv-title">Recent conversations</h2>
-              <Link className="button button-quiet" style={{ padding: '6px 12px', fontSize: 11 }} to="/chat">
+              <Link className="button button-quiet" style={{ padding: '6px 12px' }} to="/chat">
                 Open chat
               </Link>
             </div>

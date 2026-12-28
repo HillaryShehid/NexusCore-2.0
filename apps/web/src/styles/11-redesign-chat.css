@@ -37,7 +37,7 @@
   margin: 7px 0 0;
   color: #f5fbf9;
   font-family: var(--font-display);
-  font-size: clamp(2.15rem, 4.1vw, 3.65rem);
+  font-size: var(--nx-text-hero);
   font-weight: 600;
   line-height: 0.98;
   letter-spacing: -0.055em;
@@ -48,7 +48,7 @@
   max-width: 600px;
   margin: 10px 0 0;
   color: var(--text-2);
-  font-size: 15px;
+  font-size: var(--nx-text-reading);
   line-height: 1.55;
 }
 
@@ -56,7 +56,7 @@
   margin: 8px 0 0;
   color: #8fb8b1;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.02em;
 }
 
@@ -142,7 +142,7 @@
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.025);
   color: var(--faint);
-  font-size: 11.5px;
+  font-size: var(--nx-text-label);
   white-space: nowrap;
 }
 
@@ -178,7 +178,7 @@
   margin: 0;
   color: var(--teal);
   font-family: var(--font-sans);
-  font-size: 10.5px;
+  font-size: var(--nx-text-label);
   font-weight: 600;
   letter-spacing: 0.16em;
 }
@@ -189,7 +189,7 @@
   gap: 6px;
   margin: 4px 0 0;
   color: var(--faint);
-  font-size: 11.5px;
+  font-size: var(--nx-text-label);
 }
 
 .nexus-panel-page .nx-new-chat-button {
@@ -200,7 +200,7 @@
   background: rgba(255, 255, 255, 0.03);
   color: var(--text-2);
   font-family: var(--font-sans);
-  font-size: 12px;
+  font-size: var(--nx-text-label);
   font-weight: 500;
   cursor: pointer;
   transition: border-color 180ms ease, color 180ms ease, background 180ms ease, transform 180ms var(--nx-ease);
@@ -227,7 +227,7 @@
   background: transparent;
   color: var(--text-2);
   font-family: var(--font-sans);
-  font-size: 12px;
+  font-size: var(--nx-text-label);
   font-weight: 500;
   cursor: pointer;
   transition: background 160ms ease, color 160ms ease, border-color 160ms ease;
@@ -257,7 +257,7 @@
   border-radius: 20px;
   background: var(--surface-1);
   color: var(--text);
-  font-size: 14.5px;
+  font-size: var(--nx-text-reading);
   line-height: 1.6;
   box-shadow: 0 12px 28px -22px rgba(0, 0, 0, 0.9);
 }
@@ -283,7 +283,7 @@
 
 .nexus-panel-page .nx-greeting > p:first-child {
   color: var(--teal);
-  font-size: 10.5px;
+  font-size: var(--nx-text-label);
   font-weight: 600;
   letter-spacing: 0.16em;
 }
@@ -291,13 +291,13 @@
 .nexus-panel-page .nx-greeting .text-xs {
   margin-top: 8px;
   color: var(--text);
-  font-size: 16px;
+  font-size: var(--nx-text-reading);
   line-height: 1.65;
 }
 
 .nexus-panel-page .nx-messages > p,
 .nexus-panel-page .nx-messages > div:not(.nx-message-row) .text-xs {
-  font-size: 13px;
+  font-size: var(--nx-text-label);
   color: var(--text-2);
 }
 
@@ -333,7 +333,7 @@
   background: rgba(255, 255, 255, 0.035);
   color: var(--text-2);
   font-family: var(--font-sans);
-  font-size: 12px;
+  font-size: var(--nx-text-label);
   font-weight: 500;
   cursor: pointer;
   transition: border-color 160ms ease, color 160ms ease, background 160ms ease, transform 160ms var(--nx-ease);
@@ -381,7 +381,7 @@
   background: rgba(255, 255, 255, 0.035);
   color: var(--text);
   font-family: var(--font-sans);
-  font-size: 15px;
+  font-size: var(--nx-text-reading);
   outline: none;
   transition: border-color 180ms ease, background 180ms ease, box-shadow 180ms ease;
 }
@@ -403,7 +403,7 @@
 }
 
 .nexus-panel-page .border-t {
-  font-size: 12px;
+  font-size: var(--nx-text-label);
 }
 
 /* Floating assistant panel keeps its compact geometry, with sharper elevation. */
@@ -427,19 +427,19 @@
 /* ------------------------------------------------------------ chat home */
 
 .nx-chat-title {
-  font-size: clamp(2rem, 3.5vw, 3.05rem);
+  font-size: var(--nx-text-hero);
 }
 
 .nx-chat-sub {
   max-width: 580px;
   margin-top: 8px;
-  font-size: 14px;
+  font-size: var(--nx-text-label);
 }
 
 .nx-chat-date {
   margin-top: 7px;
   color: #82a7a2;
-  font-size: 10.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.04em;
 }
 
@@ -470,7 +470,7 @@
 }
 
 .nx-chat-title {
-  font-size: clamp(2.35rem, 4.4vw, 4rem);
+  font-size: var(--nx-text-hero);
   line-height: 0.94;
 }
 

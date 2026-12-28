@@ -74,20 +74,20 @@
 }
 
 .nx-brand .brand-name {
-  font-size: 12px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.18em;
 }
 
 .nx-brand .brand-sub {
   font-family: var(--mono);
-  font-size: 7.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.12em;
 }
 
 .nx-rail-label {
   margin: 14px 8px 5px;
   font-family: var(--mono);
-  font-size: 8px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.2em;
   color: #5f7472;
 }
@@ -99,7 +99,7 @@
   border-left: 1px solid transparent;
   border-radius: 0;
   background: transparent;
-  font-size: 12.5px;
+  font-size: var(--nx-text-label);
   transition: color 160ms ease, border-color 160ms ease, transform 160ms ease;
 }
 
@@ -121,7 +121,7 @@
 
 .nx-rail-link .nav-index {
   font-family: var(--mono);
-  font-size: 8.5px;
+  font-size: var(--nx-text-label);
   color: #4f6462;
 }
 
@@ -169,7 +169,7 @@
 
 .nx-breadcrumb {
   font-family: var(--mono);
-  font-size: 9.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.16em;
   color: #6b807d;
 }
@@ -182,7 +182,7 @@
   border-bottom: 1px solid var(--nx-rule-soft);
   border-radius: 0;
   background: transparent;
-  color: #8ea19e;
+  color: var(--nx-text-muted);
 }
 
 .nx-command-trigger:hover {
@@ -206,7 +206,7 @@
   border-radius: 2px;
   background: transparent;
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.1em;
 }
 
@@ -220,7 +220,7 @@
   border-radius: 2px;
   background: transparent;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: var(--nx-text-label);
 }
 
 .nx-dock {
@@ -251,7 +251,7 @@
 .nx-footer {
   border-top: 1px solid var(--nx-rule-soft);
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.14em;
 }
 
@@ -280,7 +280,7 @@
 
 .nx-app .nx-bento-intro > .eyebrow {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.18em;
   color: var(--teal);
 }
@@ -288,7 +288,7 @@
 .nx-app .nx-page-title {
   margin: 18px 0 0;
   font-family: var(--font-display);
-  font-size: clamp(3.1rem, 6.2vw, 6.2rem);
+  font-size: var(--nx-text-hero);
   font-weight: 600;
   line-height: 1.1;
   letter-spacing: -0.015em;
@@ -308,7 +308,7 @@
 .nx-app .nx-page-lede {
   max-width: 44ch;
   margin-top: 22px;
-  font-size: 15.5px;
+  font-size: var(--nx-text-reading);
   line-height: 1.65;
   color: var(--text-2);
 }
@@ -317,10 +317,10 @@
   max-width: 48ch;
   margin-top: 10px;
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: var(--nx-text-label);
   line-height: 1.65;
   letter-spacing: 0.01em;
-  color: #7f9491;
+  color: var(--nx-text-muted);
 }
 
 .nx-app .nx-bento-actions {
@@ -337,7 +337,7 @@
   background: transparent;
   color: var(--text);
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: var(--nx-text-label);
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -412,9 +412,9 @@
   z-index: 2;
   width: auto;
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.14em;
-  color: #7f9491;
+  color: var(--nx-text-muted);
 }
 
 .nx-app .nx-core-stage-head {
@@ -446,7 +446,7 @@
   border-radius: 0;
   background: transparent;
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.12em;
   color: var(--text-2);
 }
@@ -499,7 +499,7 @@
 
 .nx-app .nx-tile-label {
   font-family: var(--mono);
-  font-size: 9.5px;
+  font-size: var(--nx-text-label);
   font-weight: 600;
   letter-spacing: 0.16em;
   color: #8fa5a1;
@@ -516,14 +516,14 @@
   border-radius: 0;
   background: transparent;
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.1em;
-  color: #6f8481;
+  color: var(--nx-text-muted);
 }
 
 .nx-app .nx-tile-title {
   margin-top: 10px;
-  font-size: clamp(1.4rem, 2vw, 2rem);
+  font-size: var(--nx-text-hero);
   line-height: 1.18;
   letter-spacing: -0.03em;
   overflow-wrap: anywhere;
@@ -531,7 +531,7 @@
 
 .nx-app .nx-tile-value {
   margin-top: 26px;
-  font-size: clamp(2.8rem, 4.4vw, 4.4rem);
+  font-size: var(--nx-text-hero);
   line-height: 1.1;
   letter-spacing: -0.015em;
   color: #f2faf7;
@@ -540,26 +540,26 @@
 
 .nx-app .nx-tile-value-hero {
   margin-top: clamp(28px, 4vw, 48px);
-  font-size: clamp(4rem, 7vw, 7rem);
+  font-size: var(--nx-text-hero);
 }
 
 .nx-app .nx-tile-foot {
   margin-top: 12px;
-  font-size: 12.5px;
+  font-size: var(--nx-text-label);
   color: var(--text-2);
 }
 
 .nx-app .nx-tile-note {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: var(--nx-text-label);
   line-height: 1.6;
-  color: #7f9491;
+  color: var(--nx-text-muted);
 }
 
 .nx-app .nx-tile-link {
   padding-top: 18px;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: var(--nx-text-label);
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -588,7 +588,7 @@
   border-radius: 0;
   background: transparent;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: var(--nx-text-label);
 }
 
 .nx-app .nx-pulse-row {
@@ -611,13 +611,13 @@
 
 .nx-app .nx-pulse-row dt {
   font-family: var(--mono);
-  font-size: 8.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.12em;
-  color: #7f9491;
+  color: var(--nx-text-muted);
 }
 
 .nx-app .nx-pulse-row dd {
-  font-size: 1.7rem;
+  font-size: var(--nx-text-title);
 }
 
 .nx-app .nx-model-bar {
@@ -647,7 +647,7 @@
 .nx-app .nx-chip {
   border-radius: 2px;
   font-family: var(--mono);
-  font-size: 8.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.08em;
 }
 
@@ -670,7 +670,7 @@
   border-bottom: 1px solid var(--nx-rule-soft);
   border-radius: 0;
   background: transparent;
-  font-size: 12px;
+  font-size: var(--nx-text-label);
 }
 
 .nx-app .nx-page-chip:hover {
@@ -751,7 +751,7 @@
 
 .nx-app .nx-chat-title {
   margin-top: 14px;
-  font-size: clamp(2.5rem, 4.2vw, 4.4rem);
+  font-size: var(--nx-text-hero);
   line-height: 1.1;
   letter-spacing: -0.015em;
   overflow-wrap: break-word;
@@ -770,7 +770,7 @@
 .nx-app .nx-chat-sub {
   max-width: 32ch;
   margin-top: 18px;
-  font-size: 13.5px;
+  font-size: var(--nx-text-label);
   line-height: 1.65;
 }
 
@@ -780,9 +780,9 @@
   padding-top: 12px;
   border-top: 1px solid var(--nx-rule-soft);
   font-family: var(--mono);
-  font-size: 9.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.06em;
-  color: #7f9491;
+  color: var(--nx-text-muted);
 }
 
 .nx-app .nx-chat-core {
@@ -802,9 +802,9 @@
   border-radius: 0;
   background: transparent;
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.08em;
-  color: #7f9491;
+  color: var(--nx-text-muted);
 }
 
 .nx-app .nx-chat-page .nexus-panel-page {
@@ -824,16 +824,16 @@
 
 .nx-app .nexus-panel-page .nx-chat-panel-kicker {
   font-family: var(--mono);
-  font-size: 9.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.18em;
   color: var(--teal);
 }
 
 .nx-app .nexus-panel-page .nx-chat-panel-status {
   font-family: var(--mono);
-  font-size: 9.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.08em;
-  color: #7f9491;
+  color: var(--nx-text-muted);
 }
 
 .nx-app .nexus-panel-page .nx-new-chat-button {
@@ -844,7 +844,7 @@
   border-radius: 0;
   background: transparent;
   font-family: var(--mono);
-  font-size: 9.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-2);
@@ -871,10 +871,10 @@
   border-radius: 0;
   background: transparent;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #7f9491;
+  color: var(--nx-text-muted);
 }
 
 .nx-app .nexus-panel-page .nx-chat-tab:hover {
@@ -904,14 +904,14 @@
 
 .nx-app .nexus-panel-page .nx-greeting > p:first-child {
   font-family: var(--mono);
-  font-size: 9.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.16em;
   color: var(--teal);
 }
 
 .nx-app .nexus-panel-page .nx-greeting .text-xs {
   margin-top: 8px;
-  font-size: 17px;
+  font-size: var(--nx-text-reading);
   line-height: 1.6;
   color: var(--text);
 }
@@ -921,7 +921,7 @@
   padding: 12px 16px;
   border-radius: 2px;
   box-shadow: none;
-  font-size: 14px;
+  font-size: var(--nx-text-label);
 }
 
 .nx-app .nexus-panel-page .nx-bubble-assistant {
@@ -961,7 +961,7 @@
   border-radius: 2px;
   background: transparent;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -987,7 +987,7 @@
   border-bottom: 1px solid var(--nx-rule);
   border-radius: 0;
   background: transparent;
-  font-size: 15px;
+  font-size: var(--nx-text-reading);
 }
 
 .nx-app .nexus-panel-page .nx-composer-input:focus {
@@ -1007,7 +1007,7 @@
 
 .nx-app .router-page-title {
   margin: 14px 0 0;
-  font-size: clamp(3.2rem, 6.4vw, 6.4rem);
+  font-size: var(--nx-text-hero);
   line-height: 1.1;
   letter-spacing: -0.015em;
   overflow-wrap: break-word;
@@ -1016,7 +1016,7 @@
 .nx-app .router-page-lede {
   max-width: 46ch;
   margin-top: 16px;
-  font-size: 15px;
+  font-size: var(--nx-text-reading);
 }
 
 .nx-app .router-shell {
@@ -1048,9 +1048,9 @@
   border-radius: 0;
   background: transparent;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.04em;
-  color: #7f9491;
+  color: var(--nx-text-muted);
 }
 
 .nx-app .router-sidebar button::before {
@@ -1058,7 +1058,7 @@
   flex: none;
   width: 18px;
   font-family: var(--mono);
-  font-size: 8.5px;
+  font-size: var(--nx-text-label);
   color: #536764;
 }
 
@@ -1091,14 +1091,14 @@
 
 .nx-app .router-kicker {
   font-family: var(--mono);
-  font-size: 9.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.16em;
   color: var(--teal);
 }
 
 .nx-app .router-section-title {
   margin-top: 8px;
-  font-size: clamp(1.8rem, 3vw, 2.8rem);
+  font-size: var(--nx-text-hero);
   line-height: 1.1;
   letter-spacing: -0.02em;
   overflow-wrap: break-word;
@@ -1107,7 +1107,7 @@
 .nx-app .router-section-lede {
   max-width: 60ch;
   margin-top: 8px;
-  font-size: 13.5px;
+  font-size: var(--nx-text-label);
 }
 
 .nx-app .router-overview-grid {
@@ -1127,21 +1127,21 @@
 
 .nx-app .router-overview-grid span {
   font-family: var(--mono);
-  font-size: 8.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.14em;
-  color: #7f9491;
+  color: var(--nx-text-muted);
 }
 
 .nx-app .router-overview-grid strong {
   margin-top: 12px;
-  font-size: clamp(1.6rem, 2.4vw, 2.2rem);
+  font-size: var(--nx-text-hero);
   letter-spacing: -0.05em;
 }
 
 .nx-app .router-overview-grid small {
   font-family: var(--mono);
-  font-size: 9px;
-  color: #7f9491;
+  font-size: var(--nx-text-label);
+  color: var(--nx-text-muted);
 }
 
 .nx-app .router-search input {
@@ -1152,7 +1152,7 @@
   border-bottom: 1px solid var(--nx-rule);
   border-radius: 0;
   background: transparent;
-  font-size: 14px;
+  font-size: var(--nx-text-label);
 }
 
 .nx-app .router-search input:focus {
@@ -1201,13 +1201,13 @@
 }
 
 .nx-app .router-provider-card h4 {
-  font-size: 13px;
+  font-size: var(--nx-text-label);
 }
 
 .nx-app .router-source-badge {
   border-radius: 2px;
   font-family: var(--mono);
-  font-size: 8px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.08em;
 }
 
@@ -1243,13 +1243,13 @@
 
 .nx-app .router-stat-card p {
   font-family: var(--mono);
-  font-size: 8.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.14em;
-  color: #7f9491;
+  color: var(--nx-text-muted);
 }
 
 .nx-app .router-stat-card strong {
-  font-size: clamp(1.7rem, 2.4vw, 2.3rem);
+  font-size: var(--nx-text-hero);
   line-height: 1.12;
   letter-spacing: -0.03em;
 }
@@ -1257,7 +1257,7 @@
 .nx-app .router-count {
   border-radius: 2px;
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: var(--nx-text-label);
 }
 
 .nx-app .router-primary-button,
@@ -1266,7 +1266,7 @@
 .nx-app .router-danger-button {
   border-radius: 2px;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.04em;
 }
 
@@ -1514,7 +1514,7 @@
 
   .nx-app .nx-chat-title {
     margin-top: 6px;
-    font-size: clamp(1.6rem, 7vw, 2.2rem);
+    font-size: var(--nx-text-hero);
     line-height: 1.1;
   }
 
@@ -1527,7 +1527,7 @@
     padding-top: 0;
     overflow: visible;
     border-top: 0;
-    font-size: 8.5px;
+    font-size: var(--nx-text-label);
     line-height: 1.45;
     overflow-wrap: anywhere;
     white-space: normal;
@@ -1625,12 +1625,12 @@
 
 @media (max-width: 760px) {
   .nx-app .nx-page-title {
-    font-size: clamp(2.7rem, 13vw, 4rem);
+    font-size: var(--nx-text-hero);
   }
 
   .nx-app .nx-page-lede {
     margin-top: 16px;
-    font-size: 14px;
+    font-size: var(--nx-text-label);
   }
 
   .nx-app .nx-bento-actions {
@@ -1657,11 +1657,11 @@
   }
 
   .nx-app .nx-tile-value-hero {
-    font-size: clamp(3.4rem, 16vw, 5rem);
+    font-size: var(--nx-text-hero);
   }
 
   .nx-app .nx-tile-value {
-    font-size: clamp(2.6rem, 12vw, 3.4rem);
+    font-size: var(--nx-text-hero);
   }
 
   .nx-app .nx-page-directory {
@@ -1669,18 +1669,18 @@
   }
 
   .nx-app .router-page-title {
-    font-size: clamp(2.8rem, 13vw, 4rem);
+    font-size: var(--nx-text-hero);
   }
 
   .nx-app .section-page .stat-value {
-    font-size: clamp(1.65rem, 7.1vw, 2.4rem);
+    font-size: var(--nx-text-hero);
     line-height: 1.08;
     white-space: normal;
     overflow-wrap: anywhere;
   }
 
   .nx-app .router-page-lede {
-    font-size: 13.5px;
+    font-size: var(--nx-text-label);
   }
 
   .nx-app .router-provider-grid {
@@ -1719,7 +1719,7 @@
   }
 
   .nx-landing-hero h1 {
-    font-size: clamp(3rem, 15vw, 4.4rem);
+    font-size: var(--nx-text-hero);
     line-height: 0.86;
   }
 
@@ -1731,7 +1731,7 @@
 
   .nx-landing-lede {
     margin-top: 16px;
-    font-size: 14.5px;
+    font-size: var(--nx-text-reading);
   }
 
   .nx-landing-actions {
@@ -1741,13 +1741,13 @@
   .nx-landing-button {
     min-height: 46px;
     padding: 0 18px;
-    font-size: 10px;
+    font-size: var(--nx-text-label);
   }
 
   .nx-landing-facts {
     gap: 6px 14px;
     margin-top: 20px;
-    font-size: 8.5px;
+    font-size: var(--nx-text-label);
   }
 
   .nx-landing-index {
@@ -1770,7 +1770,7 @@
     top: 14%;
     right: auto;
     left: 18px;
-    font-size: 7rem;
+    font-size: var(--nx-text-hero);
     transform: none;
   }
 
@@ -1786,11 +1786,11 @@
   }
 
   .nx-landing-card h2 {
-    font-size: clamp(2rem, 9vw, 2.8rem);
+    font-size: var(--nx-text-hero);
   }
 
   .nx-landing-card-body {
-    font-size: 14.5px;
+    font-size: var(--nx-text-reading);
   }
 }
 
@@ -1811,7 +1811,7 @@
   .nx-app .nx-core-stage-foot {
     right: 14px;
     left: 14px;
-    font-size: 8px;
+    font-size: var(--nx-text-label);
   }
 
   .nx-app .nx-core-stage-head {
@@ -1823,7 +1823,7 @@
   }
 
   .nx-app .nx-tile-value-hero {
-    font-size: clamp(3rem, 15vw, 4rem);
+    font-size: var(--nx-text-hero);
   }
 
   .nx-app .nx-pulse-row div {
@@ -1831,7 +1831,7 @@
   }
 
   .nx-app .nx-pulse-row dd {
-    font-size: 1.35rem;
+    font-size: var(--nx-text-title);
   }
 
   .nx-app .router-provider-grid {
@@ -1843,7 +1843,7 @@
   }
 
   .nx-landing-nav a {
-    font-size: 8.5px;
+    font-size: var(--nx-text-label);
   }
 
   .nx-landing-nav a span {
@@ -1855,7 +1855,7 @@
   }
 
   .nx-landing-hero h1 {
-    font-size: clamp(2.7rem, 14.5vw, 3.8rem);
+    font-size: var(--nx-text-hero);
   }
 
   .nx-landing-actions {
@@ -1914,13 +1914,13 @@
 
 .nx-app .router-omni-stats span {
   font-family: var(--mono);
-  font-size: 8.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.12em;
 }
 
 .nx-app .router-omni-stats strong {
   margin-top: 8px;
-  font-size: 1.9rem;
+  font-size: var(--nx-text-hero);
   letter-spacing: -0.05em;
 }
 
@@ -1943,7 +1943,7 @@
 .nx-app .router-status-pill {
   border-radius: 2px;
   font-family: var(--mono);
-  font-size: 8.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.05em;
 }
 
@@ -1953,7 +1953,7 @@
   border-radius: 2px;
   background: rgba(95, 240, 211, 0.05);
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: var(--nx-text-label);
 }
 
 .nx-app .router-endpoint-routes > div {
@@ -1962,9 +1962,9 @@
 
 .nx-app .router-endpoint-routes dt {
   font-family: var(--mono);
-  font-size: 8.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.1em;
-  color: #7f9491;
+  color: var(--nx-text-muted);
 }
 
 .nx-app .router-endpoint-curl {
@@ -2010,14 +2010,14 @@
   align-items: baseline;
   gap: 6px;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #8ea19e;
+  color: var(--nx-text-muted);
 }
 
 .nx-landing .nx-landing-nav a span {
-  font-size: 8px;
+  font-size: var(--nx-text-label);
   color: var(--teal);
 }
 
@@ -2060,7 +2060,7 @@
 
 .nx-landing .nx-landing-hero h1 {
   max-width: 1000px;
-  font-size: clamp(4rem, 9.4vw, 9.2rem);
+  font-size: var(--nx-text-hero);
   line-height: 1.08;
   letter-spacing: -0.015em;
   color: #f2faf7;
@@ -2086,16 +2086,16 @@
   padding-top: 12px;
   border-top: 1px solid rgba(238, 244, 242, 0.14);
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #7f9491;
+  color: var(--nx-text-muted);
 }
 
 .nx-landing .nx-landing-lede {
   max-width: 42ch;
   margin-top: 20px;
-  font-size: clamp(15px, 1.2vw, 17px);
+  font-size: var(--nx-text-reading);
   line-height: 1.65;
   color: #a9bebd;
 }
@@ -2112,7 +2112,7 @@
   border-radius: 2px;
   background: transparent;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -2142,10 +2142,10 @@
   padding-top: 16px;
   border-top: 1px solid rgba(238, 244, 242, 0.1);
   font-family: var(--mono);
-  font-size: 9.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: #8ea19e;
+  color: var(--nx-text-muted);
 }
 
 .nx-landing .nx-landing-chapter {
@@ -2175,7 +2175,7 @@
   left: auto;
   z-index: 0;
   font-family: var(--font-display);
-  font-size: clamp(12rem, 28vw, 26rem);
+  font-size: var(--nx-text-hero);
   font-weight: 600;
   line-height: 0.75;
   letter-spacing: -0.08em;
@@ -2209,7 +2209,7 @@
 }
 
 .nx-landing .nx-landing-card h2 {
-  font-size: clamp(2.4rem, 4.4vw, 4.2rem);
+  font-size: var(--nx-text-hero);
   line-height: 1.08;
   letter-spacing: -0.02em;
   overflow-wrap: break-word;
@@ -2217,7 +2217,7 @@
 
 .nx-landing .nx-landing-card-body {
   margin-top: 18px;
-  font-size: 16px;
+  font-size: var(--nx-text-reading);
   line-height: 1.65;
   color: #a9bebd;
 }
@@ -2234,7 +2234,7 @@
   border-radius: 0;
   background: transparent;
   font-family: var(--mono);
-  font-size: 9.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.04em;
 }
 
@@ -2265,7 +2265,7 @@
   }
 
   .nx-landing .nx-landing-hero h1 {
-    font-size: clamp(3rem, 15vw, 4.4rem);
+    font-size: var(--nx-text-hero);
     line-height: 1.08;
   }
 
@@ -2277,7 +2277,7 @@
 
   .nx-landing .nx-landing-lede {
     margin-top: 16px;
-    font-size: 14.5px;
+    font-size: var(--nx-text-reading);
   }
 
   .nx-landing .nx-landing-actions {
@@ -2287,13 +2287,13 @@
   .nx-landing .nx-landing-button {
     min-height: 46px;
     padding: 0 18px;
-    font-size: 10px;
+    font-size: var(--nx-text-label);
   }
 
   .nx-landing .nx-landing-facts {
     gap: 6px 14px;
     margin-top: 20px;
-    font-size: 8.5px;
+    font-size: var(--nx-text-label);
   }
 
   .nx-landing .nx-landing-index {
@@ -2319,7 +2319,7 @@
     top: 14%;
     right: auto;
     left: 18px;
-    font-size: 7rem;
+    font-size: var(--nx-text-hero);
     transform: none;
   }
 
@@ -2329,12 +2329,12 @@
   }
 
   .nx-landing .nx-landing-card h2 {
-    font-size: clamp(2rem, 9vw, 2.8rem);
+    font-size: var(--nx-text-hero);
   }
 
   .nx-landing .nx-landing-card-body {
     margin-top: 12px;
-    font-size: 14.5px;
+    font-size: var(--nx-text-reading);
   }
 }
 
@@ -2365,7 +2365,7 @@
 
 .nx-app .router-detail-block h4 {
   font-family: var(--mono);
-  font-size: 8.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.14em;
 }
 
@@ -2420,20 +2420,20 @@
 
 .nx-landing .nx-landing-brand .brand-name {
   font-family: var(--font-display);
-  font-size: 13px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.16em;
 }
 
 .nx-landing .nx-landing-brand .brand-sub {
   font-family: var(--mono);
-  font-size: 7.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.12em;
 }
 
 .nx-landing .nx-landing-eyebrow {
   margin-bottom: 22px;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.18em;
   color: #9bc4bf;
 }
@@ -2460,10 +2460,10 @@
   align-items: flex-end;
   gap: 8px;
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #7f9491;
+  color: var(--nx-text-muted);
 }
 
 .nx-landing .nx-landing-index span {
@@ -2475,16 +2475,16 @@
   left: clamp(20px, 4.5vw, 64px);
   bottom: clamp(28px, 5vh, 48px);
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.16em;
 }
 
 .nx-landing .nx-landing-card-index {
   margin-bottom: 18px;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.16em;
-  color: #8ea19e;
+  color: var(--nx-text-muted);
 }
 
 .nx-landing .nx-landing-card-index span {
@@ -2495,7 +2495,7 @@
   border-top: 1px solid rgba(238, 244, 242, 0.1);
   background: rgba(5, 9, 8, 0.9);
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.04em;
 }
 
@@ -2596,7 +2596,7 @@
 .nx-app .section-page:not(.router-page):not(.nx-bento-page) .biz-count {
   border-radius: 2px;
   font-family: var(--mono);
-  font-size: 8.5px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.08em;
 }
 
@@ -2646,7 +2646,7 @@
   border: 1px solid var(--nx-rule-soft);
   background: transparent;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: var(--nx-text-label);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
