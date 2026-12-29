@@ -248,6 +248,9 @@ export default function SiteReviewPanel({
               <dd>
                 {loading && <span>Checking design taste…</span>}
                 {!loading && !review?.design_taste && <span>Not checked yet.</span>}
+                {!loading && review?.design_taste && (
+                  <p className="wb-hint">Rule file: docs/DESIGN_TASTE.md</p>
+                )}
                 {!loading && review?.design_taste && review.design_taste.passed !== false && (
                   <span className="wb-guide-pass">Clean</span>
                 )}

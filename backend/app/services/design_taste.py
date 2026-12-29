@@ -8,6 +8,10 @@ list of violations with the rule name and the line or selector.
 
 The check is static: it never claims a screenshot check ran. When Playwright
 is not installed the result says so and still runs the HTML/CSS rules.
+
+The rule file is docs/DESIGN_TASTE.md. That file is the single source for the
+rules; the constants below are the prompt form of it and point back to it.
+The build image copies backend/app only, so the rules stay in Python at runtime.
 """
 
 from __future__ import annotations
@@ -17,6 +21,9 @@ from typing import Any, Final
 from urllib.parse import unquote
 
 from app.services.design_skill import browser_status
+
+# Path from the repo root to the single source for these rules.
+DESIGN_TASTE_DOC: Final[str] = "docs/DESIGN_TASTE.md"
 
 # Fonts that read as AI-made. Never put one of these into a built site.
 SKIP_FONTS: Final[tuple[str, ...]] = (
@@ -248,6 +255,7 @@ CHECKLIST: Final[tuple[str, ...]] = (
 
 DESIGN_TASTE: Final[dict[str, Any]] = {
     "name": "Nexus Design Taste Rule Pack",
+    "source": DESIGN_TASTE_DOC,
     "layout_css": list(LAYOUT_CSS_RULES),
     "typography": list(TYPOGRAPHY_RULES),
     "motion": list(MOTION_RULES),
@@ -277,7 +285,11 @@ DESIGN_TASTE: Final[dict[str, Any]] = {
 
 def design_taste_prompt() -> str:
     """Rule pack and checklist attached to every site and app build prompt."""
-    lines: list[str] = ["DESIGN TASTE RULE PACK (apply to every site and app you build)"]
+    lines: list[str] = [
+        "DESIGN TASTE RULE PACK (apply to every site and app you build)",
+        f"Rule file: {DESIGN_TASTE_DOC}. It is the single source for these rules; "
+        "the pack below is its prompt form.",
+    ]
     lines.append(
         "Layout and CSS:\n" + "\n".join(f"- {item}" for item in LAYOUT_CSS_RULES)
     )
@@ -918,6 +930,7 @@ __all__ = [
     "ACCENT_RULES",
     "CHECKLIST",
     "DESIGN_TASTE",
+    "DESIGN_TASTE_DOC",
     "FREE_FONT_PICKS",
     "LAYOUT_CSS_RULES",
     "MOTION_RULES",
