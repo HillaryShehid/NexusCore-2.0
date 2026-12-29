@@ -17,6 +17,7 @@ from html.parser import HTMLParser
 from typing import Any, Final
 
 from app.services.design_skill import design_skill_prompt
+from app.services.design_taste import design_taste_prompt
 from app.services.site_guide import guide_missing_reasons
 from app.services.site_design import (
     APP_BUILDING_RULES,
@@ -321,6 +322,7 @@ def _build_app_prompt(
         "Every control must actually work. Return only the complete HTML document."
     )
     parts.append(design_skill_prompt())
+    parts.append(design_taste_prompt())
     return "\n\n".join(parts)
 
 
@@ -368,6 +370,7 @@ def build_prompt(
         "Return only the complete HTML document."
     )
     parts.append(design_skill_prompt())
+    parts.append(design_taste_prompt())
     return "\n\n".join(parts)
 
 
@@ -419,7 +422,8 @@ def _revise_app_prompt(
         f"Current HTML:\n<current_app>\n{current_html}\n</current_app>\n\n"
         f"Task:\n{task}\n\n"
         "Follow every rule for a complete, self-contained HTML app document. Return "
-        "only the full updated HTML document."
+        "only the full updated HTML document.\n\n"
+        f"{design_taste_prompt()}"
     )
 
 
@@ -491,7 +495,8 @@ def revise_prompt(
         f"Current HTML:\n<current_site>\n{current_html}\n</current_site>\n\n"
         f"Task:\n{task}\n\n"
         "Follow every rule in the live 3D guide for a complete, self-contained HTML document. "
-        "Return only the full updated HTML document."
+        "Return only the full updated HTML document.\n\n"
+        f"{design_taste_prompt()}"
     )
 
 
@@ -523,6 +528,7 @@ def _review_app_prompt(
         "the owner sees it. Fix real weaknesses and return the complete polished HTML "
         "document.\n\n"
         f"{design_skill_prompt()}\n\n"
+        f"{design_taste_prompt()}\n\n"
         f"Original brief:\n{cleaned_prompt}\n\n"
         f"Design vibe: {vibe_label(vibe_name)}\n{vibe_directive(vibe_name)}\n\n"
         f"{image_note}\n\n"
@@ -606,6 +612,7 @@ def review_prompt(
         "Fix real weaknesses and every missing guide item, then return the complete polished HTML "
         "document.\n\n"
         f"{design_skill_prompt()}\n\n"
+        f"{design_taste_prompt()}\n\n"
         f"Original brief:\n{cleaned_prompt}\n\n"
         f"Design vibe: {vibe_label(vibe_name)}\n\n"
         f"{image_note}\n\n"

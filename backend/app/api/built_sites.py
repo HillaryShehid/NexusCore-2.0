@@ -68,6 +68,7 @@ from app.services.site_guide import (
     guide_repair_prompt,
 )
 from app.services.design_skill import run_screenshot_fix_loop
+from app.services.design_taste import check_design_taste, taste_fix_prompt
 from app.services.plugins import ensure_plugin_enabled
 from app.services.site_review import (
     SiteLessonStore,
@@ -256,6 +257,7 @@ class BuiltSiteSummaryOut(BaseModel):
     checklist_checked_at: str | None = None
     checklist_required_failed: int = 0
     checklist_recommended_failed: int = 0
+    design_taste: dict[str, Any] | None = None
     created_at: str
     updated_at: str
 
@@ -471,6 +473,7 @@ class SiteReviewOut(BaseModel):
     notes: list[str]
     issues: list[str]
     used_vision: bool
+    design_taste: dict[str, Any] = Field(default_factory=dict)
 
 
 class SiteImageIn(BaseModel):
@@ -630,6 +633,36 @@ def _repair_site_for_guide(
         gateway,
         prompt_text,
         context=WEBSITE_BUILDING_RULES,
+        requested_model=requested_model,
+    )
+    if answer.error is not None or answer.text is None:
+        if answer.text is not None:
+            _log_incomplete_html(answer)
+        return None, answer
+    repaired = extract_html(answer.text)
+    if repaired is None:
+        _log_incomplete_html(answer)
+        return None, answer
+    return repaired, answer
+
+
+def _repair_site_for_taste(
+    gateway: ModelGateway,
+    html: str,
+    prompt: str,
+    violations: list[dict[str, Any]],
+    *,
+    kind: str,
+    requested_model: str | None = None,
+    vibe: str | None = None,
+) -> tuple[str | None, _AskResult]:
+    """One Builder fix round with the plain design taste violation list."""
+    prompt_text = taste_fix_prompt(html, prompt, violations, kind=kind, vibe=vibe)
+    context = APP_BUILDING_RULES if kind == "app" else WEBSITE_BUILDING_RULES
+    answer = _ask_model(
+        gateway,
+        prompt_text,
+        context=context,
         requested_model=requested_model,
     )
     if answer.error is not None or answer.text is None:
@@ -1724,6 +1757,58 @@ async def build_site(
             "design_skill_remaining": len(design_report.get("remaining") or []),
         },
     )
+    # Design taste (unslop) check: one fix round with the plain violation list.
+    # If violations remain, the build is marked as needing work instead of passed.
+    taste = await run_in_threadpool(check_design_taste, html, kind=kind)
+    taste_fix_round = False
+    if taste.get("violations"):
+        taste_fix_round = True
+        repaired_html, repair_answer = await run_in_threadpool(
+            _repair_site_for_taste,
+            gateway,
+            html,
+            prompt,
+            list(taste["violations"]),
+            kind=kind,
+            requested_model=requested_model,
+            vibe=vibe,
+        )
+        if repaired_html is not None:
+            candidate = repaired_html
+            if kind == "site":
+                candidate = enforce_launch_checklist(
+                    sanitize_site_html(candidate, prompt), kind=kind
+                )
+                # Never accept a taste fix that breaks the live 3D guide.
+                if evaluate_guide(candidate)["passed"]:
+                    html = candidate
+                    if repair_answer.error is None:
+                        answer = repair_answer
+            else:
+                html = enforce_launch_checklist(candidate, kind=kind)
+                if repair_answer.error is None:
+                    answer = repair_answer
+        taste = await run_in_threadpool(check_design_taste, html, kind=kind)
+    if taste.get("violations"):
+        taste_status = "needs_work"
+    elif taste_fix_round:
+        taste_status = "fixed"
+    else:
+        taste_status = "passed"
+    taste["fix_round"] = taste_fix_round
+    taste["status"] = taste_status
+    job_store.update_meta(
+        job_id,
+        user.id,
+        {
+            "design_taste_status": taste_status,
+            "design_taste_passed": not taste.get("violations"),
+            "design_taste_fix_round": taste_fix_round,
+            "design_taste_violations": list(taste.get("violations") or []),
+            "design_taste_browser_available": bool(taste.get("browser_available")),
+            "design_taste_screenshot_checked": bool(taste.get("screenshot_checked")),
+        },
+    )
     current_job = job_store.get_job(job_id, user.id)
     if current_job is not None and (
         current_job["status"] != "running" or current_job["stop_requested"]
@@ -1761,6 +1846,8 @@ async def build_site(
                 site = store.save_html(site["id"], user.id, filled)
             except (LookupError, ValueError):
                 logger.exception("Could not save filled image slots for site %s", site.get("id"))
+    site = dict(site)
+    site["design_taste"] = taste
     _link_quote_after_build(store.path, user.id, source_quote_id, site)
     _link_lead_after_build(store.path, user.id, source_lead_id, site)
     job_store.update_meta(job_id, user.id, {"site_id": site["id"]})
@@ -1782,7 +1869,12 @@ def _ensure_checked(
 ) -> dict[str, Any]:
     """Old builds without a saved checklist get one saved on first view."""
     if site.get("status") == "ready" and not site.get("checklist"):
-        return store.refresh_checklist(str(site["id"]), user_id)
+        site = store.refresh_checklist(str(site["id"]), user_id)
+    if site.get("status") == "ready" and not site.get("design_taste"):
+        site = dict(site)
+        site["design_taste"] = check_design_taste(
+            str(site.get("html") or ""), kind=clean_kind(site.get("kind"))
+        )
     return site
 
 
@@ -2047,12 +2139,21 @@ def _run_review_job(
     audit_text = format_audit(audit)
     issues = _review_issues(audit, static_issues)
 
+    def _taste_lines(report: dict[str, Any]) -> list[str]:
+        return [
+            f"Design taste ({item.get('rule')}) at {item.get('location')}: {item.get('message')}"
+            for item in list(report.get("violations") or [])
+        ]
+
+    taste_before = check_design_taste(str(current.get("html") or ""), kind=kind)
+    prompt_static = [*static_issues, *_taste_lines(taste_before)]
+
     prompt_text = review_prompt(
         current["html"],
         current["prompt"],
         audit_text,
         vibe=vibe,
-        static_issues=static_issues,
+        static_issues=prompt_static,
         has_image=bool(screenshot),
         kind=kind,
     )
@@ -2082,7 +2183,7 @@ def _run_review_job(
             current["prompt"],
             audit_text,
             vibe=vibe,
-            static_issues=static_issues,
+            static_issues=prompt_static,
             has_image=False,
             kind=kind,
         )
@@ -2258,6 +2359,19 @@ def _run_review_job(
         notes.append(
             f"{len(remaining)} design-bar check(s) still remain; run Check again or ask for changes."
         )
+    taste_result = check_design_taste(str(html or ""), kind=kind)
+    taste_lines = _taste_lines(taste_result)
+    if taste_lines:
+        for line in taste_lines:
+            if line not in issues:
+                issues.append(line[:240])
+        issues = issues[:24]
+        notes.append(
+            f"Design taste check needs work: {len(taste_lines)} violation(s) remain. "
+            "Fix them with a follow-up change before publishing."
+        )
+    updated = dict(updated)
+    updated["design_taste"] = taste_result
     return SiteReviewOut(
         site=BuiltSiteOut(**updated),
         reviewed=True,
@@ -2265,6 +2379,7 @@ def _run_review_job(
         notes=notes,
         issues=issues,
         used_vision=used_vision,
+        design_taste=taste_result,
     )
 
 

@@ -243,6 +243,34 @@ export default function SiteReviewPanel({
                 {!loading && !review && error && <span>{error}</span>}
               </dd>
             </div>
+            <div>
+              <dt>Design taste check</dt>
+              <dd>
+                {loading && <span>Checking design taste…</span>}
+                {!loading && !review?.design_taste && <span>Not checked yet.</span>}
+                {!loading && review?.design_taste && review.design_taste.passed !== false && (
+                  <span className="wb-guide-pass">Clean</span>
+                )}
+                {!loading && review?.design_taste && review.design_taste.passed === false && (
+                  <div className="wb-guide-missing">
+                    <span>
+                      Needs work: {review.design_taste.violations?.length ?? 0} violation
+                      {(review.design_taste.violations?.length ?? 0) === 1 ? '' : 's'}:
+                    </span>
+                    <ul>
+                      {(review.design_taste.violations ?? []).map((violation, index) => (
+                        <li key={`${violation.rule}-${index}`}>
+                          {violation.rule} at {violation.location}: {violation.message}
+                        </li>
+                      ))}
+                    </ul>
+                    {review.design_taste.browser_available === false && (
+                      <p className="wb-hint">{review.design_taste.browser_reason}</p>
+                    )}
+                  </div>
+                )}
+              </dd>
+            </div>
           </dl>
 
           {error && !review && (

@@ -7,6 +7,7 @@ selects a password hash or a provider key payload, so neither can be returned.
 from __future__ import annotations
 
 from contextlib import closing
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
@@ -294,6 +295,7 @@ class SiteReviewOut(BaseModel):
     guide_passed: bool
     guide_applicable: bool = True
     guide_missing: list[str] = Field(default_factory=list)
+    design_taste: dict[str, Any] = Field(default_factory=dict)
     owner_approved: bool = False
     owner_approved_at: str | None = None
     published: bool = False
@@ -354,6 +356,7 @@ def get_site_review(
         guide_passed=info["guide_passed"],
         guide_applicable=info["guide_applicable"],
         guide_missing=info["guide_missing"],
+        design_taste=info.get("design_taste") or {},
         owner_approved=info["owner_approved"],
         owner_approved_at=info["owner_approved_at"],
         published=info["published"],

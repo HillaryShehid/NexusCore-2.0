@@ -14,7 +14,7 @@ import re
 GUIDE_FONT_LINK = (
     '<link rel="preconnect" href="https://fonts.googleapis.com">'
     '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
-    '<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600&display=swap" rel="stylesheet">'
+    '<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@600&display=swap" rel="stylesheet">'
 )
 
 GUIDE_LAYER_CSS = """
@@ -139,6 +139,11 @@ def decorate_with_guide(html: str) -> str:
     head_extra = ""
     if not _has_google_font(document):
         head_extra += GUIDE_FONT_LINK
+    if "og:image" not in document:
+        head_extra += (
+            '<meta property="og:image" '
+            'content="https://example.com/share.png">'
+        )
     head_extra += f"<style>{GUIDE_LAYER_CSS}</style>"
     if "</head>" in document.lower():
         index = document.lower().find("</head>")

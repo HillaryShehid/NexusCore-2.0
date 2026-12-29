@@ -1055,26 +1055,27 @@ APP_HTML = """<!DOCTYPE html>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Harbor Quote Calculator</title>
+  <meta property="og:image" content="https://example.com/app-share.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700&family=Schibsted+Grotesk:wght@600;700&display=swap" rel="stylesheet">
   <style>
     :root{--teal:#5ff0d3;--violet:#a78bfa;--ink:#0b1519;--panel:#122228;--text:#eefaf7;--muted:#9fb5b1;--r-md:20px;--r-lg:28px;--r-pill:999px}
     *{box-sizing:border-box}
     body{margin:0;background:radial-gradient(circle at 15% 0%,rgba(95,240,211,.12),transparent 40%),var(--ink);color:var(--text);font-family:'DM Sans',Arial,sans-serif}
-    .app{display:grid;grid-template-columns:240px 1fr;min-height:100vh}
+    .app{display:grid;grid-template-columns:240px 1fr;min-height:100dvh}
     .sidebar{background:#0e1c21;border-right:1px solid rgba(255,255,255,.08);padding:24px;border-radius:0 var(--r-lg) var(--r-lg) 0}
-    .brand{display:flex;align-items:center;gap:10px;font-family:'Space Grotesk',Arial,sans-serif;font-weight:700}
+    .brand{display:flex;align-items:center;gap:10px;font-family:'Schibsted Grotesk',Arial,sans-serif;font-weight:700}
     .nav button{display:flex;width:100%;gap:10px;align-items:center;padding:12px 14px;border:0;border-radius:16px;background:transparent;color:var(--muted);font:inherit;cursor:pointer}
     .nav button.active{background:rgba(95,240,211,.14);color:#e9fffb}
     .main{padding:28px;display:grid;gap:20px;min-width:0}
     .topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-    .card{background:linear-gradient(160deg,#14272d,#0f1d22);border:1px solid rgba(255,255,255,.08);border-radius:var(--r-lg);padding:22px;animation:rise .5s ease-out both}
+    .card{background:linear-gradient(160deg,#14272d,#0f1d22);border:1px solid rgba(255,255,255,.08);border-radius:var(--r-lg);padding:22px;animation:rise .28s ease-out both}
     .grid{display:grid;grid-template-columns:1.1fr .9fr;gap:20px}
     label{display:grid;gap:6px;font-size:13px;color:var(--muted)}
     input,select,textarea{width:100%;padding:12px 14px;border-radius:14px;border:1px solid rgba(255,255,255,.14);background:#0b171b;color:var(--text);font:inherit}
     .btn{border:0;border-radius:var(--r-pill);padding:12px 20px;background:var(--teal);color:#06231d;font-weight:700;cursor:pointer;min-height:44px}
     .btn.secondary{background:rgba(167,139,250,.16);color:#efe9ff;border:1px solid rgba(167,139,250,.4)}
-    .total{font-family:'Space Grotesk',Arial,sans-serif;font-size:44px;color:var(--teal)}
+    .total{font-family:'Schibsted Grotesk',Arial,sans-serif;font-size:44px;color:var(--teal)}
     .badge{display:inline-flex;padding:5px 10px;border-radius:var(--r-pill);background:rgba(167,139,250,.16);color:#efe9ff;font-size:12px}
     .row{display:flex;gap:10px;flex-wrap:wrap}
     .toast{border-radius:16px;padding:12px 14px;background:rgba(95,240,211,.12);color:#d9fff8}

@@ -16,6 +16,7 @@ from typing import Any
 
 from app.db import connect, initialize
 from app.services.business_foundation_store import BusinessFoundationStore
+from app.services.design_taste import check_design_taste
 from app.services.site_guide import evaluate_guide
 
 LESSON_LIMIT = 3
@@ -112,6 +113,7 @@ def build_site_review(
         applicable = True
     customer, customer_key = resolve_customer(database_path, user_id, site)
     site_type, site_type_key = site_type_for(site)
+    taste = check_design_taste(str(site.get("html") or ""), kind=kind)
     return {
         "site_id": str(site.get("id") or ""),
         "title": str(site.get("title") or "Site"),
@@ -124,6 +126,7 @@ def build_site_review(
         "guide_passed": bool(guide.get("passed")),
         "guide_applicable": applicable,
         "guide_missing": [str(item) for item in (guide.get("missing") or []) if item],
+        "design_taste": taste,
         "owner_approved": bool(site.get("owner_approved")),
         "owner_approved_at": site.get("owner_approved_at"),
         "published": bool(site.get("published")),

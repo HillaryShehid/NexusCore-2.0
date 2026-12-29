@@ -48,7 +48,7 @@ PASS_HTML = """<!DOCTYPE html>
     <section class="hero" id="hero">
       <h1>Slow-roasted coffee from the harbor</h1>
       <p>Small batches roasted every Tuesday and delivered across the city.</p>
-      <img src="beans.jpg" alt="Fresh roasted coffee beans in a bowl">
+      <img src="beans.jpg" alt="Fresh roasted coffee beans in a bowl" width="1200" height="800">
     </section>
     <section id="about">
       <h2>About the roastery</h2>
@@ -302,7 +302,9 @@ async def test_checklist_is_saved_per_build_and_old_builds_show_it(tmp_path) -> 
 
 async def test_builder_refuses_launch_ready_and_publish_when_required_fails(tmp_path) -> None:
     fail_build = FAIL_HTML.replace('<img src="hero.jpg">', '<img src="hero.jpg" alt="Hero">')
-    gateway = FakeGateway([fail_build, PASS_HTML])
+    # The first build gets one design taste fix round; the fix reply still fails
+    # the launch checklist, then the second build receives the passing page.
+    gateway = FakeGateway([fail_build, fail_build, PASS_HTML])
     app, store, _database = make_app(tmp_path, gateway=gateway)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         failing = await build_site(client)

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import SiteReviewPanel from './SiteReviewPanel'
-import type { BuiltSite, SiteReview } from '../lib/api'
+import type { BuiltSite, DesignTasteResult, SiteReview } from '../lib/api'
 
 type Call = { path: string; method: string; body?: unknown }
 
@@ -38,7 +38,13 @@ const missing = [
   'Put one full-screen canvas at position: fixed and z-index: 0 behind the page content.',
 ]
 
-function mockApi(options: { passed?: boolean; ownerApproved?: boolean } = {}): Call[] {
+function mockApi(
+  options: {
+    passed?: boolean
+    ownerApproved?: boolean
+    designTaste?: DesignTasteResult
+  } = {},
+): Call[] {
   const calls: Call[] = []
   const passed = options.passed ?? false
   let approved = options.ownerApproved ?? false
@@ -51,6 +57,7 @@ function mockApi(options: { passed?: boolean; ownerApproved?: boolean } = {}): C
     guide_passed: passed,
     guide_applicable: true,
     guide_missing: passed ? [] : missing,
+    design_taste: options.designTaste,
     owner_approved: approved,
     owner_approved_at: approved ? '2026-12-22T11:00:00+00:00' : null,
     published: approved,
@@ -173,6 +180,35 @@ describe('site review step', () => {
     expect(post?.path).toBe('/api/admin/site-reviews/site-1/approve')
     expect(onApproved.mock.calls[0][0].published).toBe(true)
     expect(onApproved.mock.calls[0][0].owner_approved).toBe(true)
+  })
+
+  it('shows the design taste violations when the check needs work', async () => {
+    stubObjectUrl()
+    mockApi({
+      passed: true,
+      designTaste: {
+        passed: false,
+        needs_work: true,
+        browser_available: false,
+        browser_reason: 'The Python package playwright is not installed on this server.',
+        violations: [
+          {
+            rule: 'skip_font',
+            location: '.brand (line 14)',
+            message: "Font 'Inter' is on the skip list.",
+          },
+        ],
+      },
+    })
+    render(<SiteReviewPanel owner site={baseSite} />)
+
+    expect(await screen.findByText('Needs work: 1 violation:')).toBeInTheDocument()
+    expect(
+      screen.getByText(/skip_font at \.brand \(line 14\): Font 'Inter' is on the skip list\./),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/playwright is not installed/i),
+    ).toBeInTheDocument()
   })
 
   it('shows Waiting for your OK to a non-owner and hides Approve and Reject', () => {

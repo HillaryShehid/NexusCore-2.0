@@ -3615,6 +3615,25 @@ export type SiteDomainResult = {
   cost?: MoneyCost | null
 }
 
+export type DesignTasteViolation = {
+  rule: string
+  message: string
+  location: string
+}
+
+export type DesignTasteResult = {
+  checked?: boolean
+  static_checked?: boolean
+  screenshot_checked?: boolean
+  browser_available?: boolean
+  browser_reason?: string
+  passed?: boolean
+  needs_work?: boolean
+  status?: string
+  violation_count?: number
+  violations?: DesignTasteViolation[]
+}
+
 export type SiteReview = {
   site_id: string
   title: string
@@ -3624,6 +3643,7 @@ export type SiteReview = {
   guide_passed: boolean
   guide_applicable: boolean
   guide_missing: string[]
+  design_taste?: DesignTasteResult
   owner_approved: boolean
   owner_approved_at: string | null
   published: boolean
@@ -3741,6 +3761,7 @@ export type BuiltSiteSummary = {
   checklist_checked_at?: string | null
   checklist_required_failed?: number
   checklist_recommended_failed?: number
+  design_taste?: DesignTasteResult
   created_at: string
   updated_at: string
 }
