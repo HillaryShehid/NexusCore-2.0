@@ -244,35 +244,58 @@
   min-height: 0;
 }
 
+/* One fixed toast layer: above every bottom bar, dock, tab bar and sheet. */
 .nx-wake-note {
   position: fixed;
-  z-index: 60;
+  z-index: 300;
   right: auto;
-  bottom: 18px;
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
   left: 50%;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 10px;
-  max-width: calc(100vw - 24px);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(560px, calc(100vw - 24px));
   padding: 10px 12px 10px 16px;
-  border: 1px solid var(--hv-glass-line) !important;
+  border: 1px solid rgba(255, 157, 92, 0.3) !important;
   border-radius: 999px !important;
-  background: linear-gradient(155deg, rgba(44, 48, 40, 0.96), rgba(27, 29, 25, 0.97)) !important;
-  box-shadow: var(--hv-glass-shadow) !important;
-  color: var(--hv-text) !important;
+  background: #171a20 !important;
+  box-shadow: 0 22px 50px -20px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+  color: var(--cream) !important;
   font-size: 12.5px !important;
   line-height: 1.4;
   transform: translateX(-50%);
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* When the workspace shell is behind the toast, sit above its bottom dock
+ * (desktop) and, on a phone, above the dock orb over the tab bar. */
+html body .nx-app ~ .nx-wake-note {
+  bottom: calc(94px + env(safe-area-inset-bottom, 0px)) !important;
+}
+
+@media (max-width: 900px) {
+  html body .nx-app ~ .nx-wake-note {
+    bottom: calc(146px + env(safe-area-inset-bottom, 0px)) !important;
+  }
 }
 
 .nx-wake-note-inline {
   position: static !important;
+  z-index: auto;
+  left: auto;
+  bottom: auto;
   justify-content: flex-start;
+  width: 100% !important;
+  max-width: min(100%, 560px) !important;
   margin-top: 12px;
   padding: 8px 10px 8px 14px;
   border-radius: 16px !important;
+  box-shadow: none !important;
   transform: none;
 }
 

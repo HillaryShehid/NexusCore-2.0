@@ -376,7 +376,7 @@ html body .nx-app::after {
   display: flex !important;
   align-items: center !important;
   width: auto !important;
-  max-width: calc(100vw - 150px) !important;
+  max-width: calc(100vw - 208px) !important;
   height: auto !important;
   min-height: 0 !important;
   padding: 0 !important;
@@ -413,7 +413,7 @@ html body .nx-app::after {
   flex-direction: row !important;
   align-items: center !important;
   gap: 2px !important;
-  max-width: min(calc(100vw - 210px), 1180px) !important;
+  max-width: min(calc(100vw - 272px), 1180px) !important;
   padding: 0 !important;
   overflow-x: auto !important;
   overflow-y: visible !important;

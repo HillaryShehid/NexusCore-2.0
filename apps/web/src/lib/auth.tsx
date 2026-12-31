@@ -120,10 +120,29 @@ function WakeNotice({
   busy: boolean
   onRetry: () => void
 }) {
-  const slot =
+  // The landing page loads in its own chunk. When the backend answers before
+  // that chunk paints, the hero slot is not in the page yet. Watch the page so
+  // the note moves into the hero as soon as the slot appears, instead of
+  // staying fixed over the bottom of the page.
+  const [slot, setSlot] = useState<HTMLElement | null>(() =>
     typeof document === 'undefined'
       ? null
-      : document.getElementById('nx-wake-slot')
+      : document.getElementById('nx-wake-slot'),
+  )
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return
+    const sync = () => {
+      const next = document.getElementById('nx-wake-slot')
+      setSlot((current) => (current === next ? current : next))
+    }
+    sync()
+    if (typeof MutationObserver === 'undefined' || !document.body) return
+    const observer = new MutationObserver(sync)
+    observer.observe(document.body, { childList: true, subtree: true })
+    return () => observer.disconnect()
+  }, [])
+
   const note = (
     <div
       className={slot ? 'nx-wake-note nx-wake-note-inline' : 'nx-wake-note'}
