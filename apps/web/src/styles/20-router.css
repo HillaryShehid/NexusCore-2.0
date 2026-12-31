@@ -87,8 +87,8 @@
 }
 
 .router-sidebar button.is-active {
-  border-color: rgba(95, 240, 211, 0.22);
-  background: rgba(95, 240, 211, 0.09);
+  border-color: rgba(60, 196, 180, 0.22);
+  background: rgba(60, 196, 180, 0.09);
   color: var(--teal);
 }
 
@@ -238,7 +238,7 @@
 }
 
 .router-search input:focus {
-  border-color: rgba(95, 240, 211, 0.4);
+  border-color: rgba(60, 196, 180, 0.4);
   background: rgba(255, 255, 255, 0.045);
 }
 
@@ -302,7 +302,7 @@
 }
 
 .router-provider-card:hover {
-  border-color: rgba(95, 240, 211, 0.24);
+  border-color: rgba(60, 196, 180, 0.24);
   background: rgba(14, 27, 31, 0.92);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.05),
@@ -311,8 +311,8 @@
 }
 
 .router-provider-card.is-selected {
-  border-color: rgba(95, 240, 211, 0.38);
-  background: rgba(95, 240, 211, 0.055);
+  border-color: rgba(60, 196, 180, 0.38);
+  background: rgba(60, 196, 180, 0.055);
 }
 
 .router-provider-open {
@@ -358,7 +358,7 @@
 
 .router-status-dot.is-connected {
   background: var(--teal);
-  box-shadow: 0 0 8px rgba(95, 240, 211, 0.6);
+  box-shadow: 0 0 8px rgba(60, 196, 180, 0.6);
 }
 
 .router-status-dot.is-cooldown,
@@ -405,9 +405,9 @@
   display: inline-flex;
   align-items: center;
   padding: 2px 6px;
-  border: 1px solid rgba(95, 240, 211, 0.28);
+  border: 1px solid rgba(60, 196, 180, 0.28);
   border-radius: 4px;
-  background: rgba(95, 240, 211, 0.08);
+  background: rgba(60, 196, 180, 0.08);
   color: var(--teal);
   font-family: var(--mono);
   font-size: var(--nx-text-label);
@@ -496,8 +496,8 @@
 }
 
 .router-test-button:hover:not(:disabled) {
-  border-color: rgba(95, 240, 211, 0.3);
-  background: rgba(95, 240, 211, 0.07);
+  border-color: rgba(60, 196, 180, 0.3);
+  background: rgba(60, 196, 180, 0.07);
   color: var(--teal);
 }
 
@@ -735,7 +735,7 @@
   font-size: var(--nx-text-label);
   font-weight: 600;
   text-decoration: underline;
-  text-decoration-color: rgba(95, 240, 211, 0.4);
+  text-decoration-color: rgba(60, 196, 180, 0.4);
   text-underline-offset: 2px;
 }
 
@@ -780,7 +780,7 @@
 .router-connect input:focus,
 .router-custom-form input:focus,
 .router-custom-meta select:focus {
-  border-color: rgba(95, 240, 211, 0.4);
+  border-color: rgba(60, 196, 180, 0.4);
   background: rgba(255, 255, 255, 0.045);
 }
 
@@ -825,14 +825,14 @@
 }
 
 .router-secondary-button {
-  border: 1px solid rgba(95, 240, 211, 0.24);
-  background: rgba(95, 240, 211, 0.08);
+  border: 1px solid rgba(60, 196, 180, 0.24);
+  background: rgba(60, 196, 180, 0.08);
   color: var(--teal);
 }
 
 .router-secondary-button:hover:not(:disabled) {
-  border-color: rgba(95, 240, 211, 0.4);
-  background: rgba(95, 240, 211, 0.12);
+  border-color: rgba(60, 196, 180, 0.4);
+  background: rgba(60, 196, 180, 0.12);
 }
 
 .router-quiet-button {
@@ -842,13 +842,13 @@
 }
 
 .router-quiet-button:hover:not(:disabled) {
-  border-color: rgba(95, 240, 211, 0.28);
+  border-color: rgba(60, 196, 180, 0.28);
   color: var(--text);
 }
 
 .router-quiet-button.is-teal {
-  border-color: rgba(95, 240, 211, 0.24);
-  background: rgba(95, 240, 211, 0.07);
+  border-color: rgba(60, 196, 180, 0.24);
+  background: rgba(60, 196, 180, 0.07);
   color: var(--teal);
 }
 
@@ -897,8 +897,8 @@
 }
 
 .router-feedback.is-good {
-  border-color: rgba(95, 240, 211, 0.22);
-  background: rgba(95, 240, 211, 0.05);
+  border-color: rgba(60, 196, 180, 0.22);
+  background: rgba(60, 196, 180, 0.05);
   color: var(--text-2);
 }
 
@@ -929,8 +929,8 @@
 }
 
 .router-inline-notice {
-  border-color: rgba(95, 240, 211, 0.2);
-  background: rgba(95, 240, 211, 0.05);
+  border-color: rgba(60, 196, 180, 0.2);
+  background: rgba(60, 196, 180, 0.05);
   color: var(--text-2);
 }
 
@@ -1031,7 +1031,7 @@
   background: rgba(10, 19, 23, 0.72);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.04),
-    0 18px 44px -32px rgba(95, 240, 211, 0.45);
+    0 18px 44px -32px rgba(60, 196, 180, 0.45);
 }
 
 .router-score-head {
@@ -1126,7 +1126,7 @@
 }
 
 .router-score-sort button.is-active {
-  background: rgba(95, 240, 211, 0.12);
+  background: rgba(60, 196, 180, 0.12);
   color: var(--teal);
 }
 
@@ -1258,9 +1258,9 @@
 .router-score-progress {
   margin: 9px 0 0;
   padding: 6px 8px;
-  border: 1px solid rgba(95, 240, 211, 0.16);
+  border: 1px solid rgba(60, 196, 180, 0.16);
   border-radius: 8px;
-  background: rgba(95, 240, 211, 0.04);
+  background: rgba(60, 196, 180, 0.04);
   color: var(--text-2);
   font-size: var(--nx-text-label);
   line-height: 1.4;
@@ -1273,7 +1273,7 @@
   overflow-y: auto;
   list-style: none;
   scrollbar-width: thin;
-  scrollbar-color: rgba(95, 240, 211, 0.28) transparent;
+  scrollbar-color: rgba(60, 196, 180, 0.28) transparent;
 }
 
 .router-score-row {
@@ -1348,8 +1348,8 @@
 }
 
 .router-score-state.is-answered {
-  border-color: rgba(95, 240, 211, 0.22);
-  background: rgba(95, 240, 211, 0.07);
+  border-color: rgba(60, 196, 180, 0.22);
+  background: rgba(60, 196, 180, 0.07);
   color: var(--teal);
 }
 
@@ -1669,8 +1669,8 @@
 }
 
 .router-status-pill.is-teal {
-  border-color: rgba(95, 240, 211, 0.3);
-  background: rgba(95, 240, 211, 0.1);
+  border-color: rgba(60, 196, 180, 0.3);
+  background: rgba(60, 196, 180, 0.1);
   color: var(--teal);
 }
 
@@ -1842,13 +1842,13 @@
 }
 
 .router-strategy-grid button:hover {
-  border-color: rgba(95, 240, 211, 0.22);
+  border-color: rgba(60, 196, 180, 0.22);
   color: var(--text);
 }
 
 .router-strategy-grid button.is-active {
-  border-color: rgba(95, 240, 211, 0.3);
-  background: rgba(95, 240, 211, 0.08);
+  border-color: rgba(60, 196, 180, 0.3);
+  background: rgba(60, 196, 180, 0.08);
   color: var(--teal);
 }
 
@@ -2460,7 +2460,7 @@
   border: 1px solid var(--line-soft);
   border-radius: 16px;
   background:
-    radial-gradient(120% 90% at 0% 0%, rgba(95, 240, 211, 0.055), transparent 55%),
+    radial-gradient(120% 90% at 0% 0%, rgba(60, 196, 180, 0.055), transparent 55%),
     var(--nx-surface);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.035),
@@ -2488,9 +2488,9 @@
   display: block;
   max-width: 100%;
   padding: 10px 12px;
-  border: 1px solid rgba(95, 240, 211, 0.2);
+  border: 1px solid rgba(60, 196, 180, 0.2);
   border-radius: 11px;
-  background: rgba(95, 240, 211, 0.06);
+  background: rgba(60, 196, 180, 0.06);
   color: var(--teal);
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: var(--nx-text-label);
@@ -2559,8 +2559,8 @@
 }
 
 .router-endpoint-keys .router-count {
-  border-color: rgba(139, 124, 246, 0.26);
-  color: var(--violet, #8b7cf6);
+  border-color: rgba(126, 232, 208, 0.26);
+  color: var(--violet, #7ee8d0);
 }
 
 .router-endpoint-form {
@@ -2599,8 +2599,8 @@
 }
 
 .router-endpoint-form input:focus {
-  border-color: rgba(95, 240, 211, 0.45);
-  box-shadow: 0 0 0 3px rgba(95, 240, 211, 0.08);
+  border-color: rgba(60, 196, 180, 0.45);
+  box-shadow: 0 0 0 3px rgba(60, 196, 180, 0.08);
 }
 
 .router-endpoint-form .router-primary-button {
@@ -2611,10 +2611,10 @@
 .router-endpoint-secret {
   margin-top: 11px;
   padding: 11px 12px;
-  border: 1px solid rgba(95, 240, 211, 0.28);
+  border: 1px solid rgba(60, 196, 180, 0.28);
   border-radius: 12px;
-  background: rgba(95, 240, 211, 0.07);
-  box-shadow: 0 0 28px -14px rgba(95, 240, 211, 0.5);
+  background: rgba(60, 196, 180, 0.07);
+  box-shadow: 0 0 28px -14px rgba(60, 196, 180, 0.5);
 }
 
 .router-endpoint-secret p {
@@ -2829,7 +2829,7 @@
 
 .router-requests-filters select:focus,
 .router-combo-add select:focus {
-  border-color: rgba(95, 240, 211, 0.4);
+  border-color: rgba(60, 196, 180, 0.4);
 }
 
 .router-requests-count {
@@ -2882,8 +2882,8 @@
 }
 
 .router-request-status.is-ok {
-  border-color: rgba(95, 240, 211, 0.26);
-  background: rgba(95, 240, 211, 0.09);
+  border-color: rgba(60, 196, 180, 0.26);
+  background: rgba(60, 196, 180, 0.09);
   color: var(--teal);
 }
 
@@ -2953,8 +2953,8 @@
 /* ----------------------------------------------------------- task combos */
 
 .router-combos .router-count.is-custom {
-  border-color: rgba(139, 124, 246, 0.32);
-  background: rgba(139, 124, 246, 0.09);
+  border-color: rgba(126, 232, 208, 0.32);
+  background: rgba(126, 232, 208, 0.09);
   color: #b9b0fb;
 }
 
@@ -2991,18 +2991,18 @@
 }
 
 .router-combo-task-chips button.is-active {
-  border-color: rgba(95, 240, 211, 0.34);
-  background: rgba(95, 240, 211, 0.1);
+  border-color: rgba(60, 196, 180, 0.34);
+  background: rgba(60, 196, 180, 0.1);
   color: var(--teal);
-  box-shadow: 0 0 22px -14px rgba(95, 240, 211, 0.7);
+  box-shadow: 0 0 22px -14px rgba(60, 196, 180, 0.7);
 }
 
 .router-combo-dot {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: #8b7cf6;
-  box-shadow: 0 0 8px rgba(139, 124, 246, 0.7);
+  background: #7ee8d0;
+  box-shadow: 0 0 8px rgba(126, 232, 208, 0.7);
 }
 
 .router-combo-detail {
@@ -3037,9 +3037,9 @@
   flex: none;
   width: 21px;
   height: 21px;
-  border: 1px solid rgba(139, 124, 246, 0.28);
+  border: 1px solid rgba(126, 232, 208, 0.28);
   border-radius: 7px;
-  background: rgba(139, 124, 246, 0.08);
+  background: rgba(126, 232, 208, 0.08);
   color: #b9b0fb;
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: var(--nx-text-label);

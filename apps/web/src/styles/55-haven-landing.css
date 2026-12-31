@@ -1,0 +1,711 @@
+/* ==========================================================================
+   55 — Haven landing page
+   Warm Haven canvas, glass header, one headline, one main button, calm
+   chapters. Same tokens as the workspace.
+   ========================================================================== */
+
+.nx-landing {
+  position: relative;
+  min-height: 100dvh;
+  overflow-x: clip;
+  background:
+    radial-gradient(56% 46% at 84% 8%, rgba(60, 196, 180, 0.2), transparent 64%),
+    radial-gradient(44% 40% at 8% 0%, rgba(126, 232, 208, 0.12), transparent 64%),
+    radial-gradient(38% 34% at 92% 62%, rgba(255, 178, 122, 0.1), transparent 66%),
+    linear-gradient(165deg, #1b1d19 0%, #1b1a14 54%, #201e17 100%) !important;
+  background-attachment: fixed !important;
+  color: var(--hv-text) !important;
+}
+
+.nx-landing::before,
+.nx-landing::after,
+.nx-landing .nx-landing-hero::before,
+.nx-landing .nx-landing-hero::after {
+  display: none !important;
+  content: none !important;
+  animation: none !important;
+}
+
+/* Header: sticky frosted strip */
+.nx-landing-header {
+  position: sticky !important;
+  z-index: 20 !important;
+  top: 0;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 16px !important;
+  padding: 12px clamp(16px, 4vw, 48px) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09) !important;
+  background: linear-gradient(180deg, rgba(30, 33, 27, 0.9), rgba(27, 29, 25, 0.78)) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.25) !important;
+  backdrop-filter: blur(22px) saturate(1.25) !important;
+}
+
+.nx-landing-brand {
+  gap: 10px !important;
+}
+
+.nx-landing-brand .brand-mark {
+  width: 34px !important;
+  height: 34px !important;
+}
+
+.nx-landing-brand .brand-name {
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.06em !important;
+}
+
+.nx-landing-brand .brand-sub {
+  font-size: 11.5px !important;
+  letter-spacing: 0 !important;
+}
+
+.nx-landing-nav {
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+}
+
+.nx-landing-nav a {
+  position: static !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 6px 12px !important;
+  border-radius: 999px !important;
+  color: var(--hv-text-muted) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0 !important;
+  text-decoration: none;
+  transition: color 160ms ease, background 160ms ease !important;
+}
+
+.nx-landing-nav a::after {
+  display: none !important;
+}
+
+.nx-landing-nav a span {
+  color: var(--hv-orange) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+}
+
+.nx-landing-nav a:hover {
+  background: rgba(255, 255, 255, 0.06) !important;
+  color: var(--hv-text-strong) !important;
+}
+
+/* Hero */
+.nx-landing-main {
+  position: relative;
+  z-index: 2;
+}
+
+.nx-landing .nx-landing-hero {
+  position: relative !important;
+  display: block !important;
+  align-items: initial !important;
+  width: 100%;
+  max-width: 1240px;
+  min-height: 0 !important;
+  margin: 0 auto !important;
+  padding: clamp(52px, 9vh, 96px) clamp(18px, 4.5vw, 56px) clamp(64px, 9vh, 104px) !important;
+}
+
+.nx-landing-hero-copy {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  max-width: min(600px, 52vw) !important;
+}
+
+.nx-landing-eyebrow {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 16px !important;
+  padding: 0 !important;
+  color: var(--hv-orange) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em !important;
+  text-transform: none !important;
+}
+
+.nx-landing-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--hv-mint) !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+
+.nx-landing .nx-landing-hero h1 {
+  max-width: 14ch !important;
+  margin: 0 !important;
+  color: var(--hv-text-strong) !important;
+  font-family: var(--font-display) !important;
+  font-size: clamp(2.35rem, 1.3rem + 4.2vw, 3.9rem) !important;
+  font-weight: 800 !important;
+  line-height: 1.04 !important;
+  letter-spacing: -0.035em !important;
+  overflow: visible !important;
+  text-wrap: balance;
+}
+
+.nx-landing .nx-landing-hero h1 span {
+  display: inline !important;
+  padding: 0 !important;
+  color: var(--hv-mint) !important;
+  font-family: var(--font-display) !important;
+  font-style: normal !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.035em !important;
+}
+
+.nx-landing .nx-landing-hero-rule {
+  display: none !important;
+}
+
+.nx-landing .nx-landing-lede {
+  max-width: 46ch !important;
+  margin: 16px 0 0 !important;
+  color: var(--hv-text-muted) !important;
+  font-size: 1.0625rem !important;
+  line-height: 1.6 !important;
+}
+
+.nx-landing .nx-landing-actions {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 10px !important;
+  margin-top: 24px !important;
+}
+
+.nx-landing .nx-landing-button {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px !important;
+  padding: 0 22px !important;
+  border: 1px solid var(--hv-glass-line) !important;
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  -webkit-backdrop-filter: blur(14px) !important;
+  backdrop-filter: blur(14px) !important;
+  color: var(--hv-text) !important;
+  font-family: var(--font-sans) !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0 !important;
+  text-decoration: none;
+  text-transform: none !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+  transition: transform 150ms ease-out, background 180ms ease, border-color 180ms ease !important;
+}
+
+.nx-landing .nx-landing-button::after {
+  display: none !important;
+}
+
+.nx-landing .nx-landing-button:hover {
+  border-color: rgba(126, 232, 208, 0.34) !important;
+  background: rgba(255, 255, 255, 0.09) !important;
+  transform: none !important;
+}
+
+.nx-landing .nx-landing-button-primary {
+  border-color: transparent !important;
+  background: linear-gradient(135deg, #2aa797 0%, #3cc4b4 58%, #7ee8d0 100%) !important;
+  color: #10201c !important;
+  box-shadow: 0 12px 26px -14px rgba(60, 196, 180, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
+}
+
+.nx-landing .nx-landing-button-primary:hover {
+  background: linear-gradient(135deg, #31b3a1, #46cdbd 58%, #8ef0d8) !important;
+  color: #10201c !important;
+}
+
+.nx-landing .nx-landing-button svg {
+  transition: transform 160ms ease !important;
+}
+
+.nx-landing .nx-landing-button:hover svg {
+  transform: translateX(3px) !important;
+}
+
+.nx-wake-slot {
+  min-height: 0;
+}
+
+.nx-wake-note {
+  position: fixed;
+  z-index: 60;
+  right: auto;
+  bottom: 18px;
+  left: 50%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  max-width: calc(100vw - 24px);
+  padding: 10px 12px 10px 16px;
+  border: 1px solid var(--hv-glass-line) !important;
+  border-radius: 999px !important;
+  background: linear-gradient(155deg, rgba(44, 48, 40, 0.96), rgba(27, 29, 25, 0.97)) !important;
+  box-shadow: var(--hv-glass-shadow) !important;
+  color: var(--hv-text) !important;
+  font-size: 12.5px !important;
+  line-height: 1.4;
+  transform: translateX(-50%);
+}
+
+.nx-wake-note-inline {
+  position: static !important;
+  justify-content: flex-start;
+  margin-top: 12px;
+  padding: 8px 10px 8px 14px;
+  border-radius: 16px !important;
+  transform: none;
+}
+
+.nx-landing .nx-landing-facts {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 8px 18px !important;
+  max-width: 560px !important;
+  margin: 22px 0 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  color: var(--hv-text-muted) !important;
+  font-family: var(--font-sans) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+  line-height: 1.5 !important;
+  list-style: none;
+  text-transform: none !important;
+}
+
+.nx-landing .nx-landing-facts li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.nx-landing .nx-landing-facts li::before {
+  width: 5px;
+  height: 5px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--hv-teal);
+  content: '';
+}
+
+/* Orb: positioned by LandingOrb JS inside the hero */
+.nx-landing-orb {
+  width: clamp(270px, 30vw, 430px) !important;
+}
+
+.nx-landing-orb .nx-orb-state-label {
+  display: none !important;
+}
+
+.nx-landing-orb:focus-visible {
+  outline: 2px solid rgba(126, 232, 208, 0.8) !important;
+  outline-offset: 6px;
+}
+
+/* Remove old floating index and looping scroll cue */
+.nx-landing .nx-landing-index,
+.nx-landing .nx-landing-scroll-cue {
+  display: none !important;
+}
+
+/* Chapters */
+.nx-landing .nx-landing-chapter {
+  position: relative !important;
+  min-height: 0 !important;
+}
+
+.nx-landing .nx-landing-chapter-stage,
+.nx-landing .nx-landing-chapter[data-chapter='router'] .nx-landing-chapter-stage,
+.nx-landing .nx-landing-chapter[data-chapter='websites'] .nx-landing-chapter-stage {
+  position: static !important;
+  top: auto !important;
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+  align-items: center !important;
+  justify-content: initial !important;
+  gap: clamp(18px, 3vw, 40px) !important;
+  width: 100%;
+  max-width: 1240px;
+  min-height: 0 !important;
+  margin: 0 auto !important;
+  padding: clamp(26px, 4vw, 44px) clamp(18px, 4.5vw, 56px) !important;
+  overflow: visible !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+.nx-landing .nx-landing-chapter-ghost,
+.nx-landing .nx-landing-chapter[data-chapter='router'] .nx-landing-chapter-ghost,
+.nx-landing .nx-landing-chapter[data-chapter='websites'] .nx-landing-chapter-ghost {
+  display: none !important;
+}
+
+.nx-landing .nx-landing-card {
+  position: relative !important;
+  z-index: 1;
+  width: auto !important;
+  max-width: none !important;
+  padding: clamp(20px, 2.4vw, 30px) !important;
+  border: 1px solid var(--hv-glass-line) !important;
+  border-top: 1px solid var(--hv-glass-line) !important;
+  border-radius: var(--hv-r-xl) !important;
+  background: var(--hv-glass-bg) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.25) !important;
+  backdrop-filter: blur(22px) saturate(1.25) !important;
+  box-shadow: var(--hv-glass-shadow) !important;
+  transition: transform 180ms var(--hv-ease), border-color 180ms ease !important;
+  animation: none !important;
+}
+
+.nx-landing .nx-landing-card::before,
+.nx-landing .nx-landing-card::after {
+  display: none !important;
+}
+
+.nx-landing .nx-landing-card-index {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  margin: 0 !important;
+  color: var(--hv-orange) !important;
+  font-family: var(--font-sans) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em !important;
+  text-transform: uppercase !important;
+}
+
+.nx-landing .nx-landing-card-index span {
+  color: var(--hv-text-muted) !important;
+}
+
+.nx-landing .nx-landing-card h2 {
+  margin: 10px 0 0 !important;
+  color: var(--hv-text-strong) !important;
+  font-size: clamp(1.4rem, 1rem + 1.6vw, 2rem) !important;
+  font-weight: 700 !important;
+  line-height: 1.16 !important;
+  letter-spacing: -0.02em !important;
+  overflow: visible !important;
+}
+
+.nx-landing .nx-landing-card-body {
+  margin: 10px 0 0 !important;
+  color: var(--hv-text-muted) !important;
+  font-size: 15px !important;
+  line-height: 1.6 !important;
+}
+
+.nx-landing .nx-landing-points {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 14px 0 0 !important;
+  padding: 0;
+  list-style: none;
+}
+
+.nx-landing .nx-landing-points li {
+  position: relative;
+  padding-left: 16px;
+  color: var(--hv-text) !important;
+  font-size: 13px !important;
+  line-height: 1.5 !important;
+}
+
+.nx-landing .nx-landing-points li::before {
+  position: absolute;
+  top: 0.55em;
+  left: 0;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--hv-mint);
+  content: '';
+}
+
+/* Chapter visuals */
+.nx-landing .nx-landing-visual {
+  width: 100%;
+  min-width: 0;
+  min-height: 240px;
+  padding: clamp(16px, 2vw, 22px) !important;
+  overflow: hidden;
+  border: 1px solid var(--hv-glass-line) !important;
+  border-radius: var(--hv-r-xl) !important;
+  background:
+    radial-gradient(90% 90% at 100% 0%, rgba(255, 178, 122, 0.08), transparent 55%),
+    var(--hv-glass-bg) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.25) !important;
+  backdrop-filter: blur(22px) saturate(1.25) !important;
+  box-shadow: var(--hv-glass-shadow) !important;
+  color: var(--hv-text) !important;
+  transition: transform 180ms var(--hv-ease), border-color 180ms ease !important;
+}
+
+.nx-landing .nx-landing-visual-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 14px;
+  color: var(--hv-text-strong) !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+}
+
+.nx-landing .nx-landing-visual-tag,
+.nx-landing .nx-landing-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px !important;
+  border: 1px solid rgba(126, 232, 208, 0.24) !important;
+  border-radius: 999px !important;
+  background: rgba(60, 196, 180, 0.12) !important;
+  color: #c8f5ea !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+}
+
+.nx-landing .nx-landing-bubble {
+  max-width: 82%;
+  margin: 0 0 8px !important;
+  padding: 10px 14px !important;
+  border-radius: 16px !important;
+  font-size: 13px !important;
+  line-height: 1.5 !important;
+}
+
+.nx-landing .nx-landing-bubble-user {
+  margin-left: auto !important;
+  border-bottom-right-radius: 5px !important;
+  background: linear-gradient(135deg, rgba(42, 167, 151, 0.85), rgba(60, 196, 180, 0.7)) !important;
+  color: #10201c !important;
+}
+
+.nx-landing .nx-landing-bubble-bot {
+  border: 1px solid var(--hv-glass-line) !important;
+  border-bottom-left-radius: 5px !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  color: var(--hv-text-strong) !important;
+}
+
+.nx-landing .nx-landing-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.nx-landing .nx-landing-route-steps {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  color: var(--hv-text-muted) !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+}
+
+.nx-landing .nx-landing-route-steps b {
+  color: var(--hv-mint) !important;
+  font-weight: 400;
+}
+
+.nx-landing .nx-landing-route-rows li,
+.nx-landing .nx-landing-ledger li {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px;
+  padding: 10px 0 !important;
+  border-color: rgba(255, 255, 255, 0.09) !important;
+  color: var(--hv-text) !important;
+  font-size: 13px !important;
+}
+
+.nx-landing .nx-landing-route-name,
+.nx-landing .nx-landing-ledger-title {
+  color: var(--hv-text) !important;
+  font-weight: 600 !important;
+}
+
+.nx-landing .nx-landing-route-state,
+.nx-landing .nx-landing-ledger-meta {
+  margin-left: auto;
+  color: var(--hv-text-muted) !important;
+  font-size: 12px !important;
+}
+
+.nx-landing .nx-landing-route-state.is-answered,
+.nx-landing .nx-landing-ledger-meta.is-paid {
+  color: var(--hv-mint) !important;
+  font-weight: 600;
+}
+
+.nx-landing .nx-landing-stats {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+  margin-bottom: 12px;
+}
+
+.nx-landing .nx-landing-stat {
+  padding: 12px 14px !important;
+  border: 1px solid var(--hv-glass-line) !important;
+  border-radius: 16px !important;
+  background: rgba(255, 255, 255, 0.045) !important;
+}
+
+.nx-landing .nx-landing-stat strong {
+  display: block;
+  color: var(--hv-text-strong) !important;
+  font-size: 24px !important;
+  font-weight: 700 !important;
+  line-height: 1.1;
+}
+
+.nx-landing .nx-landing-stat span {
+  display: block;
+  margin-top: 3px;
+  color: var(--hv-text-muted) !important;
+  font-size: 12px !important;
+}
+
+.nx-landing .nx-landing-page-preview {
+  padding: 14px !important;
+  border: 1px solid var(--hv-glass-line) !important;
+  border-radius: 16px !important;
+  background: rgba(255, 255, 255, 0.045) !important;
+}
+
+.nx-landing .nx-landing-page-preview strong {
+  color: var(--hv-text-strong) !important;
+  font-size: 14px !important;
+}
+
+.nx-landing .nx-landing-page-preview p {
+  margin: 4px 0 10px !important;
+  color: var(--hv-text-muted) !important;
+  font-size: 12.5px !important;
+}
+
+.nx-landing .nx-landing-wire span,
+.nx-landing .nx-landing-page-blocks span {
+  background: rgba(126, 232, 208, 0.16) !important;
+  border-radius: 6px;
+}
+
+/* Footer */
+.nx-landing-footer {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px 18px !important;
+  padding: 22px clamp(18px, 4.5vw, 56px) 34px !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+  color: var(--hv-text-muted) !important;
+  font-size: 12.5px !important;
+  line-height: 1.5;
+}
+
+.nx-landing-footer .brand-mark {
+  width: 28px !important;
+  height: 28px !important;
+}
+
+.nx-landing-footer p {
+  margin: 0 !important;
+  color: var(--hv-text-muted) !important;
+  font-size: 12.5px !important;
+}
+
+@media (hover: hover) {
+  .nx-landing .nx-landing-card:hover,
+  .nx-landing .nx-landing-visual:hover {
+    border-color: rgba(126, 232, 208, 0.28) !important;
+    transform: translateY(-2px);
+  }
+}
+
+@media (max-width: 900px) {
+  .nx-landing .nx-landing-hero {
+    padding: 36px 18px 56px !important;
+  }
+
+  .nx-landing-hero-copy {
+    max-width: 100% !important;
+  }
+
+  .nx-landing .nx-landing-hero h1 {
+    max-width: 100% !important;
+  }
+
+  .nx-landing .nx-landing-chapter-stage,
+  .nx-landing .nx-landing-chapter[data-chapter='router'] .nx-landing-chapter-stage,
+  .nx-landing .nx-landing-chapter[data-chapter='websites'] .nx-landing-chapter-stage {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 14px !important;
+    padding: 22px 18px !important;
+  }
+}
+
+@media (max-width: 760px) {
+  .nx-landing-header {
+    padding: 10px 16px !important;
+  }
+
+  .nx-landing-brand .brand-sub {
+    display: none;
+  }
+
+  .nx-landing-nav {
+    display: none !important;
+  }
+
+  .nx-landing .nx-landing-hero {
+    padding: 28px 18px calc(270px + 40px) !important;
+  }
+
+  .nx-landing-lede {
+    font-size: 16px !important;
+  }
+
+  .nx-landing-orb {
+    width: 240px !important;
+  }
+
+  .nx-landing .nx-landing-visual {
+    min-height: 210px;
+  }
+
+  .nx-landing-footer {
+    flex-direction: column;
+    align-items: flex-start !important;
+    padding: 20px 18px 32px !important;
+  }
+}

@@ -92,17 +92,17 @@
   border-color: transparent;
   background: var(--teal);
   color: #04110f;
-  box-shadow: 0 12px 28px -12px rgba(95, 240, 211, 0.6);
+  box-shadow: 0 12px 28px -12px rgba(60, 196, 180, 0.6);
 }
 
 .nx-btn-primary:hover {
   background: #7df6df;
-  box-shadow: 0 18px 34px -12px rgba(95, 240, 211, 0.68);
+  box-shadow: 0 18px 34px -12px rgba(60, 196, 180, 0.68);
 }
 
 .nx-btn-ghost:hover {
-  border-color: rgba(95, 240, 211, 0.28);
-  background: rgba(95, 240, 211, 0.06);
+  border-color: rgba(60, 196, 180, 0.28);
+  background: rgba(60, 196, 180, 0.06);
 }
 
 .nx-bento {
@@ -202,11 +202,11 @@
 }
 
 .nx-tile:hover {
-  border-color: rgba(95, 240, 211, 0.2);
+  border-color: rgba(60, 196, 180, 0.2);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.075),
     0 30px 64px -26px rgba(0, 0, 0, 0.95),
-    0 0 0 1px rgba(95, 240, 211, 0.05);
+    0 0 0 1px rgba(60, 196, 180, 0.05);
   transform: translateY(-4px);
 }
 
@@ -320,7 +320,7 @@
   place-items: center;
   border: 1px solid var(--line-soft);
   border-radius: 12px;
-  background: rgba(95, 240, 211, 0.06);
+  background: rgba(60, 196, 180, 0.06);
   color: var(--teal);
 }
 
@@ -448,7 +448,7 @@
 .nx-model-bar span.is-live {
   width: 100%;
   background: var(--teal);
-  box-shadow: 0 0 14px rgba(95, 240, 211, 0.5);
+  box-shadow: 0 0 14px rgba(60, 196, 180, 0.5);
 }
 
 .nx-build-list,
@@ -497,8 +497,8 @@
 }
 
 .nx-chip-ready {
-  border-color: rgba(95, 240, 211, 0.26);
-  background: rgba(95, 240, 211, 0.08);
+  border-color: rgba(60, 196, 180, 0.26);
+  background: rgba(60, 196, 180, 0.08);
   color: var(--teal);
 }
 
@@ -636,8 +636,8 @@
 }
 
 .nx-page-chip:hover {
-  border-color: rgba(95, 240, 211, 0.28);
-  background: rgba(95, 240, 211, 0.06);
+  border-color: rgba(60, 196, 180, 0.28);
+  background: rgba(60, 196, 180, 0.06);
   color: var(--text);
   transform: translateY(-2px);
 }
@@ -732,17 +732,17 @@
   right: 18px;
   left: 18px;
   height: 1px;
-  background: linear-gradient(90deg, rgba(95, 240, 211, 0.38), rgba(95, 240, 211, 0.08) 45%, transparent);
+  background: linear-gradient(90deg, rgba(60, 196, 180, 0.38), rgba(60, 196, 180, 0.08) 45%, transparent);
   content: "";
   pointer-events: none;
 }
 
 .nx-tile:hover {
-  border-color: rgba(95, 240, 211, 0.2);
+  border-color: rgba(60, 196, 180, 0.2);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.06),
     0 24px 52px -26px rgba(0, 0, 0, 0.96),
-    0 0 0 1px rgba(95, 240, 211, 0.04);
+    0 0 0 1px rgba(60, 196, 180, 0.04);
   transform: translateY(-2px);
 }
 
@@ -806,9 +806,9 @@
   border: 1px solid var(--line-soft);
   border-radius: 18px;
   background:
-    radial-gradient(72% 90% at 50% 52%, rgba(95, 240, 211, 0.09), transparent 70%),
-    linear-gradient(rgba(95, 240, 211, 0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(95, 240, 211, 0.03) 1px, transparent 1px),
+    radial-gradient(72% 90% at 50% 52%, rgba(60, 196, 180, 0.09), transparent 70%),
+    linear-gradient(rgba(60, 196, 180, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(60, 196, 180, 0.03) 1px, transparent 1px),
     rgba(7, 15, 18, 0.78);
   background-size: auto, 22px 22px, 22px 22px, auto;
   box-shadow:
@@ -854,14 +854,14 @@
   width: var(--nx-overview-orb-size);
   height: var(--nx-overview-orb-size);
   place-items: center;
-  border: 1px dashed rgba(95, 240, 211, 0.14);
+  border: 1px dashed rgba(60, 196, 180, 0.14);
   border-radius: 50%;
 }
 
 .nx-core-stage-slot::before,
 .nx-core-stage-slot::after {
   position: absolute;
-  background: rgba(95, 240, 211, 0.16);
+  background: rgba(60, 196, 180, 0.16);
   content: "";
   pointer-events: none;
 }
@@ -914,8 +914,8 @@
 }
 
 .nx-core-reset:hover {
-  border-color: rgba(95, 240, 211, 0.32);
-  background: rgba(95, 240, 211, 0.07);
+  border-color: rgba(60, 196, 180, 0.32);
+  background: rgba(60, 196, 180, 0.07);
   color: var(--teal);
 }
 
@@ -948,14 +948,14 @@
 }
 
 .nx-overview-orb:focus-visible {
-  outline: 2px solid rgba(95, 240, 211, 0.85);
+  outline: 2px solid rgba(60, 196, 180, 0.85);
   outline-offset: 5px;
 }
 
 .nx-overview-orb::after {
   position: absolute;
   inset: 2%;
-  border: 1px solid rgba(95, 240, 211, 0.14);
+  border: 1px solid rgba(60, 196, 180, 0.14);
   border-radius: 50%;
   content: "";
   opacity: 0;
@@ -996,7 +996,7 @@
 .nx-tile-money {
   border-radius: 4px 26px 26px 26px;
   background:
-    radial-gradient(120% 130% at 0% 0%, rgba(95, 240, 211, 0.11), transparent 52%),
+    radial-gradient(120% 130% at 0% 0%, rgba(60, 196, 180, 0.11), transparent 52%),
     linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent 130px),
     rgba(9, 18, 22, 0.86);
 }

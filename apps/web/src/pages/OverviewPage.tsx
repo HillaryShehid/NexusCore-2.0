@@ -378,7 +378,7 @@ function OverviewPage() {
         )}
       </section>
 
-      <details className="nx-more-panels">
+      <details className="nx-more-panels" open>
         <summary>More details and tools</summary>
         <MorningBrief />
         <OverviewJobsStatus />

@@ -15,10 +15,10 @@
 
 .nx-lively .nx-app::before {
   background:
-    radial-gradient(52% 42% at 12% 2%, rgba(95, 240, 211, 0.17), transparent 62%),
-    radial-gradient(38% 34% at 90% 8%, rgba(139, 124, 246, 0.14), transparent 66%),
+    radial-gradient(52% 42% at 12% 2%, rgba(60, 196, 180, 0.17), transparent 62%),
+    radial-gradient(38% 34% at 90% 8%, rgba(126, 232, 208, 0.14), transparent 66%),
     radial-gradient(34% 34% at 72% 62%, rgba(255, 176, 132, 0.05), transparent 72%),
-    radial-gradient(46% 40% at 55% 104%, rgba(95, 240, 211, 0.08), transparent 70%);
+    radial-gradient(46% 40% at 55% 104%, rgba(60, 196, 180, 0.08), transparent 70%);
   transform-origin: 50% 40%;
   animation: nx-ambient-drift 22s ease-in-out infinite alternate;
 }
@@ -37,8 +37,8 @@
 
 .nx-lively .nx-app .nx-bento-head.nx-hero {
   background:
-    radial-gradient(50% 66% at 50% 0%, rgba(95, 240, 211, 0.17), transparent 68%),
-    radial-gradient(36% 46% at 86% 16%, rgba(139, 124, 246, 0.13), transparent 70%),
+    radial-gradient(50% 66% at 50% 0%, rgba(60, 196, 180, 0.17), transparent 68%),
+    radial-gradient(36% 46% at 86% 16%, rgba(126, 232, 208, 0.13), transparent 70%),
     radial-gradient(32% 42% at 12% 92%, rgba(255, 176, 132, 0.055), transparent 72%),
     linear-gradient(160deg, rgba(255, 255, 255, 0.085), rgba(255, 255, 255, 0.025) 44%, rgba(8, 18, 21, 0.52));
 }
@@ -145,7 +145,7 @@
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 22px 22px 28px 28px / 14px 14px 24px 24px;
   background:
-    radial-gradient(40% 60% at 24% 28%, rgba(139, 124, 246, 0.4), transparent 70%),
+    radial-gradient(40% 60% at 24% 28%, rgba(126, 232, 208, 0.4), transparent 70%),
     linear-gradient(170deg, rgba(86, 228, 201, 0.86), rgba(28, 118, 112, 0.9));
   box-shadow:
     inset 0 2px 0 rgba(255, 255, 255, 0.22),
@@ -207,7 +207,7 @@
   width: 13%;
   height: 7%;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(139, 124, 246, 0.42), transparent);
+  background: radial-gradient(closest-side, rgba(126, 232, 208, 0.42), transparent);
   opacity: 0.6;
 }
 
@@ -270,7 +270,7 @@
   background: #042426;
   box-shadow:
     inset 0 -1px 0 rgba(255, 255, 255, 0.3),
-    0 0 0 1px rgba(95, 240, 211, 0.18);
+    0 0 0 1px rgba(60, 196, 180, 0.18);
   transform: rotate(-3deg);
   animation: none;
 }
@@ -340,7 +340,7 @@
   font-weight: 600;
   line-height: 1;
   opacity: 0;
-  text-shadow: 0 0 12px rgba(95, 240, 211, 0.55);
+  text-shadow: 0 0 12px rgba(60, 196, 180, 0.55);
   transition: opacity 260ms ease;
 }
 
@@ -425,12 +425,12 @@
   max-width: 94%;
   padding: 5px 11px;
   overflow: hidden;
-  border: 1px solid rgba(95, 240, 211, 0.38);
+  border: 1px solid rgba(60, 196, 180, 0.38);
   border-radius: 14px 14px 14px 6px;
   background: rgba(8, 24, 28, 0.94);
   box-shadow:
     0 10px 24px -10px rgba(0, 0, 0, 0.8),
-    0 0 22px -8px rgba(95, 240, 211, 0.5);
+    0 0 22px -8px rgba(60, 196, 180, 0.5);
   color: #eafffa;
   font-family: var(--font-sans);
   font-size: var(--nx-text-label);
@@ -509,11 +509,11 @@
 }
 
 .nx-lively .nx-app .nx-hero .nx-ask:focus-within {
-  border-color: rgba(95, 240, 211, 0.52);
+  border-color: rgba(60, 196, 180, 0.52);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    0 0 0 4px rgba(95, 240, 211, 0.1),
-    0 0 38px -10px rgba(95, 240, 211, 0.42),
+    0 0 0 4px rgba(60, 196, 180, 0.1),
+    0 0 38px -10px rgba(60, 196, 180, 0.42),
     0 18px 44px -24px rgba(0, 0, 0, 0.85);
   transform: translateY(-1px);
 }
@@ -550,10 +550,10 @@
 }
 
 .nx-lively .nx-app .nx-hero .nx-mode-chip:hover {
-  border-color: rgba(95, 240, 211, 0.36);
-  background: rgba(95, 240, 211, 0.11);
+  border-color: rgba(60, 196, 180, 0.36);
+  background: rgba(60, 196, 180, 0.11);
   color: #eafffa;
-  box-shadow: 0 10px 24px -14px rgba(95, 240, 211, 0.6);
+  box-shadow: 0 10px 24px -14px rgba(60, 196, 180, 0.6);
   transform: translateY(-2px) scale(1.02);
 }
 
@@ -584,8 +584,8 @@
   border-radius: inherit;
   background: radial-gradient(
     280px circle at var(--mx, 50%) var(--my, 0%),
-    rgba(95, 240, 211, 0.13),
-    rgba(139, 124, 246, 0.06) 42%,
+    rgba(60, 196, 180, 0.13),
+    rgba(126, 232, 208, 0.06) 42%,
     transparent 72%
   );
   content: '';
@@ -606,22 +606,22 @@
 }
 
 .nx-lively .nx-app .nx-tile:hover {
-  border-color: rgba(95, 240, 211, 0.32);
+  border-color: rgba(60, 196, 180, 0.32);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.26),
     0 34px 70px -30px rgba(0, 0, 0, 0.95),
-    0 18px 40px -26px rgba(95, 240, 211, 0.3),
-    0 0 0 1px rgba(95, 240, 211, 0.07);
+    0 18px 40px -26px rgba(60, 196, 180, 0.3),
+    0 0 0 1px rgba(60, 196, 180, 0.07);
   transform: translateY(-4px);
 }
 
 .nx-lively .nx-app .panel:hover,
 .nx-lively .nx-app .nx-recent-panel:hover {
-  border-color: rgba(95, 240, 211, 0.24);
+  border-color: rgba(60, 196, 180, 0.24);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.14),
     0 26px 60px -34px rgba(0, 0, 0, 0.9),
-    0 14px 34px -26px rgba(95, 240, 211, 0.28);
+    0 14px 34px -26px rgba(60, 196, 180, 0.28);
   transform: translateY(-2px);
 }
 
@@ -637,7 +637,7 @@
 .nx-lively .nx-app .nx-call-list li:hover,
 .nx-lively .nx-app .nx-leader-list li:hover,
 .nx-lively .nx-app .nx-pulse-list li:hover {
-  background: linear-gradient(90deg, rgba(95, 240, 211, 0.08), rgba(95, 240, 211, 0) 82%);
+  background: linear-gradient(90deg, rgba(60, 196, 180, 0.08), rgba(60, 196, 180, 0) 82%);
   transform: translateX(3px);
 }
 
@@ -651,15 +651,15 @@
 }
 
 .nx-lively .nx-app .nx-rail:hover .nx-rail-inner {
-  border-color: rgba(95, 240, 211, 0.16);
+  border-color: rgba(60, 196, 180, 0.16);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    0 24px 60px -30px rgba(95, 240, 211, 0.38),
+    0 24px 60px -30px rgba(60, 196, 180, 0.38),
     0 26px 60px -34px rgba(0, 0, 0, 0.9);
 }
 
 .nx-lively .nx-app .nx-rail-link:hover {
-  box-shadow: 0 0 22px -8px rgba(95, 240, 211, 0.6);
+  box-shadow: 0 0 22px -8px rgba(60, 196, 180, 0.6);
   transform: translateX(2px) scale(1.05);
 }
 
@@ -668,8 +668,8 @@
 }
 
 @keyframes nx-rail-glow {
-  0%, 100% { box-shadow: 0 0 0 rgba(95, 240, 211, 0); }
-  50% { box-shadow: 0 0 22px -6px rgba(95, 240, 211, 0.5); }
+  0%, 100% { box-shadow: 0 0 0 rgba(60, 196, 180, 0); }
+  50% { box-shadow: 0 0 22px -6px rgba(60, 196, 180, 0.5); }
 }
 
 /* The dock gives a tiny nod on hover. */
@@ -678,7 +678,7 @@
 }
 
 .nx-lively .nx-app .nx-dock:hover {
-  box-shadow: 0 22px 50px -26px rgba(95, 240, 211, 0.35), 0 20px 50px -28px rgba(0, 0, 0, 0.9);
+  box-shadow: 0 22px 50px -26px rgba(60, 196, 180, 0.35), 0 20px 50px -28px rgba(0, 0, 0, 0.9);
   transform: translateY(-2px);
 }
 
@@ -686,8 +686,8 @@
 
 .nx-lively .auth-screen::before {
   background:
-    radial-gradient(820px 540px at 16% 6%, rgba(95, 240, 211, 0.17), transparent 64%),
-    radial-gradient(620px 480px at 86% 16%, rgba(139, 124, 246, 0.15), transparent 64%),
+    radial-gradient(820px 540px at 16% 6%, rgba(60, 196, 180, 0.17), transparent 64%),
+    radial-gradient(620px 480px at 86% 16%, rgba(126, 232, 208, 0.15), transparent 64%),
     radial-gradient(720px 520px at 92% 94%, rgba(122, 212, 244, 0.1), transparent 62%);
   transform-origin: 50% 50%;
   animation: nx-ambient-drift 24s ease-in-out infinite alternate;
@@ -716,8 +716,8 @@
   border-radius: inherit;
   background: radial-gradient(
     300px circle at var(--mx, 50%) var(--my, 0%),
-    rgba(95, 240, 211, 0.12),
-    rgba(139, 124, 246, 0.06) 44%,
+    rgba(60, 196, 180, 0.12),
+    rgba(126, 232, 208, 0.06) 44%,
     transparent 72%
   );
   content: '';
@@ -727,11 +727,11 @@
 }
 
 .nx-lively .auth-screen .auth-panel:hover {
-  border-color: rgba(95, 240, 211, 0.26);
+  border-color: rgba(60, 196, 180, 0.26);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.2),
     0 34px 90px -36px rgba(0, 0, 0, 0.95),
-    0 20px 50px -34px rgba(95, 240, 211, 0.36);
+    0 20px 50px -34px rgba(60, 196, 180, 0.36);
   transform: translateY(-3px);
 }
 
@@ -753,8 +753,8 @@
 
 .nx-lively .auth-screen .auth-tab-active,
 .nx-lively .auth-screen .auth-tab-active:hover {
-  background: linear-gradient(140deg, rgba(95, 240, 211, 0.2), rgba(95, 240, 211, 0.08));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 6px 18px -10px rgba(95, 240, 211, 0.45);
+  background: linear-gradient(140deg, rgba(60, 196, 180, 0.2), rgba(60, 196, 180, 0.08));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 6px 18px -10px rgba(60, 196, 180, 0.45);
 }
 
 .nx-lively .auth-screen .auth-submit {
@@ -779,8 +779,8 @@
 .nx-lively .auth-screen .auth-submit:hover:not(:disabled) {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.42),
-    0 18px 38px -14px rgba(95, 240, 211, 0.55),
-    0 8px 24px -12px rgba(139, 124, 246, 0.4);
+    0 18px 38px -14px rgba(60, 196, 180, 0.55),
+    0 8px 24px -12px rgba(126, 232, 208, 0.4);
   transform: translateY(-2px);
 }
 

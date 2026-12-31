@@ -1,0 +1,561 @@
+/* ==========================================================================
+   53 — Haven pages: shared controls, section pages, chat, home, overview
+   ========================================================================== */
+
+/* ------------------------------------------------------------ surfaces */
+.nx-app .panel,
+.nx-app .card,
+.nx-app .nx-bento-card,
+.nx-app .section-hero,
+.nx-app .owner-card,
+.nx-app .settings-card,
+.nx-app .stat-card,
+.nx-app .hero-card,
+.nx-app .glass-card,
+.nx-app .glass-panel,
+.nx-app .nx-card,
+.nx-app [class$='-card'],
+.nx-app [class$='-panel'],
+.nx-app [class*='-card '],
+.nx-app [class*='-panel '],
+.nx-app .bg-card,
+.nx-app .bg-panel {
+  max-width: 100%;
+  min-width: 0;
+  border: 1px solid var(--hv-glass-line) !important;
+  border-radius: var(--hv-r-lg) !important;
+  background: var(--hv-glass-bg) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.25) !important;
+  backdrop-filter: blur(22px) saturate(1.25) !important;
+  box-shadow: var(--hv-glass-shadow) !important;
+  color: var(--hv-text) !important;
+}
+
+.nx-app .section-page .panel,
+.nx-app .section-page .bg-card,
+.nx-app .section-page .bg-panel {
+  padding: clamp(16px, 1.8vw, 22px) !important;
+  border-radius: var(--hv-r-lg) !important;
+}
+
+/* No cards inside cards: the tile owns the only surface. */
+.nx-app .nx-tile .panel,
+.nx-app .nx-tile .chart-panel,
+.nx-app .nx-tile .nx-card,
+.nx-app .nx-tile .chart-frame,
+.nx-app .panel .panel {
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+/* ------------------------------------------------------------ controls */
+.nx-app .button,
+.nx-app .btn,
+.nx-app button.button,
+.nx-app a.button,
+.nx-app .nx-btn,
+.nx-app .auth-submit,
+.nx-app .row-action,
+.nx-app .haven-pill,
+.nx-app .haven-chip,
+.nx-app .nx-mode-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  height: auto !important;
+  padding: 10px 18px !important;
+  border: 1px solid var(--hv-glass-line) !important;
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  -webkit-backdrop-filter: blur(14px) !important;
+  backdrop-filter: blur(14px) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+  color: var(--hv-text) !important;
+  font-family: var(--font-sans) !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  line-height: 1.25 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  white-space: normal;
+  cursor: pointer;
+  transition: transform 150ms ease-out, background 180ms ease, border-color 180ms ease, color 180ms ease !important;
+}
+
+.nx-app .button:disabled,
+.nx-app .btn:disabled,
+.nx-app button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none !important;
+}
+
+.nx-app .button-primary,
+.nx-app button.button-primary,
+.nx-app .button[type='submit'],
+.nx-app .btn-primary,
+.nx-app .button-accent,
+.nx-app .nx-btn-primary,
+.nx-app .auth-submit,
+.nx-app .haven-prompt-bar > .button-primary,
+.nx-app .nexus-panel-page .nx-composer > button[type='submit'] {
+  border-color: transparent !important;
+  background: linear-gradient(135deg, #2aa797 0%, #3cc4b4 58%, #7ee8d0 100%) !important;
+  color: #10201c !important;
+  box-shadow: 0 10px 24px -14px rgba(60, 196, 180, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
+}
+
+.nx-app .button-quiet,
+.nx-app .nx-btn-ghost {
+  background: rgba(255, 255, 255, 0.045) !important;
+  color: var(--hv-text-muted) !important;
+}
+
+.nx-app .status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 11px !important;
+  border: 1px solid rgba(126, 232, 208, 0.26) !important;
+  border-radius: 999px !important;
+  background: rgba(60, 196, 180, 0.12) !important;
+  color: #c8f5ea !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  line-height: 1.35 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  white-space: normal;
+  overflow: visible !important;
+}
+
+.nx-app .eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: none !important;
+  color: var(--hv-orange) !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  line-height: 1.4 !important;
+  letter-spacing: 0.1em !important;
+  text-transform: uppercase !important;
+}
+
+.nx-app input:not([type='checkbox']):not([type='radio']):not(.sr-only),
+.nx-app textarea,
+.nx-app select {
+  max-width: 100%;
+  min-height: 44px;
+  padding: 10px 14px !important;
+  border: 1px solid var(--hv-glass-line) !important;
+  border-radius: 14px !important;
+  background: var(--hv-field-bg) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+  color: var(--hv-text-strong) !important;
+  font-family: var(--font-sans) !important;
+  font-size: 16px !important; /* 16px stops iOS zoom */
+  line-height: 1.4 !important;
+  transition: border-color 160ms ease, box-shadow 160ms ease !important;
+}
+
+.nx-app input::placeholder,
+.nx-app textarea::placeholder {
+  color: #918b7d !important;
+}
+
+.nx-app input:not([type='checkbox']):not([type='radio']):focus,
+.nx-app textarea:focus,
+.nx-app select:focus {
+  outline: none !important;
+  border-color: rgba(126, 232, 208, 0.6) !important;
+  box-shadow: 0 0 0 3px rgba(126, 232, 208, 0.14) !important;
+}
+
+.nx-app label,
+.nx-app .field-label,
+.nx-app .form-label {
+  color: var(--hv-text-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.nx-app a:not(.button):not(.nx-btn):not(.nx-landing-button) {
+  color: var(--hv-mint);
+}
+
+.nx-app a:not(.button):not(.nx-btn):not(.nx-landing-button):hover {
+  color: var(--hv-lime);
+}
+
+.nx-app :is(a, button, input, textarea, select, [role='button']):focus-visible {
+  outline: 2px solid rgba(126, 232, 208, 0.8) !important;
+  outline-offset: 2px !important;
+}
+
+.nx-app .error-banner {
+  border: 1px solid rgba(255, 140, 140, 0.4) !important;
+  border-radius: 16px !important;
+  background: rgba(255, 120, 120, 0.12) !important;
+  color: #ffd9d4 !important;
+  padding: 12px 16px !important;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.nx-app .form-note {
+  border: 1px solid rgba(217, 249, 157, 0.24) !important;
+  border-radius: 16px !important;
+  background: rgba(217, 249, 157, 0.08) !important;
+  color: #e3fbb0 !important;
+  padding: 10px 14px !important;
+  font-size: 13px;
+}
+
+/* Tables stay readable and never push past the panel. */
+.nx-app table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: var(--hv-text);
+  font-size: 13px;
+}
+
+.nx-app th {
+  color: #a8a293 !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.06em !important;
+  text-align: left;
+  text-transform: uppercase !important;
+}
+
+.nx-app td,
+.nx-app th {
+  padding: 12px 10px !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+  vertical-align: top;
+}
+
+.nx-app tbody tr {
+  transition: background 160ms ease;
+}
+
+.nx-app .data-table tbody tr:hover {
+  background: rgba(126, 232, 208, 0.045) !important;
+}
+
+/* ------------------------------------------------------------ section pages */
+.nx-app .section-page {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 18px !important;
+}
+
+.nx-app .section-page > * + * {
+  margin-top: 0 !important;
+}
+
+.nx-app .section-page .section-hero {
+  position: relative;
+  display: flex !important;
+  flex-direction: column !important;
+  flex-wrap: nowrap !important;
+  align-items: flex-start !important;
+  justify-content: flex-start !important;
+  gap: 10px !important;
+  width: 100%;
+  padding: clamp(20px, 2.4vw, 30px) !important;
+  overflow: hidden !important;
+  border: 1px solid var(--hv-glass-line) !important;
+  border-radius: var(--hv-r-xl) !important;
+  background:
+    radial-gradient(90% 130% at 100% 0%, rgba(255, 178, 122, 0.08), transparent 55%),
+    var(--hv-glass-bg) !important;
+  box-shadow: var(--hv-glass-shadow) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(1.25) !important;
+  backdrop-filter: blur(24px) saturate(1.25) !important;
+}
+
+.nx-app .section-page .section-hero::before,
+.nx-app .section-page .section-hero::after {
+  display: none !important;
+  content: none !important;
+}
+
+.nx-app .section-page .section-hero > * {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.nx-app .section-page .section-hero .section-icon,
+.nx-app .section-hero .section-icon {
+  display: inline-grid;
+  width: 44px;
+  height: 44px;
+  margin: 0 0 2px;
+  place-items: center;
+  border: 1px solid rgba(126, 232, 208, 0.26) !important;
+  border-radius: 14px !important;
+  background: rgba(60, 196, 180, 0.12) !important;
+  color: var(--hv-mint) !important;
+}
+
+.nx-app .section-page .section-title-row {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 10px 14px !important;
+  max-width: 100%;
+  margin: 0 !important;
+}
+
+.nx-app .section-page .section-heading,
+.nx-app .section-page .section-title-row h1,
+.nx-app .section-page .section-hero h1,
+.nx-app .section-hero h1 {
+  max-width: 100%;
+  margin: 0 !important;
+  color: var(--hv-text-strong) !important;
+  font-family: var(--font-display) !important;
+  font-size: clamp(1.7rem, 1.25rem + 1.9vw, 2.4rem) !important;
+  font-weight: 700 !important;
+  line-height: 1.1 !important;
+  letter-spacing: -0.025em !important;
+  overflow: visible !important;
+  text-wrap: balance;
+}
+
+.nx-app .section-page .section-lede,
+.nx-app .section-hero .section-lede,
+.nx-app .section-hero > p:not(.eyebrow),
+.nx-app .section-page .section-hero p:not(.eyebrow) {
+  max-width: 66ch;
+  margin: 0 !important;
+  color: var(--hv-text-muted) !important;
+  font-size: 15px !important;
+  line-height: 1.6 !important;
+}
+
+.nx-app .section-page .section-hero .panel-head,
+.nx-app .section-hero .panel-head {
+  width: 100%;
+}
+
+.nx-app .section-page .stat-row,
+.nx-app .stat-row {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 12px !important;
+}
+
+.nx-app .stat-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 18px 20px !important;
+  border-radius: 20px !important;
+  background: var(--hv-glass-bg) !important;
+  transition: transform 180ms var(--hv-ease), border-color 180ms ease !important;
+}
+
+.nx-app .stat-label {
+  margin: 0;
+  color: var(--hv-text-muted) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.02em;
+}
+
+.nx-app .stat-value {
+  margin: 2px 0;
+  color: var(--hv-text-strong) !important;
+  font-size: clamp(1.75rem, 1.3rem + 1.5vw, 2.25rem) !important;
+  font-weight: 700 !important;
+  line-height: 1.1 !important;
+  letter-spacing: -0.02em !important;
+}
+
+.nx-app .stat-foot {
+  margin: 0;
+  color: #a8a293 !important;
+  font-size: 12px !important;
+  line-height: 1.45;
+}
+
+.nx-app .panel-head {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: flex-start !important;
+  justify-content: space-between !important;
+  gap: 8px 14px !important;
+  margin-bottom: 14px !important;
+}
+
+.nx-app .panel-head > * {
+  min-width: 0;
+}
+
+.nx-app .panel-title,
+.nx-app .panel-head h2 {
+  margin: 0 !important;
+  color: var(--hv-text-strong) !important;
+  font-size: clamp(1.1rem, 1rem + 0.4vw, 1.3rem) !important;
+  font-weight: 700 !important;
+  line-height: 1.2 !important;
+  letter-spacing: -0.015em !important;
+  overflow: visible !important;
+}
+
+.nx-app .panel-tag {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 4px 10px !important;
+  border: 1px solid var(--hv-glass-line) !important;
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+  color: var(--hv-text-muted) !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  line-height: 1.35;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  white-space: normal;
+  overflow: visible !important;
+}
+
+.nx-app .panel-note,
+.nx-app .empty-state,
+.nx-app .section-page .panel p {
+  color: var(--hv-text-muted) !important;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.nx-app .threads-grid,
+.nx-app .dash-grid,
+.nx-app .tools-grid,
+.nx-app .haven-two-col,
+.nx-app .assistant-grid {
+  display: grid !important;
+  grid-template-columns: minmax(0, 340px) minmax(0, 1fr) !important;
+  gap: 16px !important;
+  align-items: start;
+}
+
+.nx-app .dash-grid,
+.nx-app .tools-grid,
+.nx-app .haven-two-col {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+
+.nx-app .threads-grid > *,
+.nx-app .dash-grid > *,
+.nx-app .tools-grid > * {
+  min-width: 0;
+}
+
+.nx-app .thread-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nx-app .thread-row {
+  width: 100%;
+  padding: 12px 14px !important;
+  border: 1px solid var(--hv-glass-line) !important;
+  border-radius: 16px !important;
+  background: rgba(255, 255, 255, 0.035) !important;
+  color: var(--hv-text) !important;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease, transform 150ms ease-out !important;
+}
+
+.nx-app .thread-row:hover {
+  border-color: rgba(126, 232, 208, 0.28) !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+}
+
+.nx-app .thread-row-active {
+  border-color: rgba(126, 232, 208, 0.4) !important;
+  background: rgba(60, 196, 180, 0.14) !important;
+}
+
+.nx-app .thread-row:active {
+  transform: scale(0.985) !important;
+}
+
+.nx-app .thread-row-top {
+  display: flex !important;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.nx-app .thread-name {
+  color: var(--hv-text-strong);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.nx-app .thread-meta,
+.nx-app .thread-members {
+  color: var(--hv-text-muted) !important;
+  font-size: 12px !important;
+  line-height: 1.45;
+}
+
+.nx-app .row-action {
+  min-height: 36px !important;
+  padding: 6px 14px !important;
+  font-size: 12px !important;
+}
+
+.nx-app .thread-panel {
+  min-width: 0;
+}
+
+.nx-app .panel .data-table {
+  display: block;
+  width: 100%;
+  overflow-x: auto;
+}
+
+@media (max-width: 900px) {
+  .nx-app .section-page .stat-row,
+  .nx-app .stat-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .nx-app .threads-grid,
+  .nx-app .dash-grid,
+  .nx-app .tools-grid,
+  .nx-app .haven-two-col,
+  .nx-app .assistant-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+@media (max-width: 480px) {
+  .nx-app .stat-card {
+    padding: 14px 15px !important;
+  }
+}

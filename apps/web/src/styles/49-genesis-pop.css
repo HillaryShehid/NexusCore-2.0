@@ -5,21 +5,21 @@
    ========================================================================== */
 
 :root {
-  --pop-teal: #5ff0d3;
+  --pop-teal: #2aa797;
   --pop-teal-deep: #22c7ae;
-  --pop-violet: #8b7cf6;
+  --pop-violet: #7ee8d0;
   --pop-ink: #050b0c;
   --pop-card: rgba(9, 20, 23, 0.78);
   --pop-radius: 30px;
-  --pop-shadow: 0 26px 60px -36px rgba(0, 0, 0, 0.9), 0 0 44px -26px rgba(95, 240, 211, 0.35);
+  --pop-shadow: 0 26px 60px -36px rgba(0, 0, 0, 0.9), 0 0 44px -26px rgba(60, 196, 180, 0.35);
   --pop-ease: cubic-bezier(0.22, 0.9, 0.3, 1.15);
 }
 
 /* Calm deep canvas with two soft glows: teal up top, violet low. */
 .nx-app {
   background:
-    radial-gradient(46% 42% at 84% -6%, rgba(95, 240, 211, 0.16), transparent 70%),
-    radial-gradient(40% 38% at 4% 108%, rgba(139, 124, 246, 0.13), transparent 72%),
+    radial-gradient(46% 42% at 84% -6%, rgba(60, 196, 180, 0.16), transparent 70%),
+    radial-gradient(40% 38% at 4% 108%, rgba(126, 232, 208, 0.13), transparent 72%),
     var(--pop-ink);
 }
 
@@ -31,10 +31,10 @@
 .nx-rail-inner,
 .nx-rail:hover .nx-rail-inner,
 .nx-rail:focus-within .nx-rail-inner {
-  border: 1px solid rgba(95, 240, 211, 0.16);
+  border: 1px solid rgba(60, 196, 180, 0.16);
   border-radius: 28px;
   background:
-    radial-gradient(120% 80% at 50% 0%, rgba(95, 240, 211, 0.09), transparent 62%),
+    radial-gradient(120% 80% at 50% 0%, rgba(60, 196, 180, 0.09), transparent 62%),
     linear-gradient(180deg, rgba(9, 20, 23, 0.95), rgba(5, 12, 14, 0.92));
   box-shadow: var(--pop-shadow);
 }
@@ -43,7 +43,7 @@
   border: 0;
   border-radius: 14px;
   background: linear-gradient(135deg, var(--pop-teal), var(--pop-violet));
-  box-shadow: 0 0 26px -6px rgba(95, 240, 211, 0.6);
+  box-shadow: 0 0 26px -6px rgba(60, 196, 180, 0.6);
 }
 
 .nx-brand .brand-name {
@@ -59,13 +59,13 @@
 
 .nx-rail-link:hover {
   transform: translateX(3px);
-  background: rgba(95, 240, 211, 0.09);
+  background: rgba(60, 196, 180, 0.09);
 }
 
 .nx-rail-link-active,
 .nx-rail-link-active:hover {
-  background: linear-gradient(100deg, rgba(95, 240, 211, 0.2), rgba(139, 124, 246, 0.16));
-  box-shadow: inset 0 0 0 1px rgba(95, 240, 211, 0.28), 0 0 24px -12px rgba(95, 240, 211, 0.5);
+  background: linear-gradient(100deg, rgba(60, 196, 180, 0.2), rgba(126, 232, 208, 0.16));
+  box-shadow: inset 0 0 0 1px rgba(60, 196, 180, 0.28), 0 0 24px -12px rgba(60, 196, 180, 0.5);
 }
 
 /* Section pages: a bold rounded hero, then breathing room. */
@@ -76,11 +76,11 @@
 .section-hero {
   position: relative;
   padding: clamp(22px, 3vw, 34px);
-  border: 1px solid rgba(95, 240, 211, 0.16);
+  border: 1px solid rgba(60, 196, 180, 0.16);
   border-radius: var(--pop-radius);
   background:
-    radial-gradient(90% 130% at 100% 0%, rgba(139, 124, 246, 0.16), transparent 56%),
-    radial-gradient(85% 120% at 0% 0%, rgba(95, 240, 211, 0.15), transparent 58%),
+    radial-gradient(90% 130% at 100% 0%, rgba(126, 232, 208, 0.16), transparent 56%),
+    radial-gradient(85% 120% at 0% 0%, rgba(60, 196, 180, 0.15), transparent 58%),
     linear-gradient(165deg, rgba(11, 25, 28, 0.9), rgba(6, 13, 16, 0.86));
   box-shadow: var(--pop-shadow);
   overflow: hidden;
@@ -94,7 +94,7 @@
   width: 180px;
   height: 180px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, rgba(95, 240, 211, 0.24), rgba(139, 124, 246, 0.14) 55%, transparent 72%);
+  background: radial-gradient(circle at 35% 35%, rgba(60, 196, 180, 0.24), rgba(126, 232, 208, 0.14) 55%, transparent 72%);
   filter: blur(6px);
   pointer-events: none;
 }
@@ -126,9 +126,9 @@
   align-items: center;
   gap: 6px;
   padding: 5px 12px;
-  border: 1px solid rgba(95, 240, 211, 0.24);
+  border: 1px solid rgba(60, 196, 180, 0.24);
   border-radius: 999px;
-  background: rgba(95, 240, 211, 0.08);
+  background: rgba(60, 196, 180, 0.08);
   color: #9bf6e4;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -142,7 +142,7 @@
   border: 1px solid rgba(238, 244, 242, 0.11);
   border-radius: var(--pop-radius);
   background:
-    radial-gradient(120% 100% at 0% 0%, rgba(95, 240, 211, 0.075), transparent 48%),
+    radial-gradient(120% 100% at 0% 0%, rgba(60, 196, 180, 0.075), transparent 48%),
     linear-gradient(170deg, rgba(12, 25, 29, 0.86), rgba(6, 14, 17, 0.78));
   box-shadow: var(--pop-shadow);
   transition: transform 220ms var(--pop-ease), border-color 200ms ease, box-shadow 220ms ease;
@@ -151,8 +151,8 @@
 @media (hover: hover) {
   .panel:hover {
     transform: translateY(-2px);
-    border-color: rgba(95, 240, 211, 0.24);
-    box-shadow: 0 30px 66px -34px rgba(0, 0, 0, 0.95), 0 0 52px -24px rgba(95, 240, 211, 0.4);
+    border-color: rgba(60, 196, 180, 0.24);
+    box-shadow: 0 30px 66px -34px rgba(0, 0, 0, 0.95), 0 0 52px -24px rgba(60, 196, 180, 0.4);
   }
 }
 
@@ -165,9 +165,9 @@
 
 .panel-tag,
 .status-pill {
-  border: 1px solid rgba(95, 240, 211, 0.22);
+  border: 1px solid rgba(60, 196, 180, 0.22);
   border-radius: 999px;
-  background: rgba(95, 240, 211, 0.08);
+  background: rgba(60, 196, 180, 0.08);
   padding: 4px 11px;
   color: #b6f7ec;
   font-weight: 650;
@@ -185,16 +185,16 @@
 
 .button-primary,
 .btn-primary {
-  border: 1px solid rgba(95, 240, 211, 0.5);
+  border: 1px solid rgba(60, 196, 180, 0.5);
   background: linear-gradient(105deg, var(--pop-teal) 0%, #7cebd9 48%, #a79bff 118%);
   color: #04211f;
-  box-shadow: 0 14px 34px -18px rgba(95, 240, 211, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  box-shadow: 0 14px 34px -18px rgba(60, 196, 180, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
 .button-primary:hover:not(:disabled),
 .btn-primary:hover:not(:disabled) {
   transform: translateY(-2px) scale(1.015);
-  box-shadow: 0 18px 40px -16px rgba(95, 240, 211, 0.95), 0 0 0 4px rgba(95, 240, 211, 0.12);
+  box-shadow: 0 18px 40px -16px rgba(60, 196, 180, 0.95), 0 0 0 4px rgba(60, 196, 180, 0.12);
 }
 
 .button-primary:active:not(:disabled),
@@ -213,9 +213,9 @@
 .button-quiet:hover:not(:disabled),
 .btn-secondary:hover:not(:disabled) {
   transform: translateY(-1px);
-  border-color: rgba(139, 124, 246, 0.45);
-  background: rgba(139, 124, 246, 0.14);
-  box-shadow: 0 0 28px -14px rgba(139, 124, 246, 0.75);
+  border-color: rgba(126, 232, 208, 0.45);
+  background: rgba(126, 232, 208, 0.14);
+  box-shadow: 0 0 28px -14px rgba(126, 232, 208, 0.75);
 }
 
 .row-action {
@@ -241,8 +241,8 @@ textarea:focus-visible,
 .field select:focus,
 .field textarea:focus {
   outline: none;
-  border-color: rgba(95, 240, 211, 0.55);
-  box-shadow: 0 0 0 4px rgba(95, 240, 211, 0.13);
+  border-color: rgba(60, 196, 180, 0.55);
+  box-shadow: 0 0 0 4px rgba(60, 196, 180, 0.13);
 }
 
 .empty-state,

@@ -7,25 +7,25 @@ export const LITE_ORB_TINTS: Record<
   { core: string; edge: string; halo: string; violet: string; ring: string }
 > = {
   idle: {
-    core: '#5ff0d3',
-    edge: '#1b7a76',
-    halo: '#5ff0d3',
-    violet: '#8b7cf6',
-    ring: '#5ff0d3',
+    core: '#7ee8d0',
+    edge: '#2aa797',
+    halo: '#3cc4b4',
+    violet: '#2aa797',
+    ring: '#3cc4b4',
   },
   thinking: {
-    core: '#8ff7e6',
+    core: '#9ff2e2',
     edge: '#2f9fa4',
     halo: '#7ff2df',
-    violet: '#8bdcff',
-    ring: '#8fe6ff',
+    violet: '#3cc4b4',
+    ring: '#3cc4b4',
   },
   working: {
-    core: '#a9d8ff',
-    edge: '#4f62b8',
-    halo: '#9b8cf6',
-    violet: '#b7a8ff',
-    ring: '#9fb4ff',
+    core: '#d9f99d',
+    edge: '#2aa797',
+    halo: '#7ee8d0',
+    violet: '#d9f99d',
+    ring: '#3cc4b4',
   },
   error: {
     core: '#f0d29a',
@@ -120,8 +120,8 @@ function LiteOrb({
               strokeWidth="1.2"
               transform="rotate(24 100 100)"
             />
-            <circle cx="100" cy="100" r="62" stroke="#8fe6ff" strokeOpacity="0.22" strokeWidth="1" />
-            <circle cx="100" cy="100" r="48" stroke="#8fe6ff" strokeOpacity="0.16" strokeWidth="1" />
+            <circle cx="100" cy="100" r="62" stroke="#7ee8d0" strokeOpacity="0.22" strokeWidth="1" />
+            <circle cx="100" cy="100" r="48" stroke="#7ee8d0" strokeOpacity="0.16" strokeWidth="1" />
           </g>
           <circle cx="100" cy="100" fill={`url(#${core})`} r="28" />
           <circle cx="100" cy="100" fill="none" r="34" stroke="#9dfff0" strokeOpacity="0.35" strokeWidth="1.2" />

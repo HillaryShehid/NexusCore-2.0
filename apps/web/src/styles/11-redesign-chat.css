@@ -93,8 +93,8 @@
   border-radius: 50%;
   background: radial-gradient(
     ellipse closest-side,
-    rgba(95, 240, 211, 0.16),
-    rgba(139, 124, 246, 0.1) 52%,
+    rgba(60, 196, 180, 0.16),
+    rgba(126, 232, 208, 0.1) 52%,
     transparent 100%
   );
   content: "";
@@ -207,8 +207,8 @@
 }
 
 .nexus-panel-page .nx-new-chat-button:hover {
-  border-color: rgba(95, 240, 211, 0.3);
-  background: rgba(95, 240, 211, 0.07);
+  border-color: rgba(60, 196, 180, 0.3);
+  background: rgba(60, 196, 180, 0.07);
   color: var(--text);
   transform: translateY(-1px);
 }
@@ -239,15 +239,15 @@
 }
 
 .nexus-panel-page .nx-chat-tab[aria-pressed="true"] {
-  border-color: rgba(95, 240, 211, 0.24);
-  background: rgba(95, 240, 211, 0.11);
+  border-color: rgba(60, 196, 180, 0.24);
+  background: rgba(60, 196, 180, 0.11);
   color: var(--teal);
 }
 
 .nexus-panel-page .nx-messages {
   gap: 14px;
   padding: clamp(18px, 3vh, 28px) clamp(16px, 3vw, 32px) 16px;
-  scrollbar-color: rgba(95, 240, 211, 0.22) transparent;
+  scrollbar-color: rgba(60, 196, 180, 0.22) transparent;
 }
 
 .nexus-panel-page .nx-bubble {
@@ -263,9 +263,9 @@
 }
 
 .nexus-panel-page .nx-bubble-user {
-  border-color: rgba(95, 240, 211, 0.24);
+  border-color: rgba(60, 196, 180, 0.24);
   border-bottom-right-radius: 6px;
-  background: rgba(95, 240, 211, 0.1);
+  background: rgba(60, 196, 180, 0.1);
 }
 
 .nexus-panel-page .nx-bubble-assistant {
@@ -276,9 +276,9 @@
   align-self: flex-start;
   max-width: 780px;
   padding: 22px 24px;
-  border: 1px solid rgba(95, 240, 211, 0.16);
+  border: 1px solid rgba(60, 196, 180, 0.16);
   border-radius: 22px;
-  background: rgba(95, 240, 211, 0.055);
+  background: rgba(60, 196, 180, 0.055);
 }
 
 .nexus-panel-page .nx-greeting > p:first-child {
@@ -306,22 +306,22 @@
   gap: 8px;
   margin: 10px 14px 14px;
   padding: 10px;
-  border: 1px solid rgba(95, 240, 211, 0.22);
+  border: 1px solid rgba(60, 196, 180, 0.22);
   border-radius: 22px;
   background: rgba(6, 14, 17, 0.94);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.05),
     0 20px 46px -18px rgba(0, 0, 0, 0.95),
-    0 0 34px -14px rgba(95, 240, 211, 0.3);
+    0 0 34px -14px rgba(60, 196, 180, 0.3);
   transition: border-color 200ms ease, box-shadow 200ms ease;
 }
 
 .nexus-panel-page .nx-composer:focus-within {
-  border-color: rgba(95, 240, 211, 0.42);
+  border-color: rgba(60, 196, 180, 0.42);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.06),
     0 24px 52px -18px rgba(0, 0, 0, 0.95),
-    0 0 44px -12px rgba(95, 240, 211, 0.38);
+    0 0 44px -12px rgba(60, 196, 180, 0.38);
 }
 
 .nexus-panel-page .nx-composer > button {
@@ -340,7 +340,7 @@
 }
 
 .nexus-panel-page .nx-composer > button:hover:not(:disabled) {
-  border-color: rgba(95, 240, 211, 0.32);
+  border-color: rgba(60, 196, 180, 0.32);
   color: var(--text);
   transform: translateY(-1px);
 }
@@ -356,18 +356,18 @@
   background: var(--teal);
   color: #04110f;
   font-weight: 600;
-  box-shadow: 0 12px 26px -12px rgba(95, 240, 211, 0.65);
+  box-shadow: 0 12px 26px -12px rgba(60, 196, 180, 0.65);
 }
 
 .nexus-panel-page .nx-composer > button[type="submit"]:hover:not(:disabled) {
   background: #7df6df;
   color: #04110f;
-  box-shadow: 0 16px 30px -12px rgba(95, 240, 211, 0.72);
+  box-shadow: 0 16px 30px -12px rgba(60, 196, 180, 0.72);
 }
 
 .nexus-panel-page .nx-composer > button[aria-pressed="true"] {
-  border-color: rgba(95, 240, 211, 0.36);
-  background: rgba(95, 240, 211, 0.14);
+  border-color: rgba(60, 196, 180, 0.36);
+  background: rgba(60, 196, 180, 0.14);
   color: var(--teal);
 }
 
@@ -391,7 +391,7 @@
 }
 
 .nexus-panel-page .nx-composer-input:focus {
-  border-color: rgba(95, 240, 211, 0.3);
+  border-color: rgba(60, 196, 180, 0.3);
   background: rgba(255, 255, 255, 0.05);
   box-shadow: none;
 }
@@ -484,7 +484,7 @@
 }
 
 .nx-chat-page .nexus-panel-page:focus-within {
-  border-color: rgba(95, 240, 211, 0.24);
-  box-shadow: 0 0 0 1px rgba(95, 240, 211, 0.06), 0 24px 60px -34px rgba(0, 0, 0, 0.95);
+  border-color: rgba(60, 196, 180, 0.24);
+  box-shadow: 0 0 0 1px rgba(60, 196, 180, 0.06), 0 24px 60px -34px rgba(0, 0, 0, 0.95);
 }
 

@@ -59,8 +59,8 @@
 
 .wb-review-pill.is-approved,
 .wb-review-pill.is-live {
-  border-color: rgba(95, 240, 211, 0.3);
-  background: rgba(95, 240, 211, 0.08);
+  border-color: rgba(60, 196, 180, 0.3);
+  background: rgba(60, 196, 180, 0.08);
   color: #9fded2;
 }
 
@@ -169,7 +169,7 @@
 }
 
 .wb-reject-form textarea:focus {
-  outline: 2px solid rgba(95, 240, 211, 0.35);
+  outline: 2px solid rgba(60, 196, 180, 0.35);
   outline-offset: 1px;
 }
 

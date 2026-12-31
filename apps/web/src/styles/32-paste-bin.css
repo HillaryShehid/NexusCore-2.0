@@ -41,10 +41,10 @@
   flex-direction: column;
   gap: 9px;
   padding: 14px 15px;
-  border: 1px solid rgba(95, 240, 211, 0.16);
+  border: 1px solid rgba(60, 196, 180, 0.16);
   border-radius: 18px;
   background:
-    radial-gradient(120% 140% at 100% 0%, rgba(95, 240, 211, 0.06), transparent 55%),
+    radial-gradient(120% 140% at 100% 0%, rgba(60, 196, 180, 0.06), transparent 55%),
     rgba(12, 26, 30, 0.55);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.12);
   transition:
@@ -53,13 +53,13 @@
 }
 
 .paste-card:hover {
-  border-color: rgba(95, 240, 211, 0.3);
-  box-shadow: 0 12px 32px rgba(95, 240, 211, 0.06);
+  border-color: rgba(60, 196, 180, 0.3);
+  box-shadow: 0 12px 32px rgba(60, 196, 180, 0.06);
 }
 
 .paste-card.is-focused {
-  border-color: rgba(95, 240, 211, 0.48);
-  box-shadow: 0 0 0 1px rgba(95, 240, 211, 0.16), 0 14px 34px rgba(95, 240, 211, 0.08);
+  border-color: rgba(60, 196, 180, 0.48);
+  box-shadow: 0 0 0 1px rgba(60, 196, 180, 0.16), 0 14px 34px rgba(60, 196, 180, 0.08);
 }
 
 .paste-card-head {
@@ -111,9 +111,9 @@
 
 .paste-action {
   padding: 5px 10px;
-  border: 1px solid rgba(95, 240, 211, 0.24);
+  border: 1px solid rgba(60, 196, 180, 0.24);
   border-radius: 999px;
-  background: rgba(95, 240, 211, 0.06);
+  background: rgba(60, 196, 180, 0.06);
   color: #d9fff7;
   font: inherit;
   font-size: var(--nx-text-label);
@@ -125,8 +125,8 @@
 }
 
 .paste-action:hover {
-  border-color: rgba(95, 240, 211, 0.55);
-  background: rgba(95, 240, 211, 0.14);
+  border-color: rgba(60, 196, 180, 0.55);
+  background: rgba(60, 196, 180, 0.14);
 }
 
 .paste-action-delete {
@@ -145,7 +145,7 @@
 .paste-bin-page input:focus-visible,
 .paste-bin-page textarea:focus-visible,
 .nx-paste-open:focus-visible {
-  outline: 2px solid #5ff0d3;
+  outline: 2px solid #2aa797;
   outline-offset: 2px;
 }
 
@@ -167,7 +167,7 @@
 
 .paste-edit-form {
   padding: 10px 11px;
-  border: 1px solid rgba(95, 240, 211, 0.16);
+  border: 1px solid rgba(60, 196, 180, 0.16);
   border-radius: 13px;
   background: rgba(255, 255, 255, 0.025);
 }

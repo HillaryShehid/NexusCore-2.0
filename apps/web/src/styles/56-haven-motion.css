@@ -1,0 +1,265 @@
+/* ==========================================================================
+   56 — Haven motion
+   Chosen, short feedback. One entrance per view, stagger on groups, press
+   scale, hover only on real pointers. No decorative loops. Reduced motion
+   turns it all off.
+   ========================================================================== */
+
+/* Stop the old stacked loops and drift effects. */
+.nx-lively .nx-app::before,
+.nx-lively .nx-app .nx-bento-head.nx-hero,
+.nx-lively .nx-app .nx-hero .nx-overview-core-stage::before,
+.nx-lively .nx-app .nx-hero .nx-page-title,
+.nx-lively .nx-app .nx-hero .nx-page-name,
+.nx-lively .nx-app .nx-ask-icon,
+.nx-lively .nx-app .nx-rail-glow,
+.nx-lively .nx-landing .nx-landing-hero::before,
+.nx-landing-scroll-cue,
+.nx-landing-dot,
+.nx-dock-halo,
+.nx-dock-ring,
+.nx-dock-nucleus,
+.nx-dock-particle,
+.nx-orb-rings span,
+.nx-orb-core,
+.nx-core-orb-body,
+.core-orb-body,
+.core-orb-ring,
+.core-orb-particle,
+.core-orb-nucleus,
+.haven-live-dot,
+.haven-orb-dot,
+.nx-route-loading-hero::after,
+.wb-shimmer,
+.auth-boot-line {
+  animation: none !important;
+}
+
+.nx-app ::view-transition-old(nx-page),
+.nx-app ::view-transition-new(nx-page) {
+  animation-duration: 200ms !important;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+/* One calm entrance: scale 0.97 + opacity 0 -> settled. */
+@keyframes nx-hv-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes nx-hv-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes nx-hv-shake {
+  0% { transform: translateX(0); }
+  16% { transform: translateX(-10px); }
+  33% { transform: translateX(10px); }
+  50% { transform: translateX(-6px); }
+  66% { transform: translateX(6px); }
+  83% { transform: translateX(-3px); }
+  100% { transform: translateX(0); }
+}
+
+@keyframes nx-hv-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Entrance for main surfaces. Short, once, and staggered in small groups. */
+.nx-app .nx-bento-head,
+.nx-app .section-page .section-hero,
+.nx-app .section-page .stat-row,
+.nx-app .section-page .threads-grid,
+.nx-app .section-page > .panel,
+.nx-app .section-page > section.panel,
+.nx-app .nx-recent-panel,
+.nx-app .nx-more-panels,
+.nx-app .nx-bento > .nx-tile,
+.nx-app .haven-home > *,
+.nx-app .nx-chat-hero,
+.nx-app .nx-chat-page .nexus-panel-page,
+.nx-app .auth-panel,
+.nx-app .nx-tour-card,
+.nx-app .nx-palette,
+.nx-app .nx-account-menu,
+.nx-app .nx-sheet {
+  animation: nx-hv-rise 240ms cubic-bezier(0.16, 1, 0.3, 1) both !important;
+}
+
+.nx-app .nx-bento > .nx-tile:nth-child(1),
+.nx-app .haven-home > *:nth-child(1),
+.nx-app .section-page > *:nth-child(1) { animation-delay: 0ms !important; }
+.nx-app .nx-bento > .nx-tile:nth-child(2),
+.nx-app .haven-home > *:nth-child(2),
+.nx-app .section-page > *:nth-child(2) { animation-delay: 30ms !important; }
+.nx-app .nx-bento > .nx-tile:nth-child(3),
+.nx-app .haven-home > *:nth-child(3),
+.nx-app .section-page > *:nth-child(3) { animation-delay: 60ms !important; }
+.nx-app .nx-bento > .nx-tile:nth-child(4),
+.nx-app .haven-home > *:nth-child(4),
+.nx-app .section-page > *:nth-child(4) { animation-delay: 90ms !important; }
+.nx-app .nx-bento > .nx-tile:nth-child(5),
+.nx-app .haven-home > *:nth-child(5),
+.nx-app .section-page > *:nth-child(5) { animation-delay: 120ms !important; }
+.nx-app .nx-bento > .nx-tile:nth-child(6),
+.nx-app .haven-home > *:nth-child(6),
+.nx-app .section-page > *:nth-child(n + 6) { animation-delay: 150ms !important; }
+.nx-app .nx-bento > .nx-tile:nth-child(n + 7) { animation-delay: 150ms !important; }
+
+/* Landing: hero copy and orb fade in, chapters arrive when they mount. */
+.nx-landing .nx-landing-hero-copy > * {
+  animation: nx-hv-rise 280ms cubic-bezier(0.16, 1, 0.3, 1) both !important;
+  animation-delay: 0ms !important;
+}
+
+.nx-landing .nx-landing-hero-copy > *:nth-child(2) { animation-delay: 40ms !important; }
+.nx-landing .nx-landing-hero-copy > *:nth-child(3) { animation-delay: 80ms !important; }
+.nx-landing .nx-landing-hero-copy > *:nth-child(4) { animation-delay: 120ms !important; }
+.nx-landing .nx-landing-hero-copy > *:nth-child(n + 5) { animation-delay: 160ms !important; }
+
+.nx-landing .nx-landing-orb {
+  animation: nx-hv-fade 360ms ease-out both;
+}
+
+.nx-landing .nx-landing-chapter:nth-of-type(odd) .nx-landing-card {
+  animation: nx-hv-rise 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.nx-landing .nx-landing-chapter:nth-of-type(even) .nx-landing-visual {
+  animation: nx-hv-rise 260ms cubic-bezier(0.16, 1, 0.3, 1) 40ms both;
+}
+
+/* Press feedback on every control: 150ms ease-out to 0.97. */
+.nx-app button:active:not(:disabled),
+.nx-app .button:active:not(:disabled),
+.nx-app .nx-btn:active:not(:disabled),
+.nx-app .nx-mode-chip:active,
+.nx-app .nx-page-chip:active,
+.nx-app .nx-tab:active,
+.nx-app .nx-rail-link:active,
+.nx-app .nx-landing-button:active,
+.nx-landing .nx-landing-button:active,
+.nx-landing .nx-landing-nav a:active,
+.nx-tour-btn:active:not(:disabled) {
+  transform: scale(0.97) !important;
+  transition: transform 150ms ease-out !important;
+}
+
+/* Hover only where a real pointer exists. */
+@media (hover: hover) {
+  .nx-app .button:hover:not(:disabled),
+  .nx-app .btn:hover:not(:disabled),
+  .nx-app .nx-btn:hover:not(:disabled),
+  .nx-app .haven-pill:hover,
+  .nx-app .haven-chip:hover,
+  .nx-app .nx-mode-chip:hover,
+  .nx-app .row-action:hover:not(:disabled),
+  .nx-app .nx-core-reset:hover {
+    border-color: rgba(126, 232, 208, 0.34) !important;
+    background: rgba(255, 255, 255, 0.09) !important;
+    color: var(--hv-text-strong) !important;
+  }
+
+  .nx-app .button-primary:hover:not(:disabled),
+  .nx-app .button[type='submit']:hover:not(:disabled),
+  .nx-app .nx-btn-primary:hover:not(:disabled),
+  .nx-app .auth-submit:hover:not(:disabled) {
+    background: linear-gradient(135deg, #31b3a1 0%, #46cdbd 58%, #8ef0d8 100%) !important;
+    color: #10201c !important;
+  }
+
+  .nx-app .nx-tile:hover,
+  .nx-app .panel:hover,
+  .nx-app .stat-card:hover,
+  .nx-app .nx-bento > .nx-tile:hover {
+    border-color: rgba(126, 232, 208, 0.26) !important;
+    transform: translateY(-2px) !important;
+  }
+
+  .nx-app .nx-rail-link:hover {
+    border-color: rgba(255, 255, 255, 0.1) !important;
+    background: rgba(255, 255, 255, 0.06) !important;
+    color: var(--hv-text-strong) !important;
+  }
+
+  .nx-app .nx-rail-link-active:hover {
+    border-color: rgba(126, 232, 208, 0.3) !important;
+    background: linear-gradient(135deg, rgba(42, 167, 151, 0.4), rgba(126, 232, 208, 0.18)) !important;
+    color: #f0fff9 !important;
+  }
+
+  .nx-app .thread-row:hover {
+    transform: translateY(-1px) !important;
+  }
+
+  .nx-app .nx-dock:hover,
+  .nx-tour-btn:hover:not(:disabled) {
+    border-color: rgba(126, 232, 208, 0.34) !important;
+  }
+
+  .nx-landing .nx-landing-button:hover {
+    transform: translateY(-1px) !important;
+  }
+
+  .nx-landing .nx-landing-button:active,
+  .nx-tour-btn:active:not(:disabled) {
+    transform: scale(0.97) !important;
+  }
+}
+
+/* Errors shake once. */
+.nx-app .auth-error,
+.nx-app .error-banner,
+.nx-app .form-note-error {
+  animation: nx-hv-shake 360ms ease-in-out both !important;
+}
+
+/* Menu / account popover scale in. */
+.nx-app .nx-account-menu,
+.nx-app .nx-palette,
+.nx-app .nx-sheet {
+  animation-name: nx-hv-pop !important;
+  animation-duration: 180ms !important;
+}
+
+/* Lite mode keeps motion but skips every blur and heavy effect. */
+html[data-lite='true'] .nx-app *,
+html[data-lite='true'] .nx-app *::before,
+html[data-lite='true'] .nx-app *::after {
+  scroll-behavior: auto !important;
+}
+
+/* Respect the system setting. */
+@media (prefers-reduced-motion: reduce) {
+  html:focus-within {
+    scroll-behavior: auto !important;
+  }
+
+  body *,
+  body *::before,
+  body *::after {
+    animation-duration: 0.001ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

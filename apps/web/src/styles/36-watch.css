@@ -51,9 +51,9 @@
 .owner-watch-tag {
   flex: 0 0 auto;
   padding: 2px 8px;
-  border: 1px solid rgba(95, 240, 211, 0.26);
+  border: 1px solid rgba(60, 196, 180, 0.26);
   border-radius: 999px;
-  background: rgba(95, 240, 211, 0.06);
+  background: rgba(60, 196, 180, 0.06);
   color: #9fded2;
   font-family: var(--mono);
   font-size: var(--nx-text-label);
@@ -184,8 +184,8 @@
 }
 
 .owner-watch-switch-on {
-  border-color: rgba(95, 240, 211, 0.36);
-  background: rgba(95, 240, 211, 0.12);
+  border-color: rgba(60, 196, 180, 0.36);
+  background: rgba(60, 196, 180, 0.12);
   color: #d9f7f1;
 }
 
@@ -197,15 +197,15 @@
 
 .owner-watch-add {
   width: 100%;
-  border: 1px solid rgba(95, 240, 211, 0.34);
-  background: rgba(95, 240, 211, 0.12);
+  border: 1px solid rgba(60, 196, 180, 0.34);
+  background: rgba(60, 196, 180, 0.12);
   color: #d9f7f1;
 }
 
 .owner-watch-switch:hover:not(:disabled),
 .owner-watch-add:hover:not(:disabled) {
-  border-color: rgba(95, 240, 211, 0.55);
-  background: rgba(95, 240, 211, 0.18);
+  border-color: rgba(60, 196, 180, 0.55);
+  background: rgba(60, 196, 180, 0.18);
 }
 
 .owner-watch-remove:hover:not(:disabled) {
@@ -269,7 +269,7 @@
 
 .owner-watch-field input:focus,
 .owner-watch-field select:focus {
-  outline: 2px solid rgba(95, 240, 211, 0.35);
+  outline: 2px solid rgba(60, 196, 180, 0.35);
   outline-offset: 1px;
 }
 

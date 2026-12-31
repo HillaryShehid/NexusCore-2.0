@@ -186,7 +186,7 @@
   display: block;
   width: 13px;
   height: 13px;
-  border: 1px solid #5ff0d3;
+  border: 1px solid #2aa797;
   border-radius: 50%;
   content: "";
 }
@@ -207,7 +207,7 @@
   height: 5px;
   border: 0;
   background: #e4fff9;
-  box-shadow: 0 0 9px #5ff0d3;
+  box-shadow: 0 0 9px #2aa797;
 }
 
 .brand-text {
@@ -524,7 +524,7 @@
   width: 56px;
   height: 56px;
   border-radius: 50%;
-  background: radial-gradient(circle at 36% 32%, #eafffa, #5ff0d3 34%, #1b7a76 66%, #0a1a1e 100%);
+  background: radial-gradient(circle at 36% 32%, #eafffa, #2aa797 34%, #1b7a76 66%, #0a1a1e 100%);
   box-shadow: 0 0 28px rgb(95 240 211 / 50%), 0 0 80px rgb(95 240 211 / 18%);
   transform: translate(-50%, -50%);
 }

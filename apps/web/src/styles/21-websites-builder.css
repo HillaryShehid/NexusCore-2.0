@@ -5,8 +5,8 @@
    ======================================================================= */
 
 .nx-app .wb-page .wb-prompt-panel .panel-tag {
-  border-color: rgba(95, 240, 211, 0.26);
-  background: rgba(95, 240, 211, 0.07);
+  border-color: rgba(60, 196, 180, 0.26);
+  background: rgba(60, 196, 180, 0.07);
   color: #b9f7eb;
 }
 
@@ -47,15 +47,15 @@
 }
 
 .nx-app .wb-page .wb-preset:hover {
-  border-color: rgba(95, 240, 211, 0.3);
+  border-color: rgba(60, 196, 180, 0.3);
   color: var(--text);
 }
 
 .nx-app .wb-page .wb-preset[aria-pressed='true'] {
-  border-color: rgba(95, 240, 211, 0.46);
-  background: rgba(95, 240, 211, 0.11);
+  border-color: rgba(60, 196, 180, 0.46);
+  background: rgba(60, 196, 180, 0.11);
   color: #e2fdf7;
-  box-shadow: 0 0 0 1px rgba(95, 240, 211, 0.07);
+  box-shadow: 0 0 0 1px rgba(60, 196, 180, 0.07);
 }
 
 .nx-app .wb-page .wb-prompt-field {
@@ -89,10 +89,10 @@
 }
 
 .nx-app .wb-page .wb-prompt-field textarea:focus-visible {
-  border-color: rgba(95, 240, 211, 0.42);
-  outline: 2px solid rgba(95, 240, 211, 0.3);
+  border-color: rgba(60, 196, 180, 0.42);
+  outline: 2px solid rgba(60, 196, 180, 0.3);
   outline-offset: 1px;
-  box-shadow: 0 0 0 4px rgba(95, 240, 211, 0.07);
+  box-shadow: 0 0 0 4px rgba(60, 196, 180, 0.07);
 }
 
 .nx-app .wb-page .wb-prompt-foot {
@@ -140,7 +140,7 @@
 }
 
 .nx-app .wb-page .wb-btn:hover:not(:disabled) {
-  border-color: rgba(95, 240, 211, 0.28);
+  border-color: rgba(60, 196, 180, 0.28);
   background: rgba(255, 255, 255, 0.045);
   color: var(--text);
 }
@@ -149,7 +149,7 @@
 .nx-app .wb-page .wb-preset:focus-visible,
 .nx-app .wb-page .wb-segment-button:focus-visible,
 .nx-app .wb-page .wb-block:focus-visible {
-  outline: 2px solid rgba(95, 240, 211, 0.42);
+  outline: 2px solid rgba(60, 196, 180, 0.42);
   outline-offset: 2px;
 }
 
@@ -159,13 +159,13 @@
 }
 
 .nx-app .wb-page .wb-btn-primary {
-  border-color: rgba(95, 240, 211, 0.45);
-  background: #5ff0d3;
+  border-color: rgba(60, 196, 180, 0.45);
+  background: #2aa797;
   color: #04110e;
 }
 
 .nx-app .wb-page .wb-btn-primary:hover:not(:disabled) {
-  border-color: rgba(95, 240, 211, 0.65);
+  border-color: rgba(60, 196, 180, 0.65);
   background: #7cf5df;
   color: #04110e;
 }
@@ -198,9 +198,9 @@
 .nx-app .wb-page .wb-notice {
   margin-top: 14px;
   padding: 10px 13px;
-  border: 1px solid rgba(95, 240, 211, 0.18);
+  border: 1px solid rgba(60, 196, 180, 0.18);
   border-radius: 12px;
-  background: rgba(95, 240, 211, 0.055);
+  background: rgba(60, 196, 180, 0.055);
   color: var(--text-2);
   font-size: var(--nx-text-label);
   line-height: 1.55;
@@ -278,7 +278,7 @@
 }
 
 .nx-app .wb-page .wb-segment-button[aria-pressed='true'] {
-  background: rgba(95, 240, 211, 0.13);
+  background: rgba(60, 196, 180, 0.13);
   color: #dffdf6;
 }
 
@@ -317,8 +317,8 @@
 }
 
 .nx-app .wb-page .wb-section-select select:focus-visible {
-  border-color: rgba(95, 240, 211, 0.42);
-  outline: 2px solid rgba(95, 240, 211, 0.3);
+  border-color: rgba(60, 196, 180, 0.42);
+  outline: 2px solid rgba(60, 196, 180, 0.3);
   outline-offset: 1px;
 }
 
@@ -391,9 +391,9 @@
 
 .nx-app .wb-page .wb-published-row {
   padding: 12px 14px;
-  border: 1px solid rgba(95, 240, 211, 0.18);
+  border: 1px solid rgba(60, 196, 180, 0.18);
   border-radius: 14px;
-  background: rgba(95, 240, 211, 0.045);
+  background: rgba(60, 196, 180, 0.045);
 }
 
 .nx-app .wb-page .wb-published-copy {
@@ -415,7 +415,7 @@
   font-size: var(--nx-text-label);
   line-height: 1.45;
   text-decoration: underline;
-  text-decoration-color: rgba(95, 240, 211, 0.35);
+  text-decoration-color: rgba(60, 196, 180, 0.35);
   text-underline-offset: 3px;
   overflow-wrap: anywhere;
 }
@@ -439,7 +439,7 @@
 .nx-app .wb-page .wb-published-domain a {
   color: var(--text-2);
   text-decoration: underline;
-  text-decoration-color: rgba(95, 240, 211, 0.3);
+  text-decoration-color: rgba(60, 196, 180, 0.3);
   text-underline-offset: 3px;
 }
 
@@ -504,8 +504,8 @@
 
 .nx-app .wb-page .wb-worker-input-row input:focus-visible,
 .nx-app .wb-page .wb-domain-form input:focus-visible {
-  border-color: rgba(95, 240, 211, 0.42);
-  outline: 2px solid rgba(95, 240, 211, 0.3);
+  border-color: rgba(60, 196, 180, 0.42);
+  outline: 2px solid rgba(60, 196, 180, 0.3);
   outline-offset: 1px;
 }
 
@@ -527,9 +527,9 @@
   flex-direction: column;
   gap: 10px;
   padding: 12px 14px;
-  border: 1px solid rgba(95, 240, 211, 0.18);
+  border: 1px solid rgba(60, 196, 180, 0.18);
   border-radius: 14px;
-  background: rgba(95, 240, 211, 0.035);
+  background: rgba(60, 196, 180, 0.035);
 }
 
 .nx-app .wb-page .wb-domain-head {
@@ -581,8 +581,8 @@
 }
 
 .nx-app .wb-page .wb-domain-card.is-live {
-  border-color: rgba(95, 240, 211, 0.28);
-  background: rgba(95, 240, 211, 0.05);
+  border-color: rgba(60, 196, 180, 0.28);
+  background: rgba(60, 196, 180, 0.05);
 }
 
 .nx-app .wb-page .wb-domain-card.is-failed {
@@ -622,8 +622,8 @@
 }
 
 .nx-app .wb-page .wb-domain-pill.is-live {
-  border-color: rgba(95, 240, 211, 0.3);
-  background: rgba(95, 240, 211, 0.08);
+  border-color: rgba(60, 196, 180, 0.3);
+  background: rgba(60, 196, 180, 0.08);
   color: var(--teal);
 }
 
@@ -730,7 +730,7 @@
   font-size: var(--nx-text-label);
   line-height: 1.4;
   text-decoration: underline;
-  text-decoration-color: rgba(95, 240, 211, 0.35);
+  text-decoration-color: rgba(60, 196, 180, 0.35);
   text-underline-offset: 3px;
   overflow-wrap: anywhere;
 }
@@ -805,8 +805,8 @@
 }
 
 .nx-app .wb-page .wb-block[aria-pressed='true'] {
-  border-color: rgba(95, 240, 211, 0.3);
-  background: rgba(95, 240, 211, 0.075);
+  border-color: rgba(60, 196, 180, 0.3);
+  background: rgba(60, 196, 180, 0.075);
   color: var(--text);
 }
 
@@ -847,8 +847,8 @@
 }
 
 .nx-app .wb-page .wb-block-editor textarea:focus-visible {
-  border-color: rgba(95, 240, 211, 0.42);
-  outline: 2px solid rgba(95, 240, 211, 0.3);
+  border-color: rgba(60, 196, 180, 0.42);
+  outline: 2px solid rgba(60, 196, 180, 0.3);
   outline-offset: 1px;
 }
 
@@ -909,7 +909,7 @@
   background: linear-gradient(
     90deg,
     rgba(255, 255, 255, 0.04),
-    rgba(95, 240, 211, 0.1),
+    rgba(60, 196, 180, 0.1),
     rgba(255, 255, 255, 0.04)
   );
   background-size: 200% 100%;
@@ -950,9 +950,9 @@
   margin: 0;
   padding: 12px 14px;
   border: 1px solid var(--nx-border-soft);
-  border-left: 3px solid rgba(139, 124, 246, 0.55);
+  border-left: 3px solid rgba(126, 232, 208, 0.55);
   border-radius: 14px;
-  background: rgba(139, 124, 246, 0.06);
+  background: rgba(126, 232, 208, 0.06);
   color: var(--text-2);
   font-size: var(--nx-text-label);
   line-height: 1.55;
@@ -978,12 +978,12 @@
 }
 
 .nx-app .wb-page .wb-site-card:hover {
-  border-color: rgba(95, 240, 211, 0.2);
+  border-color: rgba(60, 196, 180, 0.2);
 }
 
 .nx-app .wb-page .wb-site-card.is-active {
-  border-color: rgba(95, 240, 211, 0.36);
-  background: rgba(95, 240, 211, 0.04);
+  border-color: rgba(60, 196, 180, 0.36);
+  background: rgba(60, 196, 180, 0.04);
 }
 
 .nx-app .wb-page .wb-site-card.is-failed {
@@ -999,7 +999,7 @@
   border: 1px solid var(--line-soft);
   border-radius: 12px;
   overflow: hidden;
-  background: linear-gradient(135deg, rgba(95, 240, 211, 0.13), rgba(11, 21, 25, 0.92) 60%);
+  background: linear-gradient(135deg, rgba(60, 196, 180, 0.13), rgba(11, 21, 25, 0.92) 60%);
 }
 
 .nx-app .wb-page .wb-thumb[data-tone='clay'] {
@@ -1024,7 +1024,7 @@
 .nx-app .wb-page .wb-thumb-hero {
   flex: 1;
   border-radius: 8px;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.22), rgba(95, 240, 211, 0.12));
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.22), rgba(60, 196, 180, 0.12));
 }
 
 .nx-app .wb-page .wb-thumb-cols {
@@ -1089,8 +1089,8 @@
 }
 
 .nx-app .wb-page .wb-pill.is-published {
-  border-color: rgba(95, 240, 211, 0.28);
-  background: rgba(95, 240, 211, 0.07);
+  border-color: rgba(60, 196, 180, 0.28);
+  background: rgba(60, 196, 180, 0.07);
   color: var(--teal);
 }
 
@@ -1189,17 +1189,17 @@
 }
 
 .nx-app .wb-page .wb-followup input:focus-visible {
-  border-color: rgba(95, 240, 211, 0.42);
-  outline: 2px solid rgba(95, 240, 211, 0.3);
+  border-color: rgba(60, 196, 180, 0.42);
+  outline: 2px solid rgba(60, 196, 180, 0.3);
   outline-offset: 1px;
 }
 
 .nx-app .wb-page .wb-check {
   margin-top: 12px;
   padding: 12px 14px;
-  border: 1px solid rgba(95, 240, 211, 0.22);
+  border: 1px solid rgba(60, 196, 180, 0.22);
   border-radius: 14px;
-  background: rgba(95, 240, 211, 0.045);
+  background: rgba(60, 196, 180, 0.045);
 }
 
 .nx-app .wb-page .wb-check.is-failed {
@@ -1259,7 +1259,7 @@
 }
 
 .nx-app .wb-page .wb-check li.is-ok > span {
-  background: rgba(95, 240, 211, 0.14);
+  background: rgba(60, 196, 180, 0.14);
   color: var(--teal);
 }
 
@@ -1359,7 +1359,7 @@
     width: auto;
     max-height: min(78vh, 680px);
     border-radius: 22px;
-    border-color: rgba(95, 240, 211, 0.18);
+    border-color: rgba(60, 196, 180, 0.18);
     background: var(--nx-surface-strong);
     box-shadow: var(--shadow-raised);
     opacity: 0;
@@ -1511,8 +1511,8 @@
 }
 
 .nx-app .wb-page .wb-vibe[aria-pressed='true'] {
-  border-color: rgba(95, 240, 211, 0.52);
-  background: rgba(95, 240, 211, 0.14);
+  border-color: rgba(60, 196, 180, 0.52);
+  background: rgba(60, 196, 180, 0.14);
   color: #e9fffb;
 }
 
@@ -1561,37 +1561,37 @@
 }
 
 .nx-app .wb-page .wb-build-steps li.is-active {
-  border-color: rgba(95, 240, 211, 0.34);
-  background: rgba(95, 240, 211, 0.07);
+  border-color: rgba(60, 196, 180, 0.34);
+  background: rgba(60, 196, 180, 0.07);
   color: #d9fbf4;
 }
 
 .nx-app .wb-page .wb-build-steps li.is-active > span {
-  background: rgba(95, 240, 211, 0.18);
+  background: rgba(60, 196, 180, 0.18);
   color: var(--teal);
 }
 
 .nx-app .wb-page .wb-build-steps li.is-done {
-  border-color: rgba(95, 240, 211, 0.2);
+  border-color: rgba(60, 196, 180, 0.2);
   color: var(--text-2);
 }
 
 .nx-app .wb-page .wb-build-steps li.is-done > span {
-  background: rgba(95, 240, 211, 0.14);
+  background: rgba(60, 196, 180, 0.14);
   color: var(--teal);
 }
 
 .nx-app .wb-page .wb-review {
   margin-top: 2px;
   padding: 12px 14px;
-  border: 1px solid rgba(95, 240, 211, 0.22);
+  border: 1px solid rgba(60, 196, 180, 0.22);
   border-radius: 14px;
-  background: rgba(95, 240, 211, 0.045);
+  background: rgba(60, 196, 180, 0.045);
 }
 
 .nx-app .wb-page .wb-review.is-polished {
-  border-color: rgba(95, 240, 211, 0.34);
-  background: rgba(95, 240, 211, 0.065);
+  border-color: rgba(60, 196, 180, 0.34);
+  background: rgba(60, 196, 180, 0.065);
 }
 
 .nx-app .wb-page .wb-review p {
@@ -1612,7 +1612,7 @@
 }
 
 .nx-app .wb-page .wb-review summary:focus-visible {
-  outline: 2px solid rgba(95, 240, 211, 0.42);
+  outline: 2px solid rgba(60, 196, 180, 0.42);
   outline-offset: 2px;
 }
 
@@ -1632,9 +1632,9 @@
   flex-direction: column;
   gap: 10px;
   padding: 12px 14px;
-  border: 1px solid rgba(95, 240, 211, 0.18);
+  border: 1px solid rgba(60, 196, 180, 0.18);
   border-radius: 14px;
-  background: rgba(95, 240, 211, 0.035);
+  background: rgba(60, 196, 180, 0.035);
 }
 
 .nx-app .wb-page .wb-watch-head {
@@ -1658,9 +1658,9 @@
   place-items: center;
   width: 34px;
   height: 34px;
-  border: 1px solid rgba(95, 240, 211, 0.28);
+  border: 1px solid rgba(60, 196, 180, 0.28);
   border-radius: 12px;
-  background: rgba(95, 240, 211, 0.08);
+  background: rgba(60, 196, 180, 0.08);
   color: var(--teal);
 }
 
@@ -1727,8 +1727,8 @@
 
 .nx-app .wb-page .wb-watch-form input:focus-visible,
 .nx-app .wb-page .wb-watch-edit input:focus-visible {
-  border-color: rgba(95, 240, 211, 0.42);
-  outline: 2px solid rgba(95, 240, 211, 0.3);
+  border-color: rgba(60, 196, 180, 0.42);
+  outline: 2px solid rgba(60, 196, 180, 0.3);
   outline-offset: 1px;
 }
 
@@ -1881,9 +1881,9 @@
 
 .nx-app .wb-page .wb-watch-history-pill {
   padding: 2px 7px;
-  border: 1px solid rgba(95, 240, 211, 0.28);
+  border: 1px solid rgba(60, 196, 180, 0.28);
   border-radius: 999px;
-  background: rgba(95, 240, 211, 0.07);
+  background: rgba(60, 196, 180, 0.07);
   color: var(--teal);
   font-size: var(--nx-text-label);
   font-weight: 600;
@@ -1981,8 +1981,8 @@
 
 .nx-app .wb-page .wb-model-option.is-active,
 .nx-app .wb-page .wb-model-option[aria-pressed='true'] {
-  border-color: rgba(95, 240, 211, 0.46);
-  background: rgba(95, 240, 211, 0.11);
+  border-color: rgba(60, 196, 180, 0.46);
+  background: rgba(60, 196, 180, 0.11);
   color: #e2fdf7;
 }
 
@@ -1995,8 +1995,8 @@
 }
 
 .nx-app .wb-page .wb-legal.is-ready {
-  border-color: rgba(95, 240, 211, 0.22);
-  background: rgba(95, 240, 211, 0.045);
+  border-color: rgba(60, 196, 180, 0.22);
+  background: rgba(60, 196, 180, 0.045);
 }
 
 .nx-app .wb-page .wb-legal .wb-check-head h3 {
@@ -2058,7 +2058,7 @@
 }
 
 .nx-app .wb-page .wb-legal-list li.is-ok > span {
-  background: rgba(95, 240, 211, 0.14);
+  background: rgba(60, 196, 180, 0.14);
   color: var(--teal);
 }
 
@@ -2124,7 +2124,7 @@
 }
 
 .nx-app .wb-page .wb-legal-list summary:focus-visible {
-  outline: 2px solid rgba(95, 240, 211, 0.4);
+  outline: 2px solid rgba(60, 196, 180, 0.4);
   outline-offset: 2px;
   border-radius: 4px;
 }

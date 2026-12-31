@@ -80,7 +80,7 @@
   color: #04110f;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 12px 28px -12px rgba(95, 240, 211, 0.55);
+    0 12px 28px -12px rgba(60, 196, 180, 0.55);
 }
 
 .nx-app .button-primary::after {
@@ -92,7 +92,7 @@
   background-image: none;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.32),
-    0 16px 32px -12px rgba(95, 240, 211, 0.62);
+    0 16px 32px -12px rgba(60, 196, 180, 0.62);
   filter: none;
   transform: translateY(-2px);
 }
@@ -116,7 +116,7 @@
 }
 
 .nx-app .stat-card:hover {
-  border-color: rgba(95, 240, 211, 0.2);
+  border-color: rgba(60, 196, 180, 0.2);
   background: var(--nx-surface);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.07),
@@ -134,7 +134,7 @@
 }
 
 .nx-brand .brand-mark {
-  background: rgba(95, 240, 211, 0.06);
+  background: rgba(60, 196, 180, 0.06);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
@@ -157,7 +157,7 @@
   border-radius: 12px;
   background: var(--teal);
   color: #04110f;
-  box-shadow: 0 12px 28px -12px rgba(95, 240, 211, 0.55);
+  box-shadow: 0 12px 28px -12px rgba(60, 196, 180, 0.55);
 }
 
 /* ---- consolidated page frame ---- */

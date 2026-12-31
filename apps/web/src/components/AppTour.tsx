@@ -180,10 +180,8 @@ function cardPlacement(rect: DOMRect | null) {
   return { left, width, top, transform: 'none' }
 }
 
-const PRIMARY_BUTTON =
-  'rounded-xl border border-teal/25 bg-teal/15 px-4 py-2 text-xs font-medium text-teal transition hover:bg-teal/20'
-const SECONDARY_BUTTON =
-  'rounded-xl border border-line bg-ink/60 px-4 py-2 text-xs font-medium text-slate-300 transition hover:border-teal/25 disabled:opacity-40'
+const PRIMARY_BUTTON = 'nx-tour-btn nx-tour-btn-primary'
+const SECONDARY_BUTTON = 'nx-tour-btn'
 
 export function TourProvider({
   children,
@@ -453,11 +451,11 @@ export function TourProvider({
   void viewportTick
 
   const panel = (
-    <div className="pointer-events-none fixed inset-0 z-[70]" aria-live="polite">
+    <div className="nx-tour-backdrop" aria-live="polite">
       {rect ? (
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed rounded-xl border border-teal/70 shadow-[0_0_0_9999px_rgba(6,9,11,0.76)] transition-[top,left,width,height] duration-200 motion-reduce:transition-none"
+          className="nx-tour-spot"
           style={{
             top: rect.top - 7,
             left: rect.left - 7,
@@ -466,13 +464,13 @@ export function TourProvider({
           }}
         />
       ) : (
-        <div className="pointer-events-none fixed inset-0 bg-ink/75" aria-hidden="true" />
+        <div className="nx-tour-scrim" aria-hidden="true" />
       )}
 
       <div
         aria-labelledby="tour-title"
         aria-modal="false"
-        className="pointer-events-auto fixed rounded-2xl border border-line bg-card px-5 py-4 shadow-2xl outline-none"
+        className="nx-tour-card"
         ref={cardRef}
         role="dialog"
         style={placement}
@@ -481,17 +479,17 @@ export function TourProvider({
         <div ref={cardInnerRef}>
         {mode === 'welcome' ? (
           <>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-teal/80">
+            <p className="nx-tour-kicker">
               Nexus / quick tour
             </p>
-            <h2 className="mt-2 text-sm font-medium text-slate-100" id="tour-title">
+            <h2 id="tour-title">
               Welcome to Nexus.
             </h2>
-            <p className="mt-1 text-xs leading-relaxed text-slate-400">
+            <p>
               I can show you around the real screens in {TOUR_STEPS.length} quick
               stops. It takes less than a minute.
             </p>
-            <div className="mt-4 flex flex-wrap items-center gap-2">
+            <div className="nx-tour-actions">
               <button className={PRIMARY_BUTTON} onClick={startTour} type="button">
                 Start tour
               </button>
@@ -506,16 +504,16 @@ export function TourProvider({
           </>
         ) : (
           <>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-teal/80">
+            <p className="nx-tour-kicker">
               Step {step} of {TOUR_STEPS.length}
             </p>
-            <h2 className="mt-2 text-sm font-medium text-slate-100" id="tour-title">
+            <h2 id="tour-title">
               {currentStep.title}
             </h2>
-            <p className="mt-1 text-xs leading-relaxed text-slate-400">
+            <p>
               {currentStep.body(isAdmin)}
             </p>
-            <div className="mt-4 flex flex-wrap items-center gap-2">
+            <div className="nx-tour-actions">
               <button
                 className={SECONDARY_BUTTON}
                 disabled={step <= 1}
@@ -528,7 +526,7 @@ export function TourProvider({
                 {step >= TOUR_STEPS.length ? 'Finish' : 'Next'}
               </button>
               <button
-                className="ml-auto rounded-lg px-2 py-1 text-[11px] text-slate-500 underline decoration-slate-600 underline-offset-2 transition hover:text-slate-300"
+                className="nx-tour-skip"
                 onClick={skip}
                 type="button"
               >

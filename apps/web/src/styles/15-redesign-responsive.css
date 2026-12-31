@@ -142,7 +142,7 @@
   }
 
   .nx-tab-active {
-    background: rgba(95, 240, 211, 0.08);
+    background: rgba(60, 196, 180, 0.08);
     color: var(--teal);
   }
 
@@ -591,9 +591,9 @@ body.nx-keyboard-open .nexus-panel-page .nx-messages {
 
   .nx-app::before {
     background:
-      radial-gradient(52% 40% at 88% -8%, rgba(95, 240, 211, 0.085), transparent 70%),
-      linear-gradient(rgba(95, 240, 211, 0.035) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(95, 240, 211, 0.035) 1px, transparent 1px);
+      radial-gradient(52% 40% at 88% -8%, rgba(60, 196, 180, 0.085), transparent 70%),
+      linear-gradient(rgba(60, 196, 180, 0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(60, 196, 180, 0.035) 1px, transparent 1px);
     background-size: auto, 42px 42px, 42px 42px;
     -webkit-mask-image: radial-gradient(ellipse 95% 55% at 50% 0%, #000 0%, rgba(0, 0, 0, 0.45) 55%, transparent 86%);
     mask-image: radial-gradient(ellipse 95% 55% at 50% 0%, #000 0%, rgba(0, 0, 0, 0.45) 55%, transparent 86%);
@@ -627,7 +627,7 @@ body.nx-keyboard-open .nexus-panel-page .nx-messages {
   }
 
   .nx-tab-active {
-    background: rgba(95, 240, 211, 0.09);
+    background: rgba(60, 196, 180, 0.09);
     color: var(--teal);
   }
 
@@ -639,7 +639,7 @@ body.nx-keyboard-open .nexus-panel-page .nx-messages {
     height: 2px;
     border-radius: 2px;
     background: var(--teal);
-    box-shadow: 0 0 8px rgba(95, 240, 211, 0.6);
+    box-shadow: 0 0 8px rgba(60, 196, 180, 0.6);
     content: "";
     transform: translateX(-50%);
   }

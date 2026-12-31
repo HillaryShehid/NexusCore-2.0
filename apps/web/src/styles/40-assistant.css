@@ -11,11 +11,11 @@
 
 .assistant-hero-mark {
   align-items: center;
-  background: rgba(95, 240, 211, 0.12);
-  border: 1px solid rgba(95, 240, 211, 0.34);
+  background: rgba(60, 196, 180, 0.12);
+  border: 1px solid rgba(60, 196, 180, 0.34);
   border-radius: 14px;
-  box-shadow: 0 0 22px rgba(95, 240, 211, 0.16);
-  color: #5ff0d3;
+  box-shadow: 0 0 22px rgba(60, 196, 180, 0.16);
+  color: #2aa797;
   display: inline-flex;
   height: 44px;
   justify-content: center;
@@ -25,8 +25,8 @@
 
 .assistant-slot-pill {
   align-items: center;
-  background: rgba(95, 240, 211, 0.12);
-  border: 1px solid rgba(95, 240, 211, 0.36);
+  background: rgba(60, 196, 180, 0.12);
+  border: 1px solid rgba(60, 196, 180, 0.36);
   border-radius: 999px;
   color: var(--nx-text-muted);
   display: inline-flex;
@@ -103,13 +103,13 @@
 }
 
 .assistant-talk:hover {
-  background: rgba(95, 240, 211, 0.1);
+  background: rgba(60, 196, 180, 0.1);
 }
 
 .assistant-talk.is-active {
-  background: rgba(95, 240, 211, 0.14);
-  border-color: rgba(95, 240, 211, 0.55);
-  box-shadow: 0 0 14px rgba(95, 240, 211, 0.12);
+  background: rgba(60, 196, 180, 0.14);
+  border-color: rgba(60, 196, 180, 0.55);
+  box-shadow: 0 0 14px rgba(60, 196, 180, 0.12);
 }
 
 .assistant-talk-title {
@@ -181,8 +181,8 @@
 }
 
 .assistant-message.is-assistant {
-  background: rgba(95, 240, 211, 0.07);
-  border-color: rgba(95, 240, 211, 0.34);
+  background: rgba(60, 196, 180, 0.07);
+  border-color: rgba(60, 196, 180, 0.34);
 }
 
 .assistant-message.is-user {
@@ -267,7 +267,7 @@
 }
 
 .assistant-tool-line.is-ok .assistant-tool-icon {
-  background: rgba(95, 240, 211, 0.24);
+  background: rgba(60, 196, 180, 0.24);
   color: var(--nx-text-muted);
 }
 
@@ -305,18 +305,18 @@
 }
 
 .assistant-composer textarea:focus {
-  border-color: #5ff0d3;
-  box-shadow: 0 0 0 3px rgba(95, 240, 211, 0.22);
+  border-color: #2aa797;
+  box-shadow: 0 0 0 3px rgba(60, 196, 180, 0.22);
   outline: none;
 }
 
 .assistant-send,
 .assistant-create-key {
   align-items: center;
-  background: #5ff0d3;
-  border: 1px solid #5ff0d3;
+  background: #2aa797;
+  border: 1px solid #2aa797;
   border-radius: 10px;
-  box-shadow: 0 0 18px rgba(95, 240, 211, 0.22);
+  box-shadow: 0 0 18px rgba(60, 196, 180, 0.22);
   color: var(--nx-text-muted);
   display: inline-flex;
   flex: 0 0 auto;
@@ -389,8 +389,8 @@
 }
 
 .assistant-settings-row input:focus {
-  border-color: #5ff0d3;
-  box-shadow: 0 0 0 3px rgba(95, 240, 211, 0.22);
+  border-color: #2aa797;
+  box-shadow: 0 0 0 3px rgba(60, 196, 180, 0.22);
   outline: none;
 }
 
@@ -446,8 +446,8 @@
 }
 
 .assistant-secret-box {
-  background: rgba(95, 240, 211, 0.12);
-  border: 1px solid rgba(95, 240, 211, 0.5);
+  background: rgba(60, 196, 180, 0.12);
+  border: 1px solid rgba(60, 196, 180, 0.5);
   border-radius: 14px;
   display: grid;
   gap: 6px;
@@ -532,7 +532,7 @@
 }
 
 .assistant-key-state {
-  background: rgba(95, 240, 211, 0.24);
+  background: rgba(60, 196, 180, 0.24);
   color: var(--nx-text-muted);
 }
 
@@ -641,8 +641,8 @@
 }
 
 .nx-tile-assistant {
-  background: linear-gradient(135deg, rgba(95, 240, 211, 0.09), rgba(255, 255, 255, 0.02));
-  border-color: rgba(95, 240, 211, 0.3);
+  background: linear-gradient(135deg, rgba(60, 196, 180, 0.09), rgba(255, 255, 255, 0.02));
+  border-color: rgba(60, 196, 180, 0.3);
 }
 
 .nx-tile-assistant .nx-tile-title {
