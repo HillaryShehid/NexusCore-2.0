@@ -27,7 +27,7 @@
   align-items: center;
   gap: 7px;
   margin: 0;
-  color: #e6f3f1;
+  color: #ece6da;
   font-family: var(--font-display);
   font-size: var(--nx-text-reading);
   font-weight: 600;
@@ -36,13 +36,13 @@
 
 .owner-watch-icon {
   flex: 0 0 auto;
-  color: #9fded2;
+  color: #ffcf9e;
 }
 
 .owner-watch-lede {
   margin: 4px 0 0;
   max-width: 62ch;
-  color: #93a8a5;
+  color: #9c9688;
   font-size: var(--nx-text-label);
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -51,10 +51,10 @@
 .owner-watch-tag {
   flex: 0 0 auto;
   padding: 2px 8px;
-  border: 1px solid rgba(60, 196, 180, 0.26);
+  border: 1px solid rgba(255, 157, 92, 0.26);
   border-radius: 999px;
-  background: rgba(60, 196, 180, 0.06);
-  color: #9fded2;
+  background: rgba(255, 157, 92, 0.06);
+  color: #ffcf9e;
   font-family: var(--mono);
   font-size: var(--nx-text-label);
   letter-spacing: 0.1em;
@@ -77,7 +77,7 @@
 
 .owner-watch-subtitle {
   margin: 0;
-  color: #c9d9d7;
+  color: #c9c2b4;
   font-size: var(--nx-text-label);
   font-weight: 650;
   line-height: 1.35;
@@ -125,7 +125,7 @@
 }
 
 .owner-watch-name {
-  color: #dbe9e7;
+  color: #e8e2d5;
   font-size: var(--nx-text-label);
   font-weight: 650;
   line-height: 1.4;
@@ -140,7 +140,7 @@
 }
 
 .owner-watch-change {
-  color: #c6d5d3;
+  color: #c9c2b4;
   font-size: var(--nx-text-label);
   line-height: 1.45;
   overflow-wrap: anywhere;
@@ -180,37 +180,37 @@
   min-width: 62px;
   border: 1px solid rgba(190, 204, 208, 0.24);
   background: rgba(255, 255, 255, 0.03);
-  color: #aebdc1;
+  color: #b3ac9e;
 }
 
 .owner-watch-switch-on {
-  border-color: rgba(60, 196, 180, 0.36);
-  background: rgba(60, 196, 180, 0.12);
-  color: #d9f7f1;
+  border-color: rgba(255, 157, 92, 0.36);
+  background: rgba(255, 157, 92, 0.12);
+  color: #fff0e2;
 }
 
 .owner-watch-remove {
   border: 1px solid rgba(190, 204, 208, 0.2);
   background: transparent;
-  color: #aebdc1;
+  color: #b3ac9e;
 }
 
 .owner-watch-add {
   width: 100%;
-  border: 1px solid rgba(60, 196, 180, 0.34);
-  background: rgba(60, 196, 180, 0.12);
-  color: #d9f7f1;
+  border: 1px solid rgba(255, 157, 92, 0.34);
+  background: rgba(255, 157, 92, 0.12);
+  color: #fff0e2;
 }
 
 .owner-watch-switch:hover:not(:disabled),
 .owner-watch-add:hover:not(:disabled) {
-  border-color: rgba(60, 196, 180, 0.55);
-  background: rgba(60, 196, 180, 0.18);
+  border-color: rgba(255, 157, 92, 0.55);
+  background: rgba(255, 157, 92, 0.18);
 }
 
 .owner-watch-remove:hover:not(:disabled) {
   border-color: rgba(190, 204, 208, 0.42);
-  color: #dbe9e7;
+  color: #e8e2d5;
 }
 
 .owner-watch-switch:disabled,
@@ -240,7 +240,7 @@
   flex-direction: column;
   gap: 4px;
   min-width: 0;
-  color: #aebdc1;
+  color: #b3ac9e;
   font-size: var(--nx-text-label);
   line-height: 1.35;
 }
@@ -254,7 +254,7 @@
   border: 1px solid var(--line-soft, rgba(255, 255, 255, 0.12));
   border-radius: 10px;
   background: rgba(7, 16, 18, 0.6);
-  color: #dbe9e7;
+  color: #e8e2d5;
   font: inherit;
   font-size: var(--nx-text-label);
 }
@@ -269,7 +269,7 @@
 
 .owner-watch-field input:focus,
 .owner-watch-field select:focus {
-  outline: 2px solid rgba(60, 196, 180, 0.35);
+  outline: 2px solid rgba(255, 157, 92, 0.35);
   outline-offset: 1px;
 }
 

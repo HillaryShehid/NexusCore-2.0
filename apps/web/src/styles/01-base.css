@@ -4,7 +4,7 @@
 
 :root {
   /* Surfaces: page, panel, raised card, hover. */
-  --bg: #1b1a14;
+  --bg: #101216;
   --surface-rail: #060c0f;
   --surface-1: #0c161a;
   --surface-2: #142127;
@@ -20,22 +20,22 @@
   --shadow-raised: inset 0 1px 0 rgba(255, 255, 255, 0.15), inset 0 -1px 0 rgba(255, 255, 255, 0.03), 0 26px 62px -12px rgba(0, 0, 0, 0.88), 0 10px 26px rgba(0, 0, 0, 0.55);
 
   /* Three text tones. */
-  --text: #eef4f2;
-  --text-2: #a9b8ba;
+  --text: #f4eee2;
+  --text-2: #b3ac9e;
   --text-3: #8b9ea4;
   --muted: var(--text-2);
   --faint: var(--text-3);
 
   /* Teal leads; violet is the rare partner for the orb, primary action and active rail. */
-  --accent: #2aa797;
+  --accent: #ff9d5c;
   --teal: var(--accent);
   --cyan: #7fb6c4;
-  --violet: #7ee8d0;
-  --gradient-primary: linear-gradient(105deg, #2aa797 0%, #62e0e2 44%, #7ee8d0 100%);
-  --gradient-orb: radial-gradient(circle at 36% 32%, #f0fffc 0%, #2aa797 40%, #7ee8d0 78%, #1a1830 100%);
+  --violet: #ffcf9e;
+  --gradient-primary: linear-gradient(105deg, #ff9d5c 0%, #62e0e2 44%, #ffcf9e 100%);
+  --gradient-orb: radial-gradient(circle at 36% 32%, #f0fffc 0%, #ff9d5c 40%, #ffcf9e 78%, #1a1830 100%);
   --gradient-stat: linear-gradient(112deg, #f2fffc 0%, #8ff5df 48%, #b7a6ff 100%);
-  --gradient-rule: linear-gradient(90deg, transparent 0%, rgba(60, 196, 180, 0.68) 16%, rgba(126, 232, 208, 0.6) 68%, transparent 100%);
-  --glow-accent: 0 0 0 1px rgba(60, 196, 180, 0.14), 0 0 26px rgba(60, 196, 180, 0.14);
+  --gradient-rule: linear-gradient(90deg, transparent 0%, rgba(255, 157, 92, 0.68) 16%, rgba(255, 178, 122, 0.6) 68%, transparent 100%);
+  --glow-accent: 0 0 0 1px rgba(255, 157, 92, 0.14), 0 0 26px rgba(255, 157, 92, 0.14);
   --ease-snappy: cubic-bezier(0.22, 1, 0.36, 1);
   --empty-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round'%3E%3Ccircle cx='16' cy='16' r='9'/%3E%3Cellipse cx='16' cy='16' rx='13' ry='5' transform='rotate(-28 16 16)'/%3E%3C/g%3E%3Ccircle cx='24' cy='10' r='1.7' fill='%23000'/%3E%3C/svg%3E");
 
@@ -138,9 +138,9 @@ body {
 .nx-landing-boot-mark {
   width: 12px;
   height: 12px;
-  border: 1px solid rgba(60, 196, 180, 0.7);
+  border: 1px solid rgba(255, 157, 92, 0.7);
   border-radius: 4px;
-  box-shadow: 0 0 18px rgba(60, 196, 180, 0.25);
+  box-shadow: 0 0 18px rgba(255, 157, 92, 0.25);
   transform: rotate(45deg);
 }
 
@@ -151,13 +151,13 @@ a {
 
 ::selection {
   color: #ffffff;
-  background: rgba(60, 196, 180, 0.22);
+  background: rgba(255, 157, 92, 0.22);
 }
 
 :where(a, button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):focus-visible {
-  outline: 2px solid rgba(60, 196, 180, 0.9) !important;
+  outline: 2px solid rgba(255, 157, 92, 0.9) !important;
   outline-offset: 2px;
-  box-shadow: 0 0 0 4px rgba(60, 196, 180, 0.14), 0 0 24px rgba(60, 196, 180, 0.3) !important;
+  box-shadow: 0 0 0 4px rgba(255, 157, 92, 0.14), 0 0 24px rgba(255, 157, 92, 0.3) !important;
 }
 
 * {
@@ -208,7 +208,7 @@ a {
 .nx-app textarea:focus-visible,
 .nx-app select:focus-visible,
 .nx-app [role="button"]:focus-visible {
-  outline: 2px solid rgba(60, 196, 180, 0.72);
+  outline: 2px solid rgba(255, 157, 92, 0.72);
   outline-offset: 2px;
 }
 

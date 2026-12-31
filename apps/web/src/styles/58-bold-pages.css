@@ -1,0 +1,1471 @@
+/* ==========================================================================
+   58 — Ink & Ember pages
+   Editorial page headers, flat lighter surfaces, the number is the hero,
+   one orange focus block on the dashboard, quiet labels.
+   ========================================================================== */
+
+/* ------------------------------------------------------------ shared controls */
+.nx-app .eyebrow,
+.nx-app .section-hero .eyebrow {
+  margin: 0 !important;
+  color: var(--ember) !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.16em !important;
+  line-height: 1.3 !important;
+  text-transform: uppercase !important;
+}
+
+.nx-app .button,
+.nx-app .nx-btn {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px !important;
+  padding: 0 20px !important;
+  border: 1px solid var(--line-a) !important;
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+  color: var(--cream) !important;
+  font-family: var(--font-sans) !important;
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0 !important;
+  text-decoration: none !important;
+  box-shadow: none !important;
+  transition:
+    transform 140ms ease-out,
+    background 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease !important;
+}
+
+.nx-app .button-primary,
+.nx-app .nx-btn-primary {
+  border-color: transparent !important;
+  background: var(--ember) !important;
+  color: var(--ember-ink) !important;
+  box-shadow: 0 14px 30px -18px rgba(255, 157, 92, 0.7) !important;
+}
+
+.nx-app .button-quiet,
+.nx-app .nx-btn-ghost {
+  border-color: var(--line-a) !important;
+  background: transparent !important;
+  color: var(--cream-soft) !important;
+}
+
+.nx-app .button:active,
+.nx-app .nx-btn:active {
+  transform: scale(0.97);
+}
+
+.nx-app a:not(.button):not(.nx-btn):not(.nx-landing-button):not(.nx-rail-link):not(.nx-tab):not(.nx-page-chip):not(.brand) {
+  color: var(--ember-soft);
+}
+
+/* ------------------------------------------------------------ shared surfaces */
+html body .nx-app :is(.panel:not(.haven-hero), .bg-panel, .bg-card, .nx-app .section-page .panel) {
+  border: 1px solid var(--line-a) !important;
+  border-radius: 26px !important;
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.025)) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.15) !important;
+  backdrop-filter: blur(18px) saturate(1.15) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+.nx-app :is(.panel, .bg-panel, .bg-card) h2 {
+  font-size: clamp(1.15rem, 1rem + 0.5vw, 1.45rem) !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.02em !important;
+}
+
+.nx-app .panel-head,
+.nx-app .nx-section-head {
+  border-bottom-color: var(--line-a) !important;
+}
+
+/* ------------------------------------------------------------ section / role pages */
+html body .nx-app .section-page {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  max-width: 1220px;
+  margin: 0 auto;
+}
+
+html body .nx-app .section-page .section-hero {
+  position: relative !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  gap: 12px !important;
+  padding: 6px 0 26px !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--line-a) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+  overflow: visible !important;
+}
+
+html body .nx-app .section-page .section-hero::before,
+html body .nx-app .section-page .section-hero::after {
+  display: none !important;
+}
+
+html body .nx-app .section-hero .section-icon,
+html body .nx-app .section-page .section-hero .section-icon {
+  display: grid !important;
+  place-items: center;
+  width: 38px !important;
+  height: 38px !important;
+  margin: 0 0 2px !important;
+  border: 1px solid rgba(255, 157, 92, 0.4) !important;
+  border-radius: 12px !important;
+  background: transparent !important;
+  color: var(--ember) !important;
+  box-shadow: none !important;
+}
+
+html body .nx-app .section-hero .section-icon svg {
+  width: 18px !important;
+  height: 18px !important;
+}
+
+html body .nx-app .section-page .section-title-row {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 10px 16px !important;
+  margin: 0 !important;
+}
+
+html body .nx-app .section-page .section-hero h1,
+html body .nx-app .section-page .section-hero .section-heading {
+  margin: 0 !important;
+  color: var(--cream) !important;
+  font-size: clamp(2.8rem, 1.6rem + 3.8vw, 4.9rem) !important;
+  font-weight: 800 !important;
+  line-height: 0.94 !important;
+  letter-spacing: -0.05em !important;
+  text-wrap: balance;
+}
+
+html body .nx-app .section-hero .status-pill,
+html body .nx-app .section-hero .panel-tag {
+  height: 28px;
+  padding: 0 11px !important;
+  border: 1px solid var(--line-a) !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: var(--sand) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.02em !important;
+  text-transform: none !important;
+}
+
+html body .nx-app .section-hero .status-pill::before,
+html body .nx-app .section-hero .status-pill::after {
+  display: none !important;
+}
+
+html body .nx-app .section-page .section-hero .section-lede,
+html body .nx-app .section-page .section-hero > p:not(.eyebrow) {
+  max-width: 62ch !important;
+  margin: 2px 0 0 !important;
+  color: var(--sand) !important;
+  font-size: clamp(1rem, 0.96rem + 0.25vw, 1.125rem) !important;
+  line-height: 1.6 !important;
+}
+
+html body .nx-app .section-hero .section-hero-actions,
+html body .nx-app .section-hero .nx-mode-chips {
+  margin-top: 4px !important;
+}
+
+/* Section stat cards: big numbers, quiet labels, one flat surface. */
+html body .nx-app .section-page .stat-row {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)) !important;
+  gap: 12px !important;
+}
+
+html body .nx-app .section-page .stat-card {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+  min-width: 0 !important;
+  padding: 22px 22px 20px !important;
+  border: 1px solid var(--line-a) !important;
+  border-radius: 24px !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  backdrop-filter: blur(16px) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+  overflow: visible !important;
+}
+
+html body .nx-app .section-page .stat-label {
+  order: 1;
+  margin: 0 !important;
+  color: var(--sand) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.13em !important;
+  text-transform: uppercase !important;
+}
+
+html body .nx-app .section-page .stat-value {
+  order: 2;
+  margin: 0 !important;
+  color: var(--cream) !important;
+  font-family: var(--font-display) !important;
+  font-size: clamp(2.5rem, 1.7rem + 2.2vw, 3.6rem) !important;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-weight: 800 !important;
+  line-height: 0.95 !important;
+  letter-spacing: -0.055em !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+}
+
+html body .nx-app .section-page .stat-foot {
+  order: 3;
+  margin: 0 !important;
+  color: var(--sand-dim) !important;
+  font-size: 12.5px !important;
+  line-height: 1.4 !important;
+}
+
+/* Section quick-action chips become outlined pills, hover turns ember. */
+html body .nx-app .section-page .nx-mode-chip,
+html body .nx-app .section-page .action-chip {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px !important;
+  padding: 0 13px !important;
+  border: 1px solid var(--line-a) !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: var(--cream-soft) !important;
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+  transition:
+    transform 140ms ease-out,
+    border-color 160ms ease,
+    color 160ms ease,
+    background 160ms ease !important;
+}
+
+html body .nx-app .section-page .nx-mode-chip svg {
+  color: var(--ember);
+}
+
+/* Generic rows and tables inside pages.
+   Quiet hairlines, tabular numerals, no nested cards inside cards. */
+html body .nx-app .section-page table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+html body .nx-app .section-page th {
+  padding: 10px 12px !important;
+  border-bottom: 1px solid var(--line-a) !important;
+  color: var(--sand) !important;
+  font-size: 10.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.13em !important;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+html body .nx-app .section-page td {
+  padding: 13px 12px !important;
+  border-bottom: 1px solid var(--line-soft) !important;
+  color: var(--cream-soft);
+  vertical-align: top;
+}
+
+html body .nx-app .section-page input:not([type='checkbox']):not([type='radio']),
+html body .nx-app .section-page textarea,
+html body .nx-app .section-page select {
+  min-height: 44px;
+  padding: 10px 14px !important;
+  border: 1px solid var(--line-a) !important;
+  border-radius: 14px !important;
+  background: rgba(13, 15, 19, 0.5) !important;
+  color: var(--cream) !important;
+  font-size: 16px !important;
+}
+
+html body .nx-app .section-page input:focus,
+html body .nx-app .section-page textarea:focus,
+html body .nx-app .section-page select:focus {
+  border-color: rgba(255, 157, 92, 0.6) !important;
+  outline: none !important;
+  box-shadow: 0 0 0 4px rgba(255, 157, 92, 0.13) !important;
+}
+
+html body .nx-app .section-page .panel-head h2,
+html body .nx-app .section-page .panel-title {
+  color: var(--cream) !important;
+  font-size: clamp(1.3rem, 1.1rem + 0.7vw, 1.75rem) !important;
+  font-weight: 750 !important;
+  letter-spacing: -0.03em !important;
+}
+
+/* Team and threads pages: wider editorial lists, ember active marker. */
+html body .nx-app .threads-grid,
+html body .nx-app .section-page > .panel {
+  gap: 14px !important;
+}
+
+html body .nx-app .thread-item,
+html body .nx-app .thread-row {
+  border-color: var(--line-a) !important;
+  border-radius: 18px !important;
+}
+
+html body .nx-app .thread-item.is-active,
+html body .nx-app .thread-item[aria-current='true'] {
+  border-color: rgba(255, 157, 92, 0.5) !important;
+  background: rgba(255, 157, 92, 0.08) !important;
+}
+
+/* ------------------------------------------------------------ overview dashboard */
+html body .nx-app .nx-bento-page {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding-top: 4px;
+}
+
+html body .nx-app .nx-bento-head.nx-hero::before,
+html body .nx-app .nx-bento-head.nx-hero::after,
+html body .nx-app .nx-bento-intro::before,
+html body .nx-app .nx-bento-intro::after {
+  display: none !important;
+  background: none !important;
+  content: none !important;
+}
+
+html body .nx-app .nx-bento-head.nx-hero {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1.08fr) minmax(300px, 0.92fr) !important;
+  gap: clamp(22px, 3vw, 48px) !important;
+  align-items: center !important;
+  margin: 0 0 22px !important;
+  padding: 22px 0 30px !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--line-a) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+  overflow: visible !important;
+}
+
+html body .nx-app .nx-hero .nx-hero-intro {
+  order: 1 !important;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+}
+
+html body .nx-app .nx-hero .nx-hero-visual {
+  border-left: 0 !important;
+  order: 2 !important;
+  width: 100%;
+  min-width: 0;
+}
+
+html body .nx-app .nx-hero .nx-page-title {
+  margin: 0 !important;
+  color: var(--cream) !important;
+  font-size: clamp(2.5rem, 1.5rem + 3.4vw, 4.5rem) !important;
+  font-weight: 800 !important;
+  line-height: 0.94 !important;
+  letter-spacing: -0.055em !important;
+  text-wrap: balance;
+}
+
+html body .nx-app .nx-hero .nx-page-name {
+  color: var(--ember) !important;
+  font-family: var(--font-display) !important;
+  font-style: normal !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.055em !important;
+}
+
+html body .nx-app .nx-hero .nx-page-lede {
+  max-width: 46ch !important;
+  margin: 0 !important;
+  color: var(--sand) !important;
+  font-size: clamp(1rem, 0.95rem + 0.3vw, 1.15rem) !important;
+  line-height: 1.55 !important;
+}
+
+html body .nx-app .nx-hero .nx-ask {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 560px;
+  min-height: 58px;
+  margin: 4px 0 0 !important;
+  padding: 7px 7px 7px 16px !important;
+  border: 1px solid var(--line-a) !important;
+  border-radius: 20px !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+  transition: border-color 160ms ease, box-shadow 160ms ease !important;
+}
+
+html body .nx-app .nx-hero .nx-ask:focus-within {
+  border-color: rgba(255, 157, 92, 0.6) !important;
+  box-shadow: 0 0 0 4px rgba(255, 157, 92, 0.13) !important;
+}
+
+html body .nx-app .nx-hero .nx-ask-icon {
+  color: var(--ember) !important;
+}
+
+html body .nx-app .nx-hero .nx-ask input {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--cream) !important;
+  font-size: 16px !important;
+}
+
+html body .nx-app .nx-hero .nx-ask input::placeholder {
+  color: var(--sand-dim) !important;
+}
+
+html body .nx-app .nx-hero .nx-ask-send {
+  height: 42px !important;
+  min-height: 42px !important;
+  padding: 0 18px !important;
+  border-radius: 14px !important;
+  font-size: 13px !important;
+}
+
+html body .nx-app .nx-hero .nx-mode-chips {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+  margin: 0 !important;
+}
+
+html body .nx-app .nx-hero .nx-mode-chip {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 7px;
+  height: 36px !important;
+  padding: 0 13px !important;
+  border: 1px solid var(--line-a) !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: var(--cream-soft) !important;
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+  transition: border-color 150ms ease, background 150ms ease, transform 140ms ease-out !important;
+}
+
+html body .nx-app .nx-hero .nx-mode-chip svg {
+  color: var(--ember);
+}
+
+html body .nx-app .nx-hero .nx-page-note {
+  max-width: 60ch !important;
+  margin: 0 !important;
+  color: var(--sand-dim) !important;
+  font-size: 12px !important;
+  line-height: 1.5 !important;
+}
+
+html body .nx-app .nx-hero .nx-bento-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px !important;
+  align-items: center;
+  margin: 2px 0 0 !important;
+}
+
+html body .nx-app .nx-hero .nx-btn-ghost {
+  min-height: 40px !important;
+  padding: 0 4px !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--sand) !important;
+  text-decoration: underline !important;
+  text-underline-offset: 0.28em !important;
+}
+
+html body .nx-app .nx-hero .nx-btn-ghost:hover {
+  color: var(--cream) !important;
+}
+
+/* Orb stage becomes a tall quiet plate, not a floating chip. */
+html body .nx-app .nx-overview-core-stage {
+  display: flex !important;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 340px !important;
+  margin: 0 !important;
+  padding: 18px 20px !important;
+  border: 1px solid var(--line-a) !important;
+  border-radius: 30px !important;
+  background:
+    radial-gradient(70% 70% at 50% 48%, rgba(255, 157, 92, 0.13), transparent 70%),
+    rgba(255, 255, 255, 0.035) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(1.15) !important;
+  backdrop-filter: blur(20px) saturate(1.15) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  overflow: hidden !important;
+}
+
+html body .nx-app .nx-overview-core-stage::before,
+html body .nx-app .nx-overview-core-stage::after {
+  display: none !important;
+}
+
+html body .nx-app .nx-core-stage-head {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+}
+
+html body .nx-app .nx-core-stage-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--sand) !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.14em !important;
+  text-transform: uppercase !important;
+}
+
+html body .nx-app .nx-core-stage-meta {
+  display: none !important;
+}
+
+html body .nx-app .nx-core-stage-actions {
+  margin: 0 !important;
+}
+
+html body .nx-app .nx-overview-core-stage .orb-mode-switch {
+  background: rgba(13, 15, 19, 0.5) !important;
+  border: 1px solid var(--line-a) !important;
+}
+
+html body .nx-app .nx-overview-core-stage .nx-core-stage-slot {
+  width: 100% !important;
+}
+
+html body .nx-app .nx-bento-page {
+  --nx-overview-orb-size: 196px !important;
+}
+
+html body .nx-app .nx-core-stage-slot {
+  position: relative !important;
+  display: grid !important;
+  width: 100% !important;
+  height: auto !important;
+  place-items: center;
+  flex: 1;
+  min-height: 230px !important;
+  margin: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  overflow: visible !important;
+}
+
+html body .nx-app .nx-core-stage-slot-label {
+  display: none !important;
+}
+
+html body .nx-app .nx-core-stage-foot {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  color: var(--sand-dim) !important;
+  font-size: 11.5px !important;
+}
+
+html body .nx-app .nx-core-reset {
+  height: 30px;
+  padding: 0 11px !important;
+  border: 1px solid var(--line-a) !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: var(--sand) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  cursor: pointer;
+}
+
+/* Recent strip: flat card with a hairline list. */
+html body .nx-app .nx-recent-panel {
+  display: grid !important;
+  grid-template-columns: minmax(180px, 0.34fr) minmax(0, 1fr) !important;
+  gap: 8px 28px !important;
+  align-items: start;
+  margin: 0 0 16px !important;
+  padding: 22px 24px !important;
+  border: 1px solid var(--line-a) !important;
+  border-radius: 26px !important;
+  background: rgba(255, 255, 255, 0.035) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  backdrop-filter: blur(16px) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+}
+
+html body .nx-app .nx-recent-head {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  gap: 8px !important;
+  margin: 0 !important;
+}
+
+html body .nx-app .nx-recent-title {
+  margin: 0 !important;
+  color: var(--cream) !important;
+  font-size: clamp(1.3rem, 1.1rem + 0.6vw, 1.65rem) !important;
+  font-weight: 750 !important;
+  letter-spacing: -0.03em !important;
+}
+
+html body .nx-app .nx-recent-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ember) !important;
+  font-size: 12.5px !important;
+  font-weight: 800 !important;
+  text-decoration: none !important;
+}
+
+html body .nx-app .nx-recent-list {
+  display: flex !important;
+  flex-direction: column;
+  gap: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  list-style: none;
+}
+
+html body .nx-app .nx-recent-list li {
+  display: flex !important;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 11px 0 !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--line-soft) !important;
+  background: transparent !important;
+}
+
+html body .nx-app .nx-recent-list li:first-child {
+  padding-top: 0 !important;
+}
+
+html body .nx-app .nx-recent-list li:last-child {
+  border-bottom: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+html body .nx-app .nx-call-main strong {
+  color: var(--cream) !important;
+  font-size: 14.5px !important;
+  font-weight: 700 !important;
+}
+
+html body .nx-app .nx-call-main span,
+html body .nx-app .nx-recent-list time {
+  color: var(--sand-dim) !important;
+  font-size: 12px !important;
+}
+
+html body .nx-app .nx-recent-empty {
+  margin: 0 !important;
+  color: var(--sand) !important;
+  font-size: 13.5px !important;
+}
+
+/* More details summary becomes a quiet label row. */
+html body .nx-app .nx-more-panels {
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+html body .nx-app .nx-more-panels > summary {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  margin: 4px 0 16px !important;
+  padding: 0 4px !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--sand) !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.14em !important;
+  text-transform: uppercase !important;
+  cursor: pointer;
+}
+
+html body .nx-app .nx-more-panels > summary::before {
+  color: var(--ember) !important;
+}
+
+/* Dashboard bento: flat ink cards, generous radius, no stacked highlight lines. */
+html body .nx-app .nx-bento {
+  display: grid !important;
+  grid-template-columns: repeat(12, minmax(0, 1fr)) !important;
+  gap: 16px !important;
+  margin: 0 !important;
+}
+
+html body .nx-app .nx-bento > .nx-tile {
+  position: relative;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 12px !important;
+  min-width: 0;
+  padding: clamp(20px, 1.9vw, 28px) !important;
+  border: 1px solid var(--line-a) !important;
+  border-radius: 26px !important;
+  background: #171b22 !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.055) !important;
+  overflow: hidden !important;
+  transition:
+    transform 200ms var(--hv-ease),
+    border-color 200ms ease,
+    background 200ms ease !important;
+}
+
+html body .nx-app .nx-bento > .nx-tile::before,
+html body .nx-app .nx-bento > .nx-tile::after {
+  display: none !important;
+}
+
+html body .nx-app .nx-bento > .nx-tile:hover {
+  border-color: rgba(255, 255, 255, 0.17) !important;
+  background: #1b2029 !important;
+  transform: translateY(-3px);
+}
+
+html body .nx-app .nx-tile .nx-tile-top {
+  display: flex !important;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 !important;
+}
+
+html body .nx-app .nx-tile .nx-tile-label {
+  margin: 0 !important;
+  color: var(--sand) !important;
+  font-size: 10.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.15em !important;
+  line-height: 1.35 !important;
+  text-transform: uppercase !important;
+}
+
+html body .nx-app .nx-tile .nx-tile-tag {
+  flex: none;
+  height: 24px;
+  padding: 0 9px !important;
+  border: 1px solid var(--line-a) !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: var(--sand) !important;
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.01em !important;
+  line-height: 22px !important;
+  white-space: nowrap;
+}
+
+html body .nx-app .nx-tile .nx-tile-title {
+  max-width: 22ch;
+  margin: 5px 0 0 !important;
+  color: var(--cream) !important;
+  font-size: clamp(1.25rem, 1.1rem + 0.7vw, 1.75rem) !important;
+  font-weight: 750 !important;
+  line-height: 1.12 !important;
+  letter-spacing: -0.03em !important;
+}
+
+html body .nx-app .nx-tile .nx-tile-value {
+  margin: 2px 0 0 !important;
+  color: var(--cream) !important;
+  font-family: var(--font-display) !important;
+  font-size: clamp(2.4rem, 1.6rem + 2vw, 3.4rem) !important;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-weight: 800 !important;
+  line-height: 0.92 !important;
+  letter-spacing: -0.055em !important;
+}
+
+html body .nx-app .nx-tile .nx-tile-value-hero {
+  font-size: clamp(3.2rem, 1.8rem + 4.2vw, 5.8rem) !important;
+  line-height: 0.86 !important;
+}
+
+html body .nx-app .nx-tile .nx-tile-foot {
+  margin: 0 !important;
+  color: var(--sand) !important;
+  font-size: 13px !important;
+  line-height: 1.45 !important;
+}
+
+html body .nx-app .nx-tile .nx-tile-note,
+html body .nx-app .nx-tile .nx-tile-empty {
+  margin: 0 !important;
+  color: var(--sand-dim) !important;
+  font-size: 12px !important;
+  line-height: 1.5 !important;
+}
+
+html body .nx-app .nx-tile .nx-tile-glyph {
+  display: grid !important;
+  place-items: center;
+  flex: none;
+  width: 32px !important;
+  height: 32px !important;
+  border: 1px solid var(--line-a) !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  color: var(--sand) !important;
+}
+
+html body .nx-app .nx-tile .nx-tile-link {
+  display: inline-flex !important;
+  align-items: center;
+  align-self: flex-start;
+  gap: 5px;
+  margin-top: auto !important;
+  padding-top: 4px !important;
+  color: var(--ember) !important;
+  font-size: 12.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.01em;
+  text-decoration: none !important;
+}
+
+html body .nx-app .nx-tile .nx-tile-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+html body .nx-app .nx-tile .nx-tile-link svg {
+  transition: transform 160ms var(--hv-ease);
+}
+
+html body .nx-app .nx-tile .nx-tile-link:hover svg {
+  transform: translateX(4px);
+}
+
+/* The one ember focus block: money in. */
+html body .nx-app .nx-bento > .nx-tile-money {
+  border-color: transparent !important;
+  background: linear-gradient(160deg, #ffa76a 0%, #ff9d5c 55%, #f6954f 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+  color: var(--ember-ink) !important;
+}
+
+html body .nx-app .nx-bento > .nx-tile-money:hover {
+  background: linear-gradient(150deg, #ffbe8a 0%, #ffa76a 46%, #f5954f 100%) !important;
+  border-color: transparent !important;
+}
+
+html body .nx-app .nx-bento > .nx-tile-money :is(.nx-tile-label, .nx-tile-tag, .nx-tile-foot, .nx-tile-value, .nx-tile-link, .nx-money-list, .nx-money-list strong, .nx-money-list span) {
+  color: var(--ember-ink) !important;
+}
+
+html body .nx-app .nx-bento > .nx-tile-money .nx-tile-tag {
+  border-color: rgba(27, 16, 7, 0.22) !important;
+  color: var(--ember-ink) !important;
+}
+
+html body .nx-app .nx-bento > .nx-tile-money .nx-tile-link {
+  padding: 9px 14px !important;
+  border: 1px solid rgba(27, 16, 7, 0.28);
+  border-radius: 999px !important;
+  color: var(--ember-ink) !important;
+  transition: background 150ms ease, transform 140ms ease-out !important;
+}
+
+html body .nx-app .nx-bento > .nx-tile-money .nx-tile-link:hover {
+  background: rgba(27, 16, 7, 0.1);
+}
+
+html body .nx-app .nx-bento > .nx-tile-money .nx-money-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 2px 0 0 !important;
+  padding: 0 !important;
+  list-style: none;
+  font-size: 12px;
+  opacity: 0.78;
+}
+
+html body .nx-app .nx-bento > .nx-tile-money .nx-money-list-reserve {
+  visibility: hidden;
+}
+
+/* Activity tile: deeper surface with quiet numbers. */
+html body .nx-app .nx-bento > .nx-tile-activity {
+  background: #141820 !important;
+}
+
+html body .nx-app .nx-pulse-row {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 8px 16px !important;
+  margin: 0 !important;
+  padding: 14px 0 0 !important;
+  border-top: 1px solid var(--line-soft) !important;
+}
+
+html body .nx-app .nx-pulse-row > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+html body .nx-app .nx-pulse-row dt {
+  margin: 0 !important;
+  color: var(--sand) !important;
+  font-size: 10.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.12em !important;
+  text-transform: uppercase !important;
+}
+
+html body .nx-app .nx-pulse-row dd {
+  margin: 0 !important;
+  color: var(--cream) !important;
+  font-size: clamp(1.4rem, 1.2rem + 0.8vw, 2rem) !important;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800 !important;
+  letter-spacing: -0.04em !important;
+  line-height: 1 !important;
+}
+
+html body .nx-app .nx-tile .nx-chart-wrap {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  padding: 4px 0 !important;
+}
+
+html body .nx-app .nx-model-bar {
+  height: 4px !important;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08) !important;
+  overflow: hidden;
+}
+
+html body .nx-app .nx-model-bar span {
+  background: var(--pop) !important;
+}
+
+html body .nx-app .nx-leader-list,
+html body .nx-app .nx-build-list,
+html body .nx-app .nx-pulse-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin: 0 !important;
+  padding: 0 !important;
+  list-style: none;
+  font-size: 13px;
+  color: var(--cream-soft);
+}
+
+html body .nx-app .nx-leader-list li {
+  display: flex !important;
+  align-items: baseline;
+  gap: 10px !important;
+  padding: 0 0 9px !important;
+  border-bottom: 1px solid var(--line-soft) !important;
+}
+
+html body .nx-app .nx-leader-rank {
+  color: var(--ember) !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  font-variant-numeric: tabular-nums;
+}
+
+html body .nx-app .nx-leader-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--cream-soft) !important;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html body .nx-app .nx-leader-list strong {
+  color: var(--cream) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+html body .nx-app .nx-pulse-list li {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  color: var(--sand);
+}
+
+html body .nx-app .nx-pulse-list strong {
+  color: var(--cream) !important;
+  font-size: 1.05rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+html body .nx-app .nx-tile .nx-chip {
+  border-radius: 999px !important;
+  border: 1px solid var(--line-a) !important;
+  background: transparent !important;
+  color: var(--sand) !important;
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+  text-transform: lowercase;
+}
+
+html body .nx-app .nx-tile .nx-chip-ready {
+  border-color: rgba(217, 249, 157, 0.35) !important;
+  color: var(--pop) !important;
+}
+
+html body .nx-app .nx-page-directory {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)) !important;
+  gap: 8px !important;
+}
+
+html body .nx-app .nx-page-directory .nx-page-chip {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px !important;
+  padding: 0 11px !important;
+  border: 1px solid var(--line-a) !important;
+  border-radius: 11px !important;
+  background: transparent !important;
+  color: var(--cream-soft) !important;
+  font-size: 12px !important;
+  font-weight: 650 !important;
+  text-decoration: none !important;
+  transition: border-color 150ms ease, background 150ms ease, color 150ms ease, transform 140ms ease-out !important;
+}
+
+html body .nx-app .nx-page-directory .nx-page-chip-icon {
+  color: var(--ember) !important;
+}
+
+/* Morning brief / jobs / activity panels inside details: flat cards without nested frames. */
+html body .nx-app .nx-more-panels > .panel,
+html body .nx-app .nx-more-panels > section {
+  margin-bottom: 16px;
+}
+
+/* ------------------------------------------------------------ tour */
+html body .nx-app .nx-tour-card {
+  padding: 22px 22px 18px !important;
+  border: 1px solid rgba(255, 255, 255, 0.13) !important;
+  border-radius: 24px !important;
+  background: #1a1f27 !important;
+  box-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.95) !important;
+  color: var(--cream-soft) !important;
+}
+
+html body .nx-app .nx-tour-card .nx-tour-kicker {
+  color: var(--ember) !important;
+  font-size: 10.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.16em !important;
+  text-transform: uppercase !important;
+}
+
+html body .nx-app .nx-tour-card h2 {
+  margin: 6px 0 6px !important;
+  color: var(--cream) !important;
+  font-size: clamp(1.3rem, 1.2rem + 0.5vw, 1.65rem) !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.035em !important;
+  line-height: 1.08 !important;
+}
+
+html body .nx-app .nx-tour-card p {
+  color: var(--sand) !important;
+  font-size: 13.5px !important;
+  line-height: 1.55 !important;
+}
+
+html body .nx-app .nx-tour-btn {
+  min-height: 38px !important;
+  padding: 0 16px !important;
+  border: 1px solid var(--line-a) !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: var(--cream) !important;
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+}
+
+html body .nx-app .nx-tour-btn-primary {
+  border-color: transparent !important;
+  background: var(--ember) !important;
+  color: var(--ember-ink) !important;
+}
+
+html body .nx-app .nx-tour-skip {
+  color: var(--sand) !important;
+  font-size: 12px !important;
+}
+
+/* ------------------------------------------------------------ onboarding / sign in */
+html body .auth-screen {
+  display: grid !important;
+  place-items: center !important;
+  min-height: 100dvh !important;
+  padding: clamp(20px, 5vw, 56px) clamp(14px, 4vw, 40px) !important;
+  background:
+    radial-gradient(46% 44% at 82% 8%, rgba(255, 157, 92, 0.2), transparent 66%),
+    radial-gradient(38% 36% at 10% 92%, rgba(217, 115, 48, 0.12), transparent 68%) !important;
+  color: var(--cream-soft) !important;
+}
+
+html body .auth-grid {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr) !important;
+  align-items: stretch !important;
+  gap: 18px !important;
+  width: 100% !important;
+  max-width: 1040px !important;
+  margin: 0 auto !important;
+}
+
+html body .auth-intro {
+  position: relative;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 520px;
+  padding: clamp(26px, 3.4vw, 44px) !important;
+  border: 1px solid var(--line-a) !important;
+  border-radius: 34px !important;
+  background:
+    radial-gradient(80% 70% at 85% 12%, rgba(255, 157, 92, 0.28), transparent 64%),
+    #171b22 !important;
+  overflow: hidden;
+}
+
+html body .auth-intro::after {
+  position: absolute;
+  right: -70px;
+  bottom: -90px;
+  width: 300px;
+  height: 300px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 32%, rgba(255, 220, 186, 0.6), rgba(255, 157, 92, 0.38) 34%, rgba(217, 115, 48, 0.12) 56%, transparent 70%);
+  content: "";
+  opacity: 0.8;
+  pointer-events: none;
+}
+
+html body .auth-intro h1,
+html body .auth-intro h2 {
+  max-width: 11ch;
+  margin: 0 !important;
+  color: var(--cream) !important;
+  font-size: clamp(2.4rem, 1.6rem + 2.8vw, 4rem) !important;
+  font-weight: 800 !important;
+  line-height: 0.96 !important;
+  letter-spacing: -0.055em !important;
+}
+
+html body .auth-intro p {
+  max-width: 34ch;
+  color: var(--sand) !important;
+  font-size: 14px !important;
+  line-height: 1.55 !important;
+}
+
+html body .auth-screen .auth-panel {
+  width: 100% !important;
+  padding: clamp(24px, 3vw, 38px) !important;
+  border: 1px solid var(--line-a) !important;
+  border-radius: 34px !important;
+  background: rgba(255, 255, 255, 0.045) !important;
+  -webkit-backdrop-filter: blur(22px) !important;
+  backdrop-filter: blur(22px) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+html body .auth-screen .auth-panel h1,
+html body .auth-screen .auth-panel h2 {
+  color: var(--cream) !important;
+  font-size: clamp(1.7rem, 1.4rem + 1.2vw, 2.3rem) !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.04em !important;
+  line-height: 1.04 !important;
+}
+
+html body .auth-screen input:not([type='checkbox']) {
+  min-height: 48px !important;
+  border: 1px solid var(--line-a) !important;
+  border-radius: 14px !important;
+  background: rgba(13, 15, 19, 0.5) !important;
+  color: var(--cream) !important;
+  font-size: 16px !important;
+}
+
+html body .auth-screen .button-primary,
+html body .auth-screen button[type='submit'] {
+  min-height: 48px !important;
+  border-radius: 14px !important;
+}
+
+/* ------------------------------------------------------------ responsive */
+@media (max-width: 1020px) {
+  html body .nx-app .nx-bento-head.nx-hero {
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 0.72fr) !important;
+    gap: 22px !important;
+  }
+
+  html body .nx-app .nx-overview-core-stage {
+    min-height: 300px !important;
+  }
+}
+
+@media (max-width: 900px) {
+  html body .auth-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    max-width: 480px !important;
+  }
+
+  html body .auth-intro {
+    display: none !important;
+  }
+
+  html body .nx-app .nx-bento-head.nx-hero {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 18px !important;
+    padding: 8px 0 22px !important;
+  }
+
+  html body .nx-app .nx-hero .nx-hero-visual {
+    order: 2 !important;
+  }
+
+  html body .nx-app .nx-hero .nx-hero-intro {
+    order: 1 !important;
+  }
+
+  html body .nx-app .nx-overview-core-stage {
+    min-height: 260px !important;
+  }
+
+  html body .nx-app .nx-core-stage-slot {
+    min-height: 180px !important;
+  }
+
+  html body .nx-app .nx-recent-panel {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 12px !important;
+    padding: 18px !important;
+  }
+
+  html body .nx-app .nx-recent-head {
+    flex-direction: row !important;
+    align-items: baseline !important;
+    justify-content: space-between !important;
+  }
+}
+
+@media (max-width: 760px) {
+  html body .nx-app .nx-bento {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+
+  html body .nx-app .nx-bento > [class*='nx-tile-span-'] {
+    grid-column: span 2 !important;
+  }
+
+  html body .nx-app .nx-bento > .nx-tile-span-3 {
+    grid-column: span 1 !important;
+  }
+
+  html body .nx-app .nx-bento > .nx-tile-tall {
+    grid-row: auto !important;
+  }
+
+  html body .nx-app .nx-tile-span-3 {
+    padding: 16px !important;
+    gap: 8px !important;
+    border-radius: 20px !important;
+  }
+
+  html body .nx-app .nx-tile-span-3 .nx-tile-value {
+    font-size: clamp(2rem, 1.6rem + 2vw, 2.6rem) !important;
+  }
+
+  html body .nx-app .nx-tile-span-3 .nx-tile-foot {
+    font-size: 11.5px !important;
+  }
+
+  html body .nx-app .nx-tile-span-3 .nx-tile-link {
+    font-size: 11.5px !important;
+  }
+
+  html body .nx-app .nx-pulse-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 480px) {
+  html body .nx-app .section-page .section-hero h1,
+  html body .nx-app .section-page .section-hero .section-heading {
+    font-size: clamp(2.4rem, 1.6rem + 5vw, 3.2rem) !important;
+  }
+
+  html body .nx-app .nx-hero .nx-page-title {
+    font-size: clamp(2.4rem, 1.5rem + 5vw, 3.3rem) !important;
+  }
+}
+
+@media (hover: hover) {
+  html body .nx-app .section-page .nx-mode-chip:hover,
+  html body .nx-app .nx-hero .nx-mode-chip:hover {
+    border-color: rgba(255, 157, 92, 0.5) !important;
+    background: rgba(255, 157, 92, 0.09) !important;
+    color: var(--cream) !important;
+    transform: translateY(-1px);
+  }
+
+  html body .nx-app .nx-page-directory .nx-page-chip:hover {
+    border-color: rgba(255, 157, 92, 0.5) !important;
+    background: rgba(255, 157, 92, 0.08) !important;
+    color: var(--cream) !important;
+    transform: translateY(-1px);
+  }
+
+  html body .nx-app .button:hover,
+  html body .nx-app .nx-btn:hover {
+    border-color: var(--line-b) !important;
+    background: rgba(255, 255, 255, 0.08) !important;
+  }
+
+  html body .nx-app .button-primary:hover,
+  html body .nx-app .nx-btn-primary:hover {
+    border-color: transparent !important;
+    background: #ffb27a !important;
+  }
+
+  html body .nx-app .button-quiet:hover,
+  html body .nx-app .nx-btn-ghost:hover {
+    border-color: var(--line-b) !important;
+    background: rgba(255, 255, 255, 0.06) !important;
+    color: var(--cream) !important;
+  }
+
+  html body .nx-app .nx-recent-more:hover,
+  html body .nx-app .nx-tile .nx-tile-link:hover {
+    color: #ffc08f !important;
+  }
+}
+
+html[data-lite='true'] body .nx-app :is(.panel:not(.haven-hero), .stat-card, .nx-recent-panel, .nx-tour-card) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background-color: #171b22 !important;
+}
+
+
+/* Morning brief: plain ink card, same radius language as the tiles. */
+html body .nx-app .brief-card {
+  background: #171b22 !important;
+  border: 1px solid var(--line-a) !important;
+  border-radius: 30px !important;
+  box-shadow: none !important;
+  color: var(--cream) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html body .nx-app .brief-card .brief-card-kicker,
+html body .nx-app .brief-card h3 {
+  color: var(--sand) !important;
+}
+
+/* Overview: tiles first, then recent, then the quiet details. */
+html body .nx-app .nx-more-panels {
+  margin-top: 6px !important;
+}
+
+/* Lite mode must keep the one ember focus block orange, not the lite tile surface. */
+html[data-lite='true'] body .nx-app .nx-bento > .nx-tile-money {
+  border-color: transparent !important;
+  background: linear-gradient(160deg, #ffa76a 0%, #ff9d5c 55%, #f6954f 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+  color: var(--ember-ink) !important;
+}
+
+html[data-lite='true'] body .nx-app .nx-bento > .nx-tile-money :is(.nx-tile-label, .nx-tile-tag, .nx-tile-foot, .nx-tile-value, .nx-tile-link, .nx-money-list, .nx-money-list strong, .nx-money-list span) {
+  color: var(--ember-ink) !important;
+}
+
+html[data-lite='true'] body .nx-app .nx-bento > .nx-tile-money .nx-tile-tag {
+  border-color: rgba(27, 16, 7, 0.22) !important;
+  background: transparent !important;
+}
+
+html[data-lite='true'] body .nx-app .nx-bento > .nx-tile-money .nx-tile-link {
+  border-color: rgba(27, 16, 7, 0.28) !important;
+  color: var(--ember-ink) !important;
+}

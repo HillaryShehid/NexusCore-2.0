@@ -35,7 +35,7 @@ export const TOUR_STEPS: TourStep[] = [
     target: '[data-tour="rail"]',
     title: 'Everything lives here',
     body: () =>
-      'Chat is home now. The slim icon rail opens on hover and the one top bar jumps anywhere. On a phone the bottom tabs hold your five everyday pages, and More holds the rest.',
+      'Chat is home now. The floating dock at the bottom holds every page, the floating bar at the top searches and shows status, and on a phone the rounded tab bar holds your five everyday pages with More for the rest.',
   },
   {
     page: '/',

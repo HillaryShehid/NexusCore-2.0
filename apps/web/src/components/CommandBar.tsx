@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, NavLink } from 'react-router-dom'
 import Icon from './Icon'
 import type { AuthSession } from '../lib/api'
 import type { ModelSummary } from '../lib/useModelStatus'
-import { withBase } from '../lib/paths'
+import { supportsViewTransition, withBase } from '../lib/paths'
 import { useOrbState } from '../lib/orbState'
 
 type Props = {
@@ -70,6 +70,22 @@ export default function CommandBar({
 
   return (
     <header className="nx-command" data-tour="command">
+      <NavLink
+        aria-label="NexusCore home"
+        className="brand nx-top-brand"
+        end
+        to={withBase('/', basePath)}
+        viewTransition={supportsViewTransition()}
+      >
+        <span aria-hidden="true" className="brand-mark">
+          <span />
+        </span>
+        <span className="brand-text">
+          <span className="brand-name">NexusCore</span>
+          <span className="brand-sub">Your private workspace</span>
+        </span>
+      </NavLink>
+
       <button
         aria-label="Nexus assistant"
         className="nx-orb"

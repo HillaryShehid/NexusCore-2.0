@@ -1,6 +1,6 @@
 /* Long jobs list: calm teal rows that stay usable on a 360px phone. */
 .jobs-panel {
-  border-color: rgba(15, 118, 110, 0.2);
+  border-color: rgba(217, 115, 48, 0.2);
 }
 
 .jobs-head {
@@ -31,8 +31,8 @@
 }
 
 .jobs-row {
-  background: rgba(15, 118, 110, 0.04);
-  border: 1px solid rgba(15, 118, 110, 0.18);
+  background: rgba(217, 115, 48, 0.04);
+  border: 1px solid rgba(217, 115, 48, 0.18);
   border-radius: 12px;
   display: grid;
   gap: 4px;
@@ -40,7 +40,7 @@
 }
 
 .jobs-row-paused {
-  background: rgba(15, 118, 110, 0.07);
+  background: rgba(217, 115, 48, 0.07);
 }
 
 .jobs-row-failed {
@@ -57,7 +57,7 @@
 }
 
 .jobs-kind {
-  background: rgba(15, 118, 110, 0.12);
+  background: rgba(217, 115, 48, 0.12);
   border-radius: 999px;
   color: var(--nx-text-muted);
   font-size: var(--nx-text-label);
@@ -83,7 +83,7 @@
 }
 
 .jobs-state-running {
-  background: rgba(15, 118, 110, 0.14);
+  background: rgba(217, 115, 48, 0.14);
   color: var(--nx-text-muted);
 }
 
@@ -187,7 +187,7 @@
 .jobs-action {
   align-items: center;
   background: #ffffff;
-  border: 1px solid rgba(15, 118, 110, 0.3);
+  border: 1px solid rgba(217, 115, 48, 0.3);
   border-radius: 10px;
   color: var(--nx-text-muted);
   cursor: pointer;
@@ -202,7 +202,7 @@
 }
 
 .jobs-action:hover:not(:disabled) {
-  background: rgba(15, 118, 110, 0.08);
+  background: rgba(217, 115, 48, 0.08);
 }
 
 .jobs-action:disabled {
@@ -295,7 +295,7 @@
 }
 
 .nx-app .nx-jobs-status-label {
-  color: #8ff2df;
+  color: #ffe0c2;
   font-family: var(--mono);
   font-size: var(--nx-text-label);
   font-weight: 600;
@@ -304,7 +304,7 @@
 }
 
 .nx-app .nx-jobs-status a {
-  color: #8ff2df;
+  color: #ffe0c2;
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -314,19 +314,19 @@
 .lite-mode .jobs-row-paused,
 .lite-mode .jobs-row-failed {
   background: transparent;
-  border-color: #c7d5d3;
+  border-color: #c9c2b4;
 }
 
 .lite-mode .jobs-kind,
 .lite-mode .jobs-state {
   background: transparent;
-  border: 1px solid #c7d5d3;
+  border: 1px solid #c9c2b4;
 }
 
 .lite-mode .nx-jobs-status,
 .lite-mode .nx-jobs-status a {
   background: transparent;
-  border-color: #c7d5d3;
+  border-color: #c9c2b4;
   color: inherit;
 }
 
@@ -336,7 +336,7 @@
 
 /* Owner-only clone workers panel beside the Builder jobs list. */
 .clone-workers-panel {
-  border-color: rgba(15, 118, 110, 0.2);
+  border-color: rgba(217, 115, 48, 0.2);
 }
 
 .clone-workers-settings {
@@ -359,7 +359,7 @@
 
 .clone-workers-cap {
   background: #ffffff;
-  border: 1px solid rgba(15, 118, 110, 0.3);
+  border: 1px solid rgba(217, 115, 48, 0.3);
   border-radius: 10px;
   color: var(--nx-text-muted);
   font: inherit;
@@ -384,8 +384,8 @@
 }
 
 .clone-worker-row {
-  background: rgba(15, 118, 110, 0.04);
-  border: 1px solid rgba(15, 118, 110, 0.18);
+  background: rgba(217, 115, 48, 0.04);
+  border: 1px solid rgba(217, 115, 48, 0.18);
   border-radius: 12px;
   display: grid;
   gap: 5px;
@@ -410,7 +410,7 @@
 }
 
 .clone-worker-state {
-  background: rgba(15, 118, 110, 0.12);
+  background: rgba(217, 115, 48, 0.12);
   border-radius: 999px;
   color: var(--nx-text-muted);
   font-size: var(--nx-text-label);
@@ -470,21 +470,21 @@
 .lite-mode .clone-worker-state,
 .lite-mode .clone-workers-cap {
   background: transparent;
-  border-color: #c7d5d3;
+  border-color: #c9c2b4;
 }
 
 .lite-mode .clone-workers-panel {
-  border-color: #c7d5d3;
+  border-color: #c9c2b4;
 }
 
 /* Owner-only run log, reviews and reusable lessons panel. */
 .runs-lessons-panel {
-  border-color: rgba(15, 118, 110, 0.2);
+  border-color: rgba(217, 115, 48, 0.2);
 }
 
 .runs-stats {
-  background: rgba(15, 118, 110, 0.04);
-  border: 1px solid rgba(15, 118, 110, 0.18);
+  background: rgba(217, 115, 48, 0.04);
+  border: 1px solid rgba(217, 115, 48, 0.18);
   border-radius: 12px;
   display: grid;
   gap: 8px;
@@ -522,7 +522,7 @@
 
 .runs-stat-chip {
   align-items: center;
-  background: rgba(15, 118, 110, 0.08);
+  background: rgba(217, 115, 48, 0.08);
   border-radius: 999px;
   color: var(--nx-text-muted);
   display: inline-flex;
@@ -567,8 +567,8 @@
 }
 
 .runs-row {
-  background: rgba(15, 118, 110, 0.04);
-  border: 1px solid rgba(15, 118, 110, 0.18);
+  background: rgba(217, 115, 48, 0.04);
+  border: 1px solid rgba(217, 115, 48, 0.18);
   border-radius: 12px;
   min-width: 0;
   overflow: hidden;
@@ -591,7 +591,7 @@
 
 .runs-row-head:focus-visible,
 .runs-lesson-row button:focus-visible {
-  outline: 2px solid rgba(15, 118, 110, 0.45);
+  outline: 2px solid rgba(217, 115, 48, 0.45);
   outline-offset: 2px;
 }
 
@@ -617,7 +617,7 @@
 }
 
 .runs-outcome {
-  background: rgba(15, 118, 110, 0.12);
+  background: rgba(217, 115, 48, 0.12);
   border-radius: 999px;
   color: var(--nx-text-muted);
   font-size: var(--nx-text-label);
@@ -664,7 +664,7 @@
 }
 
 .runs-detail {
-  border-top: 1px solid rgba(15, 118, 110, 0.14);
+  border-top: 1px solid rgba(217, 115, 48, 0.14);
   display: grid;
   gap: 8px;
   min-width: 0;
@@ -686,7 +686,7 @@
 }
 
 .runs-step {
-  border-left: 2px solid rgba(15, 118, 110, 0.3);
+  border-left: 2px solid rgba(217, 115, 48, 0.3);
   display: grid;
   gap: 2px;
   min-width: 0;
@@ -721,8 +721,8 @@
 }
 
 .runs-lesson-row {
-  background: rgba(15, 118, 110, 0.04);
-  border: 1px solid rgba(15, 118, 110, 0.18);
+  background: rgba(217, 115, 48, 0.04);
+  border: 1px solid rgba(217, 115, 48, 0.18);
   border-radius: 12px;
   display: grid;
   gap: 5px;
@@ -781,22 +781,22 @@
 .lite-mode .runs-outcome,
 .lite-mode .runs-stat-chip {
   background: transparent;
-  border-color: #c7d5d3;
+  border-color: #c9c2b4;
 }
 
 .lite-mode .runs-lessons-panel {
-  border-color: #c7d5d3;
+  border-color: #c9c2b4;
 }
 
 /* Self-improvement proposals: calm teal cards with a clear wait-for-OK state. */
 .improve-panel {
-  border-color: rgba(15, 118, 110, 0.2);
+  border-color: rgba(217, 115, 48, 0.2);
 }
 
 .improve-toggle {
   align-items: center;
-  background: rgba(15, 118, 110, 0.08);
-  border: 1px solid rgba(15, 118, 110, 0.28);
+  background: rgba(217, 115, 48, 0.08);
+  border: 1px solid rgba(217, 115, 48, 0.28);
   border-radius: 999px;
   color: var(--nx-text-muted);
   cursor: pointer;
@@ -809,8 +809,8 @@
 }
 
 .improve-toggle.is-on {
-  background: rgba(15, 118, 110, 0.16);
-  border-color: rgba(15, 118, 110, 0.45);
+  background: rgba(217, 115, 48, 0.16);
+  border-color: rgba(217, 115, 48, 0.45);
 }
 
 .improve-toggle:disabled {
@@ -844,8 +844,8 @@
 }
 
 .improve-off-note {
-  background: rgba(15, 118, 110, 0.06);
-  border: 1px solid rgba(15, 118, 110, 0.18);
+  background: rgba(217, 115, 48, 0.06);
+  border: 1px solid rgba(217, 115, 48, 0.18);
   border-radius: 12px;
   color: var(--nx-text-muted);
   font-size: var(--nx-text-label);
@@ -863,8 +863,8 @@
 }
 
 .improve-row {
-  background: rgba(15, 118, 110, 0.04);
-  border: 1px solid rgba(15, 118, 110, 0.18);
+  background: rgba(217, 115, 48, 0.04);
+  border: 1px solid rgba(217, 115, 48, 0.18);
   border-radius: 12px;
   display: grid;
   gap: 6px;
@@ -898,7 +898,7 @@
 }
 
 .improve-status {
-  background: rgba(15, 118, 110, 0.12);
+  background: rgba(217, 115, 48, 0.12);
   color: var(--nx-text-muted);
 }
 
@@ -908,7 +908,7 @@
 }
 
 .improve-status.is-kept {
-  background: rgba(15, 118, 110, 0.2);
+  background: rgba(217, 115, 48, 0.2);
   color: var(--nx-text-muted);
 }
 
@@ -919,12 +919,12 @@
 }
 
 .improve-kind {
-  background: rgba(15, 118, 110, 0.08);
+  background: rgba(217, 115, 48, 0.08);
   color: var(--nx-text-muted);
 }
 
 .improve-risk {
-  background: rgba(15, 118, 110, 0.07);
+  background: rgba(217, 115, 48, 0.07);
   color: var(--nx-text-muted);
   text-transform: capitalize;
 }
@@ -974,8 +974,8 @@
 }
 
 .improve-trial {
-  background: rgba(15, 118, 110, 0.05);
-  border: 1px solid rgba(15, 118, 110, 0.14);
+  background: rgba(217, 115, 48, 0.05);
+  border: 1px solid rgba(217, 115, 48, 0.14);
   border-radius: 10px;
   display: grid;
   gap: 5px;
@@ -990,7 +990,7 @@
 }
 
 .improve-bar {
-  background: rgba(15, 118, 110, 0.14);
+  background: rgba(217, 115, 48, 0.14);
   border-radius: 999px;
   height: 6px;
   overflow: hidden;
@@ -1037,7 +1037,7 @@
 }
 
 .improve-detail {
-  border-top: 1px solid rgba(15, 118, 110, 0.14);
+  border-top: 1px solid rgba(217, 115, 48, 0.14);
   display: grid;
   gap: 8px;
   margin-top: 6px;
@@ -1053,8 +1053,8 @@
 }
 
 .improve-diff pre {
-  background: rgba(15, 118, 110, 0.06);
-  border: 1px solid rgba(15, 118, 110, 0.14);
+  background: rgba(217, 115, 48, 0.06);
+  border: 1px solid rgba(217, 115, 48, 0.14);
   border-radius: 10px;
   color: #234544;
   font-size: var(--nx-text-label);
@@ -1098,11 +1098,11 @@
 .lite-mode .improve-risk,
 .lite-mode .improve-core {
   background: transparent;
-  border-color: #c7d5d3;
+  border-color: #c9c2b4;
 }
 
 .lite-mode .improve-panel {
-  border-color: #c7d5d3;
+  border-color: #c9c2b4;
 }
 
 .lite-mode .improve-approve {
@@ -1111,16 +1111,16 @@
 }
 
 /* Browser actions: hosted pages that stop before the final button.
-   Teal #2aa797 is the primary accent; violet is only a tiny waiting dot. */
+   Teal #ff9d5c is the primary accent; violet is only a tiny waiting dot. */
 .browser-actions-panel {
-  border-color: rgba(60, 196, 180, 0.32);
-  box-shadow: 0 0 0 1px rgba(60, 196, 180, 0.06), 0 10px 28px rgba(2, 32, 31, 0.18);
+  border-color: rgba(255, 157, 92, 0.32);
+  box-shadow: 0 0 0 1px rgba(255, 157, 92, 0.06), 0 10px 28px rgba(2, 32, 31, 0.18);
 }
 
 .browser-wait-banner {
   align-items: flex-start;
-  background: rgba(60, 196, 180, 0.1);
-  border: 1px solid rgba(60, 196, 180, 0.38);
+  background: rgba(255, 157, 92, 0.1);
+  border: 1px solid rgba(255, 157, 92, 0.38);
   border-radius: 14px;
   display: flex;
   gap: 10px;
@@ -1154,8 +1154,8 @@
 }
 
 .browser-settings {
-  background: rgba(15, 118, 110, 0.04);
-  border: 1px solid rgba(15, 118, 110, 0.16);
+  background: rgba(217, 115, 48, 0.04);
+  border: 1px solid rgba(217, 115, 48, 0.16);
   border-radius: 14px;
   display: grid;
   gap: 10px;
@@ -1198,7 +1198,7 @@
 .browser-settings-row select,
 .browser-settings-row input {
   background: rgba(255, 255, 255, 0.72);
-  border: 1px solid rgba(15, 118, 110, 0.24);
+  border: 1px solid rgba(217, 115, 48, 0.24);
   border-radius: 10px;
   color: var(--text, #102a2a);
   font: inherit;
@@ -1210,8 +1210,8 @@
 
 .browser-settings-row input:focus,
 .browser-settings-row select:focus {
-  border-color: #2aa797;
-  box-shadow: 0 0 0 3px rgba(60, 196, 180, 0.22);
+  border-color: #ff9d5c;
+  box-shadow: 0 0 0 3px rgba(255, 157, 92, 0.22);
   outline: none;
 }
 
@@ -1238,8 +1238,8 @@
 }
 
 .browser-row {
-  background: rgba(15, 118, 110, 0.035);
-  border: 1px solid rgba(15, 118, 110, 0.18);
+  background: rgba(217, 115, 48, 0.035);
+  border: 1px solid rgba(217, 115, 48, 0.18);
   border-radius: 14px;
   display: grid;
   gap: 8px;
@@ -1248,8 +1248,8 @@
 }
 
 .browser-row.is-waiting {
-  background: rgba(60, 196, 180, 0.06);
-  border-color: rgba(60, 196, 180, 0.45);
+  background: rgba(255, 157, 92, 0.06);
+  border-color: rgba(255, 157, 92, 0.45);
 }
 
 .browser-row.is-blocked {
@@ -1274,12 +1274,12 @@
 }
 
 .browser-status {
-  background: rgba(15, 118, 110, 0.12);
+  background: rgba(217, 115, 48, 0.12);
   color: var(--nx-text-muted);
 }
 
 .browser-status.is-waiting {
-  background: rgba(60, 196, 180, 0.3);
+  background: rgba(255, 157, 92, 0.3);
   color: var(--nx-text-muted);
 }
 
@@ -1289,7 +1289,7 @@
 }
 
 .browser-status.is-finished {
-  background: rgba(15, 118, 110, 0.2);
+  background: rgba(217, 115, 48, 0.2);
   color: var(--nx-text-muted);
 }
 
@@ -1300,7 +1300,7 @@
 
 .browser-account,
 .browser-kind {
-  background: rgba(15, 118, 110, 0.08);
+  background: rgba(217, 115, 48, 0.08);
   color: var(--nx-text-muted);
 }
 
@@ -1359,8 +1359,8 @@
 }
 
 .browser-wait-card {
-  background: rgba(60, 196, 180, 0.12);
-  border: 1px solid rgba(60, 196, 180, 0.45);
+  background: rgba(255, 157, 92, 0.12);
+  border: 1px solid rgba(255, 157, 92, 0.45);
 }
 
 .browser-block-card {
@@ -1396,8 +1396,8 @@
 }
 
 .browser-fact {
-  background: rgba(15, 118, 110, 0.04);
-  border: 1px solid rgba(15, 118, 110, 0.14);
+  background: rgba(217, 115, 48, 0.04);
+  border: 1px solid rgba(217, 115, 48, 0.14);
   border-radius: 12px;
   display: grid;
   gap: 6px;
@@ -1479,8 +1479,8 @@
 }
 
 .browser-shot {
-  background: rgba(15, 118, 110, 0.05);
-  border: 1px solid rgba(15, 118, 110, 0.16);
+  background: rgba(217, 115, 48, 0.05);
+  border: 1px solid rgba(217, 115, 48, 0.16);
   border-radius: 12px;
   display: grid;
   gap: 5px;
@@ -1511,7 +1511,7 @@
 }
 
 .browser-shot-lite {
-  background: rgba(15, 118, 110, 0.07);
+  background: rgba(217, 115, 48, 0.07);
   border-radius: 9px;
   display: grid;
   gap: 3px;
@@ -1546,10 +1546,10 @@
 
 .browser-approve {
   align-items: center;
-  background: #2aa797;
-  border: 1px solid #2aa797;
+  background: #ff9d5c;
+  border: 1px solid #ff9d5c;
   border-radius: 10px;
-  box-shadow: 0 0 18px rgba(60, 196, 180, 0.22);
+  box-shadow: 0 0 18px rgba(255, 157, 92, 0.22);
   color: var(--nx-text-muted);
   display: inline-flex;
   font-weight: 750;
@@ -1559,7 +1559,7 @@
 }
 
 .browser-approve:hover {
-  background: #7df6df;
+  background: #ffd9b8;
 }
 
 .browser-approve:disabled {
@@ -1615,7 +1615,7 @@
 .lite-mode .browser-account,
 .lite-mode .browser-kind {
   background: transparent;
-  border-color: #c7d5d3;
+  border-color: #c9c2b4;
   box-shadow: none;
 }
 
@@ -1625,7 +1625,7 @@
 }
 
 .lite-mode .browser-actions-panel {
-  border-color: #c7d5d3;
+  border-color: #c9c2b4;
   box-shadow: none;
 }
 

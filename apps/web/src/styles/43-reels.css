@@ -7,7 +7,7 @@
 }
 
 .reel-panel .panel-title .icon {
-  color: var(--teal, #2aa797);
+  color: var(--teal, #ff9d5c);
 }
 
 .reel-tools {
@@ -25,7 +25,7 @@
   border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.035);
-  color: var(--text-2, #a9b8ba);
+  color: var(--text-2, #b3ac9e);
   font-family: var(--mono, ui-monospace, monospace);
   font-size: var(--nx-text-label);
   letter-spacing: 0.04em;
@@ -37,13 +37,13 @@
 }
 
 .reel-tool.is-ok {
-  border-color: rgba(60, 196, 180, 0.3);
-  background: rgba(60, 196, 180, 0.07);
+  border-color: rgba(255, 157, 92, 0.3);
+  background: rgba(255, 157, 92, 0.07);
   color: #d9fff8;
 }
 
 .reel-tool.is-ok .icon {
-  color: var(--teal, #2aa797);
+  color: var(--teal, #ff9d5c);
 }
 
 .reel-tool.is-missing {
@@ -62,7 +62,7 @@
   border: 1px solid rgba(255, 196, 120, 0.22);
   border-radius: 18px;
   background: linear-gradient(180deg, rgba(255, 196, 120, 0.07), rgba(255, 255, 255, 0.02));
-  color: var(--text, #eef4f2);
+  color: var(--text, #f4eee2);
   font-size: var(--nx-text-label);
   line-height: 1.55;
 }
@@ -89,7 +89,7 @@
   align-items: center;
   gap: 8px;
   cursor: pointer;
-  color: var(--text, #eef4f2);
+  color: var(--text, #f4eee2);
   font-size: var(--nx-text-label);
   font-weight: 600;
   list-style: none;
@@ -100,7 +100,7 @@
 }
 
 .reel-runner summary .icon {
-  color: var(--teal, #2aa797);
+  color: var(--teal, #ff9d5c);
 }
 
 .reel-runner[open] summary {
@@ -141,7 +141,7 @@
 
 .reel-style-name,
 .reel-upload-name {
-  color: var(--text-2, #a9b8ba);
+  color: var(--text-2, #b3ac9e);
   font-size: var(--nx-text-label);
 }
 
@@ -173,9 +173,9 @@
   display: grid;
   gap: 10px;
   padding: 14px;
-  border: 1px solid rgba(60, 196, 180, 0.16);
+  border: 1px solid rgba(255, 157, 92, 0.16);
   border-radius: 20px;
-  background: rgba(60, 196, 180, 0.035);
+  background: rgba(255, 157, 92, 0.035);
 }
 
 .reel-style-editor textarea {
@@ -194,7 +194,7 @@
 
 .reel-fieldset legend {
   padding: 0 8px;
-  color: var(--text-2, #a9b8ba);
+  color: var(--text-2, #b3ac9e);
   font-family: var(--mono, ui-monospace, monospace);
   font-size: var(--nx-text-label);
   letter-spacing: 0.1em;
@@ -220,7 +220,7 @@
 }
 
 .reel-file:focus-within {
-  outline: 2px solid var(--teal, #2aa797);
+  outline: 2px solid var(--teal, #ff9d5c);
   outline-offset: 2px;
 }
 
@@ -246,7 +246,7 @@
   border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.025);
-  color: var(--text, #eef4f2);
+  color: var(--text, #f4eee2);
   font-size: var(--nx-text-label);
 }
 
@@ -288,7 +288,7 @@
   border: 1px solid transparent;
   border-radius: 999px;
   background: transparent;
-  color: var(--text-2, #a9b8ba);
+  color: var(--text-2, #b3ac9e);
   font-family: var(--font-sans, inherit);
   font-size: var(--nx-text-label);
   font-weight: 600;
@@ -297,9 +297,9 @@
 }
 
 .reel-mode-tab.is-active {
-  border-color: rgba(60, 196, 180, 0.35);
-  background: rgba(60, 196, 180, 0.13);
-  color: var(--text, #eef4f2);
+  border-color: rgba(255, 157, 92, 0.35);
+  background: rgba(255, 157, 92, 0.13);
+  color: var(--text, #f4eee2);
 }
 
 .reel-source-tabs {
@@ -320,7 +320,7 @@
 
 .reel-source-tab.is-active {
   background: rgba(255, 255, 255, 0.08);
-  color: var(--text, #eef4f2);
+  color: var(--text, #f4eee2);
 }
 
 .reel-panel .form-actions {
@@ -369,7 +369,7 @@
 }
 
 .reel-job-ok {
-  border-color: rgba(60, 196, 180, 0.18);
+  border-color: rgba(255, 157, 92, 0.18);
 }
 
 .reel-job-warn {
@@ -389,7 +389,7 @@
 
 .reel-job-title {
   margin: 0;
-  color: var(--text, #eef4f2);
+  color: var(--text, #f4eee2);
   font-family: var(--font-sans, inherit);
   font-size: var(--nx-text-reading);
   font-weight: 650;
@@ -399,7 +399,7 @@
 
 .reel-job-meta {
   margin: 3px 0 0;
-  color: var(--text-2, #a9b8ba);
+  color: var(--text-2, #b3ac9e);
   font-size: var(--nx-text-label);
 }
 
@@ -409,7 +409,7 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.04);
-  color: var(--text-2, #a9b8ba);
+  color: var(--text-2, #b3ac9e);
   font-family: var(--mono, ui-monospace, monospace);
   font-size: var(--nx-text-label);
   letter-spacing: 0.04em;
@@ -417,8 +417,8 @@
 }
 
 .reel-status-ok {
-  border-color: rgba(60, 196, 180, 0.3);
-  background: rgba(60, 196, 180, 0.09);
+  border-color: rgba(255, 157, 92, 0.3);
+  background: rgba(255, 157, 92, 0.09);
   color: #b9fff4;
 }
 
@@ -435,8 +435,8 @@
 }
 
 .reel-status-busy {
-  border-color: rgba(60, 196, 180, 0.24);
-  background: rgba(60, 196, 180, 0.06);
+  border-color: rgba(255, 157, 92, 0.24);
+  background: rgba(255, 157, 92, 0.06);
   color: #d9fff8;
 }
 
@@ -456,13 +456,13 @@
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, rgba(60, 196, 180, 0.55), #2aa797);
+  background: linear-gradient(90deg, rgba(255, 157, 92, 0.55), #ff9d5c);
   transition: width 0.4s ease;
 }
 
 .reel-progress-text {
   margin: 0;
-  color: var(--text-2, #a9b8ba);
+  color: var(--text-2, #b3ac9e);
   font-family: var(--mono, ui-monospace, monospace);
   font-size: var(--nx-text-label);
 }
@@ -481,14 +481,14 @@
 
 .reel-note {
   margin: 0;
-  color: var(--text-2, #a9b8ba);
+  color: var(--text-2, #b3ac9e);
   font-size: var(--nx-text-label);
   line-height: 1.55;
 }
 
 .reel-subtitle {
   margin: 0 0 8px;
-  color: var(--text, #eef4f2);
+  color: var(--text, #f4eee2);
   font-family: var(--mono, ui-monospace, monospace);
   font-size: var(--nx-text-label);
   letter-spacing: 0.08em;
@@ -531,7 +531,7 @@
 }
 
 .reel-candidate-head strong {
-  color: var(--text, #eef4f2);
+  color: var(--text, #f4eee2);
   font-size: var(--nx-text-label);
   font-weight: 650;
   overflow-wrap: anywhere;
@@ -539,9 +539,9 @@
 
 .reel-chip {
   padding: 3px 9px;
-  border: 1px solid rgba(60, 196, 180, 0.22);
+  border: 1px solid rgba(255, 157, 92, 0.22);
   border-radius: 999px;
-  background: rgba(60, 196, 180, 0.06);
+  background: rgba(255, 157, 92, 0.06);
   color: #c8fff7;
   font-family: var(--mono, ui-monospace, monospace);
   font-size: var(--nx-text-label);
@@ -552,7 +552,7 @@
   display: -webkit-box;
   margin: 0;
   overflow: hidden;
-  color: var(--text-2, #a9b8ba);
+  color: var(--text-2, #b3ac9e);
   font-size: var(--nx-text-label);
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -571,7 +571,7 @@
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.03);
-  color: var(--text-2, #a9b8ba);
+  color: var(--text-2, #b3ac9e);
   font-family: var(--mono, ui-monospace, monospace);
   font-size: var(--nx-text-label);
   line-height: 1.4;
@@ -590,7 +590,7 @@
 
 .reel-media-label {
   margin: 0;
-  color: var(--text-2, #a9b8ba);
+  color: var(--text-2, #b3ac9e);
   font-family: var(--mono, ui-monospace, monospace);
   font-size: var(--nx-text-label);
   letter-spacing: 0.09em;
@@ -609,7 +609,7 @@
 
 .reel-media-note {
   margin: 0;
-  color: var(--text-2, #a9b8ba);
+  color: var(--text-2, #b3ac9e);
   font-size: var(--nx-text-label);
 }
 
@@ -638,7 +638,7 @@
 
 .reel-fact {
   margin: 0;
-  color: var(--text, #eef4f2);
+  color: var(--text, #f4eee2);
   font-family: var(--mono, ui-monospace, monospace);
   font-size: var(--nx-text-label);
   line-height: 1.55;
@@ -662,7 +662,7 @@
   align-items: center;
   gap: 5px;
   margin-left: auto;
-  color: var(--text-2, #a9b8ba);
+  color: var(--text-2, #b3ac9e);
   font-family: var(--mono, ui-monospace, monospace);
   font-size: var(--nx-text-label);
 }

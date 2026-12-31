@@ -174,7 +174,7 @@
 
 .nexus-panel-page .nx-new-chat-button:hover,
 .nexus-panel-page .nx-chat-tab:hover {
-  border-color: rgba(126, 232, 208, 0.32) !important;
+  border-color: rgba(255, 178, 122, 0.32) !important;
   color: var(--hv-text-strong) !important;
 }
 
@@ -187,8 +187,8 @@
 }
 
 .nexus-panel-page .nx-chat-tab[aria-pressed='true'] {
-  border-color: rgba(126, 232, 208, 0.34) !important;
-  background: rgba(60, 196, 180, 0.16) !important;
+  border-color: rgba(255, 178, 122, 0.34) !important;
+  background: rgba(255, 157, 92, 0.16) !important;
   color: var(--hv-mint) !important;
 }
 
@@ -198,7 +198,7 @@
   gap: 12px !important;
   padding: clamp(16px, 2.4vh, 24px) clamp(14px, 3vw, 28px) 14px !important;
   overflow-y: auto !important;
-  scrollbar-color: rgba(126, 232, 208, 0.28) transparent;
+  scrollbar-color: rgba(255, 178, 122, 0.28) transparent;
 }
 
 .nexus-panel-page .nx-bubble {
@@ -215,10 +215,10 @@
 }
 
 .nexus-panel-page .nx-bubble-user {
-  border-color: rgba(126, 232, 208, 0.28) !important;
+  border-color: rgba(255, 178, 122, 0.28) !important;
   border-bottom-right-radius: 6px !important;
-  background: linear-gradient(135deg, rgba(42, 167, 151, 0.85), rgba(60, 196, 180, 0.7)) !important;
-  color: #10201c !important;
+  background: linear-gradient(135deg, rgba(217, 115, 48, 0.85), rgba(255, 157, 92, 0.7)) !important;
+  color: #1c1208 !important;
 }
 
 .nexus-panel-page .nx-bubble-assistant {
@@ -229,9 +229,9 @@
   align-self: flex-start;
   max-width: min(780px, 100%) !important;
   padding: 16px 18px !important;
-  border: 1px solid rgba(126, 232, 208, 0.22) !important;
+  border: 1px solid rgba(255, 178, 122, 0.22) !important;
   border-radius: 20px !important;
-  background: rgba(60, 196, 180, 0.08) !important;
+  background: rgba(255, 157, 92, 0.08) !important;
 }
 
 .nexus-panel-page .nx-greeting > p:first-child {
@@ -281,13 +281,13 @@
 }
 
 .nexus-panel-page .nx-composer > button:hover:not(:disabled) {
-  border-color: rgba(126, 232, 208, 0.34) !important;
+  border-color: rgba(255, 178, 122, 0.34) !important;
   color: var(--hv-text-strong) !important;
 }
 
 .nexus-panel-page .nx-composer > button[aria-pressed='true'] {
-  border-color: rgba(126, 232, 208, 0.36) !important;
-  background: rgba(60, 196, 180, 0.16) !important;
+  border-color: rgba(255, 178, 122, 0.36) !important;
+  background: rgba(255, 157, 92, 0.16) !important;
   color: var(--hv-mint) !important;
 }
 
@@ -295,14 +295,14 @@
   min-width: 84px;
   padding: 0 20px !important;
   border-color: transparent !important;
-  background: linear-gradient(135deg, #2aa797, #7ee8d0) !important;
-  color: #10201c !important;
+  background: linear-gradient(135deg, #ff9d5c, #ffcf9e) !important;
+  color: #1c1208 !important;
   box-shadow: none !important;
 }
 
 .nexus-panel-page .nx-composer > button[type='submit']:hover:not(:disabled) {
   background: linear-gradient(135deg, #31b3a1, #8ef0d8) !important;
-  color: #10201c !important;
+  color: #1c1208 !important;
 }
 
 .nexus-panel-page .nx-composer-input {
@@ -318,9 +318,9 @@
 }
 
 .nexus-panel-page .nx-composer-input:focus {
-  border-color: rgba(126, 232, 208, 0.55) !important;
+  border-color: rgba(255, 178, 122, 0.55) !important;
   background: rgba(255, 255, 255, 0.065) !important;
-  box-shadow: 0 0 0 3px rgba(126, 232, 208, 0.12) !important;
+  box-shadow: 0 0 0 3px rgba(255, 178, 122, 0.12) !important;
 }
 
 @media (max-width: 760px) {
@@ -420,7 +420,7 @@
   height: 9px;
   border-radius: 50%;
   background: var(--hv-mint) !important;
-  box-shadow: 0 0 0 4px rgba(126, 232, 208, 0.12) !important;
+  box-shadow: 0 0 0 4px rgba(255, 178, 122, 0.12) !important;
 }
 
 .haven-brief {
@@ -487,8 +487,8 @@
 }
 
 .haven-chip[aria-pressed='true'] {
-  border-color: rgba(126, 232, 208, 0.36) !important;
-  background: rgba(60, 196, 180, 0.16) !important;
+  border-color: rgba(255, 178, 122, 0.36) !important;
+  background: rgba(255, 157, 92, 0.16) !important;
   color: var(--hv-mint) !important;
 }
 
@@ -653,7 +653,7 @@
 }
 
 .haven-dial-card.is-on {
-  border-color: rgba(126, 232, 208, 0.32) !important;
+  border-color: rgba(255, 178, 122, 0.32) !important;
 }
 
 .haven-dial-title {
@@ -781,7 +781,7 @@
   border: 1px solid var(--hv-glass-line) !important;
   border-radius: var(--hv-r-xl) !important;
   background:
-    radial-gradient(70% 100% at 100% 50%, rgba(60, 196, 180, 0.14), transparent 62%),
+    radial-gradient(70% 100% at 100% 50%, rgba(255, 157, 92, 0.14), transparent 62%),
     radial-gradient(60% 90% at 0% 0%, rgba(255, 178, 122, 0.08), transparent 58%),
     var(--hv-glass-bg) !important;
   -webkit-backdrop-filter: blur(24px) saturate(1.25) !important;
@@ -827,7 +827,7 @@
   width: min(240px, 72%) !important;
   height: auto !important;
   aspect-ratio: 1 !important;
-  background: radial-gradient(closest-side, rgba(60, 196, 180, 0.2), rgba(42, 167, 151, 0.08) 58%, transparent 100%) !important;
+  background: radial-gradient(closest-side, rgba(255, 157, 92, 0.2), rgba(217, 115, 48, 0.08) 58%, transparent 100%) !important;
   transform: translate(-50%, -50%) !important;
 }
 
@@ -926,8 +926,8 @@
 }
 
 .nx-app .nx-ask:focus-within {
-  border-color: rgba(126, 232, 208, 0.5) !important;
-  box-shadow: 0 0 0 3px rgba(126, 232, 208, 0.12) !important;
+  border-color: rgba(255, 178, 122, 0.5) !important;
+  box-shadow: 0 0 0 3px rgba(255, 178, 122, 0.12) !important;
 }
 
 .nx-app .nx-ask-icon {
@@ -1120,7 +1120,7 @@
 
 .nx-app .nx-bento > .nx-tile-money {
   background:
-    radial-gradient(110% 120% at 0% 0%, rgba(126, 232, 208, 0.13), transparent 52%),
+    radial-gradient(110% 120% at 0% 0%, rgba(255, 178, 122, 0.13), transparent 52%),
     var(--hv-glass-bg) !important;
 }
 
@@ -1171,7 +1171,7 @@
   width: 34px;
   height: 34px;
   border-radius: 11px;
-  background: rgba(60, 196, 180, 0.12);
+  background: rgba(255, 157, 92, 0.12);
   color: var(--hv-mint);
 }
 
@@ -1285,7 +1285,7 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: rgba(60, 196, 180, 0.14);
+  background: rgba(255, 157, 92, 0.14);
   color: var(--hv-mint);
   font-size: 11px;
   font-weight: 700;
@@ -1339,8 +1339,8 @@
 }
 
 .nx-app .nx-page-chip:hover {
-  border-color: rgba(126, 232, 208, 0.32) !important;
-  background: rgba(60, 196, 180, 0.1) !important;
+  border-color: rgba(255, 178, 122, 0.32) !important;
+  background: rgba(255, 157, 92, 0.1) !important;
 }
 
 .nx-app .nx-page-chip-icon {
@@ -1498,9 +1498,9 @@
 
 .auth-tab[aria-pressed='true'],
 .auth-tab.is-active {
-  background: rgba(60, 196, 180, 0.18) !important;
+  background: rgba(255, 157, 92, 0.18) !important;
   color: var(--hv-mint) !important;
-  box-shadow: inset 0 0 0 1px rgba(126, 232, 208, 0.26) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 178, 122, 0.26) !important;
 }
 
 .auth-field {
@@ -1603,8 +1603,8 @@
 }
 
 .auth-role-option.is-selected {
-  border-color: rgba(126, 232, 208, 0.4) !important;
-  background: rgba(60, 196, 180, 0.14) !important;
+  border-color: rgba(255, 178, 122, 0.4) !important;
+  background: rgba(255, 157, 92, 0.14) !important;
 }
 
 .auth-role-title {
@@ -1665,9 +1665,9 @@
 
 .nx-tour-spot {
   position: fixed;
-  border: 1.5px solid rgba(126, 232, 208, 0.85);
+  border: 1.5px solid rgba(255, 178, 122, 0.85);
   border-radius: 18px;
-  box-shadow: 0 0 0 9999px rgba(15, 17, 13, 0.72), 0 0 32px -6px rgba(60, 196, 180, 0.45);
+  box-shadow: 0 0 0 9999px rgba(15, 17, 13, 0.72), 0 0 32px -6px rgba(255, 157, 92, 0.45);
   pointer-events: none;
   transition: top 220ms var(--hv-ease), left 220ms var(--hv-ease), width 220ms var(--hv-ease), height 220ms var(--hv-ease);
 }
@@ -1741,8 +1741,8 @@
 
 .nx-tour-btn-primary {
   border-color: transparent;
-  background: linear-gradient(135deg, #2aa797, #7ee8d0);
-  color: #10201c;
+  background: linear-gradient(135deg, #ff9d5c, #ffcf9e);
+  color: #1c1208;
 }
 
 .nx-tour-skip {
@@ -1789,16 +1789,12 @@
 
 /* ------------------------------------------------------------ lite mode surfaces */
 html[data-lite='true'] .nx-app .panel,
-html[data-lite='true'] .nx-app .section-hero,
-html[data-lite='true'] .nx-app .section-page .section-hero,
 html[data-lite='true'] .nx-app .stat-card,
 html[data-lite='true'] .nx-app .nx-tile,
 html[data-lite='true'] .nx-app .nx-bento > .nx-tile,
 html[data-lite='true'] .nx-app .nx-recent-panel,
-html[data-lite='true'] .nx-app .nx-bento-head.nx-hero,
 html[data-lite='true'] .nx-app .nx-chat-hero,
 html[data-lite='true'] .nx-app .nx-chat-page .nexus-panel-page,
-html[data-lite='true'] .nx-app .haven-hero,
 html[data-lite='true'] .nx-app .haven-autonomy,
 html[data-lite='true'] .nx-app .haven-section,
 html[data-lite='true'] .nx-app .haven-stat-hero,
@@ -1811,20 +1807,20 @@ html[data-lite='true'] .nx-app .nx-rail-inner,
 html[data-lite='true'] .nx-app .nx-dock,
 html[data-lite='true'] .nx-app .nx-tabbar,
 html[data-lite='true'] .nx-tour-card {
-  background: linear-gradient(155deg, rgba(43, 47, 39, 0.97), rgba(28, 30, 25, 0.98)) !important;
+  background: linear-gradient(155deg, #1c212a, #161a20) !important;
 }
 
 html[data-lite='true'] .nx-app .haven-prompt,
 html[data-lite='true'] .nx-app .nx-ask,
 html[data-lite='true'] .nx-app .nx-composer {
-  background: rgba(22, 24, 20, 0.9) !important;
+  background: #171b22 !important;
 }
 
 
 /* ------------------------------------------------------------ assistant "what Nexus did" box */
 .assistant-did {
-  background: rgba(60, 196, 180, 0.09) !important;
-  border: 1px solid rgba(126, 232, 208, 0.2) !important;
+  background: rgba(255, 157, 92, 0.09) !important;
+  border: 1px solid rgba(255, 178, 122, 0.2) !important;
   border-radius: 12px !important;
   padding: 10px 12px !important;
 }
@@ -1838,6 +1834,6 @@ html[data-lite='true'] .nx-app .nx-composer {
 }
 
 .assistant-tool-line.is-ok .assistant-tool-icon {
-  background: rgba(60, 196, 180, 0.24) !important;
+  background: rgba(255, 157, 92, 0.24) !important;
   color: var(--hv-mint) !important;
 }

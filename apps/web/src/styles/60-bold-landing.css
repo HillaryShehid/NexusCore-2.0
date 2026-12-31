@@ -1,0 +1,833 @@
+/* ==========================================================================
+   60 — Ink & Ember landing
+   Poster-scale headline, floating glass header, one ember button, editorial
+   chapters that alternate sides, ink cards for the real product visuals.
+   ========================================================================== */
+
+html body .nx-landing {
+  position: relative !important;
+  isolation: isolate;
+  min-height: 100dvh;
+  overflow-x: clip;
+  background:
+    radial-gradient(60% 52% at 84% 4%, rgba(255, 157, 92, 0.2), transparent 64%),
+    radial-gradient(42% 40% at 4% 36%, rgba(217, 115, 48, 0.1), transparent 68%),
+    linear-gradient(172deg, #161a21 0%, #101216 52%, #0e1116 100%) !important;
+  background-attachment: fixed !important;
+  color: var(--cream-soft) !important;
+}
+
+html body .nx-landing::before {
+  position: fixed !important;
+  z-index: -1 !important;
+  inset: -26% !important;
+  display: block !important;
+  background:
+    radial-gradient(32% 30% at 72% 20%, rgba(255, 157, 92, 0.3), transparent 68%),
+    radial-gradient(28% 26% at 14% 72%, rgba(255, 178, 122, 0.12), transparent 70%),
+    radial-gradient(30% 26% at 86% 86%, rgba(217, 249, 157, 0.07), transparent 70%) !important;
+  content: "" !important;
+  pointer-events: none;
+  animation: nx-ink-drift 28s ease-in-out infinite alternate !important;
+}
+
+html body .nx-landing::after {
+  display: none !important;
+  content: none !important;
+}
+
+/* Floating capsule header */
+html body .nx-landing .nx-landing-header {
+  position: sticky !important;
+  z-index: 60 !important;
+  top: 12px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 16px !important;
+  width: min(1240px, calc(100vw - 28px)) !important;
+  height: 62px;
+  margin: 12px auto 0 !important;
+  padding: 0 12px 0 16px !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 22px !important;
+  background: linear-gradient(180deg, rgba(30, 34, 42, 0.82), rgba(18, 21, 27, 0.82)) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(1.3) !important;
+  backdrop-filter: blur(26px) saturate(1.3) !important;
+  box-shadow:
+    0 22px 54px -30px rgba(0, 0, 0, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
+}
+
+html body .nx-landing .nx-landing-brand {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 10px !important;
+  text-decoration: none !important;
+}
+
+html body .nx-landing .nx-landing-brand .brand-mark {
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 11px !important;
+  background: linear-gradient(150deg, #262c37, #171a20) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
+}
+
+html body .nx-landing .nx-landing-brand .brand-mark > span {
+  background: var(--ember) !important;
+  box-shadow: 0 0 0 3px rgba(255, 157, 92, 0.16) !important;
+}
+
+html body .nx-landing .nx-landing-brand .brand-name {
+  color: var(--cream) !important;
+  font-size: 13.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.02em !important;
+}
+
+html body .nx-landing .nx-landing-brand .brand-sub {
+  color: var(--sand) !important;
+  font-size: 10.5px !important;
+  letter-spacing: 0.01em !important;
+}
+
+html body .nx-landing .nx-landing-nav {
+  display: flex !important;
+  align-items: center;
+  gap: 2px !important;
+}
+
+html body .nx-landing .nx-landing-nav a {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 12px !important;
+  border-radius: 999px !important;
+  color: var(--sand) !important;
+  font-size: 12.5px !important;
+  font-weight: 650 !important;
+  text-decoration: none !important;
+  transition: background 150ms ease, color 150ms ease !important;
+}
+
+html body .nx-landing .nx-landing-nav a span {
+  color: var(--ember) !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hero */
+html body .nx-landing .nx-landing-hero {
+  position: relative !important;
+  display: block !important;
+  width: 100% !important;
+  max-width: 1300px !important;
+  min-height: 0 !important;
+  margin: 0 auto !important;
+  padding: clamp(58px, 8.5vh, 100px) clamp(18px, 4.6vw, 60px) clamp(70px, 9vh, 112px) !important;
+}
+
+html body .nx-landing .nx-landing-hero-copy {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  max-width: min(660px, 52vw) !important;
+}
+
+html body .nx-landing .nx-landing-eyebrow {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 20px !important;
+  padding: 0 0 0 2px !important;
+  color: var(--sand) !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.18em !important;
+  text-transform: uppercase !important;
+}
+
+html body .nx-landing .nx-landing-dot {
+  width: 8px !important;
+  height: 8px !important;
+  border-radius: 50%;
+  background: var(--pop) !important;
+  box-shadow: 0 0 0 4px rgba(217, 249, 157, 0.14) !important;
+}
+
+html body .nx-landing .nx-landing-hero h1 {
+  max-width: 12ch !important;
+  margin: 0 !important;
+  color: var(--cream) !important;
+  font-family: var(--font-display) !important;
+  font-size: clamp(3.4rem, 1.55rem + 6.4vw, 6.6rem) !important;
+  font-weight: 800 !important;
+  line-height: 0.87 !important;
+  letter-spacing: -0.065em !important;
+  overflow: visible !important;
+  text-wrap: balance;
+}
+
+html body .nx-landing .nx-landing-hero h1 span {
+  display: inline !important;
+  padding: 0 !important;
+  color: var(--ember) !important;
+  font-family: var(--font-display) !important;
+  font-style: normal !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.065em !important;
+}
+
+html body .nx-landing .nx-landing-hero-rule {
+  display: none !important;
+}
+
+html body .nx-landing .nx-landing-lede {
+  max-width: 42ch !important;
+  margin: 24px 0 0 2px !important;
+  color: var(--sand) !important;
+  font-size: clamp(1.02rem, 0.96rem + 0.35vw, 1.22rem) !important;
+  line-height: 1.55 !important;
+}
+
+html body .nx-landing .nx-landing-actions {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center;
+  gap: 8px 20px !important;
+  margin: 30px 0 0 2px !important;
+}
+
+html body .nx-landing .nx-landing-button {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center;
+  gap: 9px;
+  min-height: 54px !important;
+  padding: 0 28px !important;
+  border: 1px solid transparent !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: var(--cream-soft) !important;
+  font-family: var(--font-sans) !important;
+  font-size: 14.5px !important;
+  font-weight: 750 !important;
+  letter-spacing: 0 !important;
+  text-decoration: underline !important;
+  text-underline-offset: 0.3em !important;
+  text-decoration-color: rgba(255, 255, 255, 0.28) !important;
+  box-shadow: none !important;
+  transition: transform 140ms ease-out, color 150ms ease, background 160ms ease !important;
+}
+
+html body .nx-landing .nx-landing-button-primary {
+  border-color: transparent !important;
+  background: var(--ember) !important;
+  color: var(--ember-ink) !important;
+  text-decoration: none !important;
+  box-shadow: 0 20px 44px -22px rgba(255, 157, 92, 0.7) !important;
+}
+
+html body .nx-landing .nx-landing-button-primary:hover {
+  background: #ffb27a !important;
+  color: var(--ember-ink) !important;
+}
+
+html body .nx-landing .nx-landing-button:not(.nx-landing-button-primary):hover {
+  color: var(--cream) !important;
+  text-decoration-color: var(--ember) !important;
+}
+
+html body .nx-landing .nx-landing-button:active {
+  transform: scale(0.97);
+}
+
+html body .nx-landing .nx-landing-button svg {
+  transition: transform 160ms var(--hv-ease) !important;
+}
+
+html body .nx-landing .nx-landing-button:hover svg {
+  transform: translateX(4px) !important;
+}
+
+html body .nx-landing .nx-landing-facts {
+  display: flex !important;
+  flex-wrap: wrap;
+  gap: 6px 22px !important;
+  margin: clamp(34px, 5vh, 56px) 0 0 2px !important;
+  padding: 16px 0 0 !important;
+  border-top: 1px solid var(--line-a) !important;
+  list-style: none !important;
+  color: var(--sand-dim) !important;
+  font-size: 12px !important;
+  font-weight: 650 !important;
+  letter-spacing: 0.01em !important;
+}
+
+html body .nx-landing .nx-landing-facts li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+html body .nx-landing .nx-landing-facts li::before {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--ember);
+  content: "";
+}
+
+html body .nx-landing .nx-landing-index,
+html body .nx-landing .nx-landing-scroll-cue {
+  display: none !important;
+}
+
+html body .nx-landing .nx-landing-orb {
+  z-index: 2;
+}
+
+/* Chapters: big editorial splits, alternating sides. */
+html body .nx-landing .nx-landing-chapter {
+  position: relative !important;
+  display: block !important;
+  width: 100% !important;
+  max-width: 1300px !important;
+  min-height: 0 !important;
+  margin: 0 auto !important;
+  padding: 0 clamp(18px, 4.6vw, 60px) !important;
+}
+
+html body .nx-landing .nx-landing-chapter-stage {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr) !important;
+  align-items: center !important;
+  gap: clamp(26px, 5vw, 72px) !important;
+  padding: clamp(44px, 7vh, 84px) 0 !important;
+  border-top: 1px solid var(--line-a) !important;
+}
+
+html body .nx-landing .nx-landing-chapter:nth-of-type(even) .nx-landing-chapter-stage {
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr) !important;
+}
+
+html body .nx-landing .nx-landing-chapter:nth-of-type(even) .nx-landing-card {
+  order: 2;
+}
+
+html body .nx-landing .nx-landing-chapter:nth-of-type(even) .nx-landing-visual {
+  order: 1;
+}
+
+html body .nx-landing .nx-landing-chapter-ghost {
+  position: absolute !important;
+  top: clamp(14px, 2vw, 28px) !important;
+  right: clamp(24px, 6vw, 80px) !important;
+  z-index: 0;
+  color: rgba(255, 255, 255, 0.035) !important;
+  font-family: var(--font-display) !important;
+  font-size: clamp(6rem, 12vw, 12rem) !important;
+  font-weight: 800 !important;
+  line-height: 0.8 !important;
+  letter-spacing: -0.06em !important;
+  pointer-events: none;
+}
+
+html body .nx-landing .nx-landing-card {
+  position: relative;
+  z-index: 1;
+  display: flex !important;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0 !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+  overflow: visible !important;
+}
+
+html body .nx-landing .nx-landing-card-index {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px !important;
+  color: var(--sand) !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.16em !important;
+  text-transform: uppercase !important;
+}
+
+html body .nx-landing .nx-landing-card-index span {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 24px;
+  border-radius: 999px;
+  background: rgba(255, 157, 92, 0.13);
+  color: var(--ember) !important;
+  font-size: 10.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.04em !important;
+}
+
+html body .nx-landing .nx-landing-card h2 {
+  max-width: 17ch;
+  margin: 0 !important;
+  color: var(--cream) !important;
+  font-size: clamp(1.9rem, 1.3rem + 2vw, 3rem) !important;
+  font-weight: 800 !important;
+  line-height: 1 !important;
+  letter-spacing: -0.045em !important;
+  text-wrap: balance;
+}
+
+html body .nx-landing .nx-landing-card-body {
+  max-width: 46ch !important;
+  margin: 16px 0 0 !important;
+  color: var(--sand) !important;
+  font-size: 15px !important;
+  line-height: 1.6 !important;
+}
+
+html body .nx-landing .nx-landing-points {
+  display: flex !important;
+  flex-direction: column;
+  gap: 0 !important;
+  width: 100%;
+  margin: 20px 0 0 !important;
+  padding: 0 !important;
+  border-top: 1px solid var(--line-soft) !important;
+  list-style: none !important;
+}
+
+html body .nx-landing .nx-landing-points li {
+  position: relative !important;
+  display: block !important;
+  padding: 10px 0 10px 18px !important;
+  border-bottom: 1px solid var(--line-soft) !important;
+  color: var(--cream-soft) !important;
+  font-size: 13px !important;
+  font-weight: 600;
+}
+
+html body .nx-landing .nx-landing-points li::before {
+  position: absolute !important;
+  top: 50% !important;
+  left: 0 !important;
+  width: 6px !important;
+  height: 6px !important;
+  margin: 0 !important;
+  border-radius: 50% !important;
+  background: var(--ember) !important;
+  box-shadow: none !important;
+  content: "" !important;
+  transform: translateY(-50%) !important;
+}
+
+/* Product visuals: solid ink cards, no colored icon chips. */
+html body .nx-landing .nx-landing-visual {
+  position: relative !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 14px !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: clamp(18px, 2vw, 26px) !important;
+  border: 1px solid var(--line-a) !important;
+  border-radius: 30px !important;
+  background: #171b22 !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow:
+    0 30px 70px -42px rgba(0, 0, 0, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+  transform: none !important;
+  overflow: hidden !important;
+}
+
+html body .nx-landing .nx-landing-visual-head {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--cream) !important;
+  font-size: 12px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.13em !important;
+  text-transform: uppercase !important;
+}
+
+html body .nx-landing .nx-landing-visual-tag {
+  height: 24px;
+  padding: 0 9px !important;
+  border: 1px solid var(--line-a) !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: var(--sand) !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em !important;
+  line-height: 22px !important;
+  text-transform: none !important;
+}
+
+html body .nx-landing .nx-landing-chat-thread {
+  display: flex !important;
+  flex-direction: column;
+  gap: 10px;
+}
+
+html body .nx-landing .nx-landing-bubble {
+  max-width: 84%;
+  margin: 0 !important;
+  padding: 12px 15px !important;
+  border: 1px solid var(--line-a) !important;
+  border-radius: 18px !important;
+  font-size: 13.5px !important;
+  line-height: 1.45 !important;
+}
+
+html body .nx-landing .nx-landing-bubble-user {
+  align-self: flex-end;
+  border-color: transparent !important;
+  border-bottom-right-radius: 6px !important;
+  background: var(--ember) !important;
+  color: var(--ember-ink) !important;
+  font-weight: 700;
+}
+
+html body .nx-landing .nx-landing-bubble-bot {
+  align-self: flex-start;
+  border-bottom-left-radius: 6px !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+  color: var(--cream-soft) !important;
+}
+
+html body .nx-landing .nx-landing-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+html body .nx-landing .nx-landing-chip {
+  padding: 6px 10px !important;
+  border: 1px solid var(--line-a) !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: var(--sand) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+}
+
+html body .nx-landing .nx-landing-route-steps {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px !important;
+  color: var(--sand) !important;
+  font-size: 12px !important;
+  font-weight: 700;
+}
+
+html body .nx-landing .nx-landing-route-steps b {
+  color: var(--ember) !important;
+}
+
+html body .nx-landing .nx-landing-route-rows,
+html body .nx-landing .nx-landing-ledger {
+  display: flex !important;
+  flex-direction: column;
+  gap: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  list-style: none !important;
+}
+
+html body .nx-landing .nx-landing-route-rows li,
+html body .nx-landing .nx-landing-ledger li {
+  display: flex !important;
+  align-items: center;
+  gap: 10px !important;
+  padding: 11px 0 !important;
+  border-bottom: 1px solid var(--line-soft) !important;
+  font-size: 13px !important;
+}
+
+html body .nx-landing .nx-landing-route-rows li:last-child,
+html body .nx-landing .nx-landing-ledger li:last-child {
+  border-bottom: 0 !important;
+}
+
+html body .nx-landing .nx-landing-route-name,
+html body .nx-landing .nx-landing-ledger-title {
+  flex: 1;
+  color: var(--cream-soft) !important;
+  font-weight: 650;
+}
+
+html body .nx-landing .nx-landing-route-state,
+html body .nx-landing .nx-landing-ledger-meta {
+  padding: 3px 8px !important;
+  border: 1px solid var(--line-a) !important;
+  border-radius: 999px !important;
+  color: var(--sand) !important;
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+}
+
+html body .nx-landing .nx-landing-route-state.is-answered,
+html body .nx-landing .nx-landing-ledger-meta.is-paid {
+  border-color: rgba(217, 249, 157, 0.35) !important;
+  color: var(--pop) !important;
+}
+
+html body .nx-landing .nx-landing-stats {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+}
+
+html body .nx-landing .nx-landing-stat {
+  display: flex !important;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px !important;
+  border: 1px solid var(--line-a) !important;
+  border-radius: 18px !important;
+  background: rgba(255, 255, 255, 0.035) !important;
+}
+
+html body .nx-landing .nx-landing-stat strong {
+  color: var(--cream) !important;
+  font-size: clamp(1.8rem, 1.4rem + 1.4vw, 2.6rem) !important;
+  font-weight: 800 !important;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.05em !important;
+  line-height: 0.95 !important;
+}
+
+html body .nx-landing .nx-landing-stat span {
+  color: var(--sand) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+html body .nx-landing .nx-landing-browser-bar {
+  display: flex !important;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px !important;
+  border: 1px solid var(--line-a) !important;
+  border-radius: 12px !important;
+  background: rgba(255, 255, 255, 0.035) !important;
+}
+
+html body .nx-landing .nx-landing-browser-url {
+  color: var(--sand) !important;
+  font-size: 11.5px !important;
+}
+
+html body .nx-landing .nx-landing-page-preview {
+  display: flex !important;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px !important;
+  border: 1px solid var(--line-a) !important;
+  border-radius: 18px !important;
+  background: rgba(255, 255, 255, 0.03) !important;
+}
+
+html body .nx-landing .nx-landing-page-preview strong {
+  color: var(--cream) !important;
+  font-size: 1.2rem;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+
+html body .nx-landing .nx-landing-page-preview p {
+  margin: 0 !important;
+  color: var(--sand) !important;
+  font-size: 12.5px !important;
+}
+
+html body .nx-landing .nx-landing-wire span,
+html body .nx-landing .nx-landing-page-blocks span {
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+
+/* Footer */
+html body .nx-landing .nx-landing-footer {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  width: min(1240px, calc(100vw - 32px)) !important;
+  max-width: none !important;
+  margin: 0 auto !important;
+  padding: 22px 4px 34px !important;
+  border-top: 1px solid var(--line-a) !important;
+  color: var(--sand-dim) !important;
+  font-size: 12px !important;
+}
+
+html body .nx-landing .nx-landing-footer .brand-mark {
+  width: 24px !important;
+  height: 24px !important;
+  border-radius: 8px !important;
+  background: #1e232c !important;
+  border: 1px solid var(--line-a) !important;
+}
+
+html body .nx-landing .nx-landing-footer .brand-mark > span {
+  background: var(--ember) !important;
+}
+
+html body .nx-landing .nx-landing-footer p {
+  margin: 0 !important;
+  color: var(--sand-dim) !important;
+}
+
+html body .nx-landing .nx-landing-footer-meta {
+  margin-left: auto !important;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Phone landing */
+@media (max-width: 900px) {
+  html body .nx-landing .nx-landing-header {
+    top: 8px !important;
+    width: calc(100vw - 16px) !important;
+    height: 54px !important;
+    margin-top: 8px !important;
+    padding: 0 8px 0 10px !important;
+    border-radius: 19px !important;
+  }
+
+  html body .nx-landing .nx-landing-brand .brand-sub {
+    display: none !important;
+  }
+
+  html body .nx-landing .nx-landing-brand .brand-mark {
+    width: 30px !important;
+    height: 30px !important;
+  }
+
+  html body .nx-landing .nx-landing-nav {
+    gap: 0 !important;
+  }
+
+  html body .nx-landing .nx-landing-nav a {
+    display: none !important;
+  }
+
+  html body .nx-landing .nx-landing-nav a:first-child {
+    display: inline-flex !important;
+    min-height: 34px;
+    padding: 0 12px !important;
+    border: 1px solid var(--line-a) !important;
+    font-size: 12px !important;
+  }
+
+  html body .nx-landing .nx-landing-nav a:first-child span {
+    display: none !important;
+  }
+
+  html body .nx-landing .nx-landing-hero {
+    padding: 46px 18px 290px !important;
+  }
+
+  html body .nx-landing .nx-landing-hero-copy {
+    max-width: 100% !important;
+  }
+
+  html body .nx-landing .nx-landing-eyebrow {
+    margin-bottom: 16px !important;
+    font-size: 10.5px !important;
+  }
+
+  html body .nx-landing .nx-landing-hero h1 {
+    max-width: 11ch !important;
+    font-size: clamp(3rem, 1.6rem + 12vw, 4.4rem) !important;
+    line-height: 0.89 !important;
+  }
+
+  html body .nx-landing .nx-landing-lede {
+    max-width: 36ch !important;
+    margin-top: 20px !important;
+    font-size: 1rem !important;
+  }
+
+  html body .nx-landing .nx-landing-actions {
+    margin-top: 24px !important;
+  }
+
+  html body .nx-landing .nx-landing-button-primary {
+    min-height: 50px !important;
+    padding: 0 24px !important;
+    flex: 1 1 auto;
+  }
+
+  html body .nx-landing .nx-landing-facts {
+    margin-top: 26px !important;
+    gap: 6px 14px !important;
+    font-size: 11.5px !important;
+  }
+
+  html body .nx-landing .nx-landing-chapter-stage,
+  html body .nx-landing .nx-landing-chapter:nth-of-type(even) .nx-landing-chapter-stage {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 22px !important;
+    padding: 36px 0 !important;
+  }
+
+  html body .nx-landing .nx-landing-chapter:nth-of-type(even) .nx-landing-card,
+  html body .nx-landing .nx-landing-chapter:nth-of-type(even) .nx-landing-visual {
+    order: initial;
+  }
+
+  html body .nx-landing .nx-landing-card h2 {
+    font-size: clamp(1.75rem, 1.3rem + 4vw, 2.3rem) !important;
+  }
+
+  html body .nx-landing .nx-landing-visual {
+    padding: 18px !important;
+    border-radius: 24px !important;
+  }
+
+  html body .nx-landing .nx-landing-footer {
+    padding: 20px 18px 32px !important;
+    font-size: 11.5px !important;
+  }
+}
+
+@media (hover: hover) {
+  html body .nx-landing .nx-landing-nav a:hover {
+    background: rgba(255, 255, 255, 0.07) !important;
+    color: var(--cream) !important;
+  }
+}
+
+html[data-lite='true'] body .nx-landing::before {
+  animation: none !important;
+}
+
+html[data-lite='true'] body .nx-landing .nx-landing-header {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background: #171a20 !important;
+}

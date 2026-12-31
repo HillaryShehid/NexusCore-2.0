@@ -125,8 +125,8 @@
 }
 
 .nx-palette-item.is-active {
-  border-color: rgba(60, 196, 180, 0.2);
-  background: rgba(60, 196, 180, 0.085);
+  border-color: rgba(255, 157, 92, 0.2);
+  background: rgba(255, 157, 92, 0.085);
 }
 
 .nx-palette-item-icon {
@@ -142,7 +142,7 @@
 }
 
 .nx-palette-item.is-active .nx-palette-item-icon {
-  border-color: rgba(60, 196, 180, 0.22);
+  border-color: rgba(255, 157, 92, 0.22);
   color: var(--teal);
 }
 

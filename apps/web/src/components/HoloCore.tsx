@@ -44,9 +44,9 @@ export const ORB_MOTION_PROFILES: Record<
     nucleus: number
   }
 > = {
-  idle: { speed: 0.65, pulse: 0.95, glow: 0x3cc4b4, halo: 0x2aa797, core: 0xe8fff9, edge: 0x2aa797, nucleus: 0xf4fffb },
-  thinking: { speed: 1.75, pulse: 1.35, glow: 0x7ee8d0, halo: 0x3cc4b4, core: 0xf2fff9, edge: 0x3cc4b4, nucleus: 0xffffff },
-  working: { speed: 1.15, pulse: 1.1, glow: 0x7ee8d0, halo: 0x2aa797, core: 0xeafff9, edge: 0x3cc4b4, nucleus: 0xf6fffb },
+  idle: { speed: 0.65, pulse: 0.95, glow: 0xff9d5c, halo: 0xd97330, core: 0xfff1e2, edge: 0xe08a45, nucleus: 0xfff7ee },
+  thinking: { speed: 1.75, pulse: 1.35, glow: 0xffb27a, halo: 0xff9d5c, core: 0xfff3e2, edge: 0xf0a05a, nucleus: 0xffffff },
+  working: { speed: 1.15, pulse: 1.1, glow: 0xd9f99d, halo: 0xc9e878, core: 0xf6ffe2, edge: 0xd9f99d, nucleus: 0xfbffef },
   error: { speed: 0.35, pulse: 0.8, glow: 0xf0c27a, halo: 0xc9a35c, core: 0xfff1d6, edge: 0xcaa35a, nucleus: 0xfff4dd },
 }
 
@@ -165,9 +165,9 @@ function createGlowTexture(): THREE.CanvasTexture {
 
   if (context) {
     const gradient = context.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
-    gradient.addColorStop(0, 'rgba(214, 255, 246, 0.62)')
-    gradient.addColorStop(0.22, 'rgba(60, 196, 180, 0.3)')
-    gradient.addColorStop(0.55, 'rgba(42, 167, 151, 0.1)')
+    gradient.addColorStop(0, 'rgba(255, 232, 214, 0.62)')
+    gradient.addColorStop(0.22, 'rgba(255, 157, 92, 0.3)')
+    gradient.addColorStop(0.55, 'rgba(217, 115, 48, 0.1)')
     gradient.addColorStop(1, 'rgba(0, 0, 0, 0)')
     context.fillStyle = gradient
     context.fillRect(0, 0, size, size)
@@ -187,7 +187,7 @@ function createFilaments(count: number): {
   counts: number[]
   vertexCounts: number[]
 } {
-  const palette = [0x9ff2e2, 0x3cc4b4, 0xd9fff6]
+  const palette = [0xffd0a8, 0xff9d5c, 0xfff3e6]
   const positions: number[] = []
   const colors: number[] = []
   const counts: number[] = []
@@ -240,7 +240,7 @@ function createFilaments(count: number): {
  */
 function createHeroFilaments(count: number): THREE.Group {
   const group = new THREE.Group()
-  const palette = [0xb4f5e8, 0x3cc4b4, 0xe4fff8]
+  const palette = [0xffd9b8, 0xff9d5c, 0xfff3e8]
 
   for (let index = 0; index < count; index += 1) {
     const direction = new THREE.Vector3().randomDirection()
@@ -363,7 +363,7 @@ function HoloCore({
     const glowTexture = createGlowTexture()
     const glowMaterial = new THREE.SpriteMaterial({
       map: glowTexture,
-      color: 0x3cc4b4,
+      color: 0xff9d5c,
       transparent: true,
       opacity: 0.72,
       blending: THREE.AdditiveBlending,
@@ -376,7 +376,7 @@ function HoloCore({
     // A second, wider halo gives the blue bloom of the reference without a
     // post-processing pass.
     const haloMaterial = glowMaterial.clone()
-    haloMaterial.color = new THREE.Color(0x2aa797)
+    haloMaterial.color = new THREE.Color(0xd97330)
     haloMaterial.opacity = 0.3
     const halo = new THREE.Sprite(haloMaterial)
     halo.scale.setScalar(6.4)
@@ -389,8 +389,8 @@ function HoloCore({
       uniforms: {
         uTime: { value: 0 },
         uPulse: { value: 0.5 },
-        uColorCore: { value: new THREE.Color(0xe8fff9) },
-        uColorEdge: { value: new THREE.Color(0x2aa797) },
+        uColorCore: { value: new THREE.Color(0xfff1e2) },
+        uColorEdge: { value: new THREE.Color(0xd97330) },
       },
       vertexShader: coreVertexShader,
       fragmentShader: coreFragmentShader,
@@ -404,7 +404,7 @@ function HoloCore({
     coreGroup.add(core)
 
     const nucleusMaterial = new THREE.MeshBasicMaterial({
-      color: 0xf4fffb,
+      color: 0xfff8f1,
       transparent: true,
       opacity: 0.9,
       blending: THREE.AdditiveBlending,
@@ -440,7 +440,7 @@ function HoloCore({
     // reference hologram rather than four flat edges per face.
     const filamentGeometry = new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(1.62, 2))
     const filamentMaterial = new THREE.LineBasicMaterial({
-      color: 0x9ff2e2,
+      color: 0xffd0a8,
       transparent: true,
       opacity: 0.26,
       blending: THREE.AdditiveBlending,
@@ -454,7 +454,7 @@ function HoloCore({
     const innerFilament = new THREE.LineSegments(
       new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(1.28, 2)),
       new THREE.LineBasicMaterial({
-        color: 0xb4f5e8,
+        color: 0xffd9b8,
         transparent: true,
         opacity: 0.12,
         blending: THREE.AdditiveBlending,
@@ -484,7 +484,7 @@ function HoloCore({
       const radius = 1.72 + (index % 5) * 0.21
       const arcCount = 1 + (index % 4)
       const arcSpan = Math.PI * (0.24 + (index % 6) * 0.11)
-      const color = index % 2 === 0 ? 0x3cc4b4 : 0x9af0df
+      const color = index % 2 === 0 ? 0xff9d5c : 0x9af0df
       const ring = createArcRing(
         radius,
         0.0019 + (index % 3) * 0.0009,
@@ -515,7 +515,7 @@ function HoloCore({
       [2.55, 2.2],
       [2.05, 1.4],
     ] as const) {
-      const accent = createArcRing(radius, 0.012, 1, span, 0xd9fff6, 0.85)
+      const accent = createArcRing(radius, 0.012, 1, span, 0xfff3e6, 0.85)
       accent.rotation.set(radius * 0.5, 0.8, 0.4)
       world.add(accent)
       orbRings.push({ group: accent, speed: 0.24 })
@@ -598,7 +598,7 @@ function HoloCore({
     const knotGeometry = new THREE.BufferGeometry()
     knotGeometry.setAttribute('position', new THREE.BufferAttribute(knotPositions, 3))
     const knotMaterial = new THREE.PointsMaterial({
-      color: 0xe4fff8,
+      color: 0xfff3e8,
       size: 0.11,
       sizeAttenuation: true,
       transparent: true,

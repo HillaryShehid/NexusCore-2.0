@@ -95,9 +95,9 @@ html[data-lite="true"] .nx-overview-orb {
 }
 
 .orb-mode-switch button.is-active {
-  border-color: rgba(60, 196, 180, 0.3);
-  background: rgba(60, 196, 180, 0.14);
-  color: #8ff2df;
+  border-color: rgba(255, 157, 92, 0.3);
+  background: rgba(255, 157, 92, 0.14);
+  color: #ffe0c2;
 }
 
 .orb-mode-switch button:focus-visible {

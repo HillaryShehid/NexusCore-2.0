@@ -6,12 +6,12 @@
    ========================================================================== */
 
 :root {
-  --hv-base: #1b1a14;
-  --hv-base-2: #1b1d19;
-  --hv-panel: #1d3a35;
-  --hv-teal: #2aa797;
-  --hv-glass: #3cc4b4;
-  --hv-mint: #7ee8d0;
+  --hv-base: #101216;
+  --hv-base-2: #171a20;
+  --hv-panel: #1e232c;
+  --hv-teal: #ff9d5c;
+  --hv-glass: #ffb27a;
+  --hv-mint: #ffcf9e;
   --hv-text: #d8d2c6;
   --hv-text-strong: #f3eee2;
   --hv-text-muted: #b6b0a2;
@@ -24,8 +24,8 @@
   --hv-r-sm: 12px;
 
   --hv-glass-bg:
-    radial-gradient(120% 120% at 0% 0%, rgba(126, 232, 208, 0.09), transparent 48%),
-    linear-gradient(155deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.035) 42%, rgba(29, 58, 53, 0.34));
+    radial-gradient(120% 120% at 0% 0%, rgba(255, 178, 122, 0.09), transparent 48%),
+    linear-gradient(155deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.035) 42%, rgba(24, 28, 36, 0.34));
   --hv-glass-line: rgba(255, 255, 255, 0.14);
   --hv-glass-line-strong: rgba(255, 255, 255, 0.22);
   --hv-glass-shadow:
@@ -59,12 +59,12 @@
 /* One warm Haven backdrop, no purple wash, never the old #04080a base. */
 html,
 body {
-  background-color: #1b1a14 !important;
+  background-color: #101216 !important;
   background-image:
-    radial-gradient(58% 46% at 10% -6%, rgba(60, 196, 180, 0.16), transparent 62%),
+    radial-gradient(58% 46% at 10% -6%, rgba(255, 157, 92, 0.16), transparent 62%),
     radial-gradient(46% 40% at 94% 0%, rgba(255, 178, 122, 0.13), transparent 64%),
-    radial-gradient(62% 56% at 52% 108%, rgba(29, 58, 53, 0.8), transparent 72%),
-    linear-gradient(160deg, #1b1d19 0%, #1b1a14 52%, #201e17 100%) !important;
+    radial-gradient(62% 56% at 52% 108%, rgba(24, 28, 36, 0.8), transparent 72%),
+    linear-gradient(160deg, #171a20 0%, #101216 52%, #201e17 100%) !important;
   background-attachment: fixed !important;
 }
 
@@ -291,8 +291,8 @@ body {
 
 .nx-rail-link-active,
 .nx-rail-link-active:hover {
-  border-color: rgba(126, 232, 208, 0.3) !important;
-  background: linear-gradient(135deg, rgba(42, 167, 151, 0.34), rgba(126, 232, 208, 0.14)) !important;
+  border-color: rgba(255, 178, 122, 0.3) !important;
+  background: linear-gradient(135deg, rgba(217, 115, 48, 0.34), rgba(255, 178, 122, 0.14)) !important;
   color: #f0fff9 !important;
   box-shadow: none !important;
   transform: none !important;
@@ -381,7 +381,7 @@ body {
 }
 
 .nx-command-trigger:hover {
-  border-color: rgba(126, 232, 208, 0.35) !important;
+  border-color: rgba(255, 178, 122, 0.35) !important;
   background: rgba(255, 255, 255, 0.085) !important;
 }
 
@@ -415,8 +415,8 @@ body {
 
 .nx-icon-tile:hover,
 .nx-icon-tile[aria-expanded='true'] {
-  border-color: rgba(126, 232, 208, 0.32) !important;
-  background: rgba(60, 196, 180, 0.12) !important;
+  border-color: rgba(255, 178, 122, 0.32) !important;
+  background: rgba(255, 157, 92, 0.12) !important;
   color: var(--hv-mint) !important;
 }
 
@@ -425,7 +425,7 @@ body {
   height: 36px;
   border: 1px solid var(--hv-glass-line) !important;
   border-radius: 12px !important;
-  background: linear-gradient(145deg, rgba(126, 232, 208, 0.18), rgba(255, 255, 255, 0.05)) !important;
+  background: linear-gradient(145deg, rgba(255, 178, 122, 0.18), rgba(255, 255, 255, 0.05)) !important;
   color: var(--hv-text-strong) !important;
   font-size: 13px !important;
   font-weight: 700 !important;
@@ -499,7 +499,7 @@ body {
 }
 
 .nx-dock:hover {
-  border-color: rgba(126, 232, 208, 0.36) !important;
+  border-color: rgba(255, 178, 122, 0.36) !important;
 }
 
 /* ------------------------------------------------------------ responsive shell */
@@ -600,9 +600,9 @@ body {
   }
 
   .nx-tab-active {
-    background: rgba(60, 196, 180, 0.16) !important;
+    background: rgba(255, 157, 92, 0.16) !important;
     color: var(--hv-mint) !important;
-    box-shadow: inset 0 0 0 1px rgba(126, 232, 208, 0.24) !important;
+    box-shadow: inset 0 0 0 1px rgba(255, 178, 122, 0.24) !important;
   }
 
   .nx-tab:active {

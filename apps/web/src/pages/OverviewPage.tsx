@@ -346,42 +346,6 @@ function OverviewPage() {
         </p>
       )}
 
-      <section aria-labelledby="overview-recent-title" className="nx-recent-panel">
-        <div className="nx-recent-head">
-          <h2 className="nx-recent-title" id="overview-recent-title">Recent</h2>
-          <Link className="nx-recent-more" to="/calls" viewTransition={vt}>
-            All calls
-            <Icon name="arrow-right" size={14} />
-          </Link>
-        </div>
-        {recentCalls.length === 0 ? (
-          <p className="nx-recent-empty">
-            No calls are recorded yet.{' '}
-            <Link className="inline-link" to="/calls">
-              Add a business and log a call.
-            </Link>
-          </p>
-        ) : (
-          <ul className="nx-recent-list">
-            {recentCalls.map((call) => (
-              <li key={call.id}>
-                <span className="nx-call-main">
-                  <strong>{call.business_name}</strong>
-                  <span>
-                    {call.caller} · {OUTCOME_LABELS[call.outcome] ?? call.outcome}
-                  </span>
-                </span>
-                <time dateTime={call.created_at}>{when(call.created_at)}</time>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <details className="nx-more-panels" open>
-        <summary>More details and tools</summary>
-        <MorningBrief />
-        <OverviewJobsStatus />
       <section aria-label="Workspace overview" className="nx-bento" data-tour="bento">
         <article className="nx-tile nx-tile-money nx-tile-span-6">
           <div className="nx-tile-top">
@@ -709,6 +673,43 @@ function OverviewPage() {
 
         <NexusActivityPanel />
       </section>
+
+      <section aria-labelledby="overview-recent-title" className="nx-recent-panel">
+        <div className="nx-recent-head">
+          <h2 className="nx-recent-title" id="overview-recent-title">Recent</h2>
+          <Link className="nx-recent-more" to="/calls" viewTransition={vt}>
+            All calls
+            <Icon name="arrow-right" size={14} />
+          </Link>
+        </div>
+        {recentCalls.length === 0 ? (
+          <p className="nx-recent-empty">
+            No calls are recorded yet.{' '}
+            <Link className="inline-link" to="/calls">
+              Add a business and log a call.
+            </Link>
+          </p>
+        ) : (
+          <ul className="nx-recent-list">
+            {recentCalls.map((call) => (
+              <li key={call.id}>
+                <span className="nx-call-main">
+                  <strong>{call.business_name}</strong>
+                  <span>
+                    {call.caller} · {OUTCOME_LABELS[call.outcome] ?? call.outcome}
+                  </span>
+                </span>
+                <time dateTime={call.created_at}>{when(call.created_at)}</time>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <details className="nx-more-panels" open>
+        <summary>More details and tools</summary>
+        <MorningBrief />
+        <OverviewJobsStatus />
       </details>
     </div>
   )

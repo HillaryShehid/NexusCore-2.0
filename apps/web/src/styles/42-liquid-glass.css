@@ -2,14 +2,14 @@
    42 - Liquid glass redesign
    A calmer shell: slim icon rail, glass header tiles, one hero moment on
    Overview with the orb and ask box, short recent list, frosted glass cards.
-   Teal #2aa797 leads. Violet #7ee8d0 is a tiny accent only.
+   Teal #ff9d5c leads. Violet #ffcf9e is a tiny accent only.
    ========================================================================== */
 
 :root {
   --nx-rail-w: 84px;
   --nx-glass-border: rgba(255, 255, 255, 0.13);
   --nx-glass-bg:
-    radial-gradient(120% 120% at 0% 0%, rgba(60, 196, 180, 0.06), transparent 46%),
+    radial-gradient(120% 120% at 0% 0%, rgba(255, 157, 92, 0.06), transparent 46%),
     linear-gradient(145deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.028) 40%, rgba(9, 20, 23, 0.46));
   --nx-glass-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.2),
@@ -20,20 +20,20 @@
 }
 
 body {
-  background: #1b1a14;
+  background: #101216;
 }
 
 .nx-app {
   grid-template-columns: var(--nx-rail-w) minmax(0, 1fr);
-  background: #1b1a14;
+  background: #101216;
 }
 
 /* Soft restrained glow behind the glass. No purple wash. */
 .nx-app::before {
   background:
-    radial-gradient(52% 42% at 12% 2%, rgba(60, 196, 180, 0.15), transparent 62%),
-    radial-gradient(38% 34% at 90% 8%, rgba(126, 232, 208, 0.1), transparent 66%),
-    radial-gradient(46% 40% at 55% 104%, rgba(60, 196, 180, 0.07), transparent 70%);
+    radial-gradient(52% 42% at 12% 2%, rgba(255, 157, 92, 0.15), transparent 62%),
+    radial-gradient(38% 34% at 90% 8%, rgba(255, 178, 122, 0.1), transparent 66%),
+    radial-gradient(46% 40% at 55% 104%, rgba(255, 157, 92, 0.07), transparent 70%);
   opacity: 1;
 }
 
@@ -78,10 +78,10 @@ body {
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: radial-gradient(circle at 32% 26%, rgba(60, 196, 180, 0.35), rgba(126, 232, 208, 0.16) 62%, rgba(10, 22, 26, 0.92));
+  background: radial-gradient(circle at 32% 26%, rgba(255, 157, 92, 0.35), rgba(255, 178, 122, 0.16) 62%, rgba(10, 22, 26, 0.92));
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 0 20px rgba(60, 196, 180, 0.14);
+    0 0 20px rgba(255, 157, 92, 0.14);
 }
 
 .nx-brand .brand-text {
@@ -170,14 +170,14 @@ body {
 }
 
 .nx-rail-link:focus-visible {
-  outline: 2px solid rgba(60, 196, 180, 0.8);
+  outline: 2px solid rgba(255, 157, 92, 0.8);
   outline-offset: 2px;
 }
 
 .nx-rail-link-active,
 .nx-rail-link-active:hover {
-  border-color: rgba(60, 196, 180, 0.3);
-  background: linear-gradient(140deg, rgba(60, 196, 180, 0.2), rgba(60, 196, 180, 0.06));
+  border-color: rgba(255, 157, 92, 0.3);
+  background: linear-gradient(140deg, rgba(255, 157, 92, 0.2), rgba(255, 157, 92, 0.06));
   color: var(--teal);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
   transform: none;
@@ -248,8 +248,8 @@ body {
 }
 
 .nx-command-trigger:hover {
-  border-color: rgba(60, 196, 180, 0.28);
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.09), rgba(60, 196, 180, 0.05));
+  border-color: rgba(255, 157, 92, 0.28);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.09), rgba(255, 157, 92, 0.05));
 }
 
 .nx-command-right {
@@ -291,8 +291,8 @@ body {
 
 .nx-icon-tile:hover,
 .nx-icon-tile[aria-expanded='true'] {
-  border-color: rgba(60, 196, 180, 0.3);
-  background: rgba(60, 196, 180, 0.08);
+  border-color: rgba(255, 157, 92, 0.3);
+  background: rgba(255, 157, 92, 0.08);
   color: var(--teal);
 }
 
@@ -314,7 +314,7 @@ body {
   height: 6px;
   border-radius: 50%;
   background: var(--teal);
-  box-shadow: 0 0 8px rgba(60, 196, 180, 0.55);
+  box-shadow: 0 0 8px rgba(255, 157, 92, 0.55);
 }
 
 .nx-notice-pop {
@@ -365,7 +365,7 @@ body {
   height: 38px;
   border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 14px;
-  background: linear-gradient(145deg, rgba(60, 196, 180, 0.2), rgba(255, 255, 255, 0.05));
+  background: linear-gradient(145deg, rgba(255, 157, 92, 0.2), rgba(255, 255, 255, 0.05));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
   color: var(--text);
   font-size: var(--nx-text-label);
@@ -411,7 +411,7 @@ body {
 
 .nx-app .nx-tile {
   background:
-    radial-gradient(110% 120% at 0% 0%, rgba(60, 196, 180, 0.055), transparent 46%),
+    radial-gradient(110% 120% at 0% 0%, rgba(255, 157, 92, 0.055), transparent 46%),
     linear-gradient(145deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.028) 40%, rgba(9, 20, 23, 0.5));
 }
 
@@ -420,11 +420,11 @@ body {
 }
 
 .nx-app .nx-tile:hover {
-  border-color: rgba(60, 196, 180, 0.26);
+  border-color: rgba(255, 157, 92, 0.26);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.24),
     0 30px 66px -28px rgba(0, 0, 0, 0.92),
-    0 0 0 1px rgba(60, 196, 180, 0.05);
+    0 0 0 1px rgba(255, 157, 92, 0.05);
   transform: translateY(-2px);
 }
 
@@ -470,7 +470,7 @@ body {
 .nx-app a:focus-visible,
 .nx-app button:focus-visible,
 .nx-app [role='button']:focus-visible {
-  outline: 2px solid rgba(60, 196, 180, 0.8);
+  outline: 2px solid rgba(255, 157, 92, 0.8);
   outline-offset: 2px;
 }
 
@@ -491,8 +491,8 @@ body {
   border: 1px solid var(--nx-glass-border);
   border-radius: 36px;
   background:
-    radial-gradient(58% 68% at 50% 0%, rgba(60, 196, 180, 0.14), transparent 66%),
-    radial-gradient(34% 44% at 86% 16%, rgba(126, 232, 208, 0.08), transparent 70%),
+    radial-gradient(58% 68% at 50% 0%, rgba(255, 157, 92, 0.14), transparent 66%),
+    radial-gradient(34% 44% at 86% 16%, rgba(255, 178, 122, 0.08), transparent 70%),
     linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.025) 44%, rgba(8, 18, 21, 0.52));
   -webkit-backdrop-filter: blur(28px) saturate(1.35);
   backdrop-filter: blur(28px) saturate(1.35);
@@ -537,7 +537,7 @@ body {
   aspect-ratio: auto;
   border: 0;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(60, 196, 180, 0.16), rgba(126, 232, 208, 0.07) 58%, transparent 100%);
+  background: radial-gradient(closest-side, rgba(255, 157, 92, 0.16), rgba(255, 178, 122, 0.07) 58%, transparent 100%);
   content: '';
   pointer-events: none;
   transform: translate(-50%, -50%);
@@ -690,10 +690,10 @@ body {
 }
 
 .nx-ask:focus-within {
-  border-color: rgba(60, 196, 180, 0.45);
+  border-color: rgba(255, 157, 92, 0.45);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    0 0 0 3px rgba(60, 196, 180, 0.12),
+    0 0 0 3px rgba(255, 157, 92, 0.12),
     0 18px 44px -24px rgba(0, 0, 0, 0.85);
 }
 
@@ -772,8 +772,8 @@ body {
 
 .nx-hero .nx-mode-chip:hover,
 .nx-hero .nx-mode-chip:focus-visible {
-  border-color: rgba(60, 196, 180, 0.32);
-  background: rgba(60, 196, 180, 0.09);
+  border-color: rgba(255, 157, 92, 0.32);
+  background: rgba(255, 157, 92, 0.09);
   color: var(--text);
 }
 
@@ -909,8 +909,8 @@ body {
 }
 
 .nx-more-panels > summary:hover {
-  border-color: rgba(60, 196, 180, 0.3);
-  background: rgba(60, 196, 180, 0.07);
+  border-color: rgba(255, 157, 92, 0.3);
+  background: rgba(255, 157, 92, 0.07);
   color: var(--text);
 }
 
@@ -932,8 +932,8 @@ body {
   height: 22%;
   margin: -11%;
   border-radius: 50%;
-  background: radial-gradient(circle at 34% 30%, rgba(242, 255, 252, 0.95), rgba(60, 196, 180, 0.55) 38%, rgba(126, 232, 208, 0.32) 72%, rgba(126, 232, 208, 0) 100%);
-  box-shadow: 0 0 18px rgba(60, 196, 180, 0.22);
+  background: radial-gradient(circle at 34% 30%, rgba(242, 255, 252, 0.95), rgba(255, 157, 92, 0.55) 38%, rgba(255, 178, 122, 0.32) 72%, rgba(255, 178, 122, 0) 100%);
+  box-shadow: 0 0 18px rgba(255, 157, 92, 0.22);
   content: '';
   opacity: 0.78;
   transform: translateX(calc(var(--nx-overview-orb-size) * 0.66));

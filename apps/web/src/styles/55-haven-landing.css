@@ -9,10 +9,10 @@
   min-height: 100dvh;
   overflow-x: clip;
   background:
-    radial-gradient(56% 46% at 84% 8%, rgba(60, 196, 180, 0.2), transparent 64%),
-    radial-gradient(44% 40% at 8% 0%, rgba(126, 232, 208, 0.12), transparent 64%),
+    radial-gradient(56% 46% at 84% 8%, rgba(255, 157, 92, 0.2), transparent 64%),
+    radial-gradient(44% 40% at 8% 0%, rgba(255, 178, 122, 0.12), transparent 64%),
     radial-gradient(38% 34% at 92% 62%, rgba(255, 178, 122, 0.1), transparent 66%),
-    linear-gradient(165deg, #1b1d19 0%, #1b1a14 54%, #201e17 100%) !important;
+    linear-gradient(165deg, #171a20 0%, #101216 54%, #201e17 100%) !important;
   background-attachment: fixed !important;
   color: var(--hv-text) !important;
 }
@@ -215,21 +215,21 @@
 }
 
 .nx-landing .nx-landing-button:hover {
-  border-color: rgba(126, 232, 208, 0.34) !important;
+  border-color: rgba(255, 178, 122, 0.34) !important;
   background: rgba(255, 255, 255, 0.09) !important;
   transform: none !important;
 }
 
 .nx-landing .nx-landing-button-primary {
   border-color: transparent !important;
-  background: linear-gradient(135deg, #2aa797 0%, #3cc4b4 58%, #7ee8d0 100%) !important;
-  color: #10201c !important;
-  box-shadow: 0 12px 26px -14px rgba(60, 196, 180, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
+  background: linear-gradient(135deg, #ff9d5c 0%, #ffb27a 58%, #ffcf9e 100%) !important;
+  color: #1c1208 !important;
+  box-shadow: 0 12px 26px -14px rgba(255, 157, 92, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
 }
 
 .nx-landing .nx-landing-button-primary:hover {
   background: linear-gradient(135deg, #31b3a1, #46cdbd 58%, #8ef0d8) !important;
-  color: #10201c !important;
+  color: #1c1208 !important;
 }
 
 .nx-landing .nx-landing-button svg {
@@ -319,7 +319,7 @@
 }
 
 .nx-landing-orb:focus-visible {
-  outline: 2px solid rgba(126, 232, 208, 0.8) !important;
+  outline: 2px solid rgba(255, 178, 122, 0.8) !important;
   outline-offset: 6px;
 }
 
@@ -480,9 +480,9 @@
   display: inline-flex;
   align-items: center;
   padding: 4px 10px !important;
-  border: 1px solid rgba(126, 232, 208, 0.24) !important;
+  border: 1px solid rgba(255, 178, 122, 0.24) !important;
   border-radius: 999px !important;
-  background: rgba(60, 196, 180, 0.12) !important;
+  background: rgba(255, 157, 92, 0.12) !important;
   color: #c8f5ea !important;
   font-size: 11.5px !important;
   font-weight: 600 !important;
@@ -502,8 +502,8 @@
 .nx-landing .nx-landing-bubble-user {
   margin-left: auto !important;
   border-bottom-right-radius: 5px !important;
-  background: linear-gradient(135deg, rgba(42, 167, 151, 0.85), rgba(60, 196, 180, 0.7)) !important;
-  color: #10201c !important;
+  background: linear-gradient(135deg, rgba(217, 115, 48, 0.85), rgba(255, 157, 92, 0.7)) !important;
+  color: #1c1208 !important;
 }
 
 .nx-landing .nx-landing-bubble-bot {
@@ -615,7 +615,7 @@
 
 .nx-landing .nx-landing-wire span,
 .nx-landing .nx-landing-page-blocks span {
-  background: rgba(126, 232, 208, 0.16) !important;
+  background: rgba(255, 178, 122, 0.16) !important;
   border-radius: 6px;
 }
 
@@ -647,7 +647,7 @@
 @media (hover: hover) {
   .nx-landing .nx-landing-card:hover,
   .nx-landing .nx-landing-visual:hover {
-    border-color: rgba(126, 232, 208, 0.28) !important;
+    border-color: rgba(255, 178, 122, 0.28) !important;
     transform: translateY(-2px);
   }
 }

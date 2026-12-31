@@ -15,10 +15,10 @@
   display: inline-block;
   margin-top: 12px;
   padding: 10px 14px;
-  border: 1px solid rgba(60, 196, 180, 0.34);
+  border: 1px solid rgba(255, 157, 92, 0.34);
   border-radius: 12px;
-  background: rgba(60, 196, 180, 0.08);
-  color: #d9f7f1;
+  background: rgba(255, 157, 92, 0.08);
+  color: #fff0e2;
   font-family: var(--mono);
   font-size: var(--nx-text-reading);
   letter-spacing: 0.06em;
@@ -38,7 +38,7 @@
   border: 1px solid rgba(190, 204, 208, 0.22);
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.03);
-  color: #dbe9e7;
+  color: #e8e2d5;
   font: inherit;
   font-size: var(--nx-text-label);
 }
@@ -46,10 +46,10 @@
 .safety-restore input[type='file']::file-selector-button {
   margin-right: 12px;
   padding: 7px 13px;
-  border: 1px solid rgba(60, 196, 180, 0.34);
+  border: 1px solid rgba(255, 157, 92, 0.34);
   border-radius: 999px;
-  background: rgba(60, 196, 180, 0.12);
-  color: #d9f7f1;
+  background: rgba(255, 157, 92, 0.12);
+  color: #fff0e2;
   font: inherit;
   font-size: var(--nx-text-label);
   font-weight: 650;
@@ -57,8 +57,8 @@
 }
 
 .safety-restore input[type='file']::file-selector-button:hover {
-  border-color: rgba(60, 196, 180, 0.55);
-  background: rgba(60, 196, 180, 0.18);
+  border-color: rgba(255, 157, 92, 0.55);
+  background: rgba(255, 157, 92, 0.18);
 }
 
 .owner-money-free-only {
@@ -67,10 +67,10 @@
   gap: 10px;
   margin-top: 12px;
   padding: 10px 12px;
-  border: 1px solid rgba(60, 196, 180, 0.2);
+  border: 1px solid rgba(255, 157, 92, 0.2);
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.025);
-  color: #aebdc1;
+  color: #b3ac9e;
   font-size: var(--nx-text-label);
   line-height: 1.45;
 }
@@ -80,13 +80,13 @@
   width: 16px;
   height: 16px;
   margin-top: 2px;
-  accent-color: #2aa797;
+  accent-color: #ff9d5c;
 }
 
 .owner-money-free-only strong {
   display: block;
   margin-bottom: 2px;
-  color: #dbe9e7;
+  color: #e8e2d5;
   font-size: var(--nx-text-label);
   font-weight: 650;
 }
@@ -100,7 +100,7 @@
   border: 0;
   border-radius: 999px;
   background: transparent;
-  color: #9fded2;
+  color: #ffcf9e;
   font: inherit;
   font-size: var(--nx-text-label);
   font-weight: 650;
@@ -110,16 +110,16 @@
 }
 
 .auth-recovery-link:hover {
-  color: #d9f7f1;
+  color: #fff0e2;
 }
 
 .auth-notice {
   margin: 10px 0 0;
   padding: 10px 12px;
-  border: 1px solid rgba(60, 196, 180, 0.3);
+  border: 1px solid rgba(255, 157, 92, 0.3);
   border-radius: 12px;
-  background: rgba(60, 196, 180, 0.07);
-  color: #d9f7f1;
+  background: rgba(255, 157, 92, 0.07);
+  color: #fff0e2;
   font-size: var(--nx-text-label);
   line-height: 1.45;
   text-align: left;

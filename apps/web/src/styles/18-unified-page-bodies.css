@@ -57,8 +57,8 @@
 .nx-app .section-page .status-pill {
   gap: 6px;
   padding: 6px 12px;
-  border-color: rgba(60, 196, 180, 0.2);
-  background: rgba(60, 196, 180, 0.07);
+  border-color: rgba(255, 157, 92, 0.2);
+  background: rgba(255, 157, 92, 0.07);
   color: var(--teal);
   font-size: var(--nx-text-label);
   font-weight: 600;
@@ -92,7 +92,7 @@
 .nx-app .section-page .panel:hover,
 .nx-app .section-page .bg-panel:hover,
 .nx-app .section-page .bg-card:hover {
-  border-color: rgba(60, 196, 180, 0.18);
+  border-color: rgba(255, 157, 92, 0.18);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.065),
     0 26px 58px -28px rgba(0, 0, 0, 0.94);
@@ -145,7 +145,7 @@
 }
 
 .nx-app .section-page .stat-card:hover {
-  border-color: rgba(60, 196, 180, 0.18);
+  border-color: rgba(255, 157, 92, 0.18);
   background: var(--nx-surface);
   transform: translateY(-3px);
 }
@@ -160,7 +160,7 @@
 
 .nx-app .section-page .stat-value {
   margin-top: 14px;
-  color: #f4fbf9;
+  color: #f7f1e6;
   font-family: var(--font-display);
   font-size: var(--nx-text-hero);
   font-weight: 600;
@@ -222,10 +222,10 @@
 .nx-app .section-page .field select:focus-visible,
 .nx-app .section-page .field textarea:focus-visible,
 .nx-app .section-page .thread-composer textarea:focus-visible {
-  border-color: rgba(60, 196, 180, 0.42);
-  outline: 2px solid rgba(60, 196, 180, 0.3);
+  border-color: rgba(255, 157, 92, 0.42);
+  outline: 2px solid rgba(255, 157, 92, 0.3);
   outline-offset: 1px;
-  box-shadow: 0 0 0 4px rgba(60, 196, 180, 0.07);
+  box-shadow: 0 0 0 4px rgba(255, 157, 92, 0.07);
 }
 
 .nx-app .section-page .form-actions {
@@ -265,8 +265,8 @@
 }
 
 .nx-app .section-page .button-quiet:not(:disabled):hover {
-  border-color: rgba(60, 196, 180, 0.28);
-  background: rgba(60, 196, 180, 0.06);
+  border-color: rgba(255, 157, 92, 0.28);
+  background: rgba(255, 157, 92, 0.06);
   color: var(--text);
 }
 
@@ -476,9 +476,9 @@
   border: 1px solid var(--line-soft);
   border-radius: 20px;
   background:
-    radial-gradient(70% 130% at 96% -10%, rgba(60, 196, 180, 0.1), transparent 62%),
-    linear-gradient(rgba(60, 196, 180, 0.026) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(60, 196, 180, 0.026) 1px, transparent 1px),
+    radial-gradient(70% 130% at 96% -10%, rgba(255, 157, 92, 0.1), transparent 62%),
+    linear-gradient(rgba(255, 157, 92, 0.026) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 157, 92, 0.026) 1px, transparent 1px),
     linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent 55%),
     rgba(9, 18, 22, 0.8);
   background-size: auto, 30px 30px, 30px 30px, auto, auto;
@@ -491,9 +491,9 @@
   height: 30px;
   margin-bottom: 12px;
   place-items: center;
-  border: 1px solid rgba(60, 196, 180, 0.22);
+  border: 1px solid rgba(255, 157, 92, 0.22);
   border-radius: 9px;
-  background: rgba(60, 196, 180, 0.06);
+  background: rgba(255, 157, 92, 0.06);
   color: var(--teal);
 }
 
@@ -523,9 +523,9 @@
 
 .nx-app .section-page .status-pill {
   padding: 5px 10px;
-  border-color: rgba(60, 196, 180, 0.22);
+  border-color: rgba(255, 157, 92, 0.22);
   border-radius: 999px;
-  background: rgba(60, 196, 180, 0.07);
+  background: rgba(255, 157, 92, 0.07);
   color: var(--teal);
   font-family: var(--font-sans);
   font-size: var(--nx-text-label);
@@ -552,7 +552,7 @@
 .nx-app .section-page .panel:hover,
 .nx-app .section-page .bg-panel:hover,
 .nx-app .section-page .bg-card:hover {
-  border-color: rgba(60, 196, 180, 0.16);
+  border-color: rgba(255, 157, 92, 0.16);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.05),
     0 22px 48px -28px rgba(0, 0, 0, 0.94);
@@ -613,7 +613,7 @@
 }
 
 .nx-app .section-page .stat-card:hover {
-  border-color: rgba(60, 196, 180, 0.18);
+  border-color: rgba(255, 157, 92, 0.18);
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 120px),
     rgba(9, 18, 24, 0.88);
@@ -630,7 +630,7 @@
 
 .nx-app .section-page .stat-value {
   margin-top: 10px;
-  color: #f4fbf9;
+  color: #f7f1e6;
   font-family: var(--font-display);
   font-size: var(--nx-text-hero);
   font-weight: 600;
@@ -698,7 +698,7 @@
   border: 0;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
-  background: linear-gradient(90deg, rgba(60, 196, 180, 0.055), transparent 58%);
+  background: linear-gradient(90deg, rgba(255, 157, 92, 0.055), transparent 58%);
   box-shadow: none;
 }
 
@@ -734,7 +734,7 @@
 
 .nx-app .section-page .panel:hover,
 .nx-app .section-page .bg-panel:hover {
-  border-color: rgba(60, 196, 180, 0.16);
+  border-color: rgba(255, 157, 92, 0.16);
 }
 
 .nx-app .section-page .data-table th {
@@ -749,7 +749,7 @@
 }
 
 .nx-app .section-page .data-table tbody tr:hover {
-  background: rgba(60, 196, 180, 0.035);
+  background: rgba(255, 157, 92, 0.035);
 }
 
 .nx-app .section-page input,
@@ -762,7 +762,7 @@
 .nx-app .section-page input:focus,
 .nx-app .section-page textarea:focus,
 .nx-app .section-page select:focus {
-  border-color: rgba(60, 196, 180, 0.42);
-  box-shadow: 0 0 0 3px rgba(60, 196, 180, 0.08);
+  border-color: rgba(255, 157, 92, 0.42);
+  box-shadow: 0 0 0 3px rgba(255, 157, 92, 0.08);
 }
 

@@ -1,6 +1,6 @@
 /* ==========================================================================
    26 - Signup role, role prompt, Settings role and Link all
-   Rounded friendly surfaces, teal #2aa797, works at 1440 and 390.
+   Rounded friendly surfaces, teal #ff9d5c, works at 1440 and 390.
    ========================================================================== */
 
 /* ---------------------------------------------------------------- Signup role */
@@ -39,13 +39,13 @@
 }
 
 .auth-role-option:hover {
-  border-color: rgba(60, 196, 180, 0.32);
-  background: rgba(60, 196, 180, 0.055);
+  border-color: rgba(255, 157, 92, 0.32);
+  background: rgba(255, 157, 92, 0.055);
 }
 
 .auth-role-option.is-selected {
-  border-color: rgba(60, 196, 180, 0.62);
-  background: linear-gradient(120deg, rgba(60, 196, 180, 0.16), rgba(60, 196, 180, 0.055));
+  border-color: rgba(255, 157, 92, 0.62);
+  background: linear-gradient(120deg, rgba(255, 157, 92, 0.16), rgba(255, 157, 92, 0.055));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
@@ -53,7 +53,7 @@
   width: 16px;
   height: 16px;
   margin: 0;
-  accent-color: #2aa797;
+  accent-color: #ff9d5c;
   flex: none;
 }
 
@@ -65,7 +65,7 @@
 }
 
 .auth-role-title {
-  color: #eef4f2;
+  color: #f4eee2;
   font-size: var(--nx-text-label);
   font-weight: 650;
 }
@@ -102,10 +102,10 @@
   max-height: calc(100vh - 40px);
   overflow-y: auto;
   padding: 26px;
-  border: 1px solid rgba(60, 196, 180, 0.24);
+  border: 1px solid rgba(255, 157, 92, 0.24);
   border-radius: 26px;
   background:
-    radial-gradient(120% 120% at 0% 0%, rgba(60, 196, 180, 0.1), transparent 48%),
+    radial-gradient(120% 120% at 0% 0%, rgba(255, 157, 92, 0.1), transparent 48%),
     linear-gradient(160deg, rgba(13, 27, 30, 0.98), rgba(6, 14, 17, 0.98));
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.07),
@@ -114,7 +114,7 @@
 
 .role-prompt-kicker {
   margin: 0 0 8px;
-  color: #2aa797;
+  color: #ff9d5c;
   font-family: var(--mono, monospace);
   font-size: var(--nx-text-label);
   font-weight: 600;
@@ -123,7 +123,7 @@
 
 .role-prompt h2 {
   margin: 0;
-  color: #eef4f2;
+  color: #f4eee2;
   font-size: var(--nx-text-hero);
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -131,7 +131,7 @@
 
 .role-prompt-detail {
   margin: 10px 0 18px;
-  color: #9eb2af;
+  color: #9c9688;
   font-size: var(--nx-text-label);
   line-height: 1.55;
 }
@@ -160,8 +160,8 @@
 }
 
 .role-prompt-option:hover:not(:disabled) {
-  border-color: rgba(60, 196, 180, 0.42);
-  background: rgba(60, 196, 180, 0.075);
+  border-color: rgba(255, 157, 92, 0.42);
+  background: rgba(255, 157, 92, 0.075);
   transform: translateY(-1px);
 }
 
@@ -171,13 +171,13 @@
 }
 
 .role-prompt-option-title {
-  color: #eef4f2;
+  color: #f4eee2;
   font-size: var(--nx-text-label);
   font-weight: 650;
 }
 
 .role-prompt-option-summary {
-  color: #2aa797;
+  color: #ff9d5c;
   font-size: var(--nx-text-label);
   font-weight: 550;
 }
@@ -194,14 +194,14 @@
   border: 1px solid rgba(238, 244, 242, 0.12);
   border-radius: 999px;
   background: transparent;
-  color: #9eb2af;
+  color: #9c9688;
   font-size: var(--nx-text-label);
   cursor: pointer;
 }
 
 .role-prompt-skip:hover:not(:disabled) {
-  border-color: rgba(60, 196, 180, 0.3);
-  color: #eef4f2;
+  border-color: rgba(255, 157, 92, 0.3);
+  color: #f4eee2;
 }
 
 /* --------------------------------------------------------------- Settings role */
@@ -240,7 +240,7 @@
   border: 1px solid rgba(238, 244, 242, 0.12);
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.03);
-  color: #9eb2af;
+  color: #9c9688;
   text-align: left;
   cursor: pointer;
   transition:
@@ -249,7 +249,7 @@
 }
 
 .account-role-option strong {
-  color: #eef4f2;
+  color: #f4eee2;
   font-size: var(--nx-text-label);
   font-weight: 650;
 }
@@ -260,13 +260,13 @@
 }
 
 .account-role-option:hover {
-  border-color: rgba(60, 196, 180, 0.32);
-  background: rgba(60, 196, 180, 0.055);
+  border-color: rgba(255, 157, 92, 0.32);
+  background: rgba(255, 157, 92, 0.055);
 }
 
 .account-role-option.is-selected {
-  border-color: rgba(60, 196, 180, 0.62);
-  background: linear-gradient(120deg, rgba(60, 196, 180, 0.16), rgba(60, 196, 180, 0.055));
+  border-color: rgba(255, 157, 92, 0.62);
+  background: linear-gradient(120deg, rgba(255, 157, 92, 0.16), rgba(255, 157, 92, 0.055));
   color: #c8d6d3;
 }
 
@@ -287,21 +287,21 @@
 
 .link-all-settings-list dt {
   margin-bottom: 4px;
-  color: #eef4f2;
+  color: #f4eee2;
   font-size: var(--nx-text-label);
   font-weight: 650;
 }
 
 .link-all-settings-list dd {
   margin: 0;
-  color: #9eb2af;
+  color: #9c9688;
   font-size: var(--nx-text-label);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
 .link-all-settings-list code {
-  color: #2aa797;
+  color: #ff9d5c;
   font-family: var(--mono, monospace);
   font-size: var(--nx-text-label);
   overflow-wrap: anywhere;
@@ -323,25 +323,25 @@
 
 .nx-app .router-link-all-button {
   min-width: 112px;
-  border: 1px solid #2aa797;
-  background: #2aa797;
-  color: #04110f;
+  border: 1px solid #ff9d5c;
+  background: #ff9d5c;
+  color: #0d1015;
   font-weight: 700;
 }
 
 .nx-app .router-link-all-button:hover {
   border-color: #9ffbe8;
-  background: #7df6df;
-  color: #04110f;
+  background: #ffd9b8;
+  color: #0d1015;
 }
 
 .link-all-wizard {
   margin-top: 16px;
   padding: 18px;
-  border: 1px solid rgba(60, 196, 180, 0.2);
+  border: 1px solid rgba(255, 157, 92, 0.2);
   border-radius: 22px;
   background:
-    radial-gradient(110% 120% at 0% 0%, rgba(60, 196, 180, 0.07), transparent 48%),
+    radial-gradient(110% 120% at 0% 0%, rgba(255, 157, 92, 0.07), transparent 48%),
     rgba(255, 255, 255, 0.02);
 }
 
@@ -355,7 +355,7 @@
 
 .link-all-wizard-kicker {
   margin: 0 0 3px;
-  color: #2aa797;
+  color: #ff9d5c;
   font-family: var(--mono, monospace);
   font-size: var(--nx-text-label);
   font-weight: 600;
@@ -387,7 +387,7 @@
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #2aa797, #9ffbe8);
+  background: linear-gradient(90deg, #ff9d5c, #9ffbe8);
   transition: width 240ms ease;
 }
 
@@ -417,7 +417,7 @@
   border: 1px solid transparent;
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.025);
-  color: #9eb2af;
+  color: #9c9688;
   text-align: left;
   cursor: pointer;
   transition:
@@ -426,13 +426,13 @@
 }
 
 .link-all-step-button:hover {
-  border-color: rgba(60, 196, 180, 0.22);
-  background: rgba(60, 196, 180, 0.055);
+  border-color: rgba(255, 157, 92, 0.22);
+  background: rgba(255, 157, 92, 0.055);
 }
 
 .link-all-step-button.is-current {
-  border-color: rgba(60, 196, 180, 0.42);
-  background: linear-gradient(120deg, rgba(60, 196, 180, 0.14), rgba(60, 196, 180, 0.045));
+  border-color: rgba(255, 157, 92, 0.42);
+  background: linear-gradient(120deg, rgba(255, 157, 92, 0.14), rgba(255, 157, 92, 0.045));
 }
 
 .link-all-step-index {
@@ -451,8 +451,8 @@
   height: 26px;
   flex: none;
   border-radius: 9px;
-  background: rgba(60, 196, 180, 0.08);
-  color: #2aa797;
+  background: rgba(255, 157, 92, 0.08);
+  color: #ff9d5c;
 }
 
 .link-all-step-copy {
@@ -465,7 +465,7 @@
 
 .link-all-step-copy strong {
   overflow: hidden;
-  color: #eef4f2;
+  color: #f4eee2;
   font-size: var(--nx-text-label);
   font-weight: 600;
   text-overflow: ellipsis;
@@ -491,9 +491,9 @@
 }
 
 .link-all-status.is-linked {
-  border-color: rgba(60, 196, 180, 0.36);
-  background: rgba(60, 196, 180, 0.12);
-  color: #2aa797;
+  border-color: rgba(255, 157, 92, 0.36);
+  background: rgba(255, 157, 92, 0.12);
+  color: #ff9d5c;
 }
 
 .link-all-status.is-needs_key {
@@ -538,7 +538,7 @@
 
 .link-all-current-title h3 {
   margin: 2px 0 0;
-  color: #eef4f2;
+  color: #f4eee2;
   font-size: var(--nx-text-reading);
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -546,7 +546,7 @@
 
 .link-all-current-message {
   margin: 12px 0 0;
-  color: #9eb2af;
+  color: #9c9688;
   font-size: var(--nx-text-label);
   line-height: 1.55;
 }
@@ -558,7 +558,7 @@
 }
 
 .link-all-masked code {
-  color: #2aa797;
+  color: #ff9d5c;
   font-family: var(--mono, monospace);
 }
 
@@ -615,13 +615,13 @@
   border: 1px solid rgba(238, 244, 242, 0.14);
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.035);
-  color: #eef4f2;
+  color: #f4eee2;
   font-size: var(--nx-text-label);
   outline: none;
 }
 
 .link-all-key-form input:focus {
-  border-color: rgba(60, 196, 180, 0.5);
+  border-color: rgba(255, 157, 92, 0.5);
   background: rgba(255, 255, 255, 0.05);
 }
 

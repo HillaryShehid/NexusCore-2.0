@@ -15,6 +15,7 @@ import { useLivelySurfaces } from './lib/lively'
 import { syncLiteAccount } from './lib/liteMode'
 import { describeModel, useModelStatus } from './lib/useModelStatus'
 import { focusComposer } from './lib/nexusBus'
+import { prefersReducedMotion } from './lib/motion'
 import { supportsViewTransition, withBase } from './lib/paths'
 import ChatHomePage from './pages/ChatHomePage'
 import RouteFallback from './components/RouteFallback'
@@ -172,6 +173,28 @@ export function AppLayout({
 
   useEffect(() => {
     setPaletteOpen(false)
+  }, [pathname])
+
+  // The bottom dock scrolls sideways on narrow screens: keep the active page in view.
+  useEffect(() => {
+    const nav = document.querySelector<HTMLElement>('.nx-rail-nav')
+    if (!nav) return
+    const active = nav.querySelector<HTMLElement>('.nx-rail-link-active')
+    if (active && typeof active.scrollIntoView === 'function') {
+      active.scrollIntoView({
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+        block: 'nearest',
+        inline: 'center',
+      })
+    }
+    const onWheel = (event: WheelEvent) => {
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return
+      if (nav.scrollWidth <= nav.clientWidth) return
+      event.preventDefault()
+      nav.scrollLeft += event.deltaY
+    }
+    nav.addEventListener('wheel', onWheel, { passive: false })
+    return () => nav.removeEventListener('wheel', onWheel)
   }, [pathname])
 
   return (

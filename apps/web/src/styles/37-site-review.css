@@ -33,7 +33,7 @@
 
 .wb-review-step-title-wrap h3 {
   margin: 0;
-  color: #e6f3f1;
+  color: #ece6da;
   font-size: var(--nx-text-label);
   font-weight: 650;
   line-height: 1.3;
@@ -42,7 +42,7 @@
 .wb-review-step-icon,
 .wb-lessons-icon {
   flex: 0 0 auto;
-  color: #9fded2;
+  color: #ffcf9e;
 }
 
 .wb-review-pill {
@@ -50,7 +50,7 @@
   padding: 2px 8px;
   border: 1px solid rgba(190, 204, 208, 0.24);
   border-radius: 999px;
-  color: #aebdc1;
+  color: #b3ac9e;
   font-family: var(--mono);
   font-size: var(--nx-text-label);
   letter-spacing: 0.08em;
@@ -59,9 +59,9 @@
 
 .wb-review-pill.is-approved,
 .wb-review-pill.is-live {
-  border-color: rgba(60, 196, 180, 0.3);
-  background: rgba(60, 196, 180, 0.08);
-  color: #9fded2;
+  border-color: rgba(255, 157, 92, 0.3);
+  background: rgba(255, 157, 92, 0.08);
+  color: #ffcf9e;
 }
 
 .wb-review-facts {
@@ -83,20 +83,20 @@
 
 .wb-review-facts dd {
   margin: 2px 0 0;
-  color: #dbe9e7;
+  color: #e8e2d5;
   font-size: var(--nx-text-label);
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
 
 .wb-review-facts dd a {
-  color: #9fded2;
+  color: #ffcf9e;
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
 .wb-guide-pass {
-  color: #9fded2;
+  color: #ffcf9e;
   font-weight: 650;
 }
 
@@ -106,7 +106,7 @@
   gap: 3px;
   margin: 5px 0 0;
   padding-left: 16px;
-  color: #c6d5d3;
+  color: #c9c2b4;
   font-size: var(--nx-text-label);
   line-height: 1.45;
 }
@@ -116,7 +116,7 @@
   padding: 8px 10px;
   border: 1px solid rgba(190, 204, 208, 0.18);
   border-radius: 10px;
-  color: #c6d5d3;
+  color: #c9c2b4;
   font-size: var(--nx-text-label);
   line-height: 1.45;
   overflow-wrap: anywhere;
@@ -147,7 +147,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  color: #c9d9d7;
+  color: #c9c2b4;
   font-size: var(--nx-text-label);
   font-weight: 600;
   line-height: 1.35;
@@ -161,7 +161,7 @@
   border: 1px solid var(--line-soft, rgba(255, 255, 255, 0.14));
   border-radius: 10px;
   background: rgba(7, 16, 18, 0.6);
-  color: #dbe9e7;
+  color: #e8e2d5;
   font: inherit;
   font-size: var(--nx-text-label);
   line-height: 1.5;
@@ -169,7 +169,7 @@
 }
 
 .wb-reject-form textarea:focus {
-  outline: 2px solid rgba(60, 196, 180, 0.35);
+  outline: 2px solid rgba(255, 157, 92, 0.35);
   outline-offset: 1px;
 }
 
@@ -232,7 +232,7 @@
 .wb-lesson-site {
   flex: 0 1 auto;
   max-width: 38%;
-  color: #dbe9e7;
+  color: #e8e2d5;
   font-size: var(--nx-text-label);
   font-weight: 600;
   line-height: 1.4;
@@ -244,7 +244,7 @@
 .wb-lesson-line {
   flex: 1 1 0;
   min-width: 0;
-  color: #93a8a5;
+  color: #9c9688;
   font-size: var(--nx-text-label);
   line-height: 1.4;
   overflow: hidden;
@@ -266,7 +266,7 @@
 .wb-lesson-detail p {
   flex: 1 1 180px;
   margin: 8px 0 0;
-  color: #c6d5d3;
+  color: #c9c2b4;
   font-size: var(--nx-text-label);
   line-height: 1.5;
   overflow-wrap: anywhere;

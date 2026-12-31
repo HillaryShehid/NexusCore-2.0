@@ -4,15 +4,15 @@ export default {
   theme: {
     extend: {
       colors: {
-        ink: '#1b1a14',
-        panel: '#1d3a35',
-        card: '#1d3a35',
+        ink: '#101216',
+        panel: '#1e232c',
+        card: '#1e232c',
         line: '#43463a',
-        teal: '#2aa797',
-        mint: '#7ee8d0',
+        teal: '#ff9d5c',
+        mint: '#ffcf9e',
         lime: '#d9f99d',
         orange: '#ffb27a',
-        cyan: '#3cc4b4',
+        cyan: '#ffb27a',
         slate: {
           100: '#f1ebdf',
           200: '#e0d9cc',

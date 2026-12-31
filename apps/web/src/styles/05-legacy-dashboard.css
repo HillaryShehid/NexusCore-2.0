@@ -364,7 +364,7 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: radial-gradient(circle at 36% 32%, #eafffa, #2aa797 46%, #14696a);
+  background: radial-gradient(circle at 36% 32%, #fff3e8, #ff9d5c 46%, #14696a);
   box-shadow: 0 0 16px rgb(95 240 211 / 55%);
 }
 
@@ -1044,34 +1044,34 @@
 :root,
 .dark,
 .theme {
-  --chart-1: #2aa797;
+  --chart-1: #ff9d5c;
   --chart-2: #7fb6c4;
   --chart-3: #d9b36c;
-  --chart-4: #a9b8ba;
+  --chart-4: #b3ac9e;
   --chart-5: #e08b96;
   --chart-background: #0c1316;
-  --chart-foreground: #eef4f2;
-  --chart-foreground-muted: #a9b8ba;
-  --chart-crosshair: #2aa797;
+  --chart-foreground: #f4eee2;
+  --chart-foreground-muted: #b3ac9e;
+  --chart-crosshair: #ff9d5c;
   --chart-grid: rgba(255, 255, 255, 0.07);
-  --chart-label: #a9b8ba;
+  --chart-label: #b3ac9e;
   --chart-tooltip-background: #121b1f;
-  --chart-tooltip-foreground: #eef4f2;
-  --chart-tooltip-muted: #a9b8ba;
+  --chart-tooltip-foreground: #f4eee2;
+  --chart-tooltip-muted: #b3ac9e;
   --chart-marker-background: #121b1f;
   --chart-marker-border: rgba(255, 255, 255, 0.12);
-  --chart-marker-foreground: #eef4f2;
-  --chart-indicator-color: #2aa797;
+  --chart-marker-foreground: #f4eee2;
+  --chart-indicator-color: #ff9d5c;
   --chart-indicator-secondary-color: #7fb6c4;
-  --chart-segment-background: rgba(60, 196, 180, 0.08);
-  --chart-segment-line: rgba(60, 196, 180, 0.25);
+  --chart-segment-background: rgba(255, 157, 92, 0.08);
+  --chart-segment-line: rgba(255, 157, 92, 0.25);
   --chart-line-primary: var(--chart-1);
   --chart-line-secondary: var(--chart-2);
   --popover: #121b1f;
-  --popover-foreground: #eef4f2;
-  --muted-foreground: #a9b8ba;
+  --popover-foreground: #f4eee2;
+  --muted-foreground: #b3ac9e;
   --border: rgba(255, 255, 255, 0.08);
-  --foreground: #eef4f2;
+  --foreground: #f4eee2;
   --radius-xl: 16px;
 }
 

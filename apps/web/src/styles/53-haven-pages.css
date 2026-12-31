@@ -107,9 +107,9 @@
 .nx-app .haven-prompt-bar > .button-primary,
 .nx-app .nexus-panel-page .nx-composer > button[type='submit'] {
   border-color: transparent !important;
-  background: linear-gradient(135deg, #2aa797 0%, #3cc4b4 58%, #7ee8d0 100%) !important;
-  color: #10201c !important;
-  box-shadow: 0 10px 24px -14px rgba(60, 196, 180, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
+  background: linear-gradient(135deg, #ff9d5c 0%, #ffb27a 58%, #ffcf9e 100%) !important;
+  color: #1c1208 !important;
+  box-shadow: 0 10px 24px -14px rgba(255, 157, 92, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
 }
 
 .nx-app .button-quiet,
@@ -124,9 +124,9 @@
   gap: 6px;
   max-width: 100%;
   padding: 5px 11px !important;
-  border: 1px solid rgba(126, 232, 208, 0.26) !important;
+  border: 1px solid rgba(255, 178, 122, 0.26) !important;
   border-radius: 999px !important;
-  background: rgba(60, 196, 180, 0.12) !important;
+  background: rgba(255, 157, 92, 0.12) !important;
   color: #c8f5ea !important;
   font-size: 12px !important;
   font-weight: 600 !important;
@@ -179,8 +179,8 @@
 .nx-app textarea:focus,
 .nx-app select:focus {
   outline: none !important;
-  border-color: rgba(126, 232, 208, 0.6) !important;
-  box-shadow: 0 0 0 3px rgba(126, 232, 208, 0.14) !important;
+  border-color: rgba(255, 178, 122, 0.6) !important;
+  box-shadow: 0 0 0 3px rgba(255, 178, 122, 0.14) !important;
 }
 
 .nx-app label,
@@ -200,7 +200,7 @@
 }
 
 .nx-app :is(a, button, input, textarea, select, [role='button']):focus-visible {
-  outline: 2px solid rgba(126, 232, 208, 0.8) !important;
+  outline: 2px solid rgba(255, 178, 122, 0.8) !important;
   outline-offset: 2px !important;
 }
 
@@ -253,7 +253,7 @@
 }
 
 .nx-app .data-table tbody tr:hover {
-  background: rgba(126, 232, 208, 0.045) !important;
+  background: rgba(255, 178, 122, 0.045) !important;
 }
 
 /* ------------------------------------------------------------ section pages */
@@ -306,9 +306,9 @@
   height: 44px;
   margin: 0 0 2px;
   place-items: center;
-  border: 1px solid rgba(126, 232, 208, 0.26) !important;
+  border: 1px solid rgba(255, 178, 122, 0.26) !important;
   border-radius: 14px !important;
-  background: rgba(60, 196, 180, 0.12) !important;
+  background: rgba(255, 157, 92, 0.12) !important;
   color: var(--hv-mint) !important;
 }
 
@@ -488,13 +488,13 @@
 }
 
 .nx-app .thread-row:hover {
-  border-color: rgba(126, 232, 208, 0.28) !important;
+  border-color: rgba(255, 178, 122, 0.28) !important;
   background: rgba(255, 255, 255, 0.06) !important;
 }
 
 .nx-app .thread-row-active {
-  border-color: rgba(126, 232, 208, 0.4) !important;
-  background: rgba(60, 196, 180, 0.14) !important;
+  border-color: rgba(255, 178, 122, 0.4) !important;
+  background: rgba(255, 157, 92, 0.14) !important;
 }
 
 .nx-app .thread-row:active {
