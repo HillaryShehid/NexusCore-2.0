@@ -21,6 +21,7 @@ from app.api.brand_kits import router as brand_kits_router
 from app.api.plugins import plugins_router, phone_router
 from app.api.local_runner import router as local_runner_router
 from app.api.connectors import router as connectors_router
+from app.api.service_connections import router as service_connections_router
 from app.api.home import router as home_router, dials_router, music_router
 from app.api.tools import router as tools_router
 from app.api.ultron import router as ultron_router
@@ -609,6 +610,7 @@ def create_app(
     app.include_router(phone_router, prefix="/api")
     app.include_router(local_runner_router, prefix="/api")
     app.include_router(connectors_router, prefix="/api")
+    app.include_router(service_connections_router, prefix="/api")
     app.include_router(home_router, prefix="/api")
     app.include_router(dials_router, prefix="/api")
     app.include_router(music_router, prefix="/api")

@@ -11,6 +11,7 @@ local owner, and the first account claims that owner.
 
 from __future__ import annotations
 
+import os
 import re
 import sqlite3
 import threading
@@ -2055,11 +2056,66 @@ class DatabaseStatus:
     detail: str | None = None
 
 
+TURSO_CREDENTIALS_FILE_ENV = "NEXUS_TURSO_CREDENTIALS_FILE"
+TURSO_CREDENTIALS_FILE_NAME = "secrets/turso-nexuscore.txt"
+
+
+def _default_turso_paths() -> list[Path]:
+    backend_root = Path(__file__).resolve().parents[1]
+    repo_root = backend_root.parent
+    return [
+        Path.cwd() / TURSO_CREDENTIALS_FILE_NAME,
+        repo_root / TURSO_CREDENTIALS_FILE_NAME,
+        backend_root / TURSO_CREDENTIALS_FILE_NAME,
+    ]
+
+
+def _turso_file_credentials() -> tuple[str, str]:
+    """Read a saved Turso connection file (URL: and TOKEN: lines)."""
+    override = os.environ.get(TURSO_CREDENTIALS_FILE_ENV)
+    if override is not None:
+        paths = [Path(override)] if override.strip() else []
+    else:
+        paths = _default_turso_paths()
+    for path in paths:
+        try:
+            raw = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        url = ""
+        token = ""
+        for line in raw.splitlines():
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            lower = stripped.lower()
+            if lower.startswith("url:"):
+                url = stripped.split(":", 1)[1].strip()
+                continue
+            if lower.startswith("token:"):
+                token = stripped.split(":", 1)[1].strip()
+                continue
+            if not url and (stripped.startswith("libsql://") or stripped.startswith("https://")):
+                url = stripped
+            elif not token and len(stripped) > 20:
+                token = stripped
+        if url and token:
+            return url, token
+    return "", ""
+
+
+def turso_credentials() -> tuple[str, str]:
+    """Turso URL and token from the environment, else a local saved file."""
+    env_url = (settings.turso_database_url or "").strip()
+    env_token = (settings.turso_auth_token or "").strip()
+    if env_url and env_token:
+        return env_url, env_token
+    file_url, file_token = _turso_file_credentials()
+    return env_url or file_url, env_token or file_token
+
+
 def _turso_settings() -> tuple[str, str]:
-    return (
-        (settings.turso_database_url or "").strip(),
-        (settings.turso_auth_token or "").strip(),
-    )
+    return turso_credentials()
 
 
 def _remote_configured() -> bool:

@@ -6709,6 +6709,36 @@ export function listConnectorApprovals(): Promise<{ approvals: ConnectorApproval
 }
 
 // ---------------------------------------------------------------------------
+// Service connections (Google sign-in, GitHub, Cloudflare, Turso)
+// ---------------------------------------------------------------------------
+
+export type ServiceConnection = {
+  id: 'google' | 'github' | 'cloudflare' | 'turso' | string
+  name: string
+  configured: boolean
+  status: 'ready' | 'needs_setup' | 'error' | string
+  source: 'env' | 'file' | 'none' | string
+  detail: string
+  next_step: string
+}
+
+export type ServiceConnectionTest = {
+  ok: boolean
+  message: string
+}
+
+export function listServiceConnections(): Promise<{ connections: ServiceConnection[] }> {
+  return request<{ connections: ServiceConnection[] }>('/api/connections')
+}
+
+export function testServiceConnection(connectionId: string): Promise<ServiceConnectionTest> {
+  return request<ServiceConnectionTest>(
+    `/api/connections/${encodeURIComponent(connectionId)}/test`,
+    { method: 'POST' },
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Home dashboard, control dials and Spotify music
 // ---------------------------------------------------------------------------
 

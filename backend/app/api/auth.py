@@ -38,6 +38,7 @@ from app.services.google_oauth import (
     build_auth_url,
     build_state,
     exchange_code,
+    google_credentials,
     read_state,
     verify_id_token,
 )
@@ -479,8 +480,7 @@ def _google_error_redirect(target: str) -> RedirectResponse:
 @router.get("/google/start")
 def google_start(request: Request, return_to: str | None = None) -> RedirectResponse:
     """Send the browser to Google's consent screen with a signed state."""
-    client_id = (settings.google_client_id or "").strip()
-    client_secret = (settings.google_client_secret or "").strip()
+    client_id, client_secret = google_credentials()
     if not client_id or not client_secret:
         raise HTTPException(
             status_code=503,
@@ -504,8 +504,7 @@ def google_callback(
     store: UserStore = Depends(get_user_store),
 ) -> RedirectResponse:
     """Finish Google sign-in, set the session cookie and return to the site."""
-    client_id = (settings.google_client_id or "").strip()
-    client_secret = (settings.google_client_secret or "").strip()
+    client_id, client_secret = google_credentials()
     if not client_id or not client_secret:
         raise HTTPException(
             status_code=503,

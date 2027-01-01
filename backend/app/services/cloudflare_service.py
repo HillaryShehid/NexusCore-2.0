@@ -91,6 +91,14 @@ def cloudflare_api_token() -> str:
     env_token = (os.environ.get("CLOUDFLARE_API_TOKEN") or "").strip()
     if env_token:
         return env_token
+    try:
+        from app.core.config import settings
+
+        configured = (settings.cloudflare_api_token or "").strip()
+        if configured:
+            return configured
+    except Exception:  # noqa: BLE001 - keep the env and file paths working
+        pass
     override = os.environ.get(CLOUDFLARE_TOKEN_FILE_ENV)
     if override is not None:
         paths = [Path(override)] if override.strip() else []
@@ -109,9 +117,15 @@ def cloudflare_api_token() -> str:
 
 
 def cloudflare_account_id() -> str:
-    return (
-        os.environ.get("CLOUDFLARE_ACCOUNT_ID") or ""
-    ).strip() or CLOUDFLARE_ACCOUNT_ID_DEFAULT
+    configured = (os.environ.get("CLOUDFLARE_ACCOUNT_ID") or "").strip()
+    if not configured:
+        try:
+            from app.core.config import settings
+
+            configured = (settings.cloudflare_account_id or "").strip()
+        except Exception:  # noqa: BLE001 - keep the env path working
+            configured = ""
+    return configured or CLOUDFLARE_ACCOUNT_ID_DEFAULT
 
 
 def cloudflare_workers_subdomain() -> str:
@@ -123,6 +137,17 @@ def cloudflare_workers_subdomain() -> str:
 
 def cloudflare_configured() -> bool:
     return bool(cloudflare_api_token())
+
+
+def verify_token() -> dict[str, Any]:
+    """Ask Cloudflare whether the saved token is active. Never returns the token."""
+    result = _request("GET", "/user/tokens/verify", action="verify the token")
+    status = str(result.get("status") or "") if isinstance(result, dict) else ""
+    return {
+        "status": status,
+        "account_id": cloudflare_account_id(),
+        "workers_subdomain": cloudflare_workers_subdomain(),
+    }
 
 
 def _redact(value: Any, token: str) -> str:

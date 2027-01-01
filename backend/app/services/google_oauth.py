@@ -12,7 +12,9 @@ import base64
 import hashlib
 import hmac
 import json
+import os
 import time
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
@@ -29,8 +31,66 @@ GOOGLE_ISSUERS = {"https://accounts.google.com", "accounts.google.com"}
 GOOGLE_SCOPE = "openid email profile"
 STATE_TTL_SECONDS = 10 * 60
 JWKS_TTL_SECONDS = 60 * 60
+GOOGLE_CLIENT_FILE_ENV = "GOOGLE_OAUTH_CLIENT_FILE"
+GOOGLE_CLIENT_FILE_NAME = "secrets/google-oauth.json"
 
 _JWKS_CACHE: dict[str, Any] = {"fetched_at": 0.0, "keys": {}}
+
+
+def _default_client_paths() -> list[Path]:
+    service_dir = Path(__file__).resolve().parent
+    backend_root = service_dir.parents[1]
+    repo_root = backend_root.parent
+    return [
+        Path.cwd() / GOOGLE_CLIENT_FILE_NAME,
+        repo_root / GOOGLE_CLIENT_FILE_NAME,
+        backend_root / GOOGLE_CLIENT_FILE_NAME,
+    ]
+
+
+def _read_client_file() -> tuple[str, str]:
+    """Read a Google OAuth client JSON saved on this machine (gitignored)."""
+    override = os.environ.get(GOOGLE_CLIENT_FILE_ENV)
+    if override is not None:
+        paths = [Path(override)] if override.strip() else []
+    else:
+        paths = _default_client_paths()
+    for path in paths:
+        try:
+            raw = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            continue
+        if not isinstance(data, dict):
+            continue
+        for key in ("web", "installed"):
+            inner = data.get(key)
+            if isinstance(inner, dict):
+                data = inner
+                break
+        client_id = str(data.get("client_id") or "").strip()
+        client_secret = str(data.get("client_secret") or "").strip()
+        if client_id and client_secret:
+            return client_id, client_secret
+    return "", ""
+
+
+def google_credentials() -> tuple[str, str]:
+    """Client id and secret from the environment, else a local client JSON file.
+
+    Never returns a secret to a caller that sends it to the browser.
+    """
+    from app.core.config import settings
+
+    env_id = (settings.google_client_id or "").strip()
+    env_secret = (settings.google_client_secret or "").strip()
+    if env_id and env_secret:
+        return env_id, env_secret
+    file_id, file_secret = _read_client_file()
+    return env_id or file_id, env_secret or file_secret
 
 
 def _b64url_encode(data: bytes) -> str:

@@ -29,6 +29,13 @@ os.environ["NEXUS_LONG_JOB_WORKER"] = "0"
 # live Workers API. Cloudflare tests opt in with monkeypatch.
 os.environ["CLOUDFLARE_API_TOKEN"] = ""
 os.environ["NEXUS_CLOUDFLARE_TOKEN_FILE"] = "/nonexistent/cloudflare-test-token.txt"
+# Tests must never read the developer's Google, GitHub or Turso secret files.
+os.environ["GOOGLE_CLIENT_ID"] = ""
+os.environ["GOOGLE_CLIENT_SECRET"] = ""
+os.environ["GOOGLE_OAUTH_CLIENT_FILE"] = "/nonexistent/google-oauth-test.json"
+os.environ["GITHUB_TOKEN"] = ""
+os.environ["NEXUS_GITHUB_TOKEN_FILE"] = "/nonexistent/github-test-token.txt"
+os.environ["NEXUS_TURSO_CREDENTIALS_FILE"] = "/nonexistent/turso-test.txt"
 os.environ.setdefault(
     "NEXUS_ALLOWED_ORIGINS",
     "http://localhost:3000,http://127.0.0.1:3000,"

@@ -94,6 +94,19 @@ class Settings(BaseSettings):
         default="", validation_alias="GOOGLE_CLIENT_SECRET"
     )
 
+    # Cloudflare and GitHub connections. These read from .env as well as the
+    # process environment. A local gitignored secret file is also accepted.
+    cloudflare_api_token: str = Field(
+        default="", validation_alias="CLOUDFLARE_API_TOKEN"
+    )
+    cloudflare_account_id: str = Field(
+        default="", validation_alias="CLOUDFLARE_ACCOUNT_ID"
+    )
+    github_token: str = Field(default="", validation_alias="GITHUB_TOKEN")
+    github_repo: str = Field(
+        default="HillaryShehid/NexusCore-2.0", validation_alias="GITHUB_REPO"
+    )
+
     @field_validator("auth_required", "auth_cookie_secure", mode="before")
     @classmethod
     def _blank_flag_is_off(cls, value: object) -> object:

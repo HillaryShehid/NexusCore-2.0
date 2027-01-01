@@ -330,10 +330,19 @@ def page_text_from_html(html: str, url: str = "") -> str:
 
 
 def _github_get(url: str, params: Mapping[str, Any] | None = None) -> Any:
+    headers = dict(GITHUB_HEADERS)
+    try:
+        from app.services.service_connections import github_token
+
+        token = github_token()
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+    except Exception:  # noqa: BLE001 - keep public repo checks working
+        pass
     try:
         response = httpx.get(
             url,
-            headers=GITHUB_HEADERS,
+            headers=headers,
             params=dict(params or {}),
             timeout=15.0,
         )

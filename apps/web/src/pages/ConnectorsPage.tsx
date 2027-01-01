@@ -4,12 +4,15 @@ import {
   ApiError,
   addConnector,
   deleteConnector,
+  googleSignInUrl,
   listConnectorApprovals,
   listConnectorCalls,
   listConnectors,
+  listServiceConnections,
   runConnectorTool,
   setConnectorToolPolicy,
   testConnector,
+  testServiceConnection,
   updateConnector,
   type ConnectorApproval,
   type ConnectorCall,
@@ -17,6 +20,8 @@ import {
   type ConnectorServer,
   type ConnectorTool,
   type ConnectorTransport,
+  type ServiceConnection,
+  type ServiceConnectionTest,
 } from '../lib/api'
 import PageHeaderIcon from '../components/PageHeaderIcon'
 import { connectorsPage } from './destinations'
@@ -31,10 +36,19 @@ function statusClass(status: string): string {
   return 'rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] text-slate-400'
 }
 
+function connectionStatusClass(status: string): string {
+  if (status === 'ready') return 'rounded-full border border-teal/35 bg-teal/10 px-2.5 py-1 text-[11px] text-teal-200'
+  if (status === 'error') return 'rounded-full border border-rose-400/35 bg-rose-400/10 px-2.5 py-1 text-[11px] text-rose-200'
+  return 'rounded-full border border-amber-400/35 bg-amber-400/10 px-2.5 py-1 text-[11px] text-amber-200'
+}
+
 function ConnectorsPage() {
   const [servers, setServers] = useState<ConnectorServer[]>([])
   const [calls, setCalls] = useState<ConnectorCall[]>([])
   const [approvals, setApprovals] = useState<ConnectorApproval[]>([])
+  const [connections, setConnections] = useState<ServiceConnection[]>([])
+  const [connectionTests, setConnectionTests] = useState<Record<string, ServiceConnectionTest>>({})
+  const [connectionBusy, setConnectionBusy] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -56,14 +70,16 @@ function ConnectorsPage() {
 
   const refresh = useCallback(async () => {
     try {
-      const [listed, logged, approvalList] = await Promise.all([
+      const [listed, logged, approvalList, connectionList] = await Promise.all([
         listConnectors(),
         listConnectorCalls().catch(() => ({ calls: [] as ConnectorCall[] })),
         listConnectorApprovals().catch(() => ({ approvals: [] as ConnectorApproval[] })),
+        listServiceConnections().catch(() => ({ connections: [] as ServiceConnection[] })),
       ])
       setServers(listed.servers ?? [])
       setCalls(logged.calls ?? [])
       setApprovals(approvalList.approvals ?? [])
+      setConnections(connectionList.connections ?? [])
       setSelectedId((current) => {
         if (current && (listed.servers ?? []).some((item) => item.id === current)) return current
         return (listed.servers ?? [])[0]?.id ?? ''
@@ -141,6 +157,24 @@ function ConnectorsPage() {
       setError(message(cause, 'Could not change the switch.'))
     } finally {
       setBusyId(null)
+    }
+  }
+
+  async function testService(connection: ServiceConnection) {
+    setConnectionBusy(connection.id)
+    setError(null)
+    setNotice(null)
+    try {
+      const result = await testServiceConnection(connection.id)
+      setConnectionTests((current) => ({ ...current, [connection.id]: result }))
+      await refresh()
+    } catch (cause) {
+      setConnectionTests((current) => ({
+        ...current,
+        [connection.id]: { ok: false, message: message(cause, 'Connection test failed.') },
+      }))
+    } finally {
+      setConnectionBusy(null)
     }
   }
 
@@ -260,6 +294,65 @@ function ConnectorsPage() {
         </p>
       )}
       {notice && <p className="form-note mb-3">{notice}</p>}
+
+      <section className="panel mt-3 rounded-3xl border border-white/10" aria-labelledby="service-connections-title">
+        <div className="panel-head">
+          <div>
+            <h2 className="panel-title" id="service-connections-title">
+              Service connections
+            </h2>
+            <p className="mt-1 text-xs text-slate-400">
+              Google, GitHub, Cloudflare and Turso on the running backend. Secrets stay in backend/.env or a local secret file and are never shown here.
+            </p>
+          </div>
+          <button className="button button-quiet" onClick={() => void refresh()} type="button">
+            Refresh
+          </button>
+        </div>
+        {connections.length === 0 ? (
+          <p className="mt-3 text-xs text-slate-400">
+            {loading ? 'Loading connections...' : 'No service connections reported by the backend.'}
+          </p>
+        ) : (
+          <div className="mt-3 grid gap-3 md:grid-cols-2">
+            {connections.map((connection) => {
+              const outcome = connectionTests[connection.id]
+              return (
+                <article className="rounded-2xl border border-white/10 bg-white/[0.02] p-3" key={connection.id}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-slate-100">{connection.name}</h3>
+                    <span className={connectionStatusClass(connection.status)}>
+                      {connection.status === 'ready' ? 'Connected' : connection.status === 'error' ? 'Error' : 'Not set up'}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-300">{connection.detail}</p>
+                  {connection.next_step && <p className="mt-1 text-[11px] text-amber-200/85">{connection.next_step}</p>}
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <button
+                      className="button button-quiet"
+                      disabled={connectionBusy === connection.id}
+                      onClick={() => void testService(connection)}
+                      type="button"
+                    >
+                      {connectionBusy === connection.id ? 'Testing...' : 'Test connection'}
+                    </button>
+                    {connection.id === 'google' && connection.configured && (
+                      <a className="button button-primary" href={googleSignInUrl()}>
+                        Sign in with Google
+                      </a>
+                    )}
+                  </div>
+                  {outcome && (
+                    <p className={outcome.ok ? 'mt-2 text-[11px] text-teal-200' : 'mt-2 text-[11px] text-rose-200'} role="status">
+                      {outcome.message}
+                    </p>
+                  )}
+                </article>
+              )
+            })}
+          </div>
+        )}
+      </section>
 
       <section className="panel mt-3 rounded-3xl border border-white/10" aria-labelledby="connector-form-title">
         <div className="panel-head">
