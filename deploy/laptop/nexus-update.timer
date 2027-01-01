@@ -1,0 +1,11 @@
+[Unit]
+Description=Run NexusCore site updater every 2 minutes
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=2min
+AccuracySec=15s
+Unit=nexus-update.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,9 @@
+[Unit]
+Description=Update NexusCore web site from GitHub site-build branch
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /home/hilal/nexus-update.sh
+TimeoutStartSec=150
