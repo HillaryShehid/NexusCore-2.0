@@ -234,24 +234,26 @@ html[data-theme='light'] body .nx-app .nx-rail-group {
   border-right-color: rgba(27, 20, 12, 0.09);
 }
 
-html[data-theme='light'] body .nx-app .nx-rail-link {
+html[data-theme='light'] body .nx-app .nx-rail .nx-rail-link,
+html[data-theme='light'] body .nx-app .nx-rail:hover .nx-rail-link {
   color: var(--sand) !important;
 }
 
-html[data-theme='light'] body .nx-app .nx-rail-link:hover {
+html[data-theme='light'] body .nx-app .nx-rail .nx-rail-link:hover {
   background: rgba(27, 20, 12, 0.06) !important;
   color: var(--cream) !important;
 }
 
-html[data-theme='light'] body .nx-app .nx-rail-link .nav-label {
+html[data-theme='light'] body .nx-app .nx-rail .nx-rail-link .nav-label,
+html[data-theme='light'] body .nx-app .nx-rail:hover .nx-rail-link .nav-label {
   border-color: rgba(27, 20, 12, 0.12) !important;
   background: #fffdf8 !important;
   color: var(--cream) !important;
   box-shadow: 0 12px 26px -16px rgba(74, 48, 20, 0.45) !important;
 }
 
-html[data-theme='light'] body .nx-app .nx-rail-link-active,
-html[data-theme='light'] body .nx-app .nx-rail-link-active:hover {
+html[data-theme='light'] body .nx-app .nx-rail .nx-rail-link-active,
+html[data-theme='light'] body .nx-app .nx-rail .nx-rail-link-active:hover {
   background: var(--ember) !important;
   color: var(--ember-ink) !important;
   box-shadow: 0 8px 18px -10px rgba(176, 80, 21, 0.6) !important;

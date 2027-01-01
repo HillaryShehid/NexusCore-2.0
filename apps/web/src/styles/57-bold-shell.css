@@ -366,7 +366,10 @@ html body .nx-app::after {
 }
 
 /* ------------------------------------------------------------ bottom page dock (desktop) */
+/* One tile per page. The tile size follows the window so every page fits in the
+   pill at 1024px and wider. Hover never changes the shape of the dock. */
 .nx-app .nx-rail {
+  --nx-dock-tile: clamp(20px, calc((100vw - 360px) / 33), 40px);
   position: fixed !important;
   z-index: 80 !important;
   top: auto !important;
@@ -376,7 +379,7 @@ html body .nx-app::after {
   display: flex !important;
   align-items: center !important;
   width: auto !important;
-  max-width: calc(100vw - 208px) !important;
+  max-width: calc(100vw - 176px) !important;
   height: auto !important;
   min-height: 0 !important;
   padding: 0 !important;
@@ -393,7 +396,9 @@ html body .nx-app::after {
   overflow: visible !important;
 }
 
-.nx-app .nx-rail-inner {
+html body .nx-app .nx-rail-inner,
+html body .nx-app .nx-rail:hover .nx-rail-inner,
+html body .nx-app .nx-rail:focus-within .nx-rail-inner {
   display: flex !important;
   flex-direction: row !important;
   align-items: center !important;
@@ -401,33 +406,42 @@ html body .nx-app::after {
   width: auto !important;
   height: auto !important;
   padding: 9px 12px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
   overflow: visible !important;
+  transition: none !important;
 }
 
-.nx-app .nx-rail-head {
+html body .nx-app .nx-rail-head,
+html body .nx-app .nx-rail:hover .nx-rail-head,
+html body .nx-app .nx-rail:focus-within .nx-rail-head {
   display: none !important;
 }
 
-.nx-app .nx-rail-nav {
+html body .nx-app .nx-rail-nav,
+html body .nx-app .nx-rail:hover .nx-rail-nav,
+html body .nx-app .nx-rail:focus-within .nx-rail-nav {
   display: flex !important;
+  flex: none !important;
   flex-direction: row !important;
   align-items: center !important;
   gap: 2px !important;
-  max-width: min(calc(100vw - 272px), 1180px) !important;
+  max-width: none !important;
   padding: 0 !important;
-  overflow-x: auto !important;
-  overflow-y: visible !important;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-  mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+  overflow: visible !important;
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
 }
 
-.nx-app .nx-rail-nav::-webkit-scrollbar {
-  display: none;
-}
-
-.nx-app .nx-rail-group {
+html body .nx-app .nx-rail-group,
+html body .nx-app .nx-rail:hover .nx-rail-group,
+html body .nx-app .nx-rail:focus-within .nx-rail-group {
   display: flex !important;
+  flex: none !important;
   flex-direction: row !important;
   align-items: center !important;
   gap: 2px !important;
@@ -435,32 +449,45 @@ html body .nx-app::after {
   border-right: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-.nx-app .nx-rail-group:first-child {
+html body .nx-app .nx-rail-group:first-child,
+html body .nx-app .nx-rail:hover .nx-rail-group:first-child,
+html body .nx-app .nx-rail:focus-within .nx-rail-group:first-child {
   padding-left: 0 !important;
 }
 
-.nx-app .nx-rail-group:last-child {
+html body .nx-app .nx-rail-group:last-child,
+html body .nx-app .nx-rail:hover .nx-rail-group:last-child,
+html body .nx-app .nx-rail:focus-within .nx-rail-group:last-child {
   padding-right: 0 !important;
   border-right: 0;
 }
 
-.nx-app .nx-rail-label {
+html body .nx-app .nx-rail-label,
+html body .nx-app .nx-rail:hover .nx-rail-label,
+html body .nx-app .nx-rail:focus-within .nx-rail-label {
   display: none !important;
 }
 
-.nx-app .nx-rail-link {
+html body .nx-app .nx-rail-link,
+html body .nx-app .nx-rail:hover .nx-rail-link,
+html body .nx-app .nx-rail:focus-within .nx-rail-link {
   position: relative !important;
   display: grid !important;
-  place-items: center;
-  flex: none;
-  width: 40px !important;
-  height: 40px !important;
+  place-items: center !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex: none !important;
+  width: var(--nx-dock-tile) !important;
+  height: var(--nx-dock-tile) !important;
   min-height: 0 !important;
+  gap: 0 !important;
+  margin: 0 !important;
   padding: 0 !important;
   border: 0 !important;
-  border-radius: 14px !important;
+  border-radius: calc(var(--nx-dock-tile) * 0.35) !important;
   background: transparent !important;
   color: var(--sand) !important;
+  box-shadow: none !important;
   overflow: visible !important;
   transition:
     transform 160ms var(--hv-ease),
@@ -468,75 +495,115 @@ html body .nx-app::after {
     color 160ms ease !important;
 }
 
-.nx-app .nx-rail-link .nav-icon {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  color: inherit;
+html body .nx-app .nx-rail-link .nav-icon,
+html body .nx-app .nx-rail:hover .nx-rail-link .nav-icon,
+html body .nx-app .nx-rail:focus-within .nx-rail-link .nav-icon {
+  display: grid !important;
+  place-items: center !important;
+  flex: none !important;
+  width: clamp(15px, calc(var(--nx-dock-tile) * 0.68), 20px) !important;
+  height: clamp(15px, calc(var(--nx-dock-tile) * 0.68), 20px) !important;
+  color: inherit !important;
 }
 
-.nx-app .nx-rail-link .nav-label {
+html body .nx-app .nx-rail-link .nav-icon svg {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+html body .nx-app .nx-rail-link .nav-label,
+html body .nx-app .nx-rail:hover .nx-rail-link .nav-label,
+html body .nx-app .nx-rail:focus-within .nx-rail-link .nav-label {
   position: absolute !important;
-  bottom: calc(100% + 12px) !important;
+  bottom: calc(100% + 10px) !important;
   left: 50% !important;
   z-index: 95;
   display: block !important;
   width: auto !important;
   max-width: 200px;
   height: auto !important;
+  margin: 0 !important;
   padding: 6px 10px !important;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 10px;
-  background: #242a33;
-  color: var(--cream);
+  overflow: visible !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 10px !important;
+  background: #242a33 !important;
+  color: var(--cream) !important;
+  font-family: var(--font-sans) !important;
   font-size: 11.5px !important;
   font-weight: 700 !important;
-  letter-spacing: 0;
-  line-height: 1.2;
+  letter-spacing: 0 !important;
+  line-height: 1.2 !important;
+  text-align: center !important;
+  text-transform: none !important;
   white-space: nowrap;
+  clip-path: none !important;
   opacity: 0 !important;
+  visibility: visible !important;
   pointer-events: none;
-  transform: translate(-50%, 5px) scale(0.96);
+  transform: translate(-50%, 5px) scale(0.96) !important;
   transition: opacity 140ms ease, transform 160ms var(--hv-ease) !important;
   box-shadow: 0 12px 26px -14px rgba(0, 0, 0, 0.8);
 }
 
-.nx-app .nx-rail-link:hover .nav-label,
-.nx-app .nx-rail-link:focus-visible .nav-label {
+html body .nx-app .nx-rail .nx-rail-link:hover .nav-label,
+html body .nx-app .nx-rail .nx-rail-link:focus-visible .nav-label {
   opacity: 1 !important;
-  transform: translate(-50%, 0) scale(1);
+  transform: translate(-50%, 0) scale(1) !important;
 }
 
-.nx-app .nx-rail-link:hover {
+html body .nx-app .nx-rail .nx-rail-link:hover {
   background: rgba(255, 255, 255, 0.07) !important;
   color: var(--cream) !important;
   transform: translateY(-2px);
 }
 
-.nx-app .nx-rail-link:active {
-  transform: translateY(0) scale(0.94);
+html body .nx-app .nx-rail .nx-rail-link:active {
+  transform: translateY(0) scale(0.94) !important;
 }
 
-.nx-app .nx-rail-link-active,
-.nx-app .nx-rail-link-active:hover {
+html body .nx-app .nx-rail .nx-rail-link-active,
+html body .nx-app .nx-rail .nx-rail-link-active:hover {
+  z-index: 1;
   background: var(--ember) !important;
   color: var(--ember-ink) !important;
-  box-shadow: 0 6px 18px -8px rgba(255, 157, 92, 0.55) !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.24),
+    0 6px 18px -8px rgba(255, 157, 92, 0.55) !important;
+  transform: none !important;
 }
 
-.nx-app .nx-rail-foot {
+html body .nx-app .nx-rail-link-active .nav-icon,
+html body .nx-app .nx-rail-link-active svg {
+  color: var(--ember-ink) !important;
+}
+
+html body .nx-app .nx-rail-foot,
+html body .nx-app .nx-rail:hover .nx-rail-foot,
+html body .nx-app .nx-rail:focus-within .nx-rail-foot {
   display: flex !important;
   align-items: center;
+  justify-content: center !important;
   flex: none;
+  gap: 6px !important;
   margin: 0 !important;
   padding: 0 4px 0 10px !important;
-  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  border-left: 1px solid rgba(255, 255, 255, 0.08) !important;
   color: var(--sand) !important;
 }
 
-.nx-app .nx-rail-foot-copy {
+html body .nx-app .nx-rail-foot-copy,
+html body .nx-app .nx-rail:hover .nx-rail-foot-copy,
+html body .nx-app .nx-rail:focus-within .nx-rail-foot-copy,
+html body .nx-app .nx-rail-foot span:not(.dot) {
   display: none !important;
+}
+
+/* Below the dock breakpoint the phone tab bar takes over. */
+@media (max-width: 1023px) {
+  html body .nx-app .nx-rail {
+    display: none !important;
+  }
 }
 
 /* ------------------------------------------------------------ orb dock button */
