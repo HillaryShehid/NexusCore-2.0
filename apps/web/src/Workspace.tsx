@@ -13,6 +13,7 @@ import { TourProvider } from './components/AppTour'
 import { useAuth } from './lib/auth'
 import { useLivelySurfaces } from './lib/lively'
 import { syncLiteAccount } from './lib/liteMode'
+import { syncThemeAccount } from './lib/theme'
 import { describeModel, useModelStatus } from './lib/useModelStatus'
 import { focusComposer } from './lib/nexusBus'
 import { prefersReducedMotion } from './lib/motion'
@@ -141,8 +142,10 @@ export function AppLayout({
   // Lite mode is saved per account, with the shared key before sign-in.
   useEffect(() => {
     syncLiteAccount(liteAccountId)
+    syncThemeAccount(liteAccountId)
     return () => {
       if (liteAccountId) syncLiteAccount(null)
+      if (liteAccountId) syncThemeAccount(null)
     }
   }, [liteAccountId])
   const [paletteOpen, setPaletteOpen] = useState(false)

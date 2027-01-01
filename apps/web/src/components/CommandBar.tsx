@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import Icon from './Icon'
+import ThemeToggle from './ThemeToggle'
 import type { AuthSession } from '../lib/api'
 import type { ModelSummary } from '../lib/useModelStatus'
 import { supportsViewTransition, withBase } from '../lib/paths'
@@ -154,6 +155,7 @@ export default function CommandBar({
             </span>
           </span>
         )}
+        <ThemeToggle />
         <div className="nx-notice-wrap" ref={noticeRef}>
           <button
             aria-expanded={noticesOpen}

@@ -15,6 +15,7 @@ import {
   type AuthUser,
 } from './lib/api'
 import { activateDemo, getDemoUser } from './lib/demoClient'
+import { initTheme } from './lib/theme'
 
 const DEMO_BASE = DEMO_PATH
 
@@ -29,6 +30,8 @@ export default function DemoShell() {
   const navigate = useNavigate()
   const [user, setUser] = useState<AuthUser>(() => {
     activateDemo()
+    // The demo keeps its own saved theme, so re-read it now the scope is set.
+    initTheme()
     return getDemoUser()
   })
 

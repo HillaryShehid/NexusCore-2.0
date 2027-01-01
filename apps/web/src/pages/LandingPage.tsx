@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import { Link } from 'react-router-dom'
 import BrandMark from '../components/BrandMark'
+import ThemeToggle from '../components/ThemeToggle'
 import LandingOrb from '../landing/LandingOrb'
 import { useLivelySurfaces } from '../lib/lively'
 import '../styles/19-landing.css'
@@ -227,6 +228,7 @@ export default function LandingPage() {
           <a href="#business"><span>03</span>Business</a>
           <a href="#websites"><span>04</span>Websites</a>
         </nav>
+        <ThemeToggle className="nx-landing-theme" />
       </header>
 
       <main className="nx-landing-main" id="main" tabIndex={-1}>

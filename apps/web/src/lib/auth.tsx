@@ -29,6 +29,7 @@ import {
 } from './api'
 import { ACCOUNT_ROLES } from './roles'
 import { useLivelySurfaces } from './lively'
+import ThemeToggle from '../components/ThemeToggle'
 import { resetModelStatus } from './useModelStatus'
 
 export type AuthContextValue = {
@@ -66,6 +67,7 @@ export function useAccountTimezone(fallback = browserTimezone()): string {
 function AuthScreen({ children }: { children: ReactNode }) {
   return (
     <div className="auth-screen">
+      <ThemeToggle className="nx-auth-theme" />
       <div className="auth-grid">
         <section className="auth-intro">
           <p className="auth-kicker">NexusCore / Private workspace</p>

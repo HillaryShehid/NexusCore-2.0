@@ -1,0 +1,203 @@
+/* ==========================================================================
+   63 — Alignment, centering and finish pass
+   One content frame for every page, a top bar search that sits on the centre
+   line, a landing page whose copy, chapters and footer share one gutter, a
+   bento grid that fills every row, and quieter details.
+   ========================================================================== */
+
+/* ------------------------------------------------------------ one page frame */
+html body .nx-app .nx-bento-page,
+html body .nx-app .haven-home,
+html body .nx-app .section-page {
+  width: 100%;
+  max-width: 1220px !important;
+  margin-right: auto !important;
+  margin-left: auto !important;
+}
+
+/* ------------------------------------------------------------ top bar */
+/* Search sits on the bar's centre line, clear of the breadcrumb and actions. */
+@media (min-width: 901px) {
+  html body .nx-app .nx-command .nx-command-trigger {
+    position: absolute !important;
+    top: 50% !important;
+    left: 50% !important;
+    flex: none !important;
+    width: clamp(200px, calc(100vw - 760px), 380px) !important;
+    margin: 0 !important;
+    transform: translate(-50%, -50%) !important;
+  }
+
+  html body .nx-app .nx-command .nx-command-right {
+    margin-left: auto !important;
+  }
+}
+
+/* Below 1280 the breadcrumb goes so the centred search never touches it. */
+@media (min-width: 901px) and (max-width: 1279px) {
+  html body .nx-app .nx-command .nx-breadcrumb {
+    display: none !important;
+  }
+}
+
+/* Below 1240 the status pill folds into the notices panel to free the right side. */
+@media (min-width: 901px) and (max-width: 1239px) {
+  html body .nx-app .nx-command .nx-status-pill {
+    display: none !important;
+  }
+
+  html body .nx-app .nx-command .demo-pill-long {
+    display: none !important;
+  }
+
+  html body .nx-app .nx-command .demo-pill-short {
+    display: inline !important;
+  }
+}
+
+/* Phone: the search fills the space between the brand and the actions. */
+@media (max-width: 900px) {
+  html body .nx-app .nx-command .nx-command-trigger {
+    position: static !important;
+    flex: 1 1 0% !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    margin: 0 2px !important;
+    transform: none !important;
+  }
+}
+
+/* ------------------------------------------------------------ landing */
+/* Header capsule, hero, chapters and footer share one symmetric gutter. */
+html body .nx-landing .nx-landing-header {
+  width: min(1240px, calc(100vw - 36px)) !important;
+  padding: 0 14px !important;
+  gap: 12px !important;
+}
+
+html body .nx-landing .nx-landing-nav {
+  margin-left: auto !important;
+}
+
+html body .nx-landing .nx-landing-hero,
+html body .nx-landing .nx-landing-chapter {
+  max-width: 1240px !important;
+  padding-right: clamp(18px, 4vw, 48px) !important;
+  padding-left: clamp(18px, 4vw, 48px) !important;
+}
+
+html body .nx-landing .nx-landing-footer {
+  width: min(1240px, 100vw) !important;
+  padding: 22px clamp(18px, 4vw, 48px) 34px !important;
+}
+
+/* Every hero line starts on the same left edge. */
+html body .nx-landing .nx-landing-hero-copy > * {
+  margin-left: 0 !important;
+}
+
+html body .nx-landing .nx-landing-eyebrow {
+  padding-left: 0 !important;
+}
+
+html body .nx-landing .nx-landing-lede,
+html body .nx-landing .nx-landing-actions,
+html body .nx-landing .nx-landing-facts {
+  margin-left: 0 !important;
+}
+
+@media (max-width: 900px) {
+  html body .nx-landing .nx-landing-header {
+    width: min(1240px, calc(100vw - 36px)) !important;
+    padding: 0 10px !important;
+  }
+
+  html body .nx-landing .nx-landing-theme {
+    width: 36px !important;
+    height: 36px !important;
+  }
+}
+
+/* ------------------------------------------------------------ overview bento */
+/* Fill every row: no orphan tiles, no L-shaped holes beside the tall activity tile. */
+html body .nx-app .nx-bento > .nx-tile-tall {
+  grid-row: auto !important;
+}
+
+html body .nx-app .nx-bento > .nx-tile-pages {
+  grid-column: span 12 !important;
+}
+
+@media (max-width: 760px) {
+  html body .nx-app .nx-bento > .nx-tile-team,
+  html body .nx-app .nx-bento > .nx-tile-pages {
+    grid-column: span 2 !important;
+  }
+}
+
+/* ------------------------------------------------------------ empty states */
+html body .nx-app :is(.nx-activity-empty, .haven-empty, .empty-state, .nx-tile-empty, .nx-tile-note, .nx-recent-empty) {
+  width: 100%;
+  margin-right: auto;
+  margin-left: auto;
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* ------------------------------------------------------------ command palette */
+@media (max-width: 640px) {
+  html body .nx-palette-backdrop {
+    align-items: flex-start !important;
+    padding: 76px 12px 12px !important;
+  }
+
+  html body .nx-palette {
+    width: 100% !important;
+    max-height: min(78dvh, 640px) !important;
+    border-radius: 22px !important;
+  }
+}
+
+/* ------------------------------------------------------------ focus ring */
+/* Keyboard ring on real controls only; headings focused by code stay clean. */
+html body .nx-app :is(a, button, input, select, textarea, summary, [role='button'], [role='menuitem'], [role='tab']):focus-visible,
+html body .nx-landing :is(a, button, input, select, textarea):focus-visible,
+html body .auth-screen :is(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--ember) !important;
+  outline-offset: 2px;
+}
+
+html body .nx-app :is(h1, h2, h3, h4, h5, [tabindex='-1']):focus,
+html body .nx-landing :is(h1, h2, h3, [tabindex='-1']):focus {
+  outline: none !important;
+}
+
+/* ------------------------------------------------------------ theme swap */
+/* Turn transitions off for the one frame the theme changes. */
+html[data-theme-swapping='true'] *,
+html[data-theme-swapping='true'] *::before,
+html[data-theme-swapping='true'] *::after {
+  transition: none !important;
+  animation-duration: 0.001ms !important;
+}
+
+/* ---------------------------------------------- phone top bar + landing capsule */
+@media (max-width: 640px) {
+  /* Keep the search control clean on phones: icon button, no clipped label. */
+  html body .nx-app .nx-command-trigger .nx-command-text,
+  html body .nx-app .nx-command-trigger .nx-kbd {
+    display: none !important;
+  }
+
+  html body .nx-app .nx-command-trigger {
+    flex: 1 1 0% !important;
+    justify-content: center !important;
+    padding: 0 10px !important;
+  }
+
+  /* Landing capsule edge inset lines its content up with the hero copy. */
+  html body .nx-landing .nx-landing-header {
+    width: calc(100% - 16px) !important;
+  }
+}
