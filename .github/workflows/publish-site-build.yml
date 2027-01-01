@@ -1,0 +1,140 @@
+name: Publish site build
+
+on:
+  push:
+    branches:
+      - feature/nexus-ui-redesign
+      - feature/connect-services
+      - main
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Branch to build and publish
+        required: true
+        type: string
+        default: feature/nexus-ui-redesign
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-site-build-${{ github.event_name == 'workflow_dispatch' && github.event.inputs.branch || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      TARGET_BRANCH: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.branch || github.ref_name }}
+    steps:
+      - name: Validate branch name
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$TARGET_BRANCH" =~ ^[A-Za-z0-9._/-]+$ ]] || [[ "$TARGET_BRANCH" == *..* ]] || [[ "$TARGET_BRANCH" == /* ]] || [[ "$TARGET_BRANCH" == */ ]]; then
+            echo "::error::Invalid branch name: $TARGET_BRANCH"
+            exit 1
+          fi
+
+      - name: Check out target branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.branch || github.ref_name }}
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install web dependencies
+        working-directory: apps/web
+        run: npm ci
+
+      - name: Build web frontend
+        working-directory: apps/web
+        env:
+          VITE_API_BASE_URL: same-origin
+        run: npm run build
+
+      - name: Package build
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f apps/web/dist/index.html
+          mkdir -p publish-out
+          tar -czf publish-out/dist.tar.gz -C apps/web/dist .
+          COMMIT_SHA="$(git rev-parse HEAD)"
+          {
+            printf 'commit=%s\n' "$COMMIT_SHA"
+            printf 'branch=%s\n' "$TARGET_BRANCH"
+            printf 'run_id=%s\n' "${{ github.run_id }}"
+            printf 'built_at=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } > publish-out/version.txt
+          echo "COMMIT_SHA=${COMMIT_SHA}" >> "$GITHUB_ENV"
+          cat publish-out/version.txt
+
+      - name: Publish to site-build branch
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          AUTH_B64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git_auth() {
+            git -c "http.extraheader=AUTHORIZATION: basic ${AUTH_B64}" "$@"
+          }
+
+          publish_once() (
+            work="$(mktemp -d)"
+            trap 'rm -rf "$work"' EXIT
+            cd "$work"
+            git init -q
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+            if git_auth ls-remote --exit-code --heads origin site-build >/dev/null 2>&1; then
+              git_auth fetch -q --depth 1 origin site-build
+              git checkout -q -B site-build FETCH_HEAD
+            else
+              git checkout -q --orphan site-build
+            fi
+            rm -rf "$TARGET_BRANCH"
+            mkdir -p "$TARGET_BRANCH"
+            cp "$GITHUB_WORKSPACE/publish-out/dist.tar.gz" "$TARGET_BRANCH/dist.tar.gz"
+            cp "$GITHUB_WORKSPACE/publish-out/version.txt" "$TARGET_BRANCH/version.txt"
+            git add -A
+            if git diff --cached --quiet; then
+              echo "Published build is already up to date for ${TARGET_BRANCH}"
+              return 0
+            fi
+            git commit -q -m "Publish ${TARGET_BRANCH} @ ${COMMIT_SHA}"
+            git_auth push -q origin HEAD:refs/heads/site-build
+          )
+
+          for attempt in 1 2 3 4 5; do
+            set +e
+            publish_once
+            status=$?
+            set -e
+            if [ "$status" -eq 0 ]; then
+              {
+                printf 'Published `%s` from commit `%s`.\n\n' "$TARGET_BRANCH" "$COMMIT_SHA"
+                printf 'Version URL: https://raw.githubusercontent.com/%s/site-build/%s/version.txt\n' "$GITHUB_REPOSITORY" "$TARGET_BRANCH"
+                printf 'Tarball URL: https://raw.githubusercontent.com/%s/site-build/%s/dist.tar.gz\n' "$GITHUB_REPOSITORY" "$TARGET_BRANCH"
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Publish attempt ${attempt} failed; retrying..."
+            sleep $((attempt * 2))
+          done
+          echo "::error::Could not publish site build after 5 attempts"
+          exit 1
