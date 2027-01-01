@@ -1274,14 +1274,22 @@ export type FinderResult = {
 }
 
 // Dev and tests stay same-origin so the Vite proxy works. A production build
-// always carries VITE_API_BASE_URL (validated to the Railway backend in
-// vite.config.ts); if it is somehow missing, fall back to Railway, never Render.
+// always carries VITE_API_BASE_URL (validated in vite.config.ts to Railway or
+// the Tailscale link, or empty for a same-origin build behind Caddy). If the
+// value is somehow missing from a build, fall back to Railway, never Render.
 export function apiBaseUrl(): string {
   const value = import.meta.env.VITE_API_BASE_URL
   const trimmed =
     typeof value === 'string' ? value.trim().replace(/\/+$/, '') : ''
+  if (trimmed === 'same-origin' || trimmed === '/') return ''
   if (trimmed) return trimmed
-  return import.meta.env.PROD ? RAILWAY_BACKEND_URL : ''
+  if (
+    import.meta.env.PROD &&
+    import.meta.env.VITE_API_BASE_SAME_ORIGIN !== 'true'
+  ) {
+    return RAILWAY_BACKEND_URL
+  }
+  return ''
 }
 
 export function apiUrl(path: string): string {

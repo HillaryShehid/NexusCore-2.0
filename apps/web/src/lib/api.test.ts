@@ -65,6 +65,21 @@ describe('backend address', () => {
     expect(apiUrl('/api/status')).toBe('https://backend.example.test/api/status')
   })
 
+  it('calls its own origin when the base is same-origin or /', () => {
+    vi.stubEnv('VITE_API_BASE_URL', 'same-origin')
+    expect(apiUrl('/api/status')).toBe('/api/status')
+    vi.stubEnv('VITE_API_BASE_URL', '/')
+    expect(apiUrl('/api/status')).toBe('/api/status')
+  })
+
+  it('keeps a same-origin production build relative', () => {
+    vi.stubEnv('PROD', true)
+    vi.stubEnv('VITE_API_BASE_URL', '')
+    vi.stubEnv('VITE_API_BASE_SAME_ORIGIN', 'true')
+    expect(apiUrl('/api/status')).toBe('/api/status')
+    vi.unstubAllEnvs()
+  })
+
   it('sends chat to the configured backend and explains a network failure', async () => {
     vi.stubEnv('VITE_API_BASE_URL', 'https://backend.example.test')
     const fetchMock = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'))

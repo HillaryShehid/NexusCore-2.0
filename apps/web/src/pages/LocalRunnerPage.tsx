@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import {
   ApiError,
+  apiBaseUrl,
   createLocalRunnerToken,
   createLocalRunnerWorkflow,
   getLocalRunnerStatus,
@@ -161,8 +162,8 @@ function LocalRunnerPage() {
   }
 
   const apiBase =
-    (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim() ||
-    'https://nexus-backend-production-893e2b23.up.railway.app'
+    apiBaseUrl() ||
+    (typeof window === 'undefined' ? '/api' : window.location.origin)
   const runCommand = `python scripts/nexus_local_runner.py --api ${apiBase} --token ${token ?? 'nxr_your_token'} --watch --organize`
   const organizeOnce = `python scripts/nexus_local_runner.py --api ${apiBase} --token ${token ?? 'nxr_your_token'} --organize-once`
 

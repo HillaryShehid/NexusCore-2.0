@@ -38,7 +38,9 @@ export default defineConfig(({ command, mode }) => {
       ? resolveBuildApiBaseUrl(rawApiBase)
       : normalizeApiBaseUrl(rawApiBase)
   if (command === 'build') {
-    console.log(`Nexus web API base: ${buildApiBase}`)
+    console.log(
+      `Nexus web API base: ${buildApiBase || 'same-origin (relative /api on the page host)'}`,
+    )
     console.log(`Nexus web expected backend routes: ${expectedBackendRoutes}`)
   }
   // Hosted dev previews reach the server under their own hostname. Set
@@ -55,6 +57,11 @@ export default defineConfig(({ command, mode }) => {
   }
   if (command === 'build') {
     define['import.meta.env.VITE_API_BASE_URL'] = JSON.stringify(buildApiBase)
+    // An empty build base is a same-origin build on purpose; apiBaseUrl()
+    // needs to tell that apart from a missing value.
+    define['import.meta.env.VITE_API_BASE_SAME_ORIGIN'] = JSON.stringify(
+      buildApiBase === '' ? 'true' : 'false',
+    )
   }
 
   return {
