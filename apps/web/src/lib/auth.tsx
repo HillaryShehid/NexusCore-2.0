@@ -67,8 +67,12 @@ export function useAccountTimezone(fallback = browserTimezone()): string {
 function AuthScreen({ children }: { children: ReactNode }) {
   return (
     <div className="auth-screen">
+      <a className="nx-skip-link" href="#main">
+        Skip to sign in
+      </a>
       <ThemeToggle className="nx-auth-theme" />
-      <div className="auth-grid">
+      <main id="main" tabIndex={-1}>
+        <div className="auth-grid">
         <section className="auth-intro">
           <p className="auth-kicker">NexusCore / Private workspace</p>
           <h1>
@@ -93,7 +97,8 @@ function AuthScreen({ children }: { children: ReactNode }) {
           </ul>
         </section>
         {children}
-      </div>
+        </div>
+      </main>
     </div>
   )
 }

@@ -20,10 +20,10 @@ export const KIND_LABELS: Record<MemoryKind, string> = {
 
 export const KIND_COLORS: Record<MemoryKind, string> = {
   chats: '#7ee8d0',
-  jobs: '#e3fbb0',
-  lessons: '#ffb27a',
+  jobs: '#b8f5d9',
+  lessons: '#a78bfa',
   files: '#3cc4b4',
-  goals: '#e8a091',
+  goals: '#f3b7aa',
 }
 
 export function kindColor(kind: string): string {
