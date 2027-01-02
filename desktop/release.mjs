@@ -245,29 +245,52 @@ async function fetchWithRetry(url, options, attempts = 12, delayMs = 8000) {
 }
 
 async function verifyRemoteFeed({ baseUrl, version, artifacts }) {
-  const cacheBust = Date.now()
+  // raw.githubusercontent.com caches responses for about 5 minutes, so a fresh
+  // publish can serve the previous latest.yml for a short while. Keep retrying
+  // until the CDN serves the build we just pushed.
+  const deadline = Date.now() + 8 * 60 * 1000
+  let lastProblem = 'no attempt made'
   console.log('\nFeed check (published URLs):')
-  const ymlUrl = `${baseUrl}latest.yml?t=${cacheBust}`
-  const ymlResponse = await fetchWithRetry(ymlUrl, { headers: { 'cache-control': 'no-cache' } })
-  const remoteYml = await ymlResponse.text()
-  const remote = parseLatestYml(remoteYml)
-  console.log(`  ${ymlUrl} -> HTTP ${ymlResponse.status}`)
-  if (remote.version !== version) {
-    fail(`published latest.yml is version ${remote.version}, expected ${version} (raw.githubusercontent cache may need a few minutes)`)
+  while (Date.now() < deadline) {
+    const cacheBust = Date.now()
+    try {
+      const ymlUrl = `${baseUrl}latest.yml?t=${cacheBust}`
+      const ymlResponse = await fetchWithRetry(ymlUrl, { headers: { 'cache-control': 'no-cache' } }, 3, 5000)
+      const remote = parseLatestYml(await ymlResponse.text())
+      const entry = remote.files[0]
+      if (remote.version !== version) {
+        lastProblem = `published latest.yml is version ${remote.version}, expected ${version}`
+      } else if (!entry || entry.sha512 !== artifacts.sha || entry.size !== artifacts.size) {
+        lastProblem = 'published latest.yml sha512/size does not match the built installer'
+      } else {
+        const exeUrl = `${baseUrl}${encodeURIComponent(artifacts.exeName)}?t=${cacheBust}`
+        const exeResponse = await fetchWithRetry(exeUrl, { method: 'HEAD' }, 3, 5000)
+        const exeLength = Number(exeResponse.headers.get('content-length'))
+        if (exeLength && exeLength !== artifacts.size) {
+          lastProblem = `remote installer size ${exeLength} does not match built size ${artifacts.size}`
+        } else {
+          const blockmapUrl = `${baseUrl}${encodeURIComponent(path.basename(artifacts.blockmapPath))}?t=${cacheBust}`
+          const blockmapResponse = await fetchWithRetry(blockmapUrl, { method: 'HEAD' }, 3, 5000)
+          const blockmapLength = Number(blockmapResponse.headers.get('content-length'))
+          const localBlockmapSize = await fileSize(artifacts.blockmapPath)
+          if (blockmapLength && blockmapLength !== localBlockmapSize) {
+            lastProblem = `remote blockmap size ${blockmapLength} does not match built size ${localBlockmapSize}`
+          } else {
+            console.log(`  ${ymlUrl} -> HTTP ${ymlResponse.status}, version ${remote.version}`)
+            console.log(`  ${exeUrl} -> HTTP ${exeResponse.status}, ${exeLength} bytes`)
+            console.log(`  ${blockmapUrl} -> HTTP ${blockmapResponse.status}, ${blockmapLength} bytes`)
+            console.log('  published feed check: PASS')
+            return
+          }
+        }
+      }
+    } catch (err) {
+      lastProblem = err instanceof Error ? err.message : String(err)
+    }
+    console.log(`  waiting for raw.githubusercontent.com cache to refresh (${lastProblem})...`)
+    await new Promise((resolve) => setTimeout(resolve, 10000))
   }
-  const entry = remote.files[0]
-  if (!entry || entry.sha512 !== artifacts.sha || entry.size !== artifacts.size) {
-    fail('published latest.yml sha512/size does not match the built installer')
-  }
-  const exeUrl = `${baseUrl}${encodeURIComponent(artifacts.exeName)}?t=${cacheBust}`
-  const exeResponse = await fetchWithRetry(exeUrl, { method: 'HEAD' })
-  const exeLength = Number(exeResponse.headers.get('content-length'))
-  console.log(`  ${exeUrl} -> HTTP ${exeResponse.status}, ${exeLength} bytes`)
-  if (exeLength && exeLength !== artifacts.size) fail(`remote installer size ${exeLength} does not match built size ${artifacts.size}`)
-  const blockmapUrl = `${baseUrl}${encodeURIComponent(path.basename(artifacts.blockmapPath))}?t=${cacheBust}`
-  const blockmapResponse = await fetchWithRetry(blockmapUrl, { method: 'HEAD' })
-  console.log(`  ${blockmapUrl} -> HTTP ${blockmapResponse.status}`)
-  console.log('  published feed check: PASS')
+  fail(`published feed did not refresh in time: ${lastProblem}`)
 }
 
 async function main() {
