@@ -1,5 +1,26 @@
 {
   "skills": {
+    "bang-motion": {
+      "commit": "2383b228dca8497b6d046f7c215ceeb969b79c8a",
+      "computedHash": "0f4e66f4391803ebd86134cc8beaa4de058eebdbe8e2dbd0261df77654d5ea86",
+      "skillPath": "SKILL.md",
+      "source": "bangtutorial/bang-motion",
+      "sourceType": "github"
+    },
+    "breakdown": {
+      "commit": "e225238a715e5533c0c8f1579eb159a2b849760a",
+      "computedHash": "1e36924ab982f0112fd7a661d0d92b6fad3d9585012b1181f7bd63a61b88d47a",
+      "skillPath": "skills/breakdown/SKILL.md",
+      "source": "artemnovitckii/claude-animation-skills",
+      "sourceType": "github"
+    },
+    "cartoon-3d-short": {
+      "commit": "e3b817b6afc6cd413466d43f11ba31209e034bbf",
+      "computedHash": "5e22407caaa66b02af5a6cb28b0a436da726cc857dfd4f09d03ee006aaa1fa28",
+      "skillPath": "SKILL.md",
+      "source": "mromidev/claude-animated-shorts",
+      "sourceType": "github"
+    },
     "charles-3d-explainers": {
       "commit": "6a42ad9de0dc4a522a6317da63df518affcfc69e",
       "computedHash": "86f876d947fae5a3d08ec3a268cfd85b3fc5dbda24581ce2337245be46d93b19",
@@ -210,6 +231,21 @@
       "source": "LemonFace0309/charles-skills",
       "sourceType": "github"
     },
+    "claude-drawing-skill": {
+      "commit": "6af36dc717b63d6ddafb54d2eaa120cacd99ab4d",
+      "computedHash": "889e02d8e096f9c57b2b17f6204820c2e39fdb309ef4da086e82275ede18808a",
+      "skillPath": "SKILL.md",
+      "source": "cloveric/claude-drawing-skill",
+      "sourceType": "github",
+      "onDemand": true
+    },
+    "dan-koe": {
+      "commit": "e225238a715e5533c0c8f1579eb159a2b849760a",
+      "computedHash": "524cb4933923159ae7515aec7dead485f5e9ff192fad01620ec0bf5400dc2c5b",
+      "skillPath": "skills/dan-koe/SKILL.md",
+      "source": "artemnovitckii/claude-animation-skills",
+      "sourceType": "github"
+    },
     "design-taste-frontend": {
       "commit": "033b4aa63209158a6a8dd90c8a20bc2e782efbca",
       "computedHash": "885144af31d84c86a175239f5afed5a1873440fb5238efd2c8ea100b48f9d445",
@@ -217,11 +253,565 @@
       "source": "Leonxlnx/taste-skill",
       "sourceType": "github"
     },
+    "find-skills": {
+      "commit": "d39719a60cc463f507bec94c362b15b2bdd08a4e",
+      "computedHash": "dbae978a235df400b15918518c12b274a8d31665b0f4114ecfd1154d0e5d6ae1",
+      "skillPath": "skills/find-skills/SKILL.md",
+      "source": "vercel-labs/skills",
+      "sourceType": "github"
+    },
+    "graph": {
+      "commit": "e225238a715e5533c0c8f1579eb159a2b849760a",
+      "computedHash": "92926d98e6cdd13dbe2094333aac9ac24ccf4623284af98aaa27dd55e0dfdeda",
+      "skillPath": "skills/graph/SKILL.md",
+      "source": "artemnovitckii/claude-animation-skills",
+      "sourceType": "github"
+    },
+    "gstack": {
+      "commit": "d617f640dba26439ebb54be35f18958ef702f126",
+      "computedHash": "9b1983482ed91882e59b2953d87632a9820ad87f83d9541d58f8c0855a83a047",
+      "skillPath": "SKILL.md",
+      "source": "garrytan/gstack",
+      "sourceType": "github",
+      "onDemand": true
+    },
     "humanizer": {
       "commit": "4440bf266fc1958ed52729e830c0c9139f6dbfc3",
       "computedHash": "84d58620a9efa3a0d8aff5b6f85cad725658b687d609d4d08150421a118a1c8e",
       "skillPath": "SKILL.md",
       "source": "blader/humanizer",
+      "sourceType": "github"
+    },
+    "ig-audit": {
+      "commit": "d03c56bb598be770c60b201f94237e5d1a4268a6",
+      "computedHash": "73a2ed8c0a6563bf98995c19f179669580813189f8fc44c51b964cf86bf8f9fb",
+      "skillPath": "skills/ig-audit/SKILL.md",
+      "source": "Jakeschincariol/instagram-agent-skill",
+      "sourceType": "github"
+    },
+    "ig-caption": {
+      "commit": "d03c56bb598be770c60b201f94237e5d1a4268a6",
+      "computedHash": "d1b6eb532690657cfb7a47228d486b6e8deda047ae03c017278860eeffc9fbbd",
+      "skillPath": "skills/ig-caption/SKILL.md",
+      "source": "Jakeschincariol/instagram-agent-skill",
+      "sourceType": "github"
+    },
+    "ig-carousel": {
+      "commit": "d03c56bb598be770c60b201f94237e5d1a4268a6",
+      "computedHash": "38cb1a4a9a92b649c8c031217c0a82cc766aa888ae7e84e6b42fb651cd54d382",
+      "skillPath": "skills/ig-carousel/SKILL.md",
+      "source": "Jakeschincariol/instagram-agent-skill",
+      "sourceType": "github"
+    },
+    "ig-comment": {
+      "commit": "d03c56bb598be770c60b201f94237e5d1a4268a6",
+      "computedHash": "8fa4c7dbea13fb86a41134b419b90c979247760039cab4148c4e8713f04bfc9b",
+      "skillPath": "skills/ig-comment/SKILL.md",
+      "source": "Jakeschincariol/instagram-agent-skill",
+      "sourceType": "github"
+    },
+    "ig-dm": {
+      "commit": "d03c56bb598be770c60b201f94237e5d1a4268a6",
+      "computedHash": "5eb376096bee31e1fb94eee39cc80558e47a00b826b5c0fbf377f80f393056fc",
+      "skillPath": "skills/ig-dm/SKILL.md",
+      "source": "Jakeschincariol/instagram-agent-skill",
+      "sourceType": "github"
+    },
+    "ig-human": {
+      "commit": "d03c56bb598be770c60b201f94237e5d1a4268a6",
+      "computedHash": "c3970397e0a189ac1726cd4cd29163802b40dc99d304c438a945fd5a0d5f6ec8",
+      "skillPath": "skills/ig-human/SKILL.md",
+      "source": "Jakeschincariol/instagram-agent-skill",
+      "sourceType": "github"
+    },
+    "ig-plan": {
+      "commit": "d03c56bb598be770c60b201f94237e5d1a4268a6",
+      "computedHash": "7f3d0472480e553a908c4d624d899c66bb4188852c6f793f3e9fbb1a7743e76d",
+      "skillPath": "skills/ig-plan/SKILL.md",
+      "source": "Jakeschincariol/instagram-agent-skill",
+      "sourceType": "github"
+    },
+    "ig-profile": {
+      "commit": "d03c56bb598be770c60b201f94237e5d1a4268a6",
+      "computedHash": "6182f07343269b3d81c9b5fc2ee86341af6f86abc954ffd29668e47954886c0b",
+      "skillPath": "skills/ig-profile/SKILL.md",
+      "source": "Jakeschincariol/instagram-agent-skill",
+      "sourceType": "github"
+    },
+    "ig-reel": {
+      "commit": "d03c56bb598be770c60b201f94237e5d1a4268a6",
+      "computedHash": "9e32045b0e8bf6c4d663aec6c12116639c746de3b7951bb94ebc5dd4318c3b10",
+      "skillPath": "skills/ig-reel/SKILL.md",
+      "source": "Jakeschincariol/instagram-agent-skill",
+      "sourceType": "github"
+    },
+    "ig-reply": {
+      "commit": "d03c56bb598be770c60b201f94237e5d1a4268a6",
+      "computedHash": "1dfff3c0a0a2a4e1054cf65335cb00ee9d7db29a834d3be83829c1650c8d8590",
+      "skillPath": "skills/ig-reply/SKILL.md",
+      "source": "Jakeschincariol/instagram-agent-skill",
+      "sourceType": "github"
+    },
+    "ig-repurpose": {
+      "commit": "d03c56bb598be770c60b201f94237e5d1a4268a6",
+      "computedHash": "ab22298daecc842de07ce9334fd98ed11ced41692e0923f18b70b9c168d55ec8",
+      "skillPath": "skills/ig-repurpose/SKILL.md",
+      "source": "Jakeschincariol/instagram-agent-skill",
+      "sourceType": "github"
+    },
+    "ig-story": {
+      "commit": "d03c56bb598be770c60b201f94237e5d1a4268a6",
+      "computedHash": "c3fce47b3bb585a896275ef9db096bf44658e1c7b93041823d313f5bd9d32524",
+      "skillPath": "skills/ig-story/SKILL.md",
+      "source": "Jakeschincariol/instagram-agent-skill",
+      "sourceType": "github"
+    },
+    "ig-viral": {
+      "commit": "d03c56bb598be770c60b201f94237e5d1a4268a6",
+      "computedHash": "7ba57f5ddaaff8d8d58008e233f2f0d354eea848bb68d6d2fbe2ee0bf1f2f332",
+      "skillPath": "skills/ig-viral/SKILL.md",
+      "source": "Jakeschincariol/instagram-agent-skill",
+      "sourceType": "github"
+    },
+    "kurzgesagt": {
+      "commit": "e225238a715e5533c0c8f1579eb159a2b849760a",
+      "computedHash": "0b1f5c9ba85120778aba5cd3c2b5007d73b595e82b3ef1add9b2098ad1e7a8f8",
+      "skillPath": "skills/kurzgesagt/SKILL.md",
+      "source": "artemnovitckii/claude-animation-skills",
+      "sourceType": "github"
+    },
+    "lead-finder": {
+      "commit": "8d67a36235628fcf1d3112a7c261f0b15994b549",
+      "computedHash": "f7763ad985330f6c967d16621d07cc5375df1bad0f10df99e26d11b9539292b2",
+      "skillPath": "SKILL.md",
+      "source": "maverickmaltin/lead-finder",
+      "sourceType": "github"
+    },
+    "li-audit": {
+      "commit": "add2c23882fe79180737d242ff80a5da205eda6a",
+      "computedHash": "eca485b63627dbe6c24357d89b453d2d26603fd51c63e847635614737fbef8d4",
+      "skillPath": "skills/li-audit/SKILL.md",
+      "source": "Jakeschincariol/linkedin-agent-skill",
+      "sourceType": "github"
+    },
+    "li-carousel": {
+      "commit": "add2c23882fe79180737d242ff80a5da205eda6a",
+      "computedHash": "ced784622187d9abc134affe3f9dce47c79a3a4db8ccb9aabf21dbe8828af065",
+      "skillPath": "skills/li-carousel/SKILL.md",
+      "source": "Jakeschincariol/linkedin-agent-skill",
+      "sourceType": "github"
+    },
+    "li-comment": {
+      "commit": "add2c23882fe79180737d242ff80a5da205eda6a",
+      "computedHash": "760f9434dad616408516988a9ecb11aa3e6825097561a9b715ac78f7168fa084",
+      "skillPath": "skills/li-comment/SKILL.md",
+      "source": "Jakeschincariol/linkedin-agent-skill",
+      "sourceType": "github"
+    },
+    "li-dm": {
+      "commit": "add2c23882fe79180737d242ff80a5da205eda6a",
+      "computedHash": "8e336054ee381dbc502610224ca00c15df21d769a0f42573a4ce74a2bbfaac89",
+      "skillPath": "skills/li-dm/SKILL.md",
+      "source": "Jakeschincariol/linkedin-agent-skill",
+      "sourceType": "github"
+    },
+    "li-human": {
+      "commit": "add2c23882fe79180737d242ff80a5da205eda6a",
+      "computedHash": "beae3f67b78f0be72b7026fec0df546ed001bc95a77685b007052310d6a19ab7",
+      "skillPath": "skills/li-human/SKILL.md",
+      "source": "Jakeschincariol/linkedin-agent-skill",
+      "sourceType": "github"
+    },
+    "li-inbox": {
+      "commit": "add2c23882fe79180737d242ff80a5da205eda6a",
+      "computedHash": "0a9bc4318319984c65ae0f00c81801b6dc73953a4e3c132d0345ae9f80e9cf01",
+      "skillPath": "skills/li-inbox/SKILL.md",
+      "source": "Jakeschincariol/linkedin-agent-skill",
+      "sourceType": "github"
+    },
+    "li-plan": {
+      "commit": "add2c23882fe79180737d242ff80a5da205eda6a",
+      "computedHash": "2510672c046cf3408191006787388e373cca3b330987abed6638dd7cb34841c2",
+      "skillPath": "skills/li-plan/SKILL.md",
+      "source": "Jakeschincariol/linkedin-agent-skill",
+      "sourceType": "github"
+    },
+    "li-post": {
+      "commit": "add2c23882fe79180737d242ff80a5da205eda6a",
+      "computedHash": "86e90c1d446f1cba9d45f6ba420a9886fd3d91177b1850f6e2f18b1899905329",
+      "skillPath": "skills/li-post/SKILL.md",
+      "source": "Jakeschincariol/linkedin-agent-skill",
+      "sourceType": "github"
+    },
+    "li-profile": {
+      "commit": "add2c23882fe79180737d242ff80a5da205eda6a",
+      "computedHash": "776c3e284204bdb9d875677138a45662271fc63370f23aad870155758bc8efc6",
+      "skillPath": "skills/li-profile/SKILL.md",
+      "source": "Jakeschincariol/linkedin-agent-skill",
+      "sourceType": "github"
+    },
+    "li-reply": {
+      "commit": "add2c23882fe79180737d242ff80a5da205eda6a",
+      "computedHash": "9433dcc6259798344ed12834c18544cf259df521fc4bfd3492e7bac488a71491",
+      "skillPath": "skills/li-reply/SKILL.md",
+      "source": "Jakeschincariol/linkedin-agent-skill",
+      "sourceType": "github"
+    },
+    "li-repurpose": {
+      "commit": "add2c23882fe79180737d242ff80a5da205eda6a",
+      "computedHash": "3e5e1758960f189055e7aeea102f96f25d05d4f639edef6ee64d5183185c8fa6",
+      "skillPath": "skills/li-repurpose/SKILL.md",
+      "source": "Jakeschincariol/linkedin-agent-skill",
+      "sourceType": "github"
+    },
+    "map-route": {
+      "commit": "e225238a715e5533c0c8f1579eb159a2b849760a",
+      "computedHash": "ecd929932a8b3377d431809d798479924f38086078fdf3e26f0f9549014fbaf6",
+      "skillPath": "skills/map-route/SKILL.md",
+      "source": "artemnovitckii/claude-animation-skills",
+      "sourceType": "github"
+    },
+    "minecraft": {
+      "commit": "e225238a715e5533c0c8f1579eb159a2b849760a",
+      "computedHash": "f9f0677a6d8466b4296ffba0db7f445a0ebf7295ae197a4cf4ea38d31361afd5",
+      "skillPath": "skills/minecraft/SKILL.md",
+      "source": "artemnovitckii/claude-animation-skills",
+      "sourceType": "github"
+    },
+    "minimalistic-graphics": {
+      "commit": "e225238a715e5533c0c8f1579eb159a2b849760a",
+      "computedHash": "1e6490a7d51fc0274466f4b4e2469985a2a82732625f8228dee4d2f6e0e3e3f4",
+      "skillPath": "skills/minimalistic-graphics/SKILL.md",
+      "source": "artemnovitckii/claude-animation-skills",
+      "sourceType": "github"
+    },
+    "mp-available": {
+      "commit": "353e5d8fdd5c59de553c0333f0cb1b3e7feefca3",
+      "computedHash": "596427469a8649947a9468a56467c7debb7e725599962e2387341da34ff0469d",
+      "skillPath": "skills/mp-available/SKILL.md",
+      "source": "maverickmaltin/marketplace-skill",
+      "sourceType": "github"
+    },
+    "mp-bundle": {
+      "commit": "353e5d8fdd5c59de553c0333f0cb1b3e7feefca3",
+      "computedHash": "d32470c9f5bc580906a177f2cd9f3a9d2f341f3d9ec07ce95ff790a94ceed9f6",
+      "skillPath": "skills/mp-bundle/SKILL.md",
+      "source": "maverickmaltin/marketplace-skill",
+      "sourceType": "github"
+    },
+    "mp-crosspost": {
+      "commit": "353e5d8fdd5c59de553c0333f0cb1b3e7feefca3",
+      "computedHash": "a1fa3ff76904a53a9857f6c53f87cc0d0d9748b83128ae2a8703691495bbcbff",
+      "skillPath": "skills/mp-crosspost/SKILL.md",
+      "source": "maverickmaltin/marketplace-skill",
+      "sourceType": "github"
+    },
+    "mp-flip": {
+      "commit": "353e5d8fdd5c59de553c0333f0cb1b3e7feefca3",
+      "computedHash": "15482cfe264e33ab89499a80728a48dd7a8fa7d91cf4856cb223d20435abe05d",
+      "skillPath": "skills/mp-flip/SKILL.md",
+      "source": "maverickmaltin/marketplace-skill",
+      "sourceType": "github"
+    },
+    "mp-list": {
+      "commit": "353e5d8fdd5c59de553c0333f0cb1b3e7feefca3",
+      "computedHash": "1fe096f86c7234e97679fb037d19931834729f3e05beb5da1a9c8e5bc498d6ba",
+      "skillPath": "skills/mp-list/SKILL.md",
+      "source": "maverickmaltin/marketplace-skill",
+      "sourceType": "github"
+    },
+    "mp-photos": {
+      "commit": "353e5d8fdd5c59de553c0333f0cb1b3e7feefca3",
+      "computedHash": "1fcce7dc7c9a9094f6e0f19fb4b26ff148434bf97e1f80a4e07c6bef0490a1a3",
+      "skillPath": "skills/mp-photos/SKILL.md",
+      "source": "maverickmaltin/marketplace-skill",
+      "sourceType": "github"
+    },
+    "mp-pickup": {
+      "commit": "353e5d8fdd5c59de553c0333f0cb1b3e7feefca3",
+      "computedHash": "b068fc166d6994941bfbc7404db1fc9346890f044a56f1ec1eb32117d4eacfb3",
+      "skillPath": "skills/mp-pickup/SKILL.md",
+      "source": "maverickmaltin/marketplace-skill",
+      "sourceType": "github"
+    },
+    "mp-price": {
+      "commit": "353e5d8fdd5c59de553c0333f0cb1b3e7feefca3",
+      "computedHash": "695cfc8c10b9cb3774167463292c616a0286322d173c9da7ad07f5b732960d63",
+      "skillPath": "skills/mp-price/SKILL.md",
+      "source": "maverickmaltin/marketplace-skill",
+      "sourceType": "github"
+    },
+    "mp-relist": {
+      "commit": "353e5d8fdd5c59de553c0333f0cb1b3e7feefca3",
+      "computedHash": "ceaa578c43c7d56fdcd70805a7022960eac93992a283155abf6ff4ba21729e8c",
+      "skillPath": "skills/mp-relist/SKILL.md",
+      "source": "maverickmaltin/marketplace-skill",
+      "sourceType": "github"
+    },
+    "mp-sales": {
+      "commit": "353e5d8fdd5c59de553c0333f0cb1b3e7feefca3",
+      "computedHash": "b58860378fcdc1dd951cce6c8bb8d15aec49b5ee568d8f9a3ae42ed86cc737bd",
+      "skillPath": "skills/mp-sales/SKILL.md",
+      "source": "maverickmaltin/marketplace-skill",
+      "sourceType": "github"
+    },
+    "mp-scan": {
+      "commit": "353e5d8fdd5c59de553c0333f0cb1b3e7feefca3",
+      "computedHash": "36313e5522a1cc1e50fdad5ec03da1e4c1f454e58153dcd30ad23e2f7e366458",
+      "skillPath": "skills/mp-scan/SKILL.md",
+      "source": "maverickmaltin/marketplace-skill",
+      "sourceType": "github"
+    },
+    "mp-timing": {
+      "commit": "353e5d8fdd5c59de553c0333f0cb1b3e7feefca3",
+      "computedHash": "e8dc9d284f1b0eefbf67892203e060b38adccee01e35779cb15ea15c8e237b66",
+      "skillPath": "skills/mp-timing/SKILL.md",
+      "source": "maverickmaltin/marketplace-skill",
+      "sourceType": "github"
+    },
+    "negotiator": {
+      "commit": "353e5d8fdd5c59de553c0333f0cb1b3e7feefca3",
+      "computedHash": "9def62ea79a9f22d92ef7530371a84060a362549dfeff62a42c633be2f01c507",
+      "skillPath": "skills/negotiator/SKILL.md",
+      "source": "maverickmaltin/marketplace-skill",
+      "sourceType": "github"
+    },
+    "ps2": {
+      "commit": "e225238a715e5533c0c8f1579eb159a2b849760a",
+      "computedHash": "f9156194d864711234757a9b2888135721892ada6538061490360c6704a39602",
+      "skillPath": "skills/ps2/SKILL.md",
+      "source": "artemnovitckii/claude-animation-skills",
+      "sourceType": "github"
+    },
+    "roblox": {
+      "commit": "e225238a715e5533c0c8f1579eb159a2b849760a",
+      "computedHash": "3675e8196a3591e7ca6a74d4619be0b9a930e1e61120342ac0c2ac7d46b1ee7c",
+      "skillPath": "skills/roblox/SKILL.md",
+      "source": "artemnovitckii/claude-animation-skills",
+      "sourceType": "github"
+    },
+    "seo": {
+      "commit": "16d479239eaa83f1e2da6a2c8ad088f673c7a280",
+      "computedHash": "94cf312b0d10a74c72cc2b43067aecc3deea67ecd39b0c60a113e4a8a40d1d5a",
+      "skillPath": "skills/seo/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "seo-agentic": {
+      "commit": "16d479239eaa83f1e2da6a2c8ad088f673c7a280",
+      "computedHash": "168d3c2dc57cbd4b48588b9adcada248ab396ef8657cb84a445feaf4fabc205d",
+      "skillPath": "skills/seo-agentic/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "seo-audit": {
+      "commit": "16d479239eaa83f1e2da6a2c8ad088f673c7a280",
+      "computedHash": "7806fda3a4f3a4c93120211d816d88881f44c7f8ef1ff11ef2b04b205ff15172",
+      "skillPath": "skills/seo-audit/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "seo-backlinks": {
+      "commit": "16d479239eaa83f1e2da6a2c8ad088f673c7a280",
+      "computedHash": "58ace37d76fe9bb2cb078ab82d0686cbc0906bb066ca9bb20f8259d411c65474",
+      "skillPath": "skills/seo-backlinks/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "seo-bing": {
+      "commit": "16d479239eaa83f1e2da6a2c8ad088f673c7a280",
+      "computedHash": "83ec0eea4edcad09a3fb477c1b0ff3d7fe678910acac6fcc496a3f9cbf7b5812",
+      "skillPath": "skills/seo-bing/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "seo-cluster": {
+      "commit": "16d479239eaa83f1e2da6a2c8ad088f673c7a280",
+      "computedHash": "e9226643add9015bc3539e9792fa36b93097e74105e136e797fdf265f54912ff",
+      "skillPath": "skills/seo-cluster/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "seo-competitor-pages": {
+      "commit": "16d479239eaa83f1e2da6a2c8ad088f673c7a280",
+      "computedHash": "aa70b8506d083877e8a4d5d8da652b4766f17181a52f8f9c6e7cbffb3ddd1fc1",
+      "skillPath": "skills/seo-competitor-pages/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "seo-content": {
+      "commit": "16d479239eaa83f1e2da6a2c8ad088f673c7a280",
+      "computedHash": "223da2ea4e1d3fa693bd84a6b1228257bfe463fe589d8c6b13983acca41fd713",
+      "skillPath": "skills/seo-content/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "seo-content-brief": {
+      "commit": "16d479239eaa83f1e2da6a2c8ad088f673c7a280",
+      "computedHash": "34bc3a8e75ac191dbc8ce907051968d6326d1ec7c8127ff4df9df5c614213c6a",
+      "skillPath": "skills/seo-content-brief/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "seo-dataforseo": {
+      "commit": "16d479239eaa83f1e2da6a2c8ad088f673c7a280",
+      "computedHash": "cd418adb0a45cca712e9620eef7dee61f37965e0834b0451d411453deafc9a05",
+      "skillPath": "skills/seo-dataforseo/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "seo-drift": {
+      "commit": "16d479239eaa83f1e2da6a2c8ad088f673c7a280",
+      "computedHash": "8d35b74cd73cfbd1e0a879a24090b52a060bc7f8fa85b8895b8c74aa54c150c4",
+      "skillPath": "skills/seo-drift/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "seo-ecommerce": {
+      "commit": "16d479239eaa83f1e2da6a2c8ad088f673c7a280",
+      "computedHash": "d98c60701157b600043c9e20f51c3dd931fb4397e7890a8d0182fcb654556f01",
+      "skillPath": "skills/seo-ecommerce/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "seo-flow": {
+      "commit": "16d479239eaa83f1e2da6a2c8ad088f673c7a280",
+      "computedHash": "24459269e680e6c78a218df1edef3f22d11316c7c650bc97fa09f8a301c55eec",
+      "skillPath": "skills/seo-flow/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "seo-geo": {
+      "commit": "16d479239eaa83f1e2da6a2c8ad088f673c7a280",
+      "computedHash": "935e994edfd8df853dd9e9b71194553fa098ddf0f9cb99477a1fa882d42c65c0",
+      "skillPath": "skills/seo-geo/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "seo-google": {
+      "commit": "16d479239eaa83f1e2da6a2c8ad088f673c7a280",
+      "computedHash": "39a98550833b20a1e436cc80895e19e26db9f3aee19c303cfa7f8de64e99e4ad",
+      "skillPath": "skills/seo-google/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "seo-hreflang": {
+      "commit": "16d479239eaa83f1e2da6a2c8ad088f673c7a280",
+      "computedHash": "c8ef305148cde352fe5851d298669918709637994732799d43a1d4348df9d3dd",
+      "skillPath": "skills/seo-hreflang/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "seo-image-gen": {
+      "commit": "16d479239eaa83f1e2da6a2c8ad088f673c7a280",
+      "computedHash": "8086e36ad7842b185cf18f88b4c54154e7f330512d74850487a340af300278f4",
+      "skillPath": "skills/seo-image-gen/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "seo-images": {
+      "commit": "16d479239eaa83f1e2da6a2c8ad088f673c7a280",
+      "computedHash": "adfd8fbb80d6fa21ff267c0d46ce9c6b7defac3c53439f5e2f6714702c3e16b5",
+      "skillPath": "skills/seo-images/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "seo-local": {
+      "commit": "16d479239eaa83f1e2da6a2c8ad088f673c7a280",
+      "computedHash": "018d223214b5a767daa2f8db468fd892a36d9dbc37dfed4a4a4c376afca0b532",
+      "skillPath": "skills/seo-local/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "seo-maps": {
+      "commit": "16d479239eaa83f1e2da6a2c8ad088f673c7a280",
+      "computedHash": "613458189bd7a4bd4c17740153dd1c8512d6caabbb501d340835ae1fcc45485c",
+      "skillPath": "skills/seo-maps/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "seo-page": {
+      "commit": "16d479239eaa83f1e2da6a2c8ad088f673c7a280",
+      "computedHash": "fb32926c452eade0fd57f4d302398e9dd15a8773b813c9e533545ee7c4f0f5de",
+      "skillPath": "skills/seo-page/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "seo-plan": {
+      "commit": "16d479239eaa83f1e2da6a2c8ad088f673c7a280",
+      "computedHash": "a24b0b96bb9b21b209289562712deaaec9d484aeb7d53174f94c9f0e72269a13",
+      "skillPath": "skills/seo-plan/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "seo-posthog": {
+      "commit": "16d479239eaa83f1e2da6a2c8ad088f673c7a280",
+      "computedHash": "3f594309989a694b501d8441c8a68f2130700e8023e515cabfd5241a69e10356",
+      "skillPath": "skills/seo-posthog/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "seo-programmatic": {
+      "commit": "16d479239eaa83f1e2da6a2c8ad088f673c7a280",
+      "computedHash": "bb425fc483924b55b9f56f57f83f70a6c084cb9429bba6ca393d65b60740f78d",
+      "skillPath": "skills/seo-programmatic/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "seo-publish": {
+      "commit": "16d479239eaa83f1e2da6a2c8ad088f673c7a280",
+      "computedHash": "94c68117c0bd7a544ee897fa38215332bf34e768d67f05c7b61ce0c4d968c6ab",
+      "skillPath": "skills/seo-publish/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "seo-schema": {
+      "commit": "16d479239eaa83f1e2da6a2c8ad088f673c7a280",
+      "computedHash": "74cec1a2a1e4c34ed5ee5a4649342eee8d167327a824611ab070112a926a6c35",
+      "skillPath": "skills/seo-schema/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "seo-shopify": {
+      "commit": "16d479239eaa83f1e2da6a2c8ad088f673c7a280",
+      "computedHash": "46ff7688966694d8cce540fb9d6a7a7a510ee028779ec7a0f87c1f453ce14ade",
+      "skillPath": "skills/seo-shopify/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "seo-sitemap": {
+      "commit": "16d479239eaa83f1e2da6a2c8ad088f673c7a280",
+      "computedHash": "57a0c194aaf8074cb769eb8d37eab548db178aa6456cd5cf1760f93160812863",
+      "skillPath": "skills/seo-sitemap/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "seo-sxo": {
+      "commit": "16d479239eaa83f1e2da6a2c8ad088f673c7a280",
+      "computedHash": "f5e53264839cffd45becbe1ad4147e2c9bdc1d611fb12fe7d0252fe2e5186a40",
+      "skillPath": "skills/seo-sxo/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "seo-technical": {
+      "commit": "16d479239eaa83f1e2da6a2c8ad088f673c7a280",
+      "computedHash": "38cf056908ec0c127b7b44e9d96010320d2b8305531f51c3d884fc023c521769",
+      "skillPath": "skills/seo-technical/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "sims": {
+      "commit": "e225238a715e5533c0c8f1579eb159a2b849760a",
+      "computedHash": "1e79b888602c898311df72090b5c3e0c5c3d276de0fc09fd2fc704b9b10f7e90",
+      "skillPath": "skills/sims/SKILL.md",
+      "source": "artemnovitckii/claude-animation-skills",
+      "sourceType": "github"
+    },
+    "stick-figure": {
+      "commit": "e225238a715e5533c0c8f1579eb159a2b849760a",
+      "computedHash": "f171689399948f42119fa6ab41af301896af1c2ad317ba8ffbf592a61c645fb6",
+      "skillPath": "skills/stick-figure/SKILL.md",
+      "source": "artemnovitckii/claude-animation-skills",
       "sourceType": "github"
     },
     "taste-copywriting": {
@@ -236,6 +826,83 @@
       "computedHash": "3f6b03fb1de57e2e2fca0adb30f6c5329e3150cbb90c41d3efe3cc6b422e8d0f",
       "skillPath": "skills/unslop/SKILL.md",
       "source": "heydamir/unslop",
+      "sourceType": "github"
+    },
+    "viral-captions-and-ctas": {
+      "commit": "349e495d97029a3e6303a7510e3f39c73f36d8fe",
+      "computedHash": "85eb580e06969217073a677a4acec37692cab6a4ea0c746c64e732488891ef01",
+      "skillPath": "skills/viral-captions-and-ctas/SKILL.md",
+      "source": "vyralcontent/content-skills",
+      "sourceType": "github"
+    },
+    "viral-hooks": {
+      "commit": "349e495d97029a3e6303a7510e3f39c73f36d8fe",
+      "computedHash": "560daa7eec0c7fabeea30ca6c2636af1a92bc18767a97f9724d614a56f26f595",
+      "skillPath": "skills/viral-hooks/SKILL.md",
+      "source": "vyralcontent/content-skills",
+      "sourceType": "github"
+    },
+    "viral-instagram-reels": {
+      "commit": "349e495d97029a3e6303a7510e3f39c73f36d8fe",
+      "computedHash": "197aacf0ea300a651d1b77e281c9b8fa29be62046f133119098e84fb56b9b5a5",
+      "skillPath": "skills/viral-instagram-reels/SKILL.md",
+      "source": "vyralcontent/content-skills",
+      "sourceType": "github"
+    },
+    "viral-short-form": {
+      "commit": "349e495d97029a3e6303a7510e3f39c73f36d8fe",
+      "computedHash": "bb4330fe033473d1a375d12e97a2e536eef59bec9f53bbf89179b434cd7c0347",
+      "skillPath": "skills/viral-short-form/SKILL.md",
+      "source": "vyralcontent/content-skills",
+      "sourceType": "github"
+    },
+    "viral-short-form-ideas": {
+      "commit": "349e495d97029a3e6303a7510e3f39c73f36d8fe",
+      "computedHash": "600967a77128e0881164e4c07f2adefedddd5149b4c5812e124768155540a379",
+      "skillPath": "skills/viral-short-form-ideas/SKILL.md",
+      "source": "vyralcontent/content-skills",
+      "sourceType": "github"
+    },
+    "viral-tiktok-content": {
+      "commit": "349e495d97029a3e6303a7510e3f39c73f36d8fe",
+      "computedHash": "12ba2c6fa6abab84a1e5c2f47c258ca4ab2dd5cf4fd3b59ffe38000f47a83e03",
+      "skillPath": "skills/viral-tiktok-content/SKILL.md",
+      "source": "vyralcontent/content-skills",
+      "sourceType": "github"
+    },
+    "viral-youtube-shorts": {
+      "commit": "349e495d97029a3e6303a7510e3f39c73f36d8fe",
+      "computedHash": "fbba03f8b22f6febfc6fe102a9f2d7b29d2a8b118f76ba85bf33e833502d7306",
+      "skillPath": "skills/viral-youtube-shorts/SKILL.md",
+      "source": "vyralcontent/content-skills",
+      "sourceType": "github"
+    },
+    "vox": {
+      "commit": "e225238a715e5533c0c8f1579eb159a2b849760a",
+      "computedHash": "e015ac957aac3525aaa1cca0073b07534f6d1ec30cf5a58fe3aa9898a3909206",
+      "skillPath": "skills/vox/SKILL.md",
+      "source": "artemnovitckii/claude-animation-skills",
+      "sourceType": "github"
+    },
+    "vox-explainer": {
+      "commit": "7003225dc3ed1dee9e2ef8b91b05b82c04691aa9",
+      "computedHash": "314c39b1dde2cc211ea06adc15b63795e395688a7ad0707d346786e24521f761",
+      "skillPath": "SKILL.md",
+      "source": "CK42BB/vox-explainer-skill",
+      "sourceType": "github"
+    },
+    "zach-3d-films": {
+      "commit": "e225238a715e5533c0c8f1579eb159a2b849760a",
+      "computedHash": "3463dc049c4fa1b69678bbbd3f0e31854c7d02ebb6aadd9dcb82c7c7c2a9c35b",
+      "skillPath": "skills/zach-3d-films/SKILL.md",
+      "source": "artemnovitckii/claude-animation-skills",
+      "sourceType": "github"
+    },
+    "zach-d-films": {
+      "commit": "e225238a715e5533c0c8f1579eb159a2b849760a",
+      "computedHash": "621456c67eee23dd30c8354a9396e0c3dc6adfdf47bcea7900992c173b30ea13",
+      "skillPath": "skills/zach-d-films/SKILL.md",
+      "source": "artemnovitckii/claude-animation-skills",
       "sourceType": "github"
     }
   },

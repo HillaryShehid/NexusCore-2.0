@@ -122,3 +122,46 @@ Respect Hilal's standing design rules for all NexusCore work:
 - Use fully frosted glass.
 - Clean but not minimal.
 - Use rounded shapes.
+
+## Reel tools and skills
+
+These come from Hilal's reels (@laeshaai). They live in `.agents/skills` (linked in `.claude/skills`, tracked in `skills-lock.json`). The full triage of all reels is in `docs/reels-triage.md`. Load the skill or reference for the job before you start work.
+
+### Reel editor and video
+
+- Motion graphics and explainers: `bang-motion` (browser motion graphics), `vox-explainer` (Vox-style explainer video), `claude-drawing-skill` (procedural illustration, fetch on demand with `.agents/skills/claude-drawing-skill/fetch.sh`).
+- Animated shorts: `cartoon-3d-short` (3D animated story shorts) and the 16 animation styles from `claude-animation-skills` (`ps2`, `sims`, `roblox`, `vox`, `kurzgesagt`, `minecraft`, ...).
+- Render stack: reference `hyperframes-reel-stack` (HyperFrames, FFmpeg, Whisper, yt-dlp). Check `backend/app/services/reel_tools.py` first for what this machine has.
+- Free editors and video tools: reference `opencut-editor`, `rea-video` (break down a video shot by shot), `wan-video`.
+- Reel learning loop: `viral-instagram-reels` and the other `viral-*` skills (hooks, captions, TikTok, YouTube, flop diagnosis).
+
+### Leads and outreach
+
+- Find leads on social media: `lead-finder` (writes a list, never sends).
+- Cold email engine: reference `sellbird-outreach` (Sellbird, AGPL-3.0; keep it external).
+- Scraping: reference `scrapegraph-leads`.
+- Instagram account: the `ig-*` skills (reel, caption, audit, plan, reply, DM, viral).
+- LinkedIn account: the `li-*` skills (post, carousel, comment, reply, profile, plan, DM).
+- Facebook Marketplace selling: the `mp-*` and `negotiator` skills.
+- First customers and sales: `founder-offer`, `founder-marketing`, `founder-launch`, `founder-plan`.
+
+### Site quality and security
+
+- SEO audit: `seo` and the other `seo-*` skills (technical, schema, sitemap, page, content, local, ecommerce, AI search).
+- App and web audit: `charles-app-audit` and `charles-analytics-deep-dive` (existing design skills).
+- Agent team security and review: `gstack` (fetch on demand with `.agents/skills/gstack/fetch.sh`; /cso, /review, /guard, /qa).
+- Watching or analysing videos: reference `claude-video-watch`.
+
+### Agent teams
+
+- Full agent team (CEO, designer, eng manager, QA, release): `gstack` (on demand).
+- Idea testing: the 11 `founder-*` skills (board, cfo, competitors, consumer, pricing, offer, brand, ops, launch, marketing, plan) and reference `mirofish-idea-test` (AGPL-3.0, external only).
+- Find and install other skills: `find-skills`.
+- Local Jarvis assistants: reference `openultron-jarvis`.
+- Free or alternate model APIs: reference `claude-code-router` (inside NexusCore prefer OmniRoute, see `docs/OMNIROUTE.md`).
+- Reverse-engineering a feature: reference `claude-clone-rea`.
+
+### Design and UI
+
+- Website unslop: `heydamir/unslop` is already installed as `unslop`; `design` reels point to it. Use `unslop`, `charles-unslop` and `design-taste-frontend` as the design routers (see the Design Taste Skills section above).
+- "Give this to Claude so your app doesn't look vibecoded": use `design-taste-frontend` and `unslop`.
