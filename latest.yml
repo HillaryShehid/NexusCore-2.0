@@ -1,0 +1,8 @@
+version: 1.0.2
+files:
+  - url: Nexus-Setup-1.0.2-x64.exe
+    sha512: WNfW4++GDuV1NbKQbH9ae06XDOHOQFXurNIfG/5o2+O10+H0ShUa3AhwyAvJok+RImbeRrfqDjNvGnY9TnOCTA==
+    size: 82027862
+path: Nexus-Setup-1.0.2-x64.exe
+sha512: WNfW4++GDuV1NbKQbH9ae06XDOHOQFXurNIfG/5o2+O10+H0ShUa3AhwyAvJok+RImbeRrfqDjNvGnY9TnOCTA==
+releaseDate: '2027-01-02T05:32:32.815Z'
