@@ -48,3 +48,7 @@ artifacts/
 
 # Local secrets (never commit)
 secrets/
+
+# Desktop build output and dependencies
+desktop/release/
+desktop/node_modules/

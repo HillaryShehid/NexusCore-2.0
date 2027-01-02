@@ -1,0 +1,86 @@
+name: Release Nexus desktop app
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "desktop/**"
+      - ".github/workflows/desktop-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Install desktop dependencies
+        working-directory: desktop
+        run: npm ci
+
+      - name: Check source syntax
+        working-directory: desktop
+        run: npm run check
+
+      - name: Detect version bump
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          AFTER="$(node -p "require('./desktop/package.json').version")"
+          if git show HEAD~1:desktop/package.json >/dev/null 2>&1; then
+            BEFORE="$(git show HEAD~1:desktop/package.json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).version))")"
+          else
+            BEFORE=""
+          fi
+          echo "desktop version before: ${BEFORE:-none}, after: ${AFTER}"
+          if [ "$BEFORE" != "$AFTER" ]; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build and publish desktop app
+        if: steps.version.outputs.release == 'true'
+        working-directory: desktop
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEXUS_RELEASE_REPO: ${{ github.repository }}
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npm run release -- --no-bump
+
+      - name: Write summary
+        if: steps.version.outputs.release == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./desktop/package.json').version")"
+          REPO="${{ github.repository }}"
+          {
+            printf 'Published Nexus desktop %s to the update feed.\n\n' "$VERSION"
+            printf 'Feed manifest: https://raw.githubusercontent.com/%s/downloads/nexus-desktop-latest-build/latest.yml\n' "$REPO"
+            printf 'Installer: https://raw.githubusercontent.com/%s/downloads/nexus-desktop-latest-build/Nexus-Setup-%s-x64.exe\n' "$REPO" "$VERSION"
+          } >> "$GITHUB_STEP_SUMMARY"

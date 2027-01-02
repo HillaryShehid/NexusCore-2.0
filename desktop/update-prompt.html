@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+  <title>Nexus update</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: transparent;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      color: #e6f7f4;
+      user-select: none;
+    }
+    body { padding: 8px; }
+    .card {
+      position: relative;
+      height: 100%;
+      padding: 20px 22px 18px;
+      border-radius: 18px;
+      border: 1px solid rgba(45, 212, 191, 0.32);
+      background:
+        radial-gradient(120% 140% at 0% 0%, rgba(20, 184, 166, 0.28), transparent 55%),
+        linear-gradient(160deg, rgba(9, 28, 31, 0.97), rgba(5, 15, 17, 0.98));
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(0, 0, 0, 0.35);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      -webkit-app-region: drag;
+    }
+    .eyebrow {
+      margin: 0 0 6px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #5eead4;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 20px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+      color: #f0fdfa;
+    }
+    .message {
+      margin: 0;
+      font-size: 13.5px;
+      line-height: 1.45;
+      color: #b8d8d4;
+      flex: 1;
+    }
+    .actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 14px;
+      -webkit-app-region: no-drag;
+    }
+    button {
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 16px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
+    }
+    button:active { transform: translateY(1px); }
+    .ghost {
+      color: #cdeee9;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(148, 226, 213, 0.24);
+    }
+    .ghost:hover { background: rgba(255, 255, 255, 0.1); }
+    .primary {
+      color: #03201c;
+      background: linear-gradient(135deg, #5eead4, #2dd4bf);
+      border: 1px solid rgba(94, 234, 212, 0.85);
+      box-shadow: 0 4px 18px rgba(45, 212, 191, 0.28);
+    }
+    .primary:hover { background: linear-gradient(135deg, #7df2df, #3ee0cc); }
+    button:focus-visible { outline: 2px solid #99f6e4; outline-offset: 2px; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main class="card" role="dialog" aria-labelledby="title">
+    <p class="eyebrow" id="eyebrow">Nexus update</p>
+    <h1 id="title">A new Nexus is ready</h1>
+    <p class="message" id="message"></p>
+    <div class="actions">
+      <button id="secondary" class="ghost" type="button">Later</button>
+      <button id="primary" class="primary" type="button">Restart now</button>
+    </div>
+  </main>
+  <script>
+    const eyebrowEl = document.getElementById('eyebrow')
+    const titleEl = document.getElementById('title')
+    const messageEl = document.getElementById('message')
+    const primaryEl = document.getElementById('primary')
+    const secondaryEl = document.getElementById('secondary')
+    let currentPayload = null
+
+    window.nexusUpdatePrompt.onShow((payload) => {
+      currentPayload = payload || {}
+      eyebrowEl.textContent = currentPayload.eyebrow || 'Nexus update'
+      titleEl.textContent = currentPayload.title || 'Nexus update'
+      messageEl.textContent = currentPayload.message || ''
+      primaryEl.textContent = currentPayload.primaryLabel || 'OK'
+      if (currentPayload.secondaryLabel) {
+        secondaryEl.textContent = currentPayload.secondaryLabel
+        secondaryEl.hidden = false
+      } else {
+        secondaryEl.hidden = true
+      }
+      primaryEl.focus()
+    })
+
+    primaryEl.addEventListener('click', () => {
+      window.nexusUpdatePrompt.send((currentPayload && currentPayload.primaryAction) || 'later')
+    })
+    secondaryEl.addEventListener('click', () => {
+      window.nexusUpdatePrompt.send((currentPayload && currentPayload.secondaryAction) || 'later')
+    })
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        window.nexusUpdatePrompt.send((currentPayload && currentPayload.secondaryAction) || 'later')
+      }
+      if (event.key === 'Enter' && document.activeElement === primaryEl) {
+        primaryEl.click()
+      }
+    })
+  </script>
+</body>
+</html>

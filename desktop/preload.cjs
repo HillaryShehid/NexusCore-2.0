@@ -3,7 +3,10 @@
 
 const { contextBridge } = require('electron')
 
+const versionArg = process.argv.find((arg) => arg.startsWith('--nexus-version='))
+const version = versionArg ? versionArg.slice('--nexus-version='.length) : '0.0.0'
+
 contextBridge.exposeInMainWorld('nexusDesktop', {
-  version: '1.0.0',
+  version,
   platform: process.platform,
 })

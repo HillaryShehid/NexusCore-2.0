@@ -1,6 +1,6 @@
 {
   "name": "nexus-desktop",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "private": true,
   "description": "Nexus desktop shell. Opens the hosted Nexus site; every person signs in to their own account.",
   "main": "main.cjs",
@@ -8,11 +8,16 @@
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
-    "check": "node --check main.cjs && node --check preload.cjs",
+    "check": "node --check main.cjs && node --check preload.cjs && node --check update-prompt-preload.cjs && node --check release.mjs",
     "dist": "electron-builder",
     "dist:win": "electron-builder --win",
     "dist:mac": "electron-builder --mac",
-    "dist:linux": "electron-builder --linux"
+    "dist:linux": "electron-builder --linux",
+    "release": "node release.mjs",
+    "release:build": "node release.mjs --no-bump --build-only"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   },
   "devDependencies": {
     "electron": "^33.2.0",
@@ -24,10 +29,16 @@
     "files": [
       "main.cjs",
       "preload.cjs",
+      "update-prompt-preload.cjs",
+      "update-prompt.html",
       "package.json"
     ],
     "directories": {
       "output": "release"
+    },
+    "publish": {
+      "provider": "generic",
+      "url": "https://raw.githubusercontent.com/HillaryShehid/NexusCore-2.0/downloads/nexus-desktop-latest-build/"
     },
     "win": {
       "target": [
