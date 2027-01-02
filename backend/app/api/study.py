@@ -85,7 +85,7 @@ async def create_study_session(
 ) -> dict:
     response.headers["Cache-Control"] = "no-store"
     path = _database_path(request)
-    ensure_plugin_enabled(path, user.id, "study")
+    await run_in_threadpool(ensure_plugin_enabled, path, user.id, "study")
     material = (payload.material or "").strip()
     image = (payload.image or "").strip() or None
     document = (payload.document or "").strip() or None

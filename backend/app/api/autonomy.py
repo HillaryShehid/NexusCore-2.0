@@ -8,6 +8,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, Res
 from pydantic import BaseModel
 
 from app.api.auth import AuthUser, current_user_or_none, get_current_user
+from app.core.coalesce import coalesce, invalidate_coalesced
 from app.core.config import settings
 from app.services import autonomy_runner
 from app.services.autonomy import run_autonomy_pass
@@ -64,12 +65,16 @@ def trigger_autonomy_pass(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only the owner can run a Nexus pass.",
         )
-    return run_autonomy_pass(
+    result = run_autonomy_pass(
         request.app,
         trigger=trigger,
         database_path=path,
         owner_id=owner_id,
     )
+    invalidate_coalesced("autonomy_status")
+    invalidate_coalesced("autonomy_activity")
+    invalidate_coalesced("pipeline_overview")
+    return result
 
 
 @router.get("/status")
@@ -85,7 +90,12 @@ def get_autonomy_switch_status(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only the owner can read the Nexus switch.",
         )
-    return autonomy_runner.status(request.app, _database_path(request), user.id)
+    path = _database_path(request)
+    app = request.app
+    return coalesce(
+        ("autonomy_status", path, user.id),
+        lambda: autonomy_runner.status(app, path, user.id),
+    )
 
 
 @router.post("/switch")
@@ -104,6 +114,7 @@ def set_autonomy_switch(
         )
     path = _database_path(request)
     autonomy_runner.set_enabled(request.app, path, user.id, bool(payload.enabled))
+    invalidate_coalesced("autonomy_status")
     return autonomy_runner.status(request.app, path, user.id)
 
 
@@ -122,11 +133,15 @@ def get_autonomy_activity(
             detail="Only the owner can read Nexus activity.",
         )
     path = _database_path(request)
-    store = AutonomyStore(path)
-    payload = store.activity(user.id, limit=limit)
-    payload["undo"] = list_undo(user.id, path, limit=8)
-    payload["undo_window_days"] = UNDO_WINDOW_DAYS
-    return payload
+
+    def read() -> dict:
+        store = AutonomyStore(path)
+        result = store.activity(user.id, limit=limit)
+        result["undo"] = list_undo(user.id, path, limit=8)
+        result["undo_window_days"] = UNDO_WINDOW_DAYS
+        return result
+
+    return coalesce(("autonomy_activity", path, user.id, limit), read)
 
 
 @router.post("/activity/seen")
@@ -144,4 +159,5 @@ def mark_autonomy_activity_seen(
         )
     store = AutonomyStore(_database_path(request))
     seen = store.mark_seen(user.id)
+    invalidate_coalesced("autonomy_activity")
     return {"ok": True, "seen": seen}

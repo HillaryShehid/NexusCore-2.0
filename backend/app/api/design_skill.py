@@ -49,7 +49,11 @@ async def check_design(
     html = payload.html
     site = None
     if payload.site_id:
-        site = BuiltSiteStore(_database_path(request)).get(payload.site_id, user.id)
+        site = await run_in_threadpool(
+            BuiltSiteStore(_database_path(request)).get,
+            payload.site_id,
+            user.id,
+        )
         if site is None:
             raise HTTPException(status_code=404, detail="Built site not found.")
         html = str(site.get("html") or "")

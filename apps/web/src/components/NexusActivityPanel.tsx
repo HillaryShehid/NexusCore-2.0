@@ -2,6 +2,7 @@ import { useContext, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AuthContext } from '../lib/auth'
 import { litePollMs, useLiteMode } from '../lib/liteMode'
+import { startVisiblePolling } from '../lib/polling'
 import { ingestOrbAutonomyActivity, markOrbNoticesSeen } from '../lib/orbState'
 import { useMorningBriefHistory } from '../lib/morningBrief'
 import {
@@ -159,7 +160,10 @@ function NexusActivityPanel() {
       return
     }
     let active = true
-    void (async () => {
+    let inFlight = false
+    const load = async () => {
+      if (inFlight) return
+      inFlight = true
       try {
         const next = await getNexusActivity()
         if (!active) return
@@ -180,16 +184,15 @@ function NexusActivityPanel() {
             : 'Could not read the Nexus activity log.',
         )
       } finally {
+        inFlight = false
         if (active) setLoading(false)
       }
-    })()
-    const timer = window.setInterval(
-      () => setReload((value) => value + 1),
-      litePollMs(60000),
-    )
+    }
+    void load()
+    const stop = startVisiblePolling(load, litePollMs(15_000))
     return () => {
       active = false
-      window.clearInterval(timer)
+      stop()
     }
   }, [owner, reload, lite.effective])
 

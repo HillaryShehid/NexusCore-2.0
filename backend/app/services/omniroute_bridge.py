@@ -8,6 +8,7 @@ reads status, and pulls NexusRoute providers and combos into the Nexus pool
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -193,4 +194,5 @@ async def pull_into_pool(pool: Any) -> dict[str, Any]:
         raise OmniRouteBridgeError(
             "NexusCore could not read your NexusRoute providers. Check the SSO secret and service URL."
         )
-    return pool.import_nexusroute(data)
+    # The pool import writes to the database; keep it off the event loop.
+    return await asyncio.to_thread(pool.import_nexusroute, data)

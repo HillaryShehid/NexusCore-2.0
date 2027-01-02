@@ -60,7 +60,7 @@ async def make_brand_kit(
 ) -> dict:
     response.headers["Cache-Control"] = "no-store"
     path = _database_path(request)
-    ensure_plugin_enabled(path, user.id, "brand_kits")
+    await run_in_threadpool(ensure_plugin_enabled, path, user.id, "brand_kits")
     base = str(request.base_url).rstrip("/")
     try:
         return await run_in_threadpool(

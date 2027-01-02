@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { getNexusActivity, getPipelineOverview } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { litePollMs, useLiteMode } from '../lib/liteMode'
+import { startVisiblePolling } from '../lib/polling'
 import {
   ingestOrbAutonomyActivity,
   ingestOrbPipelineJobs,
@@ -35,10 +36,10 @@ export default function OrbStateWatcher() {
       }
     }
     void refresh()
-    const timer = window.setInterval(() => void refresh(), litePollMs(60_000))
+    const stop = startVisiblePolling(refresh, litePollMs(15_000))
     return () => {
       active = false
-      window.clearInterval(timer)
+      stop()
     }
   }, [owner, lite.effective])
 

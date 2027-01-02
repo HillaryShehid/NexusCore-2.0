@@ -38,6 +38,7 @@ import { createSpeechRecognition, speechSupport, type SpeechRecognitionLike } fr
 import { readStored, writeStored } from '../lib/storage'
 import { useAccountTimezone, useDisplayName } from '../lib/auth'
 import { litePollMs, useLiteMode } from '../lib/liteMode'
+import { startVisiblePolling } from '../lib/polling'
 import {
   attachNairToMessages,
   buildNairRecord,
@@ -154,7 +155,7 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
   // a wrong device clock never changes the date shown in chat.
   useEffect(() => {
     let cancelled = false
-    const sync = () => {
+    const sync = () =>
       getServerClock()
         .then((info) => {
           if (!cancelled) setClockInfo(info)
@@ -162,12 +163,11 @@ function NexusPanel({ variant = 'panel', showLauncher = true }: NexusPanelProps 
         .catch(() => {
           // Keep the local display if the clock endpoint is unreachable.
         })
-    }
-    sync()
-    const timer = window.setInterval(sync, litePollMs(30_000))
+    void sync()
+    const stop = startVisiblePolling(sync, litePollMs(15_000))
     return () => {
       cancelled = true
-      window.clearInterval(timer)
+      stop()
     }
   }, [accountTimezone, lite.effective])
 

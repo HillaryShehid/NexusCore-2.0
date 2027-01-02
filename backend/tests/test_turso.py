@@ -1,5 +1,7 @@
 import logging
 import sqlite3
+import threading
+import time
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
@@ -973,3 +975,197 @@ def test_health_reports_down_only_after_retrying_a_transient_failure(
     assert status.connected is False
     assert attempts["n"] == 3
     assert "not reachable" in (status.detail or "")
+
+
+SQLITE_BUSY_ERROR = (
+    "Hrana: stream error: Error { message: \"SQLite error: database is "
+    "locked\", code: \"SQLITE_BUSY\" }"
+)
+
+
+def test_adapter_retries_sqlite_busy_and_recovers_on_a_fresh_connection() -> None:
+    real = sqlite3.connect(":memory:")
+    real.execute("CREATE TABLE things (id INTEGER PRIMARY KEY, name TEXT)")
+    real.execute("INSERT INTO things (name) VALUES ('kept')")
+    real.commit()
+    state = {"failures": 2, "reconnects": 0}
+
+    class BusyConnection:
+        def execute(self, sql, parameters=()):
+            if state["failures"] > 0:
+                state["failures"] -= 1
+                raise RuntimeError(SQLITE_BUSY_ERROR)
+            return real.execute(sql, parameters)
+
+        def commit(self):
+            return real.commit()
+
+        def rollback(self):
+            return real.rollback()
+
+        def close(self):
+            pass
+
+    def reconnect():
+        state["reconnects"] += 1
+        return BusyConnection()
+
+    connection = RemoteConnection(BusyConnection(), "test-token", reconnect=reconnect)
+    row = connection.execute("SELECT name FROM things").fetchone()
+
+    assert row is not None
+    assert row["name"] == "kept"
+    assert state["failures"] == 0
+    assert state["reconnects"] == 2
+
+
+def test_idle_rollback_replays_pending_transaction_without_duplicates(tmp_path) -> None:
+    path = tmp_path / "transaction.db"
+    setup = sqlite3.connect(path)
+    setup.execute("CREATE TABLE things (id INTEGER PRIMARY KEY, name TEXT)")
+    setup.commit()
+    setup.close()
+    state = {"fail_inserts": 2, "reconnects": 0}
+
+    class FlakyTxConnection:
+        def __init__(self) -> None:
+            self._conn = sqlite3.connect(path)
+
+        def execute(self, sql, parameters=()):
+            if (
+                sql.strip().lower().startswith("insert")
+                and state["fail_inserts"] > 0
+            ):
+                state["fail_inserts"] -= 1
+                raise RuntimeError(IDLE_STREAM_ERROR)
+            return self._conn.execute(sql, parameters)
+
+        def commit(self):
+            return self._conn.commit()
+
+        def rollback(self):
+            return self._conn.rollback()
+
+        def close(self):
+            self._conn.close()
+
+    def reconnect():
+        state["reconnects"] += 1
+        return FlakyTxConnection()
+
+    connection = RemoteConnection(
+        FlakyTxConnection(), "test-token", reconnect=reconnect
+    )
+    connection.execute("BEGIN IMMEDIATE")
+    connection.execute("INSERT INTO things (name) VALUES ('a')")
+    connection.execute("INSERT INTO things (name) VALUES ('b')")
+    connection.commit()
+
+    check = sqlite3.connect(path)
+    try:
+        rows = [
+            row[0]
+            for row in check.execute("SELECT name FROM things ORDER BY id")
+        ]
+    finally:
+        check.close()
+
+    assert rows == ["a", "b"]
+    assert state["reconnects"] == 2
+
+
+def test_connection_recovers_on_the_next_call_after_retries_run_out() -> None:
+    real = sqlite3.connect(":memory:")
+    real.execute("CREATE TABLE things (name TEXT)")
+    real.execute("INSERT INTO things (name) VALUES ('still here')")
+    real.commit()
+    state = {"failing": True, "reconnects": 0}
+
+    class BrokenThenGood:
+        def execute(self, sql, parameters=()):
+            if state["failing"]:
+                raise RuntimeError(SQLITE_BUSY_ERROR)
+            return real.execute(sql, parameters)
+
+        def commit(self):
+            return real.commit()
+
+        def rollback(self):
+            return real.rollback()
+
+        def close(self):
+            pass
+
+    def reconnect():
+        state["reconnects"] += 1
+        return BrokenThenGood()
+
+    connection = RemoteConnection(
+        BrokenThenGood(), "test-token", reconnect=reconnect
+    )
+    with pytest.raises(DatabaseUnavailable, match="database is locked"):
+        connection.execute("SELECT name FROM things")
+
+    state["failing"] = False
+    row = connection.execute("SELECT name FROM things").fetchone()
+
+    assert row is not None
+    assert row["name"] == "still here"
+    assert state["reconnects"] >= 1
+
+
+def test_hung_database_call_is_bounded_and_recovers(monkeypatch) -> None:
+    release = threading.Event()
+    real = sqlite3.connect(":memory:")
+    real.execute("CREATE TABLE things (name TEXT)")
+    real.execute("INSERT INTO things (name) VALUES ('ok')")
+    real.commit()
+    state = {"reconnects": 0}
+
+    class HangingConnection:
+        def execute(self, sql, parameters=()):
+            release.wait(5.0)
+            return real.execute(sql, parameters)
+
+        def commit(self):
+            return real.commit()
+
+        def rollback(self):
+            return real.rollback()
+
+        def close(self):
+            pass
+
+    class GoodConnection:
+        def execute(self, sql, parameters=()):
+            return real.execute(sql, parameters)
+
+        def commit(self):
+            return real.commit()
+
+        def rollback(self):
+            return real.rollback()
+
+        def close(self):
+            pass
+
+    def reconnect():
+        state["reconnects"] += 1
+        return GoodConnection()
+
+    monkeypatch.setattr(libsql_adapter, "DB_CALL_TIMEOUT_SECONDS", 0.05)
+    monkeypatch.setattr(libsql_adapter, "DB_CLOSE_TIMEOUT_SECONDS", 0.01)
+    connection = RemoteConnection(
+        HangingConnection(), "test-token", reconnect=reconnect, bounded=True
+    )
+    started = time.monotonic()
+    try:
+        row = connection.execute("SELECT name FROM things").fetchone()
+    finally:
+        release.set()
+    elapsed = time.monotonic() - started
+
+    assert row is not None
+    assert row["name"] == "ok"
+    assert state["reconnects"] >= 1
+    assert elapsed < 1.5

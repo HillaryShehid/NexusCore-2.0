@@ -556,35 +556,43 @@ class UserStore:
         now_text = now.isoformat(timespec="seconds")
         expires = (now + timedelta(days=max(1, days))).isoformat(timespec="seconds")
         with closing(connect(self.path)) as connection:
-            connection.execute(
-                "DELETE FROM sessions WHERE expires_at <= ?",
-                (now_text,),
-            )
-            if existing_token:
-                existing = connection.execute(
-                    "SELECT user_id FROM sessions WHERE token_hash = ?",
-                    (_token_hash(existing_token),),
-                ).fetchone()
-                if existing is not None and existing["user_id"] == user_id:
-                    connection.execute(
-                        "UPDATE sessions SET expires_at = ? WHERE token_hash = ?",
-                        (expires, _token_hash(existing_token)),
-                    )
-                    connection.commit()
-                    return existing_token
+            try:
+                # One short transaction. If Turso rolls it back as an idle
+                # stream, the adapter replays it on a fresh stream, and the
+                # failure always leaves no open transaction behind.
+                connection.execute("BEGIN IMMEDIATE")
+                connection.execute(
+                    "DELETE FROM sessions WHERE expires_at <= ?",
+                    (now_text,),
+                )
+                if existing_token:
+                    existing = connection.execute(
+                        "SELECT user_id FROM sessions WHERE token_hash = ?",
+                        (_token_hash(existing_token),),
+                    ).fetchone()
+                    if existing is not None and existing["user_id"] == user_id:
+                        connection.execute(
+                            "UPDATE sessions SET expires_at = ? WHERE token_hash = ?",
+                            (expires, _token_hash(existing_token)),
+                        )
+                        connection.commit()
+                        return existing_token
 
-            token = secrets.token_urlsafe(32)
-            connection.execute(
-                "INSERT INTO sessions (token_hash, user_id, created_at, expires_at)"
-                " VALUES (?, ?, ?, ?)",
-                (
-                    _token_hash(token),
-                    user_id,
-                    now_text,
-                    expires,
-                ),
-            )
-            connection.commit()
+                token = secrets.token_urlsafe(32)
+                connection.execute(
+                    "INSERT INTO sessions (token_hash, user_id, created_at, expires_at)"
+                    " VALUES (?, ?, ?, ?)",
+                    (
+                        _token_hash(token),
+                        user_id,
+                        now_text,
+                        expires,
+                    ),
+                )
+                connection.commit()
+            except BaseException:
+                connection.rollback()
+                raise
         return token
 
     def user_for_token_with_renewal(self, token: str) -> tuple[User | None, bool]:

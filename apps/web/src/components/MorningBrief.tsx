@@ -9,6 +9,7 @@ import {
   listBuiltSites,
 } from '../lib/api'
 import { useLiteMode } from '../lib/liteMode'
+import { startVisiblePolling } from '../lib/polling'
 import {
   MORNING_BRIEF_RETENTION_DAYS,
   buildMorningBrief,
@@ -110,12 +111,10 @@ export default function MorningBrief() {
         active = false
       }
     }
-    const timer = window.setInterval(() => {
-      void load()
-    }, 60_000)
+    const stop = startVisiblePolling(load, 15_000)
     return () => {
       active = false
-      window.clearInterval(timer)
+      stop()
     }
   }, [owner, lite.effective])
 

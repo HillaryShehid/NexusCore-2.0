@@ -516,11 +516,11 @@ def list_models(request: Request) -> JSONResponse:
 @router.post("/chat/completions", response_model=None)
 async def chat_completions(request: Request) -> JSONResponse | StreamingResponse:
     """OpenAI-compatible chat completions through the account's NexusRoute pool."""
-    key, error = _authenticate(request)
+    key, error = await run_in_threadpool(_authenticate, request)
     if error is not None:
         return error
     assert key is not None
-    rate_headers, limited = _check_rate_limit(request, key)
+    rate_headers, limited = await run_in_threadpool(_check_rate_limit, request, key)
     if limited is not None:
         return limited
 
@@ -563,7 +563,7 @@ async def chat_completions(request: Request) -> JSONResponse | StreamingResponse
     account_id = str(key["user_id"])
 
     try:
-        pool = _pool(request, account_id)
+        pool = await run_in_threadpool(_pool, request, account_id)
     except RouterError as exc:
         return _router_error_response(
             exc, headers={**rate_headers, "X-NexusRoute-Request-Id": completion_id}

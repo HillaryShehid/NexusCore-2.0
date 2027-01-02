@@ -20,6 +20,7 @@ from typing import Any
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -381,12 +382,13 @@ async def upload_media(
     duration: float | None = None
     note = ""
     if kind != "reference":
-        probe = reel_media.probe_media(dest)
+        probe = await run_in_threadpool(reel_media.probe_media, dest)
         if probe.get("ok"):
             duration = round(float(probe.get("duration") or 0.0), 2)
         else:
             note = probe.get("error") or "Duration could not be measured."
-    saved = store.create_upload(
+    saved = await run_in_threadpool(
+        store.create_upload,
         user.id,
         kind=kind,
         filename=original,

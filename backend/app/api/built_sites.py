@@ -1524,7 +1524,7 @@ async def build_site(
     gateway: ModelGateway = Depends(get_gateway),
     user: AuthUser = Depends(get_current_user),
 ) -> BuiltSiteOut | Response:
-    ensure_plugin_enabled(store.path, user.id, "builder")
+    await run_in_threadpool(ensure_plugin_enabled, store.path, user.id, "builder")
     try:
         prompt = clean_prompt(payload.prompt)
     except ValueError as exc:
@@ -1549,19 +1549,22 @@ async def build_site(
     _site_type, site_type_key = site_type_for(
         {"preset": preset, "vibe": vibe, "kind": kind}
     )
-    _customer, customer_key = resolve_customer(
+    _customer, customer_key = await run_in_threadpool(
+        resolve_customer,
         store.path,
         user.id,
         {"source_quote_id": source_quote_id, "source_lead_id": source_lead_id},
     )
-    lessons = SiteLessonStore(store.path).relevant_lessons(
+    lessons = await run_in_threadpool(
+        SiteLessonStore(store.path).relevant_lessons,
         user.id,
         customer_key=customer_key,
         site_type_key=site_type_key,
         limit=3,
     )
     job_store = LongJobStore(store.path)
-    job = job_store.create_job(
+    job = await run_in_threadpool(
+        job_store.create_job,
         user.id,
         "site_build",
         fallback_title(prompt, preset, kind),
@@ -1585,18 +1588,18 @@ async def build_site(
         },
     )
     job_id = job["id"]
-    if job_store.claim_job(
+    if await run_in_threadpool(job_store.claim_job, 
         job_id,
         worker_id=f"inline-{uuid4().hex[:8]}",
         lease_seconds=INLINE_LEASE_SECONDS,
         require_background=False,
     ) is None:
-        job_store.delete_job(job_id, user.id)
+        await run_in_threadpool(job_store.delete_job, job_id, user.id)
         raise HTTPException(
             status_code=409,
             detail="Another job is already running for this account. Wait for it to finish.",
         )
-    job_store.mark_step_done(
+    await run_in_threadpool(job_store.mark_step_done, 
         job_id,
         user.id,
         index=0,
@@ -1617,13 +1620,13 @@ async def build_site(
     # A closed tab does not stop the build. The request keeps going and saves
     # each finished step, so the worker can finish or resume it later.
     if answer.error is not None or answer.text is None:
-        job_store.mark_step_failed(
+        await run_in_threadpool(job_store.mark_step_failed, 
             job_id,
             user.id,
             index=1,
             error=answer.error or EMPTY_REPLY_MESSAGE,
         )
-        failed = store.create(
+        failed = await run_in_threadpool(store.create, 
             prompt=prompt,
             title=fallback_title(prompt, preset, kind),
             html="",
@@ -1636,19 +1639,19 @@ async def build_site(
             error=answer.error or EMPTY_REPLY_MESSAGE,
             user_id=user.id,
         )
-        _record_built_site_run(store.path, user.id, job_id)
+        await run_in_threadpool(_record_built_site_run, store.path, user.id, job_id)
         return BuiltSiteOut(**failed)
 
     html = extract_html(answer.text)
     if html is None:
         _log_incomplete_html(answer)
-        job_store.mark_step_failed(
+        await run_in_threadpool(job_store.mark_step_failed, 
             job_id,
             user.id,
             index=1,
             error=_invalid_html_error(answer),
         )
-        failed = store.create(
+        failed = await run_in_threadpool(store.create, 
             prompt=prompt,
             title=fallback_title(prompt, preset, kind),
             html="",
@@ -1661,18 +1664,18 @@ async def build_site(
             error=_invalid_html_error(answer),
             user_id=user.id,
         )
-        _record_built_site_run(store.path, user.id, job_id)
+        await run_in_threadpool(_record_built_site_run, store.path, user.id, job_id)
         return BuiltSiteOut(**failed)
 
     kb = max(1, len(html) // 1024)
-    job_store.mark_step_done(
+    await run_in_threadpool(job_store.mark_step_done, 
         job_id,
         user.id,
         index=1,
         result={"chars": len(html)},
         summary=f"Page draft ready ({kb} KB).",
     )
-    job_store.update_meta(
+    await run_in_threadpool(job_store.update_meta, 
         job_id,
         user.id,
         {"model": answer.model or "", "provider": answer.provider or ""},
@@ -1681,8 +1684,8 @@ async def build_site(
     if kind == "site":
         html = sanitize_site_html(html, prompt)
     html = enforce_launch_checklist(html, kind=kind)
-    job_store.set_artifact(job_id, user.id, "site_html", html)
-    job_store.mark_step_done(
+    await run_in_threadpool(job_store.set_artifact, job_id, user.id, "site_html", html)
+    await run_in_threadpool(job_store.mark_step_done, 
         job_id,
         user.id,
         index=2,
@@ -1715,13 +1718,13 @@ async def build_site(
                     answer.model or "-",
                     len(guide["missing"]),
                 )
-                job_store.mark_step_failed(
+                await run_in_threadpool(job_store.mark_step_failed, 
                     job_id,
                     user.id,
                     index=3,
                     error=guide_failure_message(guide["missing"]),
                 )
-                failed = store.create(
+                failed = await run_in_threadpool(store.create, 
                     prompt=prompt,
                     title=fallback_title(prompt, preset, kind),
                     html="",
@@ -1734,9 +1737,9 @@ async def build_site(
                     error=guide_failure_message(guide["missing"]),
                     user_id=user.id,
                 )
-                _record_built_site_run(store.path, user.id, job_id)
+                await run_in_threadpool(_record_built_site_run, store.path, user.id, job_id)
                 return BuiltSiteOut(**failed)
-    job_store.mark_step_done(
+    await run_in_threadpool(job_store.mark_step_done, 
         job_id,
         user.id,
         index=3,
@@ -1748,7 +1751,7 @@ async def build_site(
     design_report = await run_in_threadpool(run_screenshot_fix_loop, html)
     if design_report.get("fixed_html"):
         html = str(design_report["fixed_html"])
-    job_store.update_meta(
+    await run_in_threadpool(job_store.update_meta, 
         job_id,
         user.id,
         {
@@ -1797,7 +1800,7 @@ async def build_site(
         taste_status = "passed"
     taste["fix_round"] = taste_fix_round
     taste["status"] = taste_status
-    job_store.update_meta(
+    await run_in_threadpool(job_store.update_meta, 
         job_id,
         user.id,
         {
@@ -1809,16 +1812,16 @@ async def build_site(
             "design_taste_screenshot_checked": bool(taste.get("screenshot_checked")),
         },
     )
-    current_job = job_store.get_job(job_id, user.id)
+    current_job = await run_in_threadpool(job_store.get_job, job_id, user.id)
     if current_job is not None and (
         current_job["status"] != "running" or current_job["stop_requested"]
     ):
-        _record_built_site_run(store.path, user.id, job_id)
+        await run_in_threadpool(_record_built_site_run, store.path, user.id, job_id)
         return JSONResponse(
             {"detail": "Paused. Resume this job from the Jobs list."},
             status_code=409,
         )
-    site = store.create(
+    site = await run_in_threadpool(store.create, 
         prompt=prompt,
         title=extract_title(html, fallback_title(prompt, preset, kind)),
         html=html,
@@ -1843,24 +1846,30 @@ async def build_site(
         )
         if filled.strip() != site["html"].strip():
             try:
-                site = store.save_html(site["id"], user.id, filled)
+                site = await run_in_threadpool(
+                    store.save_html, site["id"], user.id, filled
+                )
             except (LookupError, ValueError):
                 logger.exception("Could not save filled image slots for site %s", site.get("id"))
     site = dict(site)
     site["design_taste"] = taste
-    _link_quote_after_build(store.path, user.id, source_quote_id, site)
-    _link_lead_after_build(store.path, user.id, source_lead_id, site)
-    job_store.update_meta(job_id, user.id, {"site_id": site["id"]})
-    job_store.delete_artifact(job_id, user.id, "site_html")
-    job_store.mark_step_done(
+    await run_in_threadpool(
+        _link_quote_after_build, store.path, user.id, source_quote_id, site
+    )
+    await run_in_threadpool(
+        _link_lead_after_build, store.path, user.id, source_lead_id, site
+    )
+    await run_in_threadpool(job_store.update_meta, job_id, user.id, {"site_id": site["id"]})
+    await run_in_threadpool(job_store.delete_artifact, job_id, user.id, "site_html")
+    await run_in_threadpool(job_store.mark_step_done, 
         job_id,
         user.id,
         index=4,
         result={"site_id": site["id"], "title": site.get("title") or ""},
         summary="Site saved.",
     )
-    job_store.finish_job(job_id, user.id)
-    _record_built_site_run(store.path, user.id, job_id)
+    await run_in_threadpool(job_store.finish_job, job_id, user.id)
+    await run_in_threadpool(_record_built_site_run, store.path, user.id, job_id)
     return BuiltSiteOut(**site)
 
 

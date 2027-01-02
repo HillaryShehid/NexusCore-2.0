@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from app.api.auth import AuthUser, get_current_user
@@ -745,7 +746,7 @@ async def missed_call_webhook(
     store: ClientAddonsStore = Depends(get_client_addons_store),
 ) -> dict[str, Any]:
     """Accept a missed-call event from a phone provider and text the caller back."""
-    client = _public_client(store, key)
+    client = await run_in_threadpool(_public_client, store, key)
     from urllib.parse import parse_qs
 
     content_type = (request.headers.get("content-type") or "").lower()
@@ -800,7 +801,7 @@ async def missed_call_webhook(
     ).strip()
     state = sms_provider.provider_state()
     if not state["connected"]:
-        event = store.record_missed_call(
+        event = await run_in_threadpool(store.record_missed_call, 
             client,
             provider=provider,
             from_number=from_number,
@@ -817,7 +818,7 @@ async def missed_call_webhook(
             "event": event,
         }
     if not from_number:
-        event = store.record_missed_call(
+        event = await run_in_threadpool(store.record_missed_call, 
             client,
             provider=provider,
             from_number="",
@@ -834,9 +835,11 @@ async def missed_call_webhook(
             "event": event,
         }
     try:
-        sent = sms_provider.send_sms(from_number, message)
+        sent = await run_in_threadpool(
+            sms_provider.send_sms, from_number, message
+        )
     except sms_provider.SmsNotConnected as exc:
-        event = store.record_missed_call(
+        event = await run_in_threadpool(store.record_missed_call, 
             client,
             provider=provider,
             from_number=from_number,
@@ -848,7 +851,7 @@ async def missed_call_webhook(
         )
         return {"ok": True, "status": "queued", "message": str(exc), "event": event}
     except sms_provider.SmsSendError as exc:
-        event = store.record_missed_call(
+        event = await run_in_threadpool(store.record_missed_call, 
             client,
             provider=provider,
             from_number=from_number,
@@ -859,7 +862,7 @@ async def missed_call_webhook(
             error=str(exc),
         )
         return {"ok": True, "status": "failed", "message": str(exc), "event": event}
-    event = store.record_missed_call(
+    event = await run_in_threadpool(store.record_missed_call, 
         client,
         provider=provider,
         from_number=from_number,

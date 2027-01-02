@@ -20,6 +20,8 @@ import {
 import { askNexus } from '../lib/nexusBus'
 import { useAccountTimezone, useDisplayName } from '../lib/auth'
 import { DEFAULT_GREETING_TIMEZONE, greetingLine } from '../lib/greeting'
+import { litePollMs, useLiteMode } from '../lib/liteMode'
+import { useVisiblePolling } from '../lib/polling'
 
 function message(cause: unknown, fallback: string): string {
   return cause instanceof ApiError ? cause.message : fallback
@@ -551,6 +553,7 @@ function NowPlaying() {
 
 function HomePage() {
   const navigate = useNavigate()
+  useLiteMode()
   const displayName = useDisplayName()
   const accountTimezone = useAccountTimezone(DEFAULT_GREETING_TIMEZONE)
   const greeting = greetingLine(new Date(), accountTimezone, displayName)
@@ -595,12 +598,7 @@ function HomePage() {
     void load()
   }, [load])
 
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      void refreshAutonomy()
-    }, 5000)
-    return () => window.clearInterval(timer)
-  }, [refreshAutonomy])
+  useVisiblePolling(refreshAutonomy, litePollMs(15_000))
 
   const saveTimer = useRef<number | null>(null)
   const pendingDial = useRef<Partial<{ work_level: string; money_cap_usd: number; people_cap: number }>>({})

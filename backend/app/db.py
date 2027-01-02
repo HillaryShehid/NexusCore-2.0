@@ -32,6 +32,7 @@ LOCAL_USER_ID = "local-owner"
 LOCAL_OWNER_NAME = "Hilal"
 USER_NAME_MAX = 60
 _INIT_LOCK = threading.RLock()
+_INIT_WAIT_SECONDS = 15.0
 _INITIALIZED: set[str] = set()
 
 # A health probe retries a short remote hiccup before it says the database is
@@ -2259,6 +2260,21 @@ def _rebuild_memories(connection: Any) -> None:
     connection.execute("DROP TABLE memories_legacy")
 
 
+def _acquire_init_lock() -> None:
+    """Wait for the schema lock, but never forever.
+
+    If a remote schema start stalls, request threads must not pile up behind a
+    lock that is held until the process restarts.
+    """
+    if _INIT_LOCK.acquire(timeout=_INIT_WAIT_SECONDS):
+        return
+    error = DatabaseUnavailable(
+        "The database schema lock did not free up in time. Try again."
+    )
+    error.transient = True
+    raise error
+
+
 def initialize(path: str | Path) -> None:
     """Create or upgrade the configured database.
 
@@ -2266,17 +2282,23 @@ def initialize(path: str | Path) -> None:
     A remote schema is created once per process to avoid repeated round trips.
     """
     if not _remote_configured():
-        with _INIT_LOCK:
+        _acquire_init_lock()
+        try:
             _initialize(path)
+        finally:
+            _INIT_LOCK.release()
         return
 
     url, _ = _turso_settings()
     key = f"turso:{url}"
-    with _INIT_LOCK:
+    _acquire_init_lock()
+    try:
         if key in _INITIALIZED:
             return
         _initialize(path)
         _INITIALIZED.add(key)
+    finally:
+        _INIT_LOCK.release()
 
 
 def _initialize(path: str | Path) -> None:

@@ -9,6 +9,7 @@ import os
 from xml.sax.saxutils import escape
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response as RawResponse
 from pydantic import BaseModel, Field
 
@@ -212,10 +213,13 @@ async def incoming_sms(
     body = form.get("Body") or form.get("body") or ""
     if not from_number:
         return _twiml()
-    gateway = _webhook_gateway(request, from_number)
-    result = handle_incoming_sms(
-        _database_path(request), from_number, body, gateway=gateway
-    )
+    def answer() -> dict:
+        gateway = _webhook_gateway(request, from_number)
+        return handle_incoming_sms(
+            _database_path(request), from_number, body, gateway=gateway
+        )
+
+    result = await run_in_threadpool(answer)
     if not result.get("handled"):
         return _twiml()
     return _twiml(str(result.get("reply") or ""))

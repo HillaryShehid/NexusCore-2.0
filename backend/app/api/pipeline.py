@@ -9,6 +9,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, Res
 from pydantic import BaseModel, Field
 
 from app.api.auth import AuthUser, current_user_or_none, get_current_user
+from app.core.coalesce import coalesce, invalidate_coalesced
 from app.core.config import settings
 from app.services import pipeline_store
 from app.services.auto_pipeline import run_pipeline_pass
@@ -75,10 +76,16 @@ def pipeline_overview(
     _owner(user)
     response.headers["Cache-Control"] = "no-store"
     path = _database_path(request)
-    return {
-        "settings": pipeline_store.get_pipeline_settings(path),
-        "jobs": pipeline_store.list_jobs(path, resolve_owner_user_id(path), limit=60),
-    }
+
+    def read() -> dict[str, Any]:
+        return {
+            "settings": pipeline_store.get_pipeline_settings(path),
+            "jobs": pipeline_store.list_jobs(
+                path, resolve_owner_user_id(path), limit=60
+            ),
+        }
+
+    return coalesce(("pipeline_overview", path, user.id), read)
 
 
 @router.get("/jobs")
@@ -112,6 +119,8 @@ def update_pipeline_settings(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    invalidate_coalesced("pipeline_overview")
+    invalidate_coalesced("autonomy_status")
     return {"settings": updated}
 
 
@@ -159,7 +168,7 @@ def run_pipeline_now(
         gateway = build_gateway_for_user(request.app, owner)
     except Exception:  # noqa: BLE001 - discovery and email still run without a model
         gateway = None
-    return run_pipeline_pass(
+    result = run_pipeline_pass(
         path,
         user_id=owner,
         gateway=gateway,
@@ -170,3 +179,7 @@ def run_pipeline_now(
         send=True,
         sync_partners=True,
     )
+    invalidate_coalesced("pipeline_overview")
+    invalidate_coalesced("autonomy_status")
+    invalidate_coalesced("autonomy_activity")
+    return result

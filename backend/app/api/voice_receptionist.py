@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from app.api.auth import AuthUser, get_current_user
@@ -406,18 +407,18 @@ async def voice_incoming(
     except telephony.TelephonyWebhookError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     payload = await _raw_request(request)()
-    client = _client_for_key(store, key)
+    client = await run_in_threadpool(_client_for_key, store, key)
     try:
         info = adapter.parse_inbound(payload)
     except telephony.TelephonyProviderError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     call_status = info.get("call_status") or "ringing"
     if call_status in telephony.MISSED_STATUSES:
-        existing = store.get_call_by_sid(info["call_id"]) if info["call_id"] else None
+        existing = await run_in_threadpool(store.get_call_by_sid, info["call_id"]) if info["call_id"] else None
         if existing is None and info["call_id"]:
             outcome = "failed" if call_status == "failed" else "missed"
             try:
-                store.create_call(
+                await run_in_threadpool(store.create_call, 
                     client,
                     provider=adapter.name,
                     call_sid=info["call_id"],
@@ -433,16 +434,16 @@ async def voice_incoming(
                 pass
         return _xml(adapter.hang_up())
 
-    existing = store.get_call_by_sid(info["call_id"]) if info["call_id"] else None
+    existing = await run_in_threadpool(store.get_call_by_sid, info["call_id"]) if info["call_id"] else None
     if existing is not None:
         if existing.get("status") == "completed":
             return _xml(adapter.hang_up())
-        settings = _merged_settings(store, client)
+        settings = await run_in_threadpool(_merged_settings, store, client)
         return _xml(adapter.collect_speech(settings["greeting"], key))
 
-    settings = _merged_settings(store, client)
+    settings = await run_in_threadpool(_merged_settings, store, client)
     if not settings["enabled"]:
-        store.create_call(
+        await run_in_threadpool(store.create_call, 
             client,
             provider=adapter.name,
             call_sid=info["call_id"],
@@ -457,7 +458,7 @@ async def voice_incoming(
 
     greeting = settings["greeting"]
     try:
-        store.create_call(
+        await run_in_threadpool(store.create_call, 
             client,
             provider=adapter.name,
             call_sid=info["call_id"],
@@ -487,9 +488,9 @@ async def voice_speech(
     except telephony.TelephonyWebhookError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     payload = await _raw_request(request)()
-    client = _client_for_key(store, key)
+    client = await run_in_threadpool(_client_for_key, store, key)
     info = adapter.parse_inbound(payload)
-    call = store.get_call_by_sid(info["call_id"]) if info["call_id"] else None
+    call = await run_in_threadpool(store.get_call_by_sid, info["call_id"]) if info["call_id"] else None
     if call is None:
         raise HTTPException(status_code=404, detail="That call is not in the call log.")
     if call.get("status") == "completed":
@@ -500,10 +501,11 @@ async def voice_speech(
     transcript = list(call.get("transcript") or [])
     if spoken:
         transcript.append({"role": "caller", "text": spoken})
-    settings = _merged_settings(store, client)
-    slots = store.available_slots(client)
+    settings = await run_in_threadpool(_merged_settings, store, client)
+    slots = await run_in_threadpool(store.available_slots, client)
     try:
-        turn = _turn(
+        turn = await run_in_threadpool(
+            _turn,
             store,
             client,
             settings,
@@ -516,7 +518,7 @@ async def voice_speech(
         logger.exception("Voice receptionist turn failed")
         line = "Sorry, something went wrong on this call. Please call back. Goodbye."
         transcript.append({"role": "receptionist", "text": line})
-        store.update_call(
+        await run_in_threadpool(store.update_call, 
             call["id"],
             user_id=call["user_id"],
             outcome="failed",
@@ -539,7 +541,7 @@ async def voice_speech(
     }
     if final:
         updates["ended_at"] = _now()
-    store.update_call(call["id"], user_id=call["user_id"], **updates)
+    await run_in_threadpool(store.update_call, call["id"], user_id=call["user_id"], **updates)
     if final:
         return _xml(adapter.hang_up(turn["reply"]))
     return _xml(adapter.collect_speech(turn["reply"], key))
@@ -558,16 +560,16 @@ async def voice_status(
     except telephony.TelephonyWebhookError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     payload = await _raw_request(request)()
-    client = _client_for_key(store, key)
+    client = await run_in_threadpool(_client_for_key, store, key)
     info = adapter.parse_inbound(payload)
     call_status = info.get("call_status") or ""
-    call = store.get_call_by_sid(info["call_id"]) if info["call_id"] else None
+    call = await run_in_threadpool(store.get_call_by_sid, info["call_id"]) if info["call_id"] else None
     now = _now()
     if call is None:
         if call_status in telephony.MISSED_STATUSES or call_status in {"completed", "hangup"}:
             outcome = "failed" if call_status == "failed" else "missed"
             try:
-                store.create_call(
+                await run_in_threadpool(store.create_call, 
                     client,
                     provider=adapter.name,
                     call_sid=info["call_id"],
@@ -586,11 +588,11 @@ async def voice_status(
 
     if call.get("status") == "completed":
         if not call.get("ended_at"):
-            store.update_call(call["id"], user_id=call["user_id"], ended_at=now)
+            await run_in_threadpool(store.update_call, call["id"], user_id=call["user_id"], ended_at=now)
         return {"ok": True, "logged": True}
 
     if call_status == "failed":
-        store.update_call(
+        await run_in_threadpool(store.update_call, 
             call["id"],
             user_id=call["user_id"],
             outcome="failed",
@@ -619,7 +621,7 @@ async def voice_status(
                 if has_caller
                 else "Caller hung up before speaking."
             )
-        store.update_call(
+        await run_in_threadpool(store.update_call, 
             call["id"],
             user_id=call["user_id"],
             outcome="info_given" if has_caller else "missed",
