@@ -1,170 +1,141 @@
 /* ==========================================================================
-   63 — Alignment, centering and finish pass
-   One content frame for every page, a top bar search that sits on the centre
-   line, a landing page whose copy, chapters and footer share one gutter, a
-   bento grid that fills every row, and quieter details.
+   63 — Alignment and finish
+   Focus rings, the one-frame theme swap, palette and sheet fit on phones,
+   and quiet empty states. Layout rules live with their own pages (57–60).
    ========================================================================== */
 
-/* ------------------------------------------------------------ one page frame */
-html body .nx-app .nx-bento-page,
-html body .nx-app .haven-home,
-html body .nx-app .section-page {
-  width: 100%;
-  max-width: 1220px !important;
-  margin-right: auto !important;
-  margin-left: auto !important;
+/* ------------------------------------------------------------ teal finish */
+/* Later Haven rules carry literal peach gradients and per-section eyebrow
+   colours. These selectors match their weight and load last, so the teal
+   system owns buttons, eyebrows and the orb mode switch on every page. */
+html body .nx-app :is(.eyebrow, .nx-section-kicker, .kicker, .page-kicker),
+html body .nx-app .nx-bento-head .eyebrow,
+html body .nx-app .nx-bento-intro .eyebrow,
+html body .nx-app .section-hero .eyebrow {
+  color: var(--teal-soft) !important;
 }
 
-/* ------------------------------------------------------------ top bar */
-/* Search sits on the bar's centre line, clear of the breadcrumb and actions. */
-@media (min-width: 901px) {
-  html body .nx-app .nx-command .nx-command-trigger {
-    position: absolute !important;
-    top: 50% !important;
-    left: 50% !important;
-    flex: none !important;
-    width: clamp(200px, calc(100vw - 760px), 380px) !important;
-    margin: 0 !important;
-    transform: translate(-50%, -50%) !important;
-  }
-
-  html body .nx-app .nx-command .nx-command-right {
-    margin-left: auto !important;
-  }
+html body .nx-app .button-primary,
+html body .nx-app button.button-primary,
+html body .nx-app .button[type='submit'],
+html body .nx-app .btn-primary,
+html body .nx-app .button-accent,
+html body .nx-app .nx-btn-primary,
+html body .nx-app .auth-submit,
+html body .nx-app .nx-ask-send,
+html body .nx-app .haven-prompt-bar > .button-primary,
+html body .nx-app .nexus-panel-page .nx-composer > button[type='submit'],
+html body .nx-app .nx-tour-btn-primary {
+  border-color: transparent !important;
+  background: var(--gradient-primary) !important;
+  color: var(--teal-ink) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    0 12px 24px -16px rgba(52, 201, 182, 0.7) !important;
+}
+html body .nx-app .button-primary:hover,
+html body .nx-app button.button-primary:hover,
+html body .nx-app .button[type='submit']:hover,
+html body .nx-app .nx-btn-primary:hover,
+html body .nx-app .nx-ask-send:hover,
+html body .nx-app .nexus-panel-page .nx-composer > button[type='submit']:hover:not(:disabled) {
+  background: var(--gradient-primary) !important;
+  color: var(--teal-ink) !important;
+  filter: brightness(1.06);
 }
 
-/* Below 1280 the breadcrumb goes so the centred search never touches it. */
-@media (min-width: 901px) and (max-width: 1279px) {
-  html body .nx-app .nx-command .nx-breadcrumb {
-    display: none !important;
-  }
+html body .nx-app .orb-mode-switch button[aria-pressed='true'],
+html body .nx-app .orb-mode-switch .is-active,
+html body .nx-app .nx-overview-core-stage .orb-mode-switch button[aria-pressed='true'] {
+  border-color: rgba(52, 201, 182, 0.42) !important;
+  background: rgba(52, 201, 182, 0.18) !important;
+  color: var(--teal-soft) !important;
+}
+html body .nx-app .nx-bento-actions .nx-btn-ghost,
+html body .nx-app .nx-bento-actions .button-quiet,
+html body .nx-app .nx-bento-actions .nx-btn:not(.nx-btn-primary) {
+  border-color: var(--line-a) !important;
+  background: rgba(159, 236, 218, 0.05) !important;
+  color: var(--cream-soft) !important;
+}
+html body .nx-app .haven-autonomy-pill {
+  border-color: var(--line-a) !important;
+  background: rgba(159, 236, 218, 0.05) !important;
+  color: var(--sand) !important;
+}
+html body .nx-app .haven-autonomy-pill.is-on {
+  border-color: rgba(52, 201, 182, 0.4) !important;
+  background: rgba(52, 201, 182, 0.14) !important;
+  color: var(--teal-soft) !important;
 }
 
-/* Below 1240 the status pill folds into the notices panel to free the right side. */
-@media (min-width: 901px) and (max-width: 1239px) {
-  html body .nx-app .nx-command .nx-status-pill {
-    display: none !important;
-  }
-
-  html body .nx-app .nx-command .demo-pill-long {
-    display: none !important;
-  }
-
-  html body .nx-app .nx-command .demo-pill-short {
-    display: inline !important;
-  }
+/* Brand mark: teal glass, never peach. */
+html body :is(.brand-mark, .nx-app .brand-mark, .auth-panel .brand-mark, .nx-landing .brand-mark) {
+  border: 1px solid rgba(163, 244, 226, 0.4) !important;
+  background: radial-gradient(circle at 36% 30%, #e8fff9 0%, #52d6c3 46%, #1b968a 100%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 8px 18px -12px rgba(52, 201, 182, 0.7) !important;
+}
+html body :is(.brand-mark, .nx-app .brand-mark, .auth-panel .brand-mark, .nx-landing .brand-mark) span {
+  background: #03201c !important;
+}
+html[data-theme='light'] body :is(.brand-mark, .nx-app .brand-mark, .auth-panel .brand-mark, .nx-landing .brand-mark) span {
+  background: #063e37 !important;
+}
+/* Top-bar Nexus orb: teal glass instead of the old peach sphere. */
+html body .nx-app .nx-command .nx-orb {
+  border: 1px solid var(--glass-line) !important;
+  background: radial-gradient(circle at 34% 30%, #e8fff9 0%, var(--teal) 46%, var(--teal-deep) 100%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 8px 18px -12px rgba(52, 201, 182, 0.65) !important;
+}
+html body .nx-app .nx-command .nx-orb:hover {
+  border-color: var(--glass-line-strong) !important;
 }
 
-/* Phone: the search fills the space between the brand and the actions. */
-@media (max-width: 900px) {
-  html body .nx-app .nx-command .nx-command-trigger {
-    position: static !important;
-    flex: 1 1 0% !important;
-    width: auto !important;
-    min-width: 0 !important;
-    max-width: none !important;
-    margin: 0 2px !important;
-    transform: none !important;
-  }
+/* Sign-in brand badge: a rounded teal tile, not a rotated diamond. */
+html body .auth-brand-mark {
+  border: 1px solid rgba(163, 244, 226, 0.4) !important;
+  border-radius: 10px !important;
+  background: radial-gradient(circle at 36% 30%, #e8fff9 0%, #52d6c3 46%, #1b968a 100%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 6px 14px -10px rgba(52, 201, 182, 0.55) !important;
+  transform: none !important;
+}
+html body .auth-brand-mark span {
+  border-radius: 50% !important;
+  background: #063e37 !important;
+  transform: none !important;
 }
 
-/* ------------------------------------------------------------ landing */
-/* Header capsule, hero, chapters and footer share one symmetric gutter. */
-html body .nx-landing .nx-landing-header {
-  width: min(1240px, calc(100vw - 36px)) !important;
-  padding: 0 14px !important;
-  gap: 12px !important;
-}
-
-html body .nx-landing .nx-landing-nav {
-  margin-left: auto !important;
-}
-
-html body .nx-landing .nx-landing-hero,
-html body .nx-landing .nx-landing-chapter {
-  max-width: 1240px !important;
-  padding-right: clamp(18px, 4vw, 48px) !important;
-  padding-left: clamp(18px, 4vw, 48px) !important;
-}
-
-html body .nx-landing .nx-landing-footer {
-  width: min(1240px, 100vw) !important;
-  padding: 22px clamp(18px, 4vw, 48px) 34px !important;
-}
-
-/* Every hero line starts on the same left edge. */
-html body .nx-landing .nx-landing-hero-copy > * {
-  margin-left: 0 !important;
-}
-
-html body .nx-landing .nx-landing-eyebrow {
+/* Auth points are a plain list; the old numbered boxes are gone. */
+html body .auth-intro .auth-points li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
   padding-left: 0 !important;
 }
-
-html body .nx-landing .nx-landing-lede,
-html body .nx-landing .nx-landing-actions,
-html body .nx-landing .nx-landing-facts {
-  margin-left: 0 !important;
+html body .auth-intro .auth-points li span {
+  display: none !important;
 }
-
-@media (max-width: 900px) {
-  html body .nx-landing .nx-landing-header {
-    width: min(1240px, calc(100vw - 36px)) !important;
-    padding: 0 10px !important;
-  }
-
-  html body .nx-landing .nx-landing-theme {
-    width: 36px !important;
-    height: 36px !important;
-  }
-}
-
-/* ------------------------------------------------------------ overview bento */
-/* Fill every row: no orphan tiles, no L-shaped holes beside the tall activity tile. */
-html body .nx-app .nx-bento > .nx-tile-tall {
-  grid-row: auto !important;
-}
-
-html body .nx-app .nx-bento > .nx-tile-pages {
-  grid-column: span 12 !important;
-}
-
-@media (max-width: 760px) {
-  html body .nx-app .nx-bento > .nx-tile-team,
-  html body .nx-app .nx-bento > .nx-tile-pages {
-    grid-column: span 2 !important;
-  }
-}
-
-/* ------------------------------------------------------------ empty states */
-html body .nx-app :is(.nx-activity-empty, .haven-empty, .empty-state, .nx-tile-empty, .nx-tile-note, .nx-recent-empty) {
-  width: 100%;
-  margin-right: auto;
-  margin-left: auto;
-  text-align: center;
-  text-wrap: balance;
-}
-
-/* ------------------------------------------------------------ command palette */
-@media (max-width: 640px) {
-  html body .nx-palette-backdrop {
-    align-items: flex-start !important;
-    padding: 76px 12px 12px !important;
-  }
-
-  html body .nx-palette {
-    width: 100% !important;
-    max-height: min(78dvh, 640px) !important;
-    border-radius: 22px !important;
-  }
+html body .auth-intro .auth-points li::before {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-top: 0.5em;
+  border-radius: 50%;
+  background: var(--teal);
+  content: '';
 }
 
 /* ------------------------------------------------------------ focus ring */
-/* Keyboard ring on real controls only; headings focused by code stay clean. */
 html body .nx-app :is(a, button, input, select, textarea, summary, [role='button'], [role='menuitem'], [role='tab']):focus-visible,
 html body .nx-landing :is(a, button, input, select, textarea):focus-visible,
 html body .auth-screen :is(a, button, input, select, textarea):focus-visible {
-  outline: 2px solid var(--ember) !important;
+  outline: 2px solid var(--teal-soft) !important;
   outline-offset: 2px;
 }
 
@@ -182,9 +153,58 @@ html[data-theme-swapping='true'] *::after {
   animation-duration: 0.001ms !important;
 }
 
-/* ---------------------------------------------- phone top bar + landing capsule */
+/* ------------------------------------------------------------ empty states */
+html body .nx-app :is(.nx-activity-empty, .haven-empty, .empty-state, .nx-tile-empty, .nx-tile-note, .nx-recent-empty) {
+  width: 100%;
+  margin-right: auto;
+  margin-left: auto;
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* ------------------------------------------------------------ command palette */
+html body .nx-palette {
+  border: 1px solid var(--glass-line-strong) !important;
+  border-radius: var(--r-xl) !important;
+  background: var(--glass-bg-strong) !important;
+  -webkit-backdrop-filter: var(--glass-blur) !important;
+  backdrop-filter: var(--glass-blur) !important;
+  box-shadow: var(--glass-light), var(--glass-shadow) !important;
+  color: var(--cream-soft);
+}
+html body .nx-palette input {
+  background: var(--field-bg) !important;
+  color: var(--cream) !important;
+}
+html body .nx-palette :is(.nx-palette-item, .nx-palette-row) {
+  color: var(--cream-soft);
+}
+html body .nx-palette :is(.nx-palette-item, .nx-palette-row):hover,
+html body .nx-palette :is(.nx-palette-item, .nx-palette-row)[aria-selected='true'] {
+  background: rgba(159, 236, 218, 0.09);
+  color: var(--cream);
+}
+html[data-lite='true'] body .nx-palette {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background: var(--panel-solid) !important;
+}
+
 @media (max-width: 640px) {
-  /* Keep the search control clean on phones: icon button, no clipped label. */
+  html body .nx-palette-backdrop {
+    align-items: flex-start !important;
+    padding: 76px 12px 12px !important;
+  }
+
+  html body .nx-palette {
+    width: 100% !important;
+    max-height: min(78dvh, 640px) !important;
+    border-radius: 22px !important;
+  }
+}
+
+/* Phone top bar: search becomes a clean icon button between brand and actions. */
+@media (max-width: 640px) {
   html body .nx-app .nx-command-trigger .nx-command-text,
   html body .nx-app .nx-command-trigger .nx-kbd {
     display: none !important;
@@ -194,10 +214,5 @@ html[data-theme-swapping='true'] *::after {
     flex: 1 1 0% !important;
     justify-content: center !important;
     padding: 0 10px !important;
-  }
-
-  /* Landing capsule edge inset lines its content up with the hero copy. */
-  html body .nx-landing .nx-landing-header {
-    width: calc(100% - 16px) !important;
   }
 }

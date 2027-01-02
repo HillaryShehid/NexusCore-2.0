@@ -85,15 +85,9 @@ function AuthScreen({ children }: { children: ReactNode }) {
             account. Nobody else can read them or spend them.
           </p>
           <ul className="auth-points">
-            <li>
-              <span>01</span> Keys are encrypted with the server secret and shown masked.
-            </li>
-            <li>
-              <span>02</span> Failover, cooldowns and the keyless tier work per person.
-            </li>
-            <li>
-              <span>03</span> On your own machine, sign-in stays optional.
-            </li>
+            <li>Keys are encrypted with the server secret and shown masked.</li>
+            <li>Failover, cooldowns and the keyless tier work per person.</li>
+            <li>On your own machine, sign-in stays optional.</li>
           </ul>
         </section>
         {children}

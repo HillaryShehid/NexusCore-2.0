@@ -1,283 +1,108 @@
 /* ==========================================================================
-   61 — Ink & Ember motion
-   One clear route transition, staggered rises, a slow drifting backdrop,
-   ember orb breath, real press feedback. Reduced motion turns it off.
+   61 — Motion
+   Small and earned: a short page rise, clear press feedback, quiet hover
+   colour swaps. No looping decoration, no scroll-driven effects, no
+   transform on large blurred layers. Reduced motion and lite mode turn it
+   off.
    ========================================================================== */
 
-@keyframes nx-ink-drift {
-  0% {
-    transform: translate3d(-2.5%, -1.5%, 0) scale(1) rotate(0deg);
+@keyframes nx-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes nx-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+html body .nx-app .nx-page > * {
+  animation: nx-page-in var(--dur-mid) var(--ease-out) both;
+}
+html body .nx-app .nx-page > *:nth-child(2) {
+  animation-delay: 30ms;
+}
+html body .nx-app .nx-page > *:nth-child(3) {
+  animation-delay: 60ms;
+}
+html body .nx-app .nx-page > *:nth-child(n + 4) {
+  animation-delay: 80ms;
+}
+
+/* Overlays fade, panel settles slightly. */
+html body .nx-sheet-backdrop,
+html body .nx-palette-backdrop {
+  animation: nx-fade-in var(--dur-fast) ease both;
+}
+html body .nx-palette,
+html body .nx-sheet {
+  animation: nx-page-in var(--dur-mid) var(--ease-out) both;
+}
+
+/* Press feedback on real controls only. */
+html body .nx-app :is(.button, .nx-btn, .button-primary, .button-quiet):active,
+html body .nx-landing :is(.nx-landing-button):active,
+html body .auth-screen :is(.auth-submit, .auth-google, .auth-tab):active {
+  transform: translateY(1px) scale(0.985);
+}
+
+/* Orb: a slow breathe only on the chat core and overview orb, opacity and
+   scale only so it stays on the compositor. */
+@keyframes nx-orb-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.94;
   }
   50% {
-    transform: translate3d(1.5%, 2%, 0) scale(1.06) rotate(2deg);
-  }
-  100% {
-    transform: translate3d(3%, -2%, 0) scale(1.03) rotate(-2deg);
-  }
-}
-
-@keyframes nx-ember-bob {
-  0% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  100% {
-    transform: translate3d(-10px, 12px, 0) scale(1.035);
-  }
-}
-
-@keyframes nx-ember-breathe {
-  0% {
-    opacity: 0.45;
-    transform: scale(0.9);
-  }
-  100% {
-    opacity: 0.9;
-    transform: scale(1.12);
-  }
-}
-
-@keyframes nx-route-in {
-  from {
-    opacity: 0;
-    transform: translateY(22px) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes nx-rise-in {
-  from {
-    opacity: 0;
-    transform: translateY(16px) scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes nx-fade-soft {
-  from {
-    opacity: 0;
-  }
-  to {
+    transform: scale(1.025);
     opacity: 1;
   }
 }
-
-/* ------------------------------------------------------------ route transition */
-html body .nx-app .page-transition {
-  animation: none !important;
+html body .nx-app :is(.nx-chat-core, .nx-core-orb, [data-testid='overview-orb'] .nx-core) {
+  transform-origin: 50% 50%;
+  animation: nx-orb-breathe 7s var(--ease-inout) infinite;
 }
 
-.nx-app .page-transition > * {
-  animation: nx-route-in 460ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
-  transform-origin: 50% 0%;
-}
-
-/* Children rise in a short cascade after the page lands. */
-html body .nx-app .page-transition > * > * {
-  animation: nx-rise-in 520ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
-}
-
-html body .nx-app .page-transition > * > *:nth-child(1) { animation-delay: 30ms !important; }
-html body .nx-app .page-transition > * > *:nth-child(2) { animation-delay: 70ms !important; }
-html body .nx-app .page-transition > * > *:nth-child(3) { animation-delay: 110ms !important; }
-html body .nx-app .page-transition > * > *:nth-child(4) { animation-delay: 150ms !important; }
-html body .nx-app .page-transition > * > *:nth-child(5) { animation-delay: 190ms !important; }
-html body .nx-app .page-transition > * > *:nth-child(6) { animation-delay: 230ms !important; }
-html body .nx-app .page-transition > * > *:nth-child(n + 7) { animation-delay: 260ms !important; }
-
-/* Signed-in pages that render outside the shell transition. */
-html body .auth-screen .auth-grid {
-  animation: nx-route-in 460ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
-}
-
-html body .auth-screen .auth-intro,
-html body .auth-screen .auth-panel {
-  animation: nx-rise-in 520ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
-}
-
-html body .auth-screen .auth-panel {
-  animation-delay: 70ms !important;
-}
-
-/* ------------------------------------------------------------ staggered groups */
-html body .nx-app .nx-bento > .nx-tile {
-  animation: nx-rise-in 540ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
-}
-
-html body .nx-app .nx-bento > .nx-tile:nth-child(1) { animation-delay: 60ms !important; }
-html body .nx-app .nx-bento > .nx-tile:nth-child(2) { animation-delay: 100ms !important; }
-html body .nx-app .nx-bento > .nx-tile:nth-child(3) { animation-delay: 140ms !important; }
-html body .nx-app .nx-bento > .nx-tile:nth-child(4) { animation-delay: 180ms !important; }
-html body .nx-app .nx-bento > .nx-tile:nth-child(5) { animation-delay: 220ms !important; }
-html body .nx-app .nx-bento > .nx-tile:nth-child(6) { animation-delay: 260ms !important; }
-html body .nx-app .nx-bento > .nx-tile:nth-child(7) { animation-delay: 300ms !important; }
-html body .nx-app .nx-bento > .nx-tile:nth-child(n + 8) { animation-delay: 340ms !important; }
-
-/* Overview masthead: copy rises line by line, orb bay fades in beside it. */
-html body .nx-app .page-transition .nx-bento-head.nx-hero .nx-hero-intro > * {
-  animation: nx-rise-in 560ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
-}
-
-html body .nx-app .page-transition .nx-bento-head.nx-hero .nx-hero-intro > *:nth-child(1) { animation-delay: 80ms !important; }
-html body .nx-app .page-transition .nx-bento-head.nx-hero .nx-hero-intro > *:nth-child(2) { animation-delay: 130ms !important; }
-html body .nx-app .page-transition .nx-bento-head.nx-hero .nx-hero-intro > *:nth-child(3) { animation-delay: 180ms !important; }
-html body .nx-app .page-transition .nx-bento-head.nx-hero .nx-hero-intro > *:nth-child(4) { animation-delay: 230ms !important; }
-html body .nx-app .page-transition .nx-bento-head.nx-hero .nx-hero-intro > *:nth-child(n + 5) { animation-delay: 280ms !important; }
-
-html body .nx-app .page-transition .nx-bento-head.nx-hero .nx-hero-visual {
-  animation: nx-fade-soft 640ms ease 120ms both !important;
-}
-
-/* Chat home: hero first, then cards in order. */
-html body .nx-app .haven-home .haven-hero {
-  animation: nx-route-in 520ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
-}
-
-html body .nx-app .haven-home .haven-hero > * {
-  animation: nx-rise-in 560ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
-}
-
-html body .nx-app .haven-home .haven-hero > *:nth-child(1) { animation-delay: 80ms !important; }
-html body .nx-app .haven-home .haven-hero > *:nth-child(2) { animation-delay: 130ms !important; }
-html body .nx-app .haven-home .haven-hero > *:nth-child(3) { animation-delay: 180ms !important; }
-html body .nx-app .haven-home .haven-hero > *:nth-child(4) { animation-delay: 240ms !important; }
-html body .nx-app .haven-home .haven-hero > *:nth-child(5) { animation-delay: 280ms !important; }
-
-/* Landing: hero copy rises, the orb blooms after it, chapters arrive in turn. */
-html body .nx-landing .nx-landing-hero-copy > * {
-  animation: nx-rise-in 620ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
-}
-
-html body .nx-landing .nx-landing-hero-copy > *:nth-child(1) { animation-delay: 20ms !important; }
-html body .nx-landing .nx-landing-hero-copy > *:nth-child(2) { animation-delay: 80ms !important; }
-html body .nx-landing .nx-landing-hero-copy > *:nth-child(3) { animation-delay: 140ms !important; }
-html body .nx-landing .nx-landing-hero-copy > *:nth-child(4) { animation-delay: 200ms !important; }
-html body .nx-landing .nx-landing-hero-copy > *:nth-child(n + 5) { animation-delay: 260ms !important; }
-
-html body .nx-landing .nx-landing-orb {
-  animation: nx-fade-soft 760ms ease 160ms both !important;
-}
-
-/* The draggable orbs use inline transforms for position: only fade them. */
-html body .nx-app .page-transition > * > .nx-overview-orb {
-  animation: nx-fade-soft 640ms ease 160ms both !important;
-}
-
-html body .nx-landing .nx-landing-chapter {
-  animation: nx-rise-in 620ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both !important;
-}
-
-/* ------------------------------------------------------------ orb + hover life */
-html body .nx-app .nx-core-stage-slot {
-  animation: nx-orb-bob 7s ease-in-out infinite alternate !important;
-}
-
-@keyframes nx-orb-bob {
-  from { transform: translateY(-4px); }
-  to { transform: translateY(6px); }
-}
-
-html body .nx-app .nx-chat-orb .nx-chat-core,
-html body .nx-app .nx-landing-orb .nx-chat-core {
-  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1) !important;
-}
-
-html body .nx-app .nx-top-brand:hover .brand-mark > span {
-  background: var(--ember-soft) !important;
-}
-
-/* Clear press feedback everywhere. */
-html body .nx-app :is(button, .button, .nx-btn, .nx-rail-link, .nx-tab, .nx-dock, .nx-page-chip, .nx-mode-chip, .haven-pill, .haven-chip, a.nx-landing-button, .nx-tour-btn):active {
-  transform: scale(0.97) !important;
-  transition-duration: 120ms !important;
-}
-
-html body .nx-landing :is(.nx-landing-button, .nx-landing-nav a):active {
-  transform: scale(0.97) !important;
-}
-
-@media (hover: hover) {
-  html body .nx-app .nx-top-brand:hover .brand-mark {
-    border-color: rgba(255, 157, 92, 0.5) !important;
-  }
-
-  html body .nx-app .nx-rail-link:hover {
-    transform: translateY(-2px);
-  }
-
-  html body .nx-app .nx-dock:hover {
-    transform: translateY(-3px) !important;
-  }
-
-  html body .nx-app .nx-hero .nx-overview-core-stage:hover {
-    border-color: rgba(255, 178, 122, 0.34) !important;
-  }
-
-  html body .nx-app .nx-chat-orb .nx-chat-core:hover {
-    transform: scale(1.04);
-  }
-
-  html body .nx-app .haven-home .haven-prompt:hover {
-    border-color: rgba(255, 255, 255, 0.17) !important;
-  }
-}
-
-/* Existing lively layer may set inline reveal opacity; keep content visible. */
-html body .nx-app .nx-reveal {
-  opacity: 1 !important;
-  transform: none !important;
-}
-
-/* ------------------------------------------------------------ reduced motion */
+/* Reduced motion: cut page and overlay motion, keep instant state changes. */
 @media (prefers-reduced-motion: reduce) {
-  html body .nx-app::before,
-  html body .nx-landing::before,
-  html body .nx-app .haven-home .haven-hero::before,
-  html body .nx-app .nx-core-stage-slot,
-  html body .nx-app .nx-dock .nx-dock-halo,
-  html body .nx-app::after {
+  html body .nx-app .nx-page > *,
+  html body .nx-sheet-backdrop,
+  html body .nx-palette-backdrop,
+  html body .nx-palette,
+  html body .nx-sheet {
     animation: none !important;
   }
-
-  html body .nx-app .page-transition > *,
-  html body .nx-app .page-transition > * > *,
-  html body .nx-app .nx-bento > .nx-tile,
-  html body .nx-app .haven-home .haven-hero,
-  html body .nx-app .haven-home .haven-hero > *,
-  html body .nx-app .page-transition > * > .nx-overview-orb,
-  html body .nx-landing .nx-landing-hero-copy > *,
-  html body .nx-landing .nx-landing-orb,
-  html body .nx-landing .nx-landing-chapter,
-  html body .auth-screen .auth-grid,
-  html body .auth-screen .auth-panel,
-  html body .auth-screen .auth-intro {
+  html body .nx-app :is(.nx-chat-core, .nx-core-orb, [data-testid='overview-orb'] .nx-core) {
     animation: none !important;
-    opacity: 1 !important;
+  }
+  html body .nx-app *:not(.nx-orb):not(.nx-core):active {
     transform: none !important;
   }
-
-  html body .nx-app *,
-  html body .nx-landing *,
-  html body .auth-screen * {
-    scroll-behavior: auto !important;
-  }
-
-  html body .nx-app .page-transition > *,
-  html body .nx-app .nx-dock,
-  html body .nx-app .nx-dock-orb,
-  html body .nx-app .nx-dock-ring {
-    transition: none !important;
-  }
 }
 
-/* Lite mode on older laptops: keep the reveal, drop the endless drift. */
-html[data-lite='true'] body .nx-app .nx-core-stage-slot,
-html[data-lite='true'] body .nx-app::before,
-html[data-lite='true'] body .nx-landing::before {
+/* Lite mode: no entrance or looping animation anywhere. */
+html[data-lite='true'] body .nx-app .nx-page > *,
+html[data-lite='true'] body .nx-sheet-backdrop,
+html[data-lite='true'] body .nx-palette-backdrop,
+html[data-lite='true'] body .nx-palette,
+html[data-lite='true'] body .nx-sheet,
+html[data-lite='true'] body .nx-app .nx-page *,
+html[data-lite='true'] body .nx-landing .nx-page *,
+html[data-lite='true'] body .nx-app .nx-page *::before,
+html[data-lite='true'] body .nx-app .nx-page *::after {
+  animation: none !important;
+}
+html[data-lite='true'] body .nx-app :is(.nx-chat-core, .nx-core-orb, [data-testid='overview-orb'] .nx-core) {
   animation: none !important;
 }

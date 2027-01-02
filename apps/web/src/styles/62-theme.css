@@ -1362,3 +1362,563 @@ html[data-theme='light'] body .nx-landing .nx-landing-footer :is(p, span, small,
 html[data-theme='light'] body .nx-landing .nx-landing-footer :is(a, strong) {
   color: var(--ember) !important;
 }
+
+/* ==========================================================================
+   Light mode for the redesign (57–60)
+   Cool mint paper, deep teal ink, frosted white glass with a lit top edge.
+   The warm checks above still cover untouched legacy pages; everything below
+   remaps the rebuilt shell, dashboard, chat, landing and sign-in to one light
+   palette.
+   ========================================================================== */
+html[data-theme='light'] {
+  --ink-0: #f8fcfa;
+  --ink-1: #f1f8f5;
+  --ink-2: #ffffff;
+  --ink-3: #e9f3ef;
+  --ink-4: #dcebe5;
+  --ink-5: #cfe2db;
+  --cream: #08241f;
+  --cream-soft: #173a33;
+  --sand: #45675f;
+  --sand-dim: #66857d;
+  --teal: #0f9385;
+  --teal-soft: #0a7a6f;
+  --teal-deep: #08695f;
+  --teal-ink: #f2fffb;
+  --ember: var(--teal);
+  --ember-soft: var(--teal-soft);
+  --ember-deep: var(--teal-deep);
+  --ember-ink: var(--teal-ink);
+  --pop: #0c7d71;
+  --violet: #7c5fd3;
+  --violet-soft: #6d55c0;
+  --good: #0d8f78;
+  --warn: #a56a12;
+  --bad: #b23a4e;
+
+  --line-a: rgba(8, 62, 54, 0.12);
+  --line-b: rgba(8, 62, 54, 0.22);
+  --line-soft: rgba(8, 62, 54, 0.08);
+  --line: var(--line-a);
+  --line-strong: var(--line-b);
+  --text: var(--cream);
+  --text-2: var(--sand);
+  --text-3: var(--sand-dim);
+  --muted: var(--sand);
+  --faint: var(--sand-dim);
+
+  --glass-body: linear-gradient(
+    158deg,
+    rgba(255, 255, 255, 0.84) 0%,
+    rgba(238, 248, 245, 0.8) 54%,
+    rgba(226, 242, 237, 0.82) 100%
+  );
+  --glass-sheen: radial-gradient(
+    120% 90% at 0% 0%,
+    rgba(255, 255, 255, 0.85),
+    transparent 52%
+  );
+  --glass-bg: var(--glass-sheen), var(--glass-body);
+  --glass-bg-strong: linear-gradient(
+    158deg,
+    rgba(255, 255, 255, 0.94) 0%,
+    rgba(242, 250, 247, 0.92) 56%,
+    rgba(232, 245, 240, 0.94) 100%
+  );
+  --glass-line: rgba(10, 78, 68, 0.16);
+  --glass-line-strong: rgba(10, 78, 68, 0.28);
+  --glass-light: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --glass-shade: inset 0 -1px 0 rgba(8, 45, 39, 0.06);
+  --glass-shadow:
+    0 2px 4px rgba(8, 45, 39, 0.06),
+    0 14px 28px -16px rgba(8, 45, 39, 0.18),
+    0 36px 70px -44px rgba(8, 45, 39, 0.26);
+  --glass-blur: blur(22px) saturate(130%);
+  --field-bg: rgba(255, 255, 255, 0.76);
+  --field-bg-strong: rgba(255, 255, 255, 0.9);
+  --panel-solid: #ffffff;
+  --tooltip-bg: #ffffff;
+
+  --gradient-primary: linear-gradient(140deg, #17a898 0%, #0d8a7d 52%, #07685e 100%);
+  --gradient-orb: radial-gradient(circle at 36% 30%, #e8fff9, #2fb8a7 54%, #0b7569);
+  --gradient-stat: linear-gradient(140deg, #0a7a6f, #08695f);
+  --nx-surface: rgba(255, 255, 255, 0.86);
+  --nx-surface-strong: rgba(255, 255, 255, 0.96);
+  --nx-shadow-panel: var(--glass-light), var(--glass-shadow);
+  --nx-shadow-float: var(--glass-light), var(--glass-shadow);
+  --bg: var(--ink-1);
+  --surface-rail: var(--ink-2);
+  --surface-1: var(--ink-2);
+  --surface-2: var(--ink-3);
+  --surface-3: var(--ink-4);
+  --field: var(--field-bg);
+  --panel: var(--ink-2);
+  --accent: var(--teal);
+  --nexus-teal: var(--teal);
+  --cyan: var(--teal-soft);
+  --chart-line-primary: var(--teal);
+  --shadow-card: var(--glass-light), var(--glass-shadow);
+  --shadow-raised: var(--glass-light), var(--glass-shadow);
+  --hv-base: var(--ink-1);
+  --hv-base-2: var(--ink-2);
+  --hv-panel: var(--ink-2);
+  --hv-teal: var(--teal);
+  --hv-glass: var(--teal-soft);
+  --hv-mint: var(--pop);
+  --hv-text: var(--cream-soft);
+  --hv-text-strong: var(--cream);
+  --hv-text-muted: var(--sand);
+  --hv-lime: var(--pop);
+  --hv-orange: var(--teal);
+  --hv-glass-bg: var(--glass-bg);
+  --hv-glass-line: var(--glass-line);
+  --hv-glass-line-strong: var(--glass-line-strong);
+  --hv-glass-shadow: var(--glass-light), var(--glass-shadow);
+  --hv-field-bg: var(--field-bg);
+  color-scheme: light;
+}
+
+html[data-theme='light'],
+html[data-theme='light'] body {
+  background-color: #eef7f4 !important;
+  background-image:
+    radial-gradient(52% 42% at 84% -8%, rgba(23, 168, 152, 0.2), transparent 64%),
+    radial-gradient(44% 40% at -4% 64%, rgba(116, 227, 210, 0.16), transparent 68%),
+    radial-gradient(34% 30% at 52% 108%, rgba(13, 138, 125, 0.12), transparent 70%),
+    linear-gradient(172deg, #f6fbf9 0%, #eef7f4 54%, #e8f3ef 100%) !important;
+  background-attachment: fixed !important;
+  color: var(--cream-soft);
+}
+html[data-theme='light'] body .nx-app::before {
+  background:
+    radial-gradient(34% 30% at 78% 12%, rgba(23, 168, 152, 0.18), transparent 68%),
+    radial-gradient(30% 28% at 14% 68%, rgba(116, 227, 210, 0.14), transparent 70%) !important;
+  opacity: 0.85;
+}
+html[data-theme='light'] body .nx-app::after {
+  opacity: 0.25;
+}
+
+/* Shell */
+html[data-theme='light'] body .nx-app .nx-command {
+  border-color: var(--glass-line) !important;
+  background: var(--glass-bg) !important;
+  box-shadow: var(--glass-light), var(--glass-shadow) !important;
+}
+html[data-theme='light'] body .nx-app .nx-dock {
+  border-color: var(--glass-line) !important;
+  background: var(--glass-bg) !important;
+  box-shadow: var(--glass-light), var(--glass-shadow) !important;
+}
+html[data-theme='light'] body .nx-app .nx-dock .nx-rail-link {
+  color: var(--sand) !important;
+}
+html[data-theme='light'] body .nx-app .nx-dock .nx-rail-link:hover {
+  background: rgba(15, 147, 133, 0.09) !important;
+  color: var(--cream) !important;
+}
+html[data-theme='light'] body .nx-app .nx-dock .nx-rail-link-active,
+html[data-theme='light'] body .nx-app .nx-dock .nx-rail-link-active:hover {
+  border-color: rgba(15, 147, 133, 0.34) !important;
+  background: rgba(15, 147, 133, 0.14) !important;
+  color: var(--cream) !important;
+}
+html[data-theme='light'] body .nx-app .nx-rail-foot {
+  color: var(--sand) !important;
+}
+html[data-theme='light'] body .nx-app .nx-shell-host {
+  border-color: var(--line-a) !important;
+  background: rgba(255, 255, 255, 0.6) !important;
+  color: var(--sand) !important;
+}
+html[data-theme='light'] body .nx-app .nx-account-menu,
+html[data-theme='light'] body .nx-app .nx-notice-pop {
+  border-color: var(--glass-line) !important;
+  background: var(--glass-bg-strong) !important;
+  box-shadow: var(--glass-light), var(--glass-shadow) !important;
+}
+html[data-theme='light'] body .nx-app .nx-command-trigger,
+html[data-theme='light'] body .nx-app .nx-icon-tile {
+  border-color: var(--line-a) !important;
+  background: rgba(255, 255, 255, 0.55) !important;
+  color: var(--sand) !important;
+}
+html[data-theme='light'] body .nx-app .nx-command-trigger:hover,
+html[data-theme='light'] body .nx-app .nx-icon-tile:hover {
+  border-color: var(--line-b) !important;
+  background: rgba(255, 255, 255, 0.9) !important;
+  color: var(--cream) !important;
+}
+html[data-theme='light'] body .nx-app .nx-status-pill {
+  border-color: var(--line-a) !important;
+  background: rgba(255, 255, 255, 0.6) !important;
+  color: var(--sand) !important;
+}
+
+/* Shared controls */
+html[data-theme='light'] body .nx-app .button,
+html[data-theme='light'] body .nx-app .nx-btn {
+  border-color: var(--glass-line) !important;
+  background: rgba(255, 255, 255, 0.7) !important;
+  color: var(--cream-soft) !important;
+}
+html[data-theme='light'] body .nx-app .button:hover,
+html[data-theme='light'] body .nx-app .nx-btn:hover {
+  border-color: var(--glass-line-strong) !important;
+  color: var(--cream) !important;
+}
+html[data-theme='light'] body .nx-app .button-primary,
+html[data-theme='light'] body .nx-app .nx-btn-primary {
+  border-color: transparent !important;
+  background: var(--gradient-primary) !important;
+  color: var(--teal-ink) !important;
+}
+html[data-theme='light'] body .nx-app .button-primary:hover,
+html[data-theme='light'] body .nx-app .nx-btn-primary:hover {
+  color: var(--teal-ink) !important;
+  filter: brightness(1.05);
+}
+html[data-theme='light'] body .nx-app .button-quiet,
+html[data-theme='light'] body .nx-app .nx-btn-ghost {
+  border-color: var(--line-a) !important;
+  background: transparent !important;
+  color: var(--sand) !important;
+}
+
+/* Overview */
+html[data-theme='light'] body .nx-app .panel:not(.haven-hero),
+html[data-theme='light'] body .nx-app .nx-recent-panel,
+html[data-theme='light'] body .nx-app .brief-card {
+  border-color: var(--glass-line) !important;
+  background: var(--glass-bg) !important;
+  box-shadow: var(--glass-light), var(--glass-shadow) !important;
+}
+html[data-theme='light'] body .nx-app .nx-bento-head.nx-hero {
+  border-color: var(--glass-line) !important;
+  background:
+    radial-gradient(64% 80% at 94% 6%, rgba(23, 168, 152, 0.16), transparent 62%),
+    var(--glass-body) !important;
+  box-shadow: var(--glass-light), var(--glass-shadow) !important;
+}
+html[data-theme='light'] body .nx-app .nx-bento > .nx-tile {
+  border-color: var(--glass-line) !important;
+  background: var(--glass-bg) !important;
+  box-shadow: var(--glass-light), var(--glass-shadow) !important;
+}
+html[data-theme='light'] body .nx-app .nx-bento > .nx-tile:hover {
+  border-color: var(--glass-line-strong) !important;
+  background: var(--glass-bg-strong) !important;
+}
+html[data-theme='light'] body .nx-app .nx-bento > .nx-tile-money,
+html[data-theme='light'][data-lite='true'] body .nx-app .nx-bento > .nx-tile-money {
+  border-color: rgba(8, 105, 95, 0.4) !important;
+  background: linear-gradient(140deg, #12a394 0%, #0b7f73 54%, #08695f 100%) !important;
+  box-shadow: var(--glass-light), 0 22px 40px -26px rgba(8, 105, 95, 0.6) !important;
+  color: #f2fffb !important;
+}
+html[data-theme='light'] body .nx-app .nx-bento > .nx-tile-money :is(.nx-tile-label, .nx-tile-tag, .nx-tile-foot, .nx-tile-value, .nx-tile-link, .nx-money-list, .nx-money-list strong, .nx-money-list span),
+html[data-theme='light'][data-lite='true'] body .nx-app .nx-bento > .nx-tile-money :is(.nx-tile-label, .nx-tile-tag, .nx-tile-foot, .nx-tile-value, .nx-tile-link, .nx-money-list, .nx-money-list strong, .nx-money-list span) {
+  color: #f2fffb !important;
+}
+html[data-theme='light'] body .nx-app .nx-bento > .nx-tile-activity {
+  border-color: var(--glass-line) !important;
+  background: var(--glass-bg) !important;
+}
+html[data-theme='light'] body .nx-app .nx-bento > .nx-tile * {
+  border-color: var(--line-a);
+}
+html[data-theme='light'] body .nx-app .nx-tile-label {
+  color: var(--sand) !important;
+}
+html[data-theme='light'] body .nx-app .nx-tile-value {
+  color: var(--cream) !important;
+}
+html[data-theme='light'] body .nx-app .nx-recent-panel :is(a, .nx-recent-row, li) {
+  border-color: var(--line-soft) !important;
+  color: var(--cream-soft) !important;
+}
+
+/* Home chat */
+html[data-theme='light'] body .nx-app .haven-home :is(.haven-stat-hero, .haven-side-rows, .haven-section, .haven-music-card, .haven-dial-card) {
+  border-color: var(--glass-line) !important;
+  background: var(--glass-bg) !important;
+  box-shadow: var(--glass-light), var(--glass-shadow) !important;
+}
+html[data-theme='light'] body .nx-app .haven-home .haven-prompt {
+  border-color: var(--glass-line-strong) !important;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.8), transparent 34%),
+    var(--glass-bg-strong) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 18px 36px -22px rgba(8, 45, 39, 0.26) !important;
+}
+html[data-theme='light'] body .nx-app .haven-home .haven-prompt:focus-within {
+  border-color: rgba(15, 147, 133, 0.55) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 0 0 3px rgba(15, 147, 133, 0.14),
+    0 18px 36px -22px rgba(8, 45, 39, 0.26) !important;
+}
+html[data-theme='light'] body .nx-app .haven-home :is(.haven-table-wrap, .haven-autonomy-live, .haven-album, .haven-progress) {
+  border-color: var(--line-a) !important;
+  background: rgba(255, 255, 255, 0.55) !important;
+}
+html[data-theme='light'] body .nx-app .haven-home .haven-autonomy.panel {
+  border-color: var(--glass-line) !important;
+  background: var(--glass-bg) !important;
+  box-shadow: var(--glass-light), var(--glass-shadow) !important;
+}
+html[data-theme='light'] body .nx-app .haven-home .haven-autonomy.is-on {
+  border-color: rgba(15, 147, 133, 0.36) !important;
+}
+
+/* Chat page */
+html[data-theme='light'] body .nx-app .nx-chat-hero {
+  border-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+html[data-theme='light'] body .nx-app .nexus-panel-page {
+  border-color: var(--glass-line) !important;
+  background: var(--glass-bg) !important;
+  box-shadow: var(--glass-light), var(--glass-shadow) !important;
+}
+html[data-theme='light'] body .nx-app .nexus-panel-page .nx-composer {
+  border-top-color: var(--line-a) !important;
+  background: rgba(255, 255, 255, 0.62) !important;
+}
+html[data-theme='light'] body .nx-app .nexus-panel-page .nx-bubble-assistant,
+html[data-theme='light'] body .nx-app .nexus-panel-page .nx-greeting {
+  border-color: var(--line-a) !important;
+  background: rgba(255, 255, 255, 0.66) !important;
+  color: var(--cream-soft) !important;
+}
+html[data-theme='light'] body .nx-app .nexus-panel-page .nx-bubble-user {
+  background: var(--gradient-primary) !important;
+  color: var(--teal-ink) !important;
+}
+html[data-theme='light'] body .nx-app .nexus-panel-page :is(.nx-new-chat-button, .nx-chat-tab) {
+  border-color: var(--line-a) !important;
+  background: rgba(255, 255, 255, 0.6) !important;
+  color: var(--sand) !important;
+}
+html[data-theme='light'] body .nx-app .nexus-panel-page .nx-chat-tab[aria-pressed='true'] {
+  background: var(--gradient-primary) !important;
+  color: var(--teal-ink) !important;
+}
+
+/* Landing */
+html[data-theme='light'] body .nx-landing .nx-landing-header {
+  border-color: var(--glass-line) !important;
+  background: var(--glass-bg) !important;
+  box-shadow: var(--glass-light), var(--glass-shadow) !important;
+}
+html[data-theme='light'] body .nx-landing .nx-landing-note,
+html[data-theme='light'] body .nx-landing .nx-landing-card,
+html[data-theme='light'] body .nx-landing .nx-landing-footer {
+  border-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+html[data-theme='light'] body .nx-landing .nx-landing-visual {
+  border-color: var(--glass-line) !important;
+  background:
+    radial-gradient(70% 80% at 100% 0%, rgba(23, 168, 152, 0.14), transparent 60%),
+    var(--glass-body) !important;
+  box-shadow: var(--glass-light), var(--glass-shadow) !important;
+}
+html[data-theme='light'] body .nx-landing .nx-landing-bubble-bot,
+html[data-theme='light'] body .nx-landing .nx-landing-chip,
+html[data-theme='light'] body .nx-landing .nx-landing-stat,
+html[data-theme='light'] body .nx-landing .nx-landing-page-preview {
+  border-color: var(--line-a) !important;
+  background: rgba(255, 255, 255, 0.58) !important;
+  color: var(--cream-soft) !important;
+}
+html[data-theme='light'] body .nx-landing .nx-landing-route-rows,
+html[data-theme='light'] body .nx-landing .nx-landing-ledger,
+html[data-theme='light'] body .nx-landing .nx-landing-browser-bar {
+  border-color: var(--line-a) !important;
+  background: rgba(255, 255, 255, 0.52) !important;
+}
+html[data-theme='light'] body .nx-landing .nx-landing-wire span {
+  background: rgba(15, 147, 133, 0.18) !important;
+}
+html[data-theme='light'] body .nx-landing .nx-landing-page-blocks span {
+  border-color: var(--line-a) !important;
+  background: rgba(15, 147, 133, 0.1) !important;
+}
+html[data-theme='light'] body .nx-landing .nx-landing-footer {
+  border-top-color: var(--line-soft) !important;
+  color: var(--sand-dim) !important;
+}
+html[data-theme='light'] body .nx-landing .nx-landing-footer :is(p, span, small, div, li) {
+  color: var(--sand-dim) !important;
+}
+html[data-theme='light'] body .nx-landing .nx-landing-footer :is(a, strong) {
+  color: var(--teal-soft) !important;
+}
+
+/* Sign in */
+html[data-theme='light'] body .auth-screen {
+  background-color: #eef7f4 !important;
+}
+html[data-theme='light'] body .auth-intro h1,
+html[data-theme='light'] body .auth-intro h2 {
+  color: var(--cream) !important;
+}
+html[data-theme='light'] body .auth-intro p,
+html[data-theme='light'] body .auth-intro li,
+html[data-theme='light'] body .auth-intro .auth-kicker {
+  color: var(--sand) !important;
+}
+html[data-theme='light'] body .auth-panel {
+  border-color: var(--glass-line) !important;
+  background: var(--glass-bg) !important;
+  box-shadow: var(--glass-light), var(--glass-shadow) !important;
+}
+html[data-theme='light'] body .auth-panel :is(input, select) {
+  border-color: var(--line-a) !important;
+  background: var(--field-bg) !important;
+  color: var(--cream) !important;
+}
+html[data-theme='light'] body .auth-tabs {
+  border-color: var(--line-a) !important;
+  background: rgba(255, 255, 255, 0.55) !important;
+}
+html[data-theme='light'] body .auth-tab {
+  color: var(--sand) !important;
+}
+html[data-theme='light'] body .auth-tab-active {
+  background: var(--gradient-primary) !important;
+  color: var(--teal-ink) !important;
+}
+html[data-theme='light'] body .auth-google {
+  border-color: var(--line-a) !important;
+  background: rgba(255, 255, 255, 0.7) !important;
+  color: var(--cream) !important;
+}
+html[data-theme='light'] body .auth-submit {
+  background: var(--gradient-primary) !important;
+  color: var(--teal-ink) !important;
+}
+
+/* Lite mode keeps the same light ground, without blur. */
+html[data-theme='light'][data-lite='true'] body .nx-app :is(.nx-command, .nx-dock, .panel:not(.haven-hero), .nx-bento-head.nx-hero, .nx-bento > .nx-tile, .haven-prompt, .nexus-panel-page, .nx-recent-panel, .brief-card),
+html[data-theme='light'][data-lite='true'] body .nx-landing :is(.nx-landing-header, .nx-landing-visual),
+html[data-theme='light'][data-lite='true'] body .auth-panel {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background: #ffffff !important;
+}
+html[data-theme='light'][data-lite='true'] body .nx-app .nx-bento > .nx-tile-money {
+  background: linear-gradient(140deg, #12a394 0%, #0b7f73 54%, #08695f 100%) !important;
+}
+
+/* Cool mint ground for landing and sign-in (old rules carried peach washes). */
+html[data-theme='light'] body .nx-landing {
+  background-color: transparent !important;
+  background-image:
+    radial-gradient(52% 42% at 84% -8%, rgba(23, 168, 152, 0.18), transparent 64%),
+    radial-gradient(44% 40% at -4% 64%, rgba(116, 227, 210, 0.14), transparent 68%),
+    linear-gradient(172deg, #f6fbf9 0%, #eef7f4 54%, #e8f3ef 100%) !important;
+}
+html[data-theme='light'] body .auth-screen {
+  background-image:
+    radial-gradient(52% 42% at 84% -8%, rgba(23, 168, 152, 0.18), transparent 64%),
+    radial-gradient(44% 40% at -4% 64%, rgba(116, 227, 210, 0.14), transparent 68%),
+    linear-gradient(172deg, #f6fbf9 0%, #eef7f4 54%, #e8f3ef 100%) !important;
+}
+html[data-theme='light'] body .auth-intro {
+  border-color: var(--glass-line) !important;
+  background:
+    radial-gradient(80% 70% at 85% 12%, rgba(23, 168, 152, 0.18), transparent 64%),
+    var(--glass-body) !important;
+  box-shadow: var(--glass-light), var(--glass-shadow) !important;
+}
+html[data-theme='light'] body .nx-app .nx-ask {
+  border-color: var(--glass-line-strong) !important;
+  background: var(--glass-bg-strong) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 14px 28px -20px rgba(8, 45, 39, 0.22) !important;
+}
+html[data-theme='light'] body .nx-app .nx-ask input {
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--cream) !important;
+  box-shadow: none !important;
+}
+html[data-theme='light'] body .nx-app .nx-ask input::placeholder {
+  color: var(--sand-dim) !important;
+}
+html[data-theme='light'] body .nx-app .nx-ask .nx-ask-icon {
+  color: var(--teal-soft) !important;
+}
+
+/* The money value is a nested span; keep it white on the teal tile. */
+html[data-theme='light'] body .nx-app .nx-tile-money .nx-tile-value span,
+html[data-theme='light'] body .nx-app .nx-tile-money .nx-tile-value * {
+  color: #f2fffb !important;
+  -webkit-text-fill-color: #f2fffb !important;
+}
+
+/* Brand marks stay teal in light mode on every surface. */
+html[data-theme='light'] body .nx-app .nx-command .brand-mark,
+html[data-theme='light'] body .nx-app .nx-top-brand .brand-mark,
+html[data-theme='light'] body .nx-app .nx-rail .brand-mark,
+html[data-theme='light'] body .auth-panel .brand-mark,
+html[data-theme='light'] body .nx-landing .brand-mark {
+  border: 1px solid rgba(10, 78, 68, 0.3) !important;
+  background: radial-gradient(circle at 36% 30%, #e8fff9 0%, #52d6c3 46%, #1b968a 100%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 6px 14px -10px rgba(8, 105, 95, 0.55) !important;
+}
+
+/* The wrapped 33-link dock inner shell follows the light glass. */
+html[data-theme='light'] body .nx-app .nx-rail {
+  border-color: var(--glass-line) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+html[data-theme='light'] body .nx-app .nx-rail-inner {
+  border-color: var(--glass-line) !important;
+  background: var(--glass-bg) !important;
+  -webkit-backdrop-filter: var(--glass-blur) !important;
+  backdrop-filter: var(--glass-blur) !important;
+  box-shadow: var(--glass-light), var(--glass-shadow) !important;
+}
+html[data-theme='light'] body .nx-app .nx-rail .nav-label {
+  background: transparent !important;
+  color: inherit !important;
+}
+html[data-theme='light'] body .nx-app .nx-rail .nx-rail-link {
+  color: var(--sand) !important;
+}
+html[data-theme='light'] body .nx-app .nx-rail .nx-rail-link:hover {
+  background: rgba(15, 147, 133, 0.09) !important;
+  color: var(--cream) !important;
+}
+html[data-theme='light'] body .nx-app .nx-rail .nx-rail-link-active,
+html[data-theme='light'] body .nx-app .nx-rail .nx-rail-link-active:hover {
+  border-color: rgba(15, 147, 133, 0.34) !important;
+  background: rgba(15, 147, 133, 0.16) !important;
+  color: var(--cream) !important;
+}
+html[data-theme='light'] body .nx-app .nx-rail .nx-rail-link-active .nav-label {
+  color: var(--cream) !important;
+}
+html[data-theme='light'] body .nx-app .nx-rail .nx-rail-link-active :is(.nav-icon, svg) {
+  color: var(--teal) !important;
+}
+
+/* Top-bar orb in light mode: teal bead, matching the dark one. */
+html[data-theme='light'] body .nx-app .nx-command .nx-orb {
+  border-color: var(--glass-line) !important;
+  background: radial-gradient(circle at 34% 30%, #e8fff9 0%, #0f9385 46%, #08695f 100%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 8px 18px -12px rgba(8, 105, 95, 0.55) !important;
+}
