@@ -43,7 +43,8 @@
     "win": {
       "target": [
         "nsis"
-      ]
+      ],
+      "artifactName": "Nexus-Setup-${version}-x64.${ext}"
     },
     "nsis": {
       "oneClick": false,
