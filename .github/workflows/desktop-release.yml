@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - main
-      - feature/desktop-autoupdate
     paths:
       - "desktop/**"
       - ".github/workflows/desktop-release.yml"
@@ -47,7 +46,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${GITHUB_REF_NAME}" = "feature/desktop-autoupdate" ]; then
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "release=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
