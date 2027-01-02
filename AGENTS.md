@@ -97,3 +97,28 @@ Be honest about limitations and never claim success without verification.
 Build NexusCore 2.0 into a reliable, intelligent, modular business operating system.
 
 **Reliability first. Intelligence second. Autonomy through trust.**
+
+## Design Taste Skills (required)
+
+Hilal's design taste skills live in `.agents/skills` (linked in `.claude/skills`, tracked in `skills-lock.json`). They are installed from MIT / CC-BY-4.0 repos:
+
+- `design-taste-frontend`, `taste-copywriting` — Leonxlnx/taste-skill: art direction, reference images, style, plain-language copy.
+- `charles-unslop`, `charles-liquid-glass`, `charles-ux-animation`, `charles-cinematic-grade`, `charles-polish`, and the rest of the `charles-*` set — LemonFace0309/charles-skills: design craft (Charles Liu).
+- `unslop` — heydamir/unslop (CC-BY-4.0): turns vibecoded AI-looking UI into a designed interface.
+- `humanizer` — blader/humanizer: removes AI-sounding writing from copy.
+
+For ANY UI, website, component, motion or copy task in NexusCore, load the router/taste skills first and follow them:
+
+- `design-taste-frontend` for art direction, reference images and style.
+- `charles-unslop` and `unslop` for removing AI slop (fix words, then layout, then style, in that order).
+- `charles-liquid-glass` for glass work and `charles-ux-animation` for motion and interaction work.
+- `humanizer` (and `taste-copywriting`) for text and copy.
+
+Respect Hilal's standing design rules for all NexusCore work:
+
+- Teal is the main colour. Use violet only in small accents.
+- No purple wash.
+- No loud sci-fi effects. Use soft, restrained glow.
+- Use fully frosted glass.
+- Clean but not minimal.
+- Use rounded shapes.

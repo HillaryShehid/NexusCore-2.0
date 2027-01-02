@@ -89,8 +89,11 @@ Backend (`nexus-backend`) needs:
 - `AGENTMAIL_FROM_NAME=Hilal Shahid`
 - `CLOUDFLARE_API_TOKEN`
 - `NEXUS_CRON_SECRET`
-- Optional: `NEXUS_AUTH_COOKIE_SECURE=1` if sign-in does not persist across a
-  refresh behind Railway's proxy.
+- `NEXUS_AUTH_COOKIE_SECURE=1` (required for the separate frontend/backend
+  setup: the Cloudflare Worker frontend and the Railway backend are on
+  different sites, so the session cookie must be Secure and SameSite=None to
+  work cross-site over HTTPS. Set it in the Railway backend variables; do not
+  leave it off or treat it as optional only for sign-in problems.)
 - Optional: `TAVILY_API_KEY`, `JINA_API_KEY`.
 
 Router (`nexus-route`) needs:

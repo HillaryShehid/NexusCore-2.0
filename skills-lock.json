@@ -1,0 +1,243 @@
+{
+  "skills": {
+    "charles-3d-explainers": {
+      "commit": "6a42ad9de0dc4a522a6317da63df518affcfc69e",
+      "computedHash": "86f876d947fae5a3d08ec3a268cfd85b3fc5dbda24581ce2337245be46d93b19",
+      "skillPath": "skills/drops/charles-3d-explainers/SKILL.md",
+      "source": "LemonFace0309/charles-skills",
+      "sourceType": "github"
+    },
+    "charles-analytics-deep-dive": {
+      "commit": "6a42ad9de0dc4a522a6317da63df518affcfc69e",
+      "computedHash": "45958e94108907ac04d2f9ab44b00ae713c7354ad6ec30551fa9f61e155c8af7",
+      "skillPath": "skills/qol/charles-analytics-deep-dive/SKILL.md",
+      "source": "LemonFace0309/charles-skills",
+      "sourceType": "github"
+    },
+    "charles-app-audit": {
+      "commit": "6a42ad9de0dc4a522a6317da63df518affcfc69e",
+      "computedHash": "4d9cb65ecc29ad2704fabc6b3de15adfb37b2bd8e0da8a97bb85054b23eb1746",
+      "skillPath": "skills/drops/charles-app-audit/SKILL.md",
+      "source": "LemonFace0309/charles-skills",
+      "sourceType": "github"
+    },
+    "charles-arcade-assets": {
+      "commit": "6a42ad9de0dc4a522a6317da63df518affcfc69e",
+      "computedHash": "58683b52fb2707b1824495960c647ed8e219e94de596fde7564fe0628768f700",
+      "skillPath": "skills/drops/charles-arcade-assets/SKILL.md",
+      "source": "LemonFace0309/charles-skills",
+      "sourceType": "github"
+    },
+    "charles-cinematic-grade": {
+      "commit": "6a42ad9de0dc4a522a6317da63df518affcfc69e",
+      "computedHash": "77da647ca0e93566b088d257e04ae1ec2a9a5d6f67df891a4a0335b52e497fb5",
+      "skillPath": "skills/drops/charles-cinematic-grade/SKILL.md",
+      "source": "LemonFace0309/charles-skills",
+      "sourceType": "github"
+    },
+    "charles-claude-editing": {
+      "commit": "6a42ad9de0dc4a522a6317da63df518affcfc69e",
+      "computedHash": "14708412a59d6873e8bd6d8f5aa15dde7770fac1e418fd6432bac9dcd2218f79",
+      "skillPath": "skills/editing/charles-claude-editing/SKILL.md",
+      "source": "LemonFace0309/charles-skills",
+      "sourceType": "github"
+    },
+    "charles-color-analysis": {
+      "commit": "6a42ad9de0dc4a522a6317da63df518affcfc69e",
+      "computedHash": "b31e3568307b8fe205eea3cd93aca8a5990dcf868e3da9da9b037e41f57dcc00",
+      "skillPath": "skills/design/charles-color-analysis/SKILL.md",
+      "source": "LemonFace0309/charles-skills",
+      "sourceType": "github"
+    },
+    "charles-create-graphics": {
+      "commit": "6a42ad9de0dc4a522a6317da63df518affcfc69e",
+      "computedHash": "7a2f9f3d5a95aa3d7906a221be47bb23267f25fb2b02f70aa1f8ac2c004ebf47",
+      "skillPath": "skills/design/charles-create-graphics/SKILL.md",
+      "source": "LemonFace0309/charles-skills",
+      "sourceType": "github"
+    },
+    "charles-create-posters": {
+      "commit": "6a42ad9de0dc4a522a6317da63df518affcfc69e",
+      "computedHash": "4cd77d8e9023e3b1353ec1ee963dea1f07f87ffba6bbbdb6f008d97a816b2820",
+      "skillPath": "skills/drops/charles-create-posters/SKILL.md",
+      "source": "LemonFace0309/charles-skills",
+      "sourceType": "github"
+    },
+    "charles-design-laws": {
+      "commit": "6a42ad9de0dc4a522a6317da63df518affcfc69e",
+      "computedHash": "337e98ac6184422db7dc1e5bb9b1352bdfdb9fa5f11d279d821a5299cbfade19",
+      "skillPath": "skills/drops/charles-design-laws/SKILL.md",
+      "source": "LemonFace0309/charles-skills",
+      "sourceType": "github"
+    },
+    "charles-design-principles": {
+      "commit": "6a42ad9de0dc4a522a6317da63df518affcfc69e",
+      "computedHash": "8a99e8700402776972340af9307dc1e636ed8f2ef97517b378b9ee03873ab197",
+      "skillPath": "skills/design/charles-design-principles/SKILL.md",
+      "source": "LemonFace0309/charles-skills",
+      "sourceType": "github"
+    },
+    "charles-design-tips": {
+      "commit": "6a42ad9de0dc4a522a6317da63df518affcfc69e",
+      "computedHash": "0ebeceb028a7e4a45efebe7aa2b95350bbbe64e6bbdebac399637d232da94b1d",
+      "skillPath": "skills/drops/charles-design-tips/SKILL.md",
+      "source": "LemonFace0309/charles-skills",
+      "sourceType": "github"
+    },
+    "charles-eli14": {
+      "commit": "6a42ad9de0dc4a522a6317da63df518affcfc69e",
+      "computedHash": "3f4175a4aae88d563d4635b0d6eedb10e14b8f94aff0c9a6335fe90646deafc2",
+      "skillPath": "skills/qol/charles-eli14/SKILL.md",
+      "source": "LemonFace0309/charles-skills",
+      "sourceType": "github"
+    },
+    "charles-explainers-assets": {
+      "commit": "6a42ad9de0dc4a522a6317da63df518affcfc69e",
+      "computedHash": "a132ff9e6eecce76f66211927fdd5d35fb5a3bddd1bfa7d0f4ad030efaed6854",
+      "skillPath": "skills/editing/charles-explainers-assets/SKILL.md",
+      "source": "LemonFace0309/charles-skills",
+      "sourceType": "github"
+    },
+    "charles-extract-aesthetic": {
+      "commit": "6a42ad9de0dc4a522a6317da63df518affcfc69e",
+      "computedHash": "265fdd54b54db48b2b4adb8ff47d62c5983f2acc014b171b0561a685ddce73cb",
+      "skillPath": "skills/design/charles-extract-aesthetic/SKILL.md",
+      "source": "LemonFace0309/charles-skills",
+      "sourceType": "github"
+    },
+    "charles-find-references": {
+      "commit": "6a42ad9de0dc4a522a6317da63df518affcfc69e",
+      "computedHash": "e309c0d3e876bdd7b85d4afb34119cd565abe0ba290fef5822c86211fcd90f3a",
+      "skillPath": "skills/design/charles-find-references/SKILL.md",
+      "source": "LemonFace0309/charles-skills",
+      "sourceType": "github"
+    },
+    "charles-hero-effects": {
+      "commit": "6a42ad9de0dc4a522a6317da63df518affcfc69e",
+      "computedHash": "ce989e3cffdbd7a760e1e4d918ad389defca0462f660ce406da7a83dff5d2029",
+      "skillPath": "skills/drops/charles-hero-effects/SKILL.md",
+      "source": "LemonFace0309/charles-skills",
+      "sourceType": "github"
+    },
+    "charles-hero-mockups": {
+      "commit": "6a42ad9de0dc4a522a6317da63df518affcfc69e",
+      "computedHash": "bf60e76fe820f3818fdc2e553e1e97d237e5b81f6b873fdb23c9d98522e12afc",
+      "skillPath": "skills/drops/charles-hero-mockups/SKILL.md",
+      "source": "LemonFace0309/charles-skills",
+      "sourceType": "github"
+    },
+    "charles-launch-videos": {
+      "commit": "6a42ad9de0dc4a522a6317da63df518affcfc69e",
+      "computedHash": "3202ac80dd2ab6e94d7bf0b711a221c8e90354a57221206a0df6476536768d8d",
+      "skillPath": "skills/editing/charles-launch-videos/SKILL.md",
+      "source": "LemonFace0309/charles-skills",
+      "sourceType": "github"
+    },
+    "charles-learn-anything": {
+      "commit": "6a42ad9de0dc4a522a6317da63df518affcfc69e",
+      "computedHash": "58d88753103ca46ef26203d710332deebbf48fefdf67c942e2caf86b059186a3",
+      "skillPath": "skills/qol/charles-learn-anything/SKILL.md",
+      "source": "LemonFace0309/charles-skills",
+      "sourceType": "github"
+    },
+    "charles-liquid-glass": {
+      "commit": "6a42ad9de0dc4a522a6317da63df518affcfc69e",
+      "computedHash": "50556e6a0b141b6bf1addadc8c5ef87ef04c8ae3cde4b3d25ca9a27f4103f8d2",
+      "skillPath": "skills/drops/charles-liquid-glass/SKILL.md",
+      "source": "LemonFace0309/charles-skills",
+      "sourceType": "github"
+    },
+    "charles-polish": {
+      "commit": "6a42ad9de0dc4a522a6317da63df518affcfc69e",
+      "computedHash": "0473ded8a6782b59fdbd6df0f116705dd206486bd3027b900938afd80549bb5c",
+      "skillPath": "skills/design/charles-polish/SKILL.md",
+      "source": "LemonFace0309/charles-skills",
+      "sourceType": "github"
+    },
+    "charles-reel-plans": {
+      "commit": "6a42ad9de0dc4a522a6317da63df518affcfc69e",
+      "computedHash": "8c8a656cde4b46e5fcfeb625ae23344fc03caf6fc9403b4799ed9da1d72b35c1",
+      "skillPath": "skills/editing/charles-reel-plans/SKILL.md",
+      "source": "LemonFace0309/charles-skills",
+      "sourceType": "github"
+    },
+    "charles-review-artifact": {
+      "commit": "6a42ad9de0dc4a522a6317da63df518affcfc69e",
+      "computedHash": "35065874063327e3e3b71d2a371cbd39c773af5e8d10022e4be69259788d0359",
+      "skillPath": "skills/qol/charles-review-artifact/SKILL.md",
+      "source": "LemonFace0309/charles-skills",
+      "sourceType": "github"
+    },
+    "charles-scripting-voice": {
+      "commit": "6a42ad9de0dc4a522a6317da63df518affcfc69e",
+      "computedHash": "ae9da56e6d5959b1a821aebba236c4c70a5b4accf0659d6aff32a870489f5a27",
+      "skillPath": "skills/editing/charles-scripting-voice/SKILL.md",
+      "source": "LemonFace0309/charles-skills",
+      "sourceType": "github"
+    },
+    "charles-storage-cleanup": {
+      "commit": "6a42ad9de0dc4a522a6317da63df518affcfc69e",
+      "computedHash": "cc1624f9c9c4537853d43a3c784e06bb91047925c841ef5dff1add7fe3596d54",
+      "skillPath": "skills/qol/charles-storage-cleanup/SKILL.md",
+      "source": "LemonFace0309/charles-skills",
+      "sourceType": "github"
+    },
+    "charles-store-screenshots": {
+      "commit": "6a42ad9de0dc4a522a6317da63df518affcfc69e",
+      "computedHash": "7efcde6323778881cf29f9e678f0689475ee81fb6b554c16d6deefe01afc3cd0",
+      "skillPath": "skills/design/charles-store-screenshots/SKILL.md",
+      "source": "LemonFace0309/charles-skills",
+      "sourceType": "github"
+    },
+    "charles-unreasonable-craft": {
+      "commit": "6a42ad9de0dc4a522a6317da63df518affcfc69e",
+      "computedHash": "7a3bcd3755e98bb8aab1404d40556b1a901248cd75c69cbb17de27d0663e4861",
+      "skillPath": "skills/design/charles-unreasonable-craft/SKILL.md",
+      "source": "LemonFace0309/charles-skills",
+      "sourceType": "github"
+    },
+    "charles-unslop": {
+      "commit": "6a42ad9de0dc4a522a6317da63df518affcfc69e",
+      "computedHash": "178295c3a058a47d1849837cfeec5a6795599451e8bad8d3755f365787f3560f",
+      "skillPath": "skills/design/charles-unslop/SKILL.md",
+      "source": "LemonFace0309/charles-skills",
+      "sourceType": "github"
+    },
+    "charles-ux-animation": {
+      "commit": "6a42ad9de0dc4a522a6317da63df518affcfc69e",
+      "computedHash": "f7a7569572cf0836c773147c220d61e0690cabc1c0f94cf42e1bdce980f2260e",
+      "skillPath": "skills/design/charles-ux-animation/SKILL.md",
+      "source": "LemonFace0309/charles-skills",
+      "sourceType": "github"
+    },
+    "design-taste-frontend": {
+      "commit": "033b4aa63209158a6a8dd90c8a20bc2e782efbca",
+      "computedHash": "885144af31d84c86a175239f5afed5a1873440fb5238efd2c8ea100b48f9d445",
+      "skillPath": "skills/taste-skill/SKILL.md",
+      "source": "Leonxlnx/taste-skill",
+      "sourceType": "github"
+    },
+    "humanizer": {
+      "commit": "4440bf266fc1958ed52729e830c0c9139f6dbfc3",
+      "computedHash": "84d58620a9efa3a0d8aff5b6f85cad725658b687d609d4d08150421a118a1c8e",
+      "skillPath": "SKILL.md",
+      "source": "blader/humanizer",
+      "sourceType": "github"
+    },
+    "taste-copywriting": {
+      "commit": "033b4aa63209158a6a8dd90c8a20bc2e782efbca",
+      "computedHash": "a28154560b68fb4e0c659df38eee0569394133d0bb15ab16b6d527a295ed11b0",
+      "skillPath": "skills/taste-copywriting/SKILL.md",
+      "source": "Leonxlnx/taste-skill",
+      "sourceType": "github"
+    },
+    "unslop": {
+      "commit": "86c7e48a902b3ebab404a79489efdf16ae068773",
+      "computedHash": "3f6b03fb1de57e2e2fca0adb30f6c5329e3150cbb90c41d3efe3cc6b422e8d0f",
+      "skillPath": "skills/unslop/SKILL.md",
+      "source": "heydamir/unslop",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
