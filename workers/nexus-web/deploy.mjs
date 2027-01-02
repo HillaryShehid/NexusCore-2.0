@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // Single build and deploy path for the nexuscore-2-0 frontend Worker.
-// Builds apps/web with the Railway backend URL, stages it in this folder,
-// deploys, then checks the live HTML and bundle. Redeploys if the live files
-// are not the fresh build.
+// Builds apps/web with the backend URL (NEXUS_BACKEND_URL or the laptop's
+// Tailscale Funnel default), stages it in this folder, deploys, then checks
+// the live HTML and bundle. Redeploys if the live files are not the fresh build.
 import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  RAILWAY_URL,
+  DEFAULT_BACKEND_URL,
   RENDER_HOST_PATTERN,
   bundleProblems,
 } from './bundle-check.mjs'
@@ -22,6 +22,9 @@ const WORKER_DIST = join(WORKER_DIR, 'dist')
 const LIVE_ORIGIN = 'https://nexuscore-2-0.hilalinventions.workers.dev'
 const ACCOUNT_ID = 'f4237d98e1afa793538c64605b9f0d72'
 const DEPLOY_ATTEMPTS = 3
+const BACKEND_URL =
+  (process.env.NEXUS_BACKEND_URL ?? '').trim().replace(/\/+$/, '') ||
+  DEFAULT_BACKEND_URL
 
 function fail(message) {
   console.error(`Deploy check failed: ${message}`)
@@ -29,7 +32,7 @@ function fail(message) {
 }
 
 function checkBundle(label, bundle) {
-  const problems = bundleProblems(bundle)
+  const problems = bundleProblems(bundle, { backendUrl: BACKEND_URL })
   if (problems.length > 0) {
     fail(`${label} is wrong (${problems.join(', ')})`)
   }
@@ -58,13 +61,13 @@ function build() {
   rmSync(WEB_DIST, { recursive: true, force: true })
   rmSync(WORKER_DIST, { recursive: true, force: true })
 
-  console.log('Building apps/web for the Railway backend...')
+  console.log(`Building apps/web for the backend ${BACKEND_URL}...`)
   execFileSync('npm', ['run', 'build'], {
     cwd: WEB_DIR,
     stdio: 'inherit',
     env: {
       ...process.env,
-      VITE_API_BASE_URL: RAILWAY_URL,
+      VITE_API_BASE_URL: BACKEND_URL,
     },
   })
 
@@ -130,7 +133,7 @@ async function checkLive() {
   if (match[1] !== localBundleName) {
     return `live HTML serves ${match[1]} but the fresh build is ${localBundleName}`
   }
-  const problems = bundleProblems(bundle)
+  const problems = bundleProblems(bundle, { backendUrl: BACKEND_URL })
   if (problems.length > 0) return `live bundle is wrong (${problems.join(', ')})`
   return null
 }

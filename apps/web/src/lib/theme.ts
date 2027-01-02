@@ -16,8 +16,8 @@ const FALLBACK_KEY = 'nexuscore.theme_v1'
 const ACCOUNT_KEY_PREFIX = 'nexuscore.theme_v1.'
 
 const META_COLOR: Record<ThemeName, string> = {
-  dark: '#101216',
-  light: '#f4eee2',
+  dark: '#081714',
+  light: '#eef7f4',
 }
 
 export function themeStorageKey(accountId?: string | null): string {

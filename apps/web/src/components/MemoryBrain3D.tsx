@@ -41,7 +41,7 @@ function glowTexture(): THREE.CanvasTexture {
   if (context) {
     const gradient = context.createRadialGradient(128, 128, 0, 128, 128, 128)
     gradient.addColorStop(0, 'rgba(126,232,208,0.34)')
-    gradient.addColorStop(0.38, 'rgba(255,178,122,0.13)')
+    gradient.addColorStop(0.38, 'rgba(60,196,180,0.13)')
     gradient.addColorStop(0.7, 'rgba(126,232,208,0.05)')
     gradient.addColorStop(1, 'rgba(0,0,0,0)')
     context.fillStyle = gradient

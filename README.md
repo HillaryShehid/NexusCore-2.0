@@ -17,7 +17,7 @@ Accounts keep conversations, memories, reminders, calls and provider keys separa
 
 ```bash
 cd apps/web
-npm install
+npm ci
 npm run dev
 ```
 
@@ -30,9 +30,11 @@ npm test
 npm run build
 ```
 
-## Split deployment: Cloudflare Pages + a public backend
+## Deployment: Cloudflare Worker frontend + Railway backend
 
-The page and the API can run on different hosts. With no `VITE_API_BASE_URL`, the page calls `/api` on its own origin, so local development and the preview keep working.
+The live frontend is the Cloudflare Worker `nexuscore-2-0` at `https://nexuscore-2-0.hilalinventions.workers.dev`. It is built from `apps/web` and calls the FastAPI backend hosted on Railway. Step-by-step backend and router setup is in [docs/railway-deploy.md](docs/railway-deploy.md).
+
+Turso keeps the persistent data — accounts, sessions, conversations, messages, memories, reminders, push subscriptions, calls and encrypted provider key pools — in a hosted libSQL database. Set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`; without them the backend uses local SQLite inside the container and loses it when the host restarts or redeploys.
 
 ### Deploy with no secrets
 
@@ -40,9 +42,9 @@ The backend starts with no environment variables set. Each missing setting falls
 
 - `NEXUS_SECRET_KEY`: generated once and stored. With Turso it is an `app_settings` row; without Turso it is a file at `NEXUSCORE_SECRET_KEY_PATH` (default `backend/data/secret_key`). A set value wins. The log says where the key lives, never the key.
 - `NEXUS_SETUP_TOKEN`: not needed. With no account yet, the first person to open the page creates the owner account without a code. Set it to require a code on that first account.
-- `NEXUS_AUTH_REQUIRED`: on for a known hosting variable (Render, Fly.io, Railway, Hugging Face Spaces, Cloud Run, Heroku, Azure App Service) or a public origin, off for local development.
+- `NEXUS_AUTH_REQUIRED`: on for a known hosting variable (Fly.io, Railway, Hugging Face Spaces, Cloud Run, Heroku, Azure App Service) or a public origin, off for local development.
 - `NEXUS_ALLOWED_ORIGINS`: the four local development origins.
-- `NEXUS_AUTH_COOKIE_SECURE`: off, but the cookie is Secure whenever the request is HTTPS.
+- `NEXUS_AUTH_COOKIE_SECURE`: off by default, but the cookie is Secure whenever the request is HTTPS. The deployed Worker + Railway setup sets it to 1 so the cookie works cross-site.
 - `VAPID_*`: phone ringing stays off; in-page reminders still work.
 - `TURSO_*`: off, so the container uses local SQLite. Without Turso a free host loses accounts, chats and the generated key file on each restart. Set both variables to keep them.
 - `TAVILY_API_KEY`: optional. When unset, `web_search` still works through keyless DuckDuckGo HTML, with Bing RSS as a second keyless fallback.
@@ -52,57 +54,29 @@ Set `NEXUS_SECRET_KEY` later only to the value that was generated. Read it from 
 
 `GET /api/health` shows `"accounts"` in its JSON. An older build does not, so that field confirms the new deploy is live.
 
-### 1. Put the backend online
+### Frontend Worker
 
-The root `Dockerfile` builds the API from `backend/pyproject.toml` and starts `uvicorn` on `$PORT` (default 8000). It copies no `.env`, keys or local data.
+The live frontend is the Cloudflare Worker `nexuscore-2-0`. Run this from the repo root:
 
-Render:
-
-- Create a Web Service from this repository and choose Docker.
-- Render sets `PORT`; leave it.
-- The service starts with no environment variables. Sign-in turns on because Render sets a host variable, and the first account needs no setup code.
-- For a stable public install, add:
-  - `NEXUS_ALLOWED_ORIGINS` with the page origin, so the browser can call the API.
-  - `NEXUS_SECRET_KEY` with a long random value, or keep the generated one stable as described in [Deploy with no secrets](#deploy-with-no-secrets).
-  - `NEXUS_SETUP_TOKEN` if the first account must enter a code. Without it, the first visitor claims the install.
-  - `NEXUS_AUTH_COOKIE_SECURE=1` when the page and API are on different sites, or when the TLS proxy does not send `X-Forwarded-Proto`.
-  - `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` so data survives a free Render restart. See [Durable hosted database](#durable-hosted-database-with-turso).
-  - `NEXUS_PUBLIC_WEB_URL` only if the web page host differs from `https://nexus-web-guvo.onrender.com`, and `NEXUS_PUBLIC_BACKEND_URL` only if the API host differs from the request host. Link all OAuth returns to these origins. No OAuth client id or client secret is needed.
-  - `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` to turn on phone ringing. See [Ring my phone with Web Push](#ring-my-phone-with-web-push).
-  - `TAVILY_API_KEY` and `JINA_API_KEY` if you want the better search and page-rendering limits. Both are optional; search works and pages still load without them.
-- Use `/api/health` as the health check path.
-
-Hugging Face Spaces:
-
-- Create a Docker Space and push this repository to it.
-- Add `PORT=7860`. The rest are optional: add `NEXUS_ALLOWED_ORIGINS` for the page origin, the three `VAPID_*` variables for phone ringing, and both `TURSO_*` variables to keep data across restarts.
-- The Space URL is the backend host. The API is under `/api`.
-
-Add this front matter to the Space README so Hugging Face builds it as a Docker Space:
-
-```yaml
----
-sdk: docker
-app_port: 7860
----
+```bash
+node workers/nexus-web/deploy.mjs
 ```
 
-### 2. Put the page on Cloudflare Pages
+The script builds `apps/web` against the Railway backend, deploys the Worker and checks the live site. It sets `VITE_API_BASE_URL` to the Railway backend origin. A production build with no `VITE_API_BASE_URL` also defaults to the Railway backend, and any non-Railway host stops the build. The `/api` same-origin path is only the local development behaviour (the Vite dev proxy); the deployed Worker calls the Railway backend directly.
 
-- Root directory: `apps/web`
-- Build command: `npm run build`
-- Build output directory: `dist`
-- Build environment variables: `NODE_VERSION=22` and `VITE_API_BASE_URL=https://<backend-host>`
+### Backend on Railway
 
-Set `VITE_API_BASE_URL` to the backend origin only: no trailing slash and no `/api`. Vite reads it at build time, so redeploy after changing it. Pages already serves `index.html` for client-side routes; do not add a catch-all `_redirects` rule.
+The FastAPI backend runs on Railway. Follow [docs/railway-deploy.md](docs/railway-deploy.md) for the `nexus-backend` and `nexus-route` services and their generated `*.up.railway.app` domains. Use `/api/health` as the health check path.
 
-### 3. Allow the page
+Set these variables on the Railway `nexus-backend` service:
 
-Set `NEXUS_ALLOWED_ORIGINS` on the backend to the exact page origin, for example `https://<project>.pages.dev`. Use commas for more origins. The backend must restart after a change. Local origins on ports 3000 and 5173 are allowed by default.
+- `NEXUS_AUTH_COOKIE_SECURE=1`: the Worker frontend and the Railway backend are on different sites, so the session cookie must be Secure + SameSite=None to work cross-site over HTTPS.
+- `NEXUS_ALLOWED_ORIGINS`: the exact Worker origin, `https://nexuscore-2-0.hilalinventions.workers.dev`. Use commas for more origins. Local origins on ports 3000 and 5173 are allowed by default.
+- `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`: the Turso libSQL URL and token for persistent data. See [Durable hosted database](#durable-hosted-database-with-turso).
 
-If the page says "Cannot reach the Nexus backend", check both variables: `VITE_API_BASE_URL` in the Pages build and `NEXUS_ALLOWED_ORIGINS` on the backend.
+Also set `NEXUS_PUBLIC_WEB_URL=https://nexuscore-2-0.hilalinventions.workers.dev` and `NEXUS_PUBLIC_BACKEND_URL` to the Railway backend origin so OAuth returns use the right hosts. `NEXUS_SECRET_KEY`, `NEXUS_SETUP_TOKEN`, `VAPID_*`, `TAVILY_API_KEY` and `JINA_API_KEY` are optional, as described under [Deploy with no secrets](#deploy-with-no-secrets) and in the feature sections below.
 
-With the two `TURSO_*` variables set, accounts, sessions, conversations, messages, memories, reminders, push subscriptions, calls and encrypted provider key pools use the remote database and survive a host restart. Without them, they use local SQLite inside the backend container and reset when the host restarts or redeploys unless you attach a disk and set `NEXUSCORE_DATABASE_PATH`. Set Turso on a free Render service so provider keys survive too.
+If the page says "Cannot reach the Nexus backend", check that `NEXUS_ALLOWED_ORIGINS` on the Railway backend is the exact Worker origin and that the Worker was built for the Railway backend.
 
 Open the page and choose **Create account**. The first account claims the chats, memories, reminders and keys that were already on that server, so an existing single-person install keeps its data. It asks for `NEXUS_SETUP_TOKEN` only when you set one. Every later account starts empty. There is no email verification, no reset mail and no third-party login; keep the password safe.
 
@@ -120,10 +94,10 @@ python -m pip install -e ".[dev]"
 cp .env.example .env
 # Optional: set NEXUS_SECRET_KEY to a long random value here. When it is empty,
 # one is generated and saved in backend/data/secret_key.
-python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Local mode uses the fixed local owner and needs no account. Use `--host 127.0.0.1` unless you intentionally need the server reachable from another device; anyone who can reach an unauthenticated local server can read that owner's chats and use their keys.
+Local mode uses the fixed local owner and needs no account. Use `--host 0.0.0.0` only when you need the server reachable from another device or when running in Docker or another container; anyone who can reach an unauthenticated local server can read that owner's chats and use their keys.
 
 The health endpoint is available at `http://127.0.0.1:8000/api/health` and the interactive API documentation at `http://127.0.0.1:8000/docs`. In Codespaces, forward port `8000` to access the backend from outside the container. The frontend and backend can be started independently in separate terminals.
 
@@ -200,7 +174,7 @@ While the page is open, it polls the saved conversation every five seconds. A ne
 
 With **Ring my phone** on, the backend also sends a free Web Push to that account's installed app. The service worker shows a notification with the system sound, a vibration request and `requireInteraction`, so it stays until tapped where the browser supports it. Tapping opens Nexus and speaks the reminder when **Speak reminders aloud** is on. The in-page notification and speech still run while the page is open, so a failed push is not silent.
 
-Limits: without **Ring my phone**, a closed page cannot show a notification or speak; on return a notice says the reminder reached you late and gives the due time. With it on, a closed page can ring, but the backend must be awake at the due time. A sleeping free Render service pauses the scheduler, so the reminder fires on wake with the late note and a late push. Reminders belong to the conversation where they were set and to the account that created them; the page restores the last conversation, so a reminder left in an older conversation may not appear until that conversation is reopened.
+Limits: without **Ring my phone**, a closed page cannot show a notification or speak; on return a notice says the reminder reached you late and gives the due time. With it on, a closed page can ring, but the backend must be awake at the due time. A sleeping free Railway service pauses the scheduler, so the reminder fires on wake with the late note and a late push. Reminders belong to the conversation where they were set and to the account that created them; the page restores the last conversation, so a reminder left in an older conversation may not appear until that conversation is reopened.
 
 ## Autonomous 15-minute pass
 
@@ -217,14 +191,14 @@ Overview, and creates at most one deduped notice per item. Notices also go to
 phone push when push is allowed. Quiet hours are 22:00 to 07:00
 America/Toronto, except urgent failures. A quiet pass sends no notice or push.
 
-To make the pass fire while the free Render backend is asleep, deploy the
+To make the pass fire while the free Railway backend is asleep, deploy the
 separate Cloudflare Worker in [`workers/nexus-cron`](workers/nexus-cron):
 
-1. Set a long random `NEXUS_CRON_SECRET` on the Render backend service.
+1. Set a long random `NEXUS_CRON_SECRET` on the Railway backend service.
 2. Set the same value as a Worker secret (`wrangler secret put NEXUS_CRON_SECRET`
    from `workers/nexus-cron`).
 3. Deploy the separate Worker with `npx wrangler deploy`. It runs every 15
-   minutes and calls the authenticated pass endpoint, waking Render first. It is
+   minutes and calls the authenticated pass endpoint, waking the backend first. It is
    not the main Nexus hosting Worker.
 
 The endpoint accepts that shared secret from the cron Worker or a signed-in
@@ -235,7 +209,7 @@ passes safe: the second one returns `skipped` instead of running twice.
 
 This is the free version: no phone call and no paid service. The browser vendor's push service delivers the message, and the browser shows the notification. The website cannot choose a custom ringtone; the phone uses its notification sound and vibration. Keep the phone's sound on and Do Not Disturb off. Vibration is requested and Android Chrome honours it; iPhone may not vibrate for web notifications. `requireInteraction` keeps the notification on screen where supported; iPhone may still require a tap.
 
-Web Push needs **HTTPS** (or `localhost` during development). Render and Cloudflare Pages provide HTTPS. A plain `http://` address on your local network will not work. On iPhone, push works only after the site is added to the home screen, and only on **iOS 16.4 or later**.
+Web Push needs **HTTPS** (or `localhost` during development). Railway and Cloudflare Workers provide HTTPS. A plain `http://` address on your local network will not work. On iPhone, push works only after the site is added to the home screen, and only on **iOS 16.4 or later**.
 
 ### 1. Make the VAPID keys
 
@@ -256,15 +230,15 @@ VAPID_SUBJECT=mailto:you@example.com
 
 The public key goes to the browser. The private key signs each push; keep it secret and never commit it. Use your own email in `VAPID_SUBJECT`, or an `https://` URL you control. The script makes a fresh pair every time; if you replace the keys, turn **Ring my phone** off and on again on each device so the browser subscribes with the new public key.
 
-### 2. Add the Render variables
+### 2. Add the Railway variables
 
-In the Render dashboard open the service, choose **Environment**, and add exactly:
+In the Railway dashboard open the `nexus-backend` service, choose **Variables**, and add exactly:
 
 - `VAPID_PUBLIC_KEY`: the public key from step 1.
 - `VAPID_PRIVATE_KEY`: the private key from step 1.
 - `VAPID_SUBJECT`: `mailto:you@example.com` (or your `https://` URL).
 
-Save and let Render redeploy. All three are needed. If any is missing, push is simply off: **Ring my phone** says it is not set up on this server, and in-page notifications and speech keep working. Nothing else changes. The backend stores subscriptions in the `push_subscriptions` table, scoped to the signed-in account, and removes an endpoint when the push service reports it expired (404 or 410).
+Save and let Railway redeploy. All three are needed. If any is missing, push is simply off: **Ring my phone** says it is not set up on this server, and in-page notifications and speech keep working. Nothing else changes. The backend stores subscriptions in the `push_subscriptions` table, scoped to the signed-in account, and removes an endpoint when the push service reports it expired (404 or 410).
 
 ### 3. Install and enable on the phone
 
@@ -544,7 +518,7 @@ the chosen model for each task type, and a health label on each connected catalo
 ### Quota tracking and token compression
 
 Phase 3 adds per-account provider quota tracking and our own local token compressor.
-Both live in the same database as accounts and chats, so they survive a free Render
+Both live in the same database as accounts and chats, so they survive a free Railway
 restart when Turso is configured. No extra model call and no new paid service are used.
 
 **Quota tracking.** `backend/app/services/usage_store.py` stores:
@@ -624,7 +598,7 @@ or add it on the NexusRoute page with the same three values.
 
 ## Durable hosted database with Turso
 
-A free Render service has no persistent disk. Set both Turso variables and NexusCore stores its data, including every person's encrypted provider key pool, in a free Turso libSQL database instead. This is optional: without the variables, local SQLite works exactly as before and keeps keys across a normal restart.
+A free Railway service has no persistent disk. Set both Turso variables and NexusCore stores its data, including every person's encrypted provider key pool, in a free Turso libSQL database instead. This is optional: without the variables, local SQLite works exactly as before and keeps keys across a normal restart.
 
 1. Install the Turso CLI and sign in:
 
@@ -643,22 +617,22 @@ turso db tokens create nexuscore
 
 The URL must start with `libsql://`. Do not create the database with `--tursodb`: this backend uses the libSQL driver, not the newer Turso engine URL (`turso://`).
 
-3. In the Render dashboard open the service, choose **Environment**, and add:
+3. In the Railway dashboard open the `nexus-backend` service, choose **Variables**, and add:
 
 - `TURSO_DATABASE_URL`: the `libsql://...` value from step 2.
 - `TURSO_AUTH_TOKEN`: the token from step 2.
 
-Save the changes. Render redeploys automatically; use **Manual Deploy** if it does not. The token is a secret: keep it in Render's environment only, never in Git or a committed `.env` file.
+Save the changes. Railway redeploys automatically. The token is a secret: keep it in Railway's variables only, never in Git or a committed `.env` file.
 
 On the first start the backend creates every table in the fresh Turso database. No manual SQL is needed, and running it again is safe. A new Turso database starts empty; this change does not copy an existing local SQLite file into it.
 
 `GET /api/health` always answers HTTP 200, so a host probe and a quick browser check can tell builds apart. It returns `status` (`ok` or `degraded`), `database.backend` (`turso` or `local`), `database.connected` (true or false), `accounts` (how many accounts exist, or `null` when the database cannot be read), and a `database.detail` message on failure. It never returns a secret. An older build has no `accounts` field. With Turso it reports `database.backend` as `turso`; if the URL or token is wrong, or the database cannot be reached, it reports `connected: false` and the startup/health logs say so. It never falls back to a local file: that would look like data loss. Setting only one of the two variables is reported the same way, and the process still boots.
 
-Without `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`, the backend uses `NEXUSCORE_DATABASE_PATH` (default `backend/data/nexuscore.db`). This is the right setup for your own machine and the preview. On a free Render service that local file is wiped on restart.
+Without `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`, the backend uses `NEXUSCORE_DATABASE_PATH` (default `backend/data/nexuscore.db`). This is the right setup for your own machine and the preview. On a free Railway service that local file is wiped on restart.
 
 Known limits:
 
-- Provider key pools are stored in the same database as accounts and chats. With Turso they survive a free Render restart; with only the local SQLite file they are wiped when a host without a disk restarts. Configure both Turso variables on that host.
+- Provider key pools are stored in the same database as accounts and chats. With Turso they survive a free Railway restart; with only the local SQLite file they are wiped when a host without a disk restarts. Configure both Turso variables on that host.
 - The one-time import can only read old key files that still exist on the instance when the new version starts. If a free host already wiped them before this deploy, add those keys again once; from then on they are in Turso.
 - This build accepts a libSQL URL (`libsql://`), not a `turso://` URL. Create the database without `--tursodb`.
 - The schema uses ordinary SQLite features (rowid, `PRAGMA table_info`, date functions, `ON CONFLICT` and transactions), which libSQL supports. The local `PRAGMA foreign_keys = ON` is a per-connection setting and is not sent to Turso; libSQL's own foreign-key default applies.
@@ -666,7 +640,7 @@ Known limits:
 ## Accounts and per-person keys
 
 Accounts are optional locally and required when the API is hosted. The backend decides:
-`NEXUS_AUTH_REQUIRED=1`, a known hosting variable (Render, Fly.io, Railway, Hugging Face Spaces,
+`NEXUS_AUTH_REQUIRED=1`, a known hosting variable (Fly.io, Railway, Hugging Face Spaces,
 Cloud Run, Heroku or Azure App Service), or any non-local origin in `NEXUS_ALLOWED_ORIGINS` turns on
 hosted mode. Otherwise requests use the fixed local owner and the app opens with no sign-in.
 

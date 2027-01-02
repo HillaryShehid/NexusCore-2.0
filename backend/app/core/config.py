@@ -64,7 +64,7 @@ class Settings(BaseSettings):
     )
 
     # Public backend origin used for OAuth callbacks. When empty, the request
-    # origin is used. Set this on Render if the proxy origin differs.
+    # origin is used. Set this if the hosting proxy origin differs.
     public_backend_url: str = Field(
         default="", validation_alias="NEXUS_PUBLIC_BACKEND_URL"
     )
@@ -74,7 +74,7 @@ class Settings(BaseSettings):
     # to /router and reads the Link all query params. Set NEXUS_PUBLIC_WEB_URL
     # if the web app is hosted on a different origin.
     public_web_url: str = Field(
-        default="https://nexus-web-guvo.onrender.com",
+        default="https://nexuscore-2-0.hilalinventions.workers.dev",
         validation_alias="NEXUS_PUBLIC_WEB_URL",
     )
 

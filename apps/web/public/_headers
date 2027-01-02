@@ -4,4 +4,4 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()
   Strict-Transport-Security: max-age=31536000; includeSubDomains
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://nexus-backend-production-893e2b23.up.railway.app wss://nexus-backend-production-893e2b23.up.railway.app; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://desktop-ldm1bt6.tailed28fe.ts.net wss://desktop-ldm1bt6.tailed28fe.ts.net https://nexus-backend-production-893e2b23.up.railway.app wss://nexus-backend-production-893e2b23.up.railway.app; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'

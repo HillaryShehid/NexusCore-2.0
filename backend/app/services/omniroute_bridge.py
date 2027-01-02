@@ -21,6 +21,8 @@ from urllib.parse import urlencode, urlsplit
 
 import httpx
 
+# TODO: replace this retired Render fallback with the Railway nexus-route origin
+# once that domain is confirmed. Always set OMNIROUTE_PUBLIC_URL on Railway.
 DEFAULT_OMNIROUTE_URL = "https://nexus-route.onrender.com"
 NEXUS_SSO_HEADER = "x-nexus-sso"
 

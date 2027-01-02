@@ -38,7 +38,7 @@ HORDE_POLL_SECONDS = 2.0
 MAX_PROMPT_CHARS = 800
 MAX_IMAGE_BYTES = 1_500_000
 ALLOWED_TYPES = ("image/jpeg", "image/jpg", "image/png", "image/webp")
-DEFAULT_BACKEND_BASE = "https://nexus-backend-rhaj.onrender.com"
+DEFAULT_BACKEND_BASE = "https://nexus-backend-production-893e2b23.up.railway.app"
 
 
 class ImageGenerationError(RuntimeError):
