@@ -122,3 +122,30 @@ Respect Hilal's standing design rules for all NexusCore work:
 - Use fully frosted glass.
 - Clean but not minimal.
 - Use rounded shapes.
+
+## Creative Build Skills (required for 3D, video and Three.js work)
+
+Hilal's creative build skills live in `.agents/skills` (linked in `.claude/skills`, tracked in `skills-lock.json`). They are installed from MIT / Apache-2.0 repos:
+
+- `blender-*` and the rest of the 95-skill set — arjun988/blender-skills (MIT): Blender modelling, sculpting, retopology, UV, rigging, animation, lookdev, lighting, rendering, LOD, asset optimization, export and Blender MCP. Small pack, fully vendored.
+- `cinetic-studio` — Leonxlnx/cinetic (MIT): script, animate, cut and check videos with editable source.
+- `explainer-video` — doorlessai/explainer-video (MIT): turns ideas and scripts into animated explainer videos with 100+ styles. On first use the skill fetches its engine into `$HOME/.cache/doorlessai/explainer-video`.
+- `icon-design` — Jaksenc/icon-design (MIT): draws SVG icon sets that match a design system.
+- `visualize` — on-demand wrapper for Aaryan1524/Visualize (MIT): interactive 3D explanations. Small SKILL.md that fetches the ~193 MB upstream repo into `~/.cache/nexuscore/visualize` with `.agents/skills/visualize/fetch.sh`.
+- `game-anything`, `ga-*` — HKUDS/Game-Anything (MIT): turns topics into browser games.
+- `fuji-drift` — reference skill for diffusionstudio/fuji-drift (MIT): Three.js shader, instancing and LOD techniques for trees, grass and terrain. Notes only; the demo app is not vendored.
+- `blossom-carousel-*` — jespervos/blossom-carousel (Apache-2.0): native scroll carousel with React, Vue, Svelte and Web Components support.
+- `brag`, `brag-slim` — latent-spaces/brag (MIT): turns a project into a short launch video with music and motion.
+
+Required routing for creative work:
+
+- For ANY Blender, 3D model, rig or animation task, load the `blender-*` skills first (`blender-director` or `blender-modeler` to start, then the task skill such as `rigging`, `animation`, `retopology`, `lod-pipeline`, `export-pipeline`).
+- For ANY video or reel edit, load `cinetic-studio` and `explainer-video`.
+- For ANY Three.js, shader or scroll 3D work, load `fuji-drift` and the design taste skills (`design-taste-frontend`, `charles-ux-animation`, `charles-liquid-glass`).
+- For icons, load `icon-design`.
+- For interactive 3D explainers, load `visualize`.
+- For a browser game from a topic, load `game-anything` and `ga-start`. For a launch video, load `brag` or `brag-slim`. For a carousel, load the matching `blossom-carousel-*` skill.
+
+Runtime limits — do not fake them:
+
+- These skills are instructions for agents. Real Blender work needs the Blender program and the Blender MCP bridge running. The Freebuff cloud chats have no Blender installed. In the cloud, Three.js code, SVG icons, explainer-video scripts and cinetic source still work. Real video renders need ffmpeg.
